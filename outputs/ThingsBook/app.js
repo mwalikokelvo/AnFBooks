@@ -348,6 +348,37 @@ window.librarySummary = librarySummary;
 const unfinishedPercent = b => Math.min(99, Math.round(b.progress?.percent || 0));
 // "Which books haven't I finished?" in one sentence: up to three unfinished books, the most recently read
 // (then the most recently added) first. From Grok.
+
+function nextUnreadOnShelf(shelfQuery) {
+  const shelf = shelves.find(s => s.name.toLowerCase().includes((shelfQuery || '').toLowerCase()));
+  if (!shelf) return `I found no shelf matching "${shelfQuery}".`;
+  const unread = books.filter(b => b.shelfId === shelf.id && (b.status === 'unread' || !b.progress || b.progress.percent < 5));
+  if (!unread.length) return `There are no unread books on the ${shelf.name} shelf.`;
+  const next = unread[0];
+  return `The next unread book on ${shelf.name} is ${next.title} by ${next.author || 'unknown author'}.`;
+}
+
+function readingStreak() {
+  // Simple estimate from lastRead timestamps if available
+  const recent = books.filter(b => b.lastRead && b.lastRead > 0).length;
+  return `You have ${recent} books with recent reading activity. Keep the streak going!`;
+}
+
+function recommendNextBook() {
+  const reading = books.find(b => b.status === 'reading' && b.progress && b.progress.percent > 0 && b.progress.percent < 100);
+  if (reading && reading.author) {
+    const sameAuthor = books.find(b => b.author === reading.author && b.id !== reading.id && (b.status === 'unread' || !b.progress || b.progress.percent === 0));
+    if (sameAuthor) return `Based on what you are reading, try ${sameAuthor.title} by ${sameAuthor.author}.`;
+  }
+  const unread = books.find(b => b.status === 'unread' || !b.progress || b.progress.percent === 0);
+  if (unread) return `You might enjoy starting ${unread.title} by ${unread.author || 'unknown'}.`;
+  return 'You have no unread books left. Time for a new acquisition!';
+}
+
+window.nextUnreadOnShelf = nextUnreadOnShelf;
+window.readingStreak = readingStreak;
+window.recommendNextBook = recommendNextBook;
+
 function listUnfinished() {
   const unfinished = books.filter(b => b.status !== 'finished' && (b.progress?.percent || 0) < 100)
     .sort((a,b) => (b.lastRead || 0) - (a.lastRead || 0) || (b.added || 0) - (a.added || 0));
