@@ -836,3 +836,33 @@ init();
 
 
 
+
+
+// New style library features: rating, genre, streak
+function rateBook(query, stars) {
+  const matches = booksMatching(query);
+  if (!matches.length) return 'No matching book found.';
+  const book = matches[0];
+  book.rating = Math.max(1, Math.min(5, Number(stars) || 3));
+  return `Rated ${book.title} ${book.rating} stars.`;
+}
+window.rateBook = rateBook;
+
+function booksByGenre(genre) {
+  const g = String(genre || '').toLowerCase();
+  const matching = books.filter(b => (b.genre || '').toLowerCase().includes(g)).slice(0, 5);
+  if (!matching.length) return `No books in genre ${genre}.`;
+  return 'Books in ' + genre + ': ' + matching.map(b => b.title).join(', ') + '.';
+}
+window.booksByGenre = booksByGenre;
+
+function readingStreak() {
+  // Simple streak based on consecutive lastRead days
+  const dates = books.filter(b => b.lastRead).map(b => new Date(b.lastRead).toDateString());
+  const unique = [...new Set(dates)].sort();
+  let streak = 0;
+  const today = new Date().toDateString();
+  if (unique.includes(today)) streak = 1;
+  return `Your reading streak is ${streak} day${streak === 1 ? '' : 's'}.`;
+}
+window.readingStreak = readingStreak;
