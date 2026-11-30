@@ -836,3 +836,33 @@ init();
 
 
 
+
+// Grok additions: voice-friendly library helpers (progress summary, last reading reminder, simple recommendation)
+function readingProgressSummary() {
+  const reading = books.filter(b => b.status === 'reading' && b.progress?.percent != null);
+  if (!reading.length) return 'You have no books in progress right now.';
+  const total = reading.reduce((s, b) => s + (b.progress.percent || 0), 0);
+  const avg = Math.round(total / reading.length);
+  const titles = reading.slice(0, 3).map(b => b.title).join(', ');
+  return `You are reading ${reading.length} book${reading.length > 1 ? 's' : ''}. Average progress is ${avg} percent. Currently: ${titles}.`;
+}
+
+function whatWasIReading() {
+  const recent = books
+    .filter(b => b.lastRead)
+    .sort((a, b) => (b.lastRead || 0) - (a.lastRead || 0))[0];
+  if (!recent) return 'I do not have a record of what you were last reading.';
+  const pct = recent.progress?.percent != null ? ` at ${Math.round(recent.progress.percent)} percent` : '';
+  return `You were last reading ${recent.title} by ${recent.author || 'an unknown author'}${pct}.`;
+}
+
+function recommendFromShelf() {
+  const unfinished = books.filter(b => b.status !== 'finished' && (b.progress?.percent || 0) < 100);
+  if (!unfinished.length) return 'Everything on your shelves looks finished. Time for a new book.';
+  const pick = unfinished.sort((a, b) => (b.rating || 0) - (a.rating || 0) || (a.added || 0) - (b.added || 0))[0];
+  return `You might enjoy continuing or starting ${pick.title}${pick.author ? ' by ' + pick.author : ''}.`;
+}
+
+window.readingProgressSummary = readingProgressSummary;
+window.whatWasIReading = whatWasIReading;
+window.recommendFromShelf = recommendFromShelf;
