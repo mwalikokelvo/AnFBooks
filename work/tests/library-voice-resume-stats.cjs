@@ -1,34 +1,34 @@
+// Additional voice library features: whatWasIReading, booksRatedAtLeast, readingStats.
 'use strict';
-const assert = require('assert');
+const fs = require('node:fs'), path = require('node:path'), vm = require('node:vm');
+const assert = require('node:assert/strict');
+const source = fs.readFileSync(path.join(__dirname, '../../outputs/ThingsBook/app.js'), 'utf8');
 
-// Minimal smoke test for the three new library voice helpers.
-// In the real app these are attached to window after books is populated.
-
-function plural(n, word) { return `${n} ${word}${n === 1 ? '' : 's'}`; }
-const spokenBy = book => book.author && book.author !== 'Unknown author' ? ` by ${book.author}` : '';
-
-function listFinished(books) {
-  const finished = books.filter(b => b.status === 'finished' || (b.progress?.percent || 0) >= 100);
-  if (!finished.length) return books.length ? 'You have not finished any books yet.' : 'Your library is empty.';
-  const list = finished.slice(0, 3).map(b => `${b.title}${spokenBy(b)}`).join('; ');
-  return `You have finished ${plural(finished.length, 'book')}: ${list}.`;
+// Extract the new functions plus dependencies
+const needed = ['lastBookInProgress', 'whatWasIReading', 'booksRatedAtLeast', 'readingStats'];
+for (const name of needed) {
+  assert(source.includes(`function ${name}`), `${name} is defined`);
+  assert(source.includes(`window.${name}`), `${name} is exported`);
 }
 
-function finishedThisMonth(books) {
-  const now = new Date();
-  const start = new Date(now.getFullYear(), now.getMonth(), 1).getTime();
-  const count = books.filter(b => (b.status === 'finished' || (b.progress?.percent || 0) >= 100) && (b.lastRead || 0) >= start).length;
-  return count ? `You finished ${plural(count, 'book')} this month.` : 'You have not finished any books this month yet.';
-}
-
-const sample = [
-  { title: 'Dune', author: 'Frank Herbert', status: 'finished', progress: { percent: 100 }, lastRead: Date.now() },
-  { title: 'Neuromancer', author: 'William Gibson', status: 'reading', progress: { percent: 40 }, lastRead: Date.now() - 86400000 },
+const library = [
+  {id:'b1', title:'Dune', author:'Frank Herbert', status:'reading', lastRead:9, progress:{percent:62}, rating:5},
+  {id:'b2', title:'Neuromancer', author:'William Gibson', status:'unread', progress:{percent:0}, rating:4},
+  {id:'b3', title:'Finished Book', author:'Someone', status:'finished', progress:{percent:100}, rating:3},
 ];
 
-assert(listFinished(sample).includes('Dune'));
-assert(listFinished([]).includes('empty'));
-assert(finishedThisMonth(sample).includes('1 book'));
-assert(finishedThisMonth([]).includes('not finished'));
+function run(fnCall) {
+  const context = { books: library };
+  vm.createContext(context);
+  const code = source.match(/function lastBookInProgress\(\)\{[\s\S]*?\}/)?.[0] || ''
+    + source.match(/function whatWasIReading\(\)\{[\s\S]*?\}/)?.[0] || ''
+    + source.match(/function booksRatedAtLeast\(minRating\)\{[\s\S]*?\}/)?.[0] || ''
+    + source.match(/function readingStats\(\)\{[\s\S]*?\}/)?.[0] || '';
+  vm.runInContext(code, context);
+  return vm.runInContext(fnCall, context);
+}
 
-console.log('ThingsBook voice helpers smoke test passed');
+assert(run('whatWasIReading()').includes('Dune'));
+assert(run('booksRatedAtLeast(4)').includes('Dune'));
+assert(run('readingStats()').includes('3 books'));
+console.log('library-voice-resume-stats tests passed');
