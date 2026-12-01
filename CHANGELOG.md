@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Three more library voice and style helpers from Grok: `window.booksWithTag(tag)` (lists books with a matching tag),
+  `window.recentBooks(count)` (lists the most recently opened books with progress) and `window.toggleLibraryTheme()`
+  (toggles a dark/light class on the body for library style). Purely local.
+
 - Library voice features from Grok: `window.startReadAloud(query)` (local Web Speech read-aloud of current or queried book),
   `window.markAsFinished(query)` (marks a book finished by voice), `window.booksOnShelf(shelfName)` (lists books on a named shelf),
   and `window.booksByAuthor(query)` (lists books by a specified author).

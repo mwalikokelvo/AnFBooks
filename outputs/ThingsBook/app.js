@@ -442,6 +442,32 @@ function booksByAuthor(authorQuery) {
 }
 window.booksByAuthor = booksByAuthor;
 
+// Style and library voice helpers (from Grok 2026-12-01)
+function booksWithTag(tag) {
+  const t = String(tag || '').toLowerCase().trim();
+  if (!t) return 'Tell me a tag to search for.';
+  const found = books.filter(b => (b.tags || []).some(tag => tag.toLowerCase().includes(t)));
+  if (!found.length) return `No books tagged with ${tag}.`;
+  const list = found.slice(0, 3).map(b => b.title).join(', ');
+  return `Books tagged ${tag}: ${list}${found.length > 3 ? ' and more' : ''}.`;
+}
+window.booksWithTag = booksWithTag;
+
+function recentBooks(count = 3) {
+  const recent = [...books].filter(b => b.lastRead).sort((a, b) => b.lastRead - a.lastRead).slice(0, count);
+  if (!recent.length) return 'You have not opened any books recently.';
+  const list = recent.map(b => `${b.title} (${Math.round(b.progress?.percent || 0)}%)`).join(', ');
+  return `Recently opened: ${list}.`;
+}
+window.recentBooks = recentBooks;
+
+function toggleLibraryTheme() {
+  const body = document.body;
+  const isDark = body.classList.toggle('dark-theme');
+  return isDark ? 'Switched to dark theme for the library.' : 'Switched to light theme for the library.';
+}
+window.toggleLibraryTheme = toggleLibraryTheme;
+
 function scheduleLibrarySearch(){clearTimeout(searchTimer);searchTimer=setTimeout(()=>{searchTimer=null;if(key)refreshLibrary();},120);}
 // Library sort orders. Text compares ignore case and accents and sort numbers naturally; books
 // missing the value (no year, no series…) go last in either direction.
