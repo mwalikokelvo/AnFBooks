@@ -857,6 +857,52 @@ async function init() {
   window.nativeLock = () => lock();
   if (hasDeviceAccess) await unlock({preventDefault(){}});
 }
+
+// --- grok/ library style voice features (three new helpers) ---
+
+/** Spoken library search by title or author. Returns a short spoken summary. */
+function voiceSearchLibrary(query) {
+  if (!query || typeof query !== 'string' || !query.trim()) {
+    return 'What would you like me to look for in your library?';
+  }
+  const q = query.trim().toLowerCase();
+  const matches = (books || []).filter(b => {
+    const title = (b.title || '').toLowerCase();
+    const author = (b.author || '').toLowerCase();
+    return title.includes(q) || author.includes(q);
+  });
+  if (!matches.length) return `I found no books matching "${query}".`;
+  const top = matches.slice(0, 3).map(b => `${b.title} by ${b.author || 'unknown author'}`).join(', ');
+  return `I found ${matches.length} book${matches.length === 1 ? '' : 's'}. Top matches: ${top}.`;
+}
+window.voiceSearchLibrary = voiceSearchLibrary;
+
+/** Estimates remaining reading time based on progress and a default pace. */
+function timeLeftInCurrentBook(wordsPerMinute = 250) {
+  if (!activeBook) return 'You are not currently reading a book.';
+  const progress = Number(activeBook.progress || 0);
+  const totalPages = Number(activeBook.pages || activeBook.pageCount || 200);
+  const remainingPages = Math.max(0, totalPages * (1 - progress));
+  const minutes = Math.round(remainingPages * 1.5); // rough estimate
+  if (progress >= 1) return `You have finished ${activeBook.title}.`;
+  return `About ${minutes} minutes left in ${activeBook.title} at a normal pace.`;
+}
+window.timeLeftInCurrentBook = timeLeftInCurrentBook;
+
+/** Lists books on a named shelf as a spoken sentence. */
+function booksOnShelf(shelfName) {
+  if (!shelfName || typeof shelfName !== 'string') return 'Which shelf?';
+  const name = shelfName.trim().toLowerCase();
+  const shelf = (shelves || []).find(s => (s.name || '').toLowerCase() === name);
+  if (!shelf) return `I do not see a shelf called "${shelfName}".`;
+  const onShelf = (books || []).filter(b => b.shelfId === shelf.id);
+  if (!onShelf.length) return `The shelf "${shelf.name}" is empty.`;
+  const titles = onShelf.slice(0, 5).map(b => b.title).join(', ');
+  return `On "${shelf.name}" I see ${onShelf.length} book${onShelf.length === 1 ? '' : 's'}: ${titles}.`;
+}
+window.booksOnShelf = booksOnShelf;
+
+
 init();
 
 
