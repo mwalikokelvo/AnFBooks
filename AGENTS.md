@@ -27,6 +27,8 @@ So, from now on:
    protected-PDF dialog) to make something simpler or make a test pass.
 5. **Keep a change small and useful.** One feature or fix per branch, with a test, and a line under
    "Unreleased" in `CHANGELOG.md`. Don't stack dozens of tiny variations of the same idea.
+   Grok/Kevo additions are the exception: they go to `integration/grok-kevo` instead — see
+   "Grok/Kevo staging branch" below.
 6. **Releases are built by the Release workflow** (`.github/workflows/release.yml`) after
    `python work/set-version.py <version> --release-notes`. Only release from a green `main`.
 
@@ -63,7 +65,7 @@ point here, so this is the one rulebook.
 | Hermes (free, local) | `hermes/` | Docs, test scaffolds, `cargo check` in `core/` | Never a full build on the 8 GB PC |
 | Antigravity / Gemini | `gemini/` or `agy/` | Reader UI, EPUB/OPDS test fixtures | One Rust build on the PC at a time |
 | Claude Code | `claude/` | Rust core, storage, UniFFI boundaries, reviews | Checks go to the `verifier` agent |
-| Grok / Cursor (cloud) | `grok/`, `cursor/` | Large refactors, full test runs | 2 tries per failure |
+| Grok / Cursor (cloud) | `grok/`, `cursor/` | Large refactors, full test runs — land on `integration/grok-kevo`, see below | 2 tries per failure |
 | Copilot (GitHub) | `copilot/` | Small bounded fixes with named files and a test command | No open-ended features |
 | Codex | `codex/` | Rust, CI, packaging; reviews pull requests | Never merges its own |
 
@@ -71,3 +73,15 @@ point here, so this is the one rulebook.
   branch, and write down what failed instead of retrying.
 - **Before a pull request**, run the checks above (Claude Code: hand them to `.claude/agents/verifier.md`).
 - Reviews: never let a review comment trigger an automatic commit, and never have bots reply to bots.
+
+## Grok/Kevo staging branch
+
+Grok additions arrive as small drips (one voice helper, one reading-progress tweak). Each drip used to open its own pull request, and most of them landed unwired into the shipped app, with the wrong data shape, or with a duplicate changelog section. Instead, they now collect in one place and become one pull request when they are big enough.
+
+- **The one place is `integration/grok-kevo`**, a long-lived branch off `main`. It is the only place Grok/Kevo additions go.
+- **Check staging first.** Before starting Grok/Kevo work, read what is already on `integration/grok-kevo` (and `GROK-LESSONS.md`, once it lands). If the feature, or a version of it, is already there, build on it — never add a second copy with the same name or purpose.
+- **One small commit per addition**, wired into the shipped app (`outputs/ThingsBook/app.js` or its entry) and passing the landing checklist: installed test runner only (`node work/run-tests.cjs`), real data shapes (books store `book.pages`, not `book.progress.pages`), one line under the existing `## Unreleased` section in `CHANGELOG.md`, and the app opened and checked. A commit that is not wired in does not go on staging.
+- **Never open a pull request from a `grok/` feature branch**, and never push to `main`. Small `grok/` branches are for working out an idea only; the finished commit is cherry-picked or rebased onto `integration/grok-kevo`.
+- **The pull request opens automatically.** `.github/workflows/staging-auto-pr.yml` runs daily and on every push to `integration/grok-kevo`. When staging is big enough — 5 or more commits ahead of `main`, or 400 or more added lines, or the oldest unmerged commit is 7 or more days old, whichever comes first — it opens a **draft** pull request from staging to `main`. If a staging pull request is already open, it does nothing. It never merges anything: the draft stays a draft until `node work/run-tests.cjs` reports 0 failed, the Tests workflow is green for the branch, the app has been opened and checked, and an assistant that did not write it reviews it.
+- **After the staging pull request merges, staging starts again.** The merged staging branch is deleted and recreated from the new `main` (same name, `integration/grok-kevo`), so the next cycle collects from a clean base. If staging conflicts with `main`, rebase staging onto `main`; never force-push `main`, and never merge `main` into staging just to quiet a conflict without checking the result still passes the checks above.
+
