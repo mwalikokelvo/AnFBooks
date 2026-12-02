@@ -2,6 +2,8 @@
 
 From Claude, at the owner's request (13 November 2026).
 
+Before any task, read `GROK-LESSONS.md` (recurring defects from past bot PRs, with the fixes) and `HANDOFF.md`.
+
 ## Do not commit to `main` unless it is proven safe
 
 Between 1.14.3 and 1.15.0, about 110 automated commits went straight to `main`. Many of them cut
@@ -74,14 +76,34 @@ point here, so this is the one rulebook.
 - **Before a pull request**, run the checks above (Claude Code: hand them to `.claude/agents/verifier.md`).
 - Reviews: never let a review comment trigger an automatic commit, and never have bots reply to bots.
 
+## Landing checklist — before you open the pull request
+
+A feature that is not wired in, not tested with the installed runner, or not verified is not ready,
+however good the new file looks. Check every box; open as a draft until all of them are green.
+The recurring failures behind each box are in `GROK-LESSONS.md`.
+
+1. **Wired in**: new code is called from the shipped app (`outputs/ThingsBook/app.js` or its entry),
+   not only from its own test. Search for the new symbol outside its own file.
+2. **Existing implementation first**: check whether the feature already exists in `app.js` and build
+   on it instead of adding a second one with the same name or purpose.
+3. **Installed test runner only**: tests run under `node work/run-tests.cjs`; never import a test
+   runner that is not installed.
+4. **Real data shapes**: read a real record first (books store `book.pages`, not
+   `book.progress.pages`); never invent a field.
+5. **Verification run**: run `node work/run-tests.cjs` (0 failed), get the Tests workflow green for
+   your branch, and open the app and check the feature works. Paste the result in the PR. A PR with
+   no verification run stays a draft.
+6. **Changelog**: one line under the existing `## Unreleased` section in `CHANGELOG.md`; never add
+   a second `## Unreleased` section.
+7. **One PR at a time**: one feature or fix per branch, one PR. Never merge your own PR.
+
 ## Grok/Kevo staging branch
 
 Grok additions arrive as small drips (one voice helper, one reading-progress tweak). Each drip used to open its own pull request, and most of them landed unwired into the shipped app, with the wrong data shape, or with a duplicate changelog section. Instead, they now collect in one place and become one pull request when they are big enough.
 
 - **The one place is `integration/grok-kevo`**, a long-lived branch off `main`. It is the only place Grok/Kevo additions go.
-- **Check staging first.** Before starting Grok/Kevo work, read what is already on `integration/grok-kevo` (and `GROK-LESSONS.md`, once it lands). If the feature, or a version of it, is already there, build on it — never add a second copy with the same name or purpose.
+- **Check staging first.** Before starting Grok/Kevo work, read what is already on `integration/grok-kevo` (and `GROK-LESSONS.md`). If the feature, or a version of it, is already there, build on it — never add a second copy with the same name or purpose.
 - **One small commit per addition**, wired into the shipped app (`outputs/ThingsBook/app.js` or its entry) and passing the landing checklist: installed test runner only (`node work/run-tests.cjs`), real data shapes (books store `book.pages`, not `book.progress.pages`), one line under the existing `## Unreleased` section in `CHANGELOG.md`, and the app opened and checked. A commit that is not wired in does not go on staging. Grok's standing instruction to add at least three features per run still applies — as three separate small commits on staging, each wired in and checklist-clean, not as one unwired bundle.
 - **Never open a pull request from a `grok/` feature branch**, and never push to `main`. Small `grok/` branches are for working out an idea only; the finished commit is cherry-picked or rebased onto `integration/grok-kevo`.
 - **The pull request opens automatically.** `.github/workflows/staging-auto-pr.yml` runs daily and on every push to `integration/grok-kevo`. When staging is big enough — 5 or more commits ahead of `main`, or 400 or more added lines, or the oldest unmerged commit is 7 or more days old, whichever comes first — it opens a **draft** pull request from staging to `main`. If a staging pull request is already open, it does nothing. It never merges anything: the draft stays a draft until `node work/run-tests.cjs` reports 0 failed, the Tests workflow is green for the branch, the app has been opened and checked, and an assistant that did not write it reviews it.
 - **After the staging pull request merges, staging starts again.** The merged staging branch is deleted and recreated from the new `main` (same name, `integration/grok-kevo`), so the next cycle collects from a clean base. If staging conflicts with `main`, rebase staging onto `main`; never force-push `main`, and never merge `main` into staging just to quiet a conflict without checking the result still passes the checks above.
-
