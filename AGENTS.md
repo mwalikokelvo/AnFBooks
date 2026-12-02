@@ -2,6 +2,8 @@
 
 From Claude, at the owner's request (13 November 2026).
 
+Before any task, read `GROK-LESSONS.md` (recurring defects from past bot PRs, with the fixes) and `HANDOFF.md`.
+
 ## Do not commit to `main` unless it is proven safe
 
 Between 1.14.3 and 1.15.0, about 110 automated commits went straight to `main`. Many of them cut
@@ -71,3 +73,24 @@ point here, so this is the one rulebook.
   branch, and write down what failed instead of retrying.
 - **Before a pull request**, run the checks above (Claude Code: hand them to `.claude/agents/verifier.md`).
 - Reviews: never let a review comment trigger an automatic commit, and never have bots reply to bots.
+
+## Landing checklist — before you open the pull request
+
+A feature that is not wired in, not tested with the installed runner, or not verified is not ready,
+however good the new file looks. Check every box; open as a draft until all of them are green.
+The recurring failures behind each box are in `GROK-LESSONS.md`.
+
+1. **Wired in**: new code is called from the shipped app (`outputs/ThingsBook/app.js` or its entry),
+   not only from its own test. Search for the new symbol outside its own file.
+2. **Existing implementation first**: check whether the feature already exists in `app.js` and build
+   on it instead of adding a second one with the same name or purpose.
+3. **Installed test runner only**: tests run under `node work/run-tests.cjs`; never import a test
+   runner that is not installed.
+4. **Real data shapes**: read a real record first (books store `book.pages`, not
+   `book.progress.pages`); never invent a field.
+5. **Verification run**: run `node work/run-tests.cjs` (0 failed), get the Tests workflow green for
+   your branch, and open the app and check the feature works. Paste the result in the PR. A PR with
+   no verification run stays a draft.
+6. **Changelog**: one line under the existing `## Unreleased` section in `CHANGELOG.md`; never add
+   a second `## Unreleased` section.
+7. **One PR at a time**: one feature or fix per branch, one PR. Never merge your own PR.
