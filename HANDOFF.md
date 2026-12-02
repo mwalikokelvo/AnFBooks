@@ -1,5 +1,11 @@
 # AnF Books handoff
 
+## 2026-12-02 — Landing checklist + Grok lessons memory (Kevo, branch `claude/grok-landing-checklist-20261202`)
+
+- Added the landing checklist to `AGENTS.md` and a step-0 landing check to `.claude/agents/verifier.md`, plus `GROK-LESSONS.md` (recurring defects from past Grok PRs, with the fixes). `AGENTS.md` now says to read `GROK-LESSONS.md` before any task.
+- AnF Books #28 (voice style helpers) was merged by the owner on 2026-12-02; its helpers remain unwired into `app.js` until the owner decides otherwise — that is not a defect to re-fix here.
+- AnF Books #27 (CI + release drafter) is still open and red; its workflow files are still blocked on the Muse GitHub App `workflows` permission (403, last retry 2026-12-01 20:18 CST). Nothing in this change touches `.github/workflows/*`.
+
 ## 2026-11-22 — Install test of AnF Books 1.16.0 on Windows PC
 
 Tested by Antigravity on the owner's Windows PC.

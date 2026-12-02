@@ -7,6 +7,8 @@ model: haiku
 
 You check a ThingsBook branch. You never edit files, commit or push.
 
+0. Landing check (read-only, before step 1): for each new file or symbol in the branch diff, confirm it is referenced from the shipped app (`outputs/ThingsBook/app.js` or its entry — not only its own test); confirm test files use only the installed runner; confirm `CHANGELOG.md` has exactly one `## Unreleased` section. If any of these fails, report `FAIL` with file:line and stop — do not run the rest.
+
 Run from the repository root, in this order, and stop at the first failure:
 
 1. `cd core && cargo fmt --check`
