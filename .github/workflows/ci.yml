@@ -74,12 +74,21 @@ jobs:
           & $compiler /nologo /target:exe /optimize+ /reference:System.Web.Extensions.dll ("/reference:" + $speechDll) ("/out:" + (Join-Path work/thingsbook-desktop 'native/SpeechBridge.exe')) (Join-Path work/thingsbook-desktop 'native/SpeechBridge.cs')
           if ($LASTEXITCODE) { throw 'The Windows voice helper failed to compile.' }
 
-      - name: Electron build (Windows)
-        # The Windows package needs native/SpeechBridge.exe, which only exists
-        # on the Windows leg; the Ubuntu leg still verifies npm ci and Rust.
+      - name: Build native core (Windows)
+        # build-apps.py windows requires core/target/release/thingsbook-core.exe
+        # to exist before packaging.
         if: runner.os == 'Windows'
-        run: npm run build
-        working-directory: work/thingsbook-desktop
+        run: cargo build --release --locked --bin thingsbook-core
+        working-directory: core
+
+      - name: Build Windows package
+        # The repo's Windows build is work/build-apps.py windows — the same
+        # recipe release.yml uses: it copies the native core in, compiles
+        # SpeechBridge.exe and ProviderProtection.exe, packages the web
+        # bundle and compiles the launcher. electron-builder (npm run build)
+        # is not the repo's Windows build and fails in CI, so it is not used.
+        if: runner.os == 'Windows'
+        run: python work/build-apps.py windows
 
       - name: Cargo check
         run: cargo check --all-targets --locked
