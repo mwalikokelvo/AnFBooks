@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Build: `Build-Android.ps1` default version code now tracks the release via `set-version.py` (1.17.0 → 11700); a manual build can no longer stamp a stale code.
+
 ## 1.17.0 — 2026-12-07
 
 - CI: cross-platform verification (Ubuntu + Windows) for the Electron app and Rust core, plus a rolling draft release via Release Drafter.

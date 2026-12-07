@@ -7,7 +7,7 @@ usage: python work/set-version.py 1.13.0 [--release-notes]   set a new, higher v
 Places (SPOTS below): work/thingsbook-desktop/package.json and package-lock.json, the desktop preload's
 version (what the Windows app reports), the launcher's version constants
 (work/thingsbook-desktop/native/IndependentLauncher.cs), the Android manifest's versionName and
-versionCode (major*10000 + minor*100 + patch, as work/build-apps.py computes it), the default in
+versionCode (major*10000 + minor*100 + patch, as work/build-apps.py computes it), the defaults ($Version and $VersionCode) in
 outputs/ThingsBook/android/Build-Android.ps1 and the app footer in outputs/ThingsBook/index.html.
 With --release-notes, the CHANGELOG.md "Unreleased" heading becomes "<version> — <today>" and a new
 empty "Unreleased" section is started above it.
@@ -40,6 +40,7 @@ SPOTS = [
     ('outputs/ThingsBook/android/AndroidManifest.xml', r'(android:versionCode=")(?P<v>\d+)(")', lambda v: str(code(v)), 1),
     ('outputs/ThingsBook/android/AndroidManifest.xml', r'(android:versionName=")(?P<v>[0-9.]+)(")', lambda v: v, 1),
     ('outputs/ThingsBook/android/Build-Android.ps1', r"(\[string\]\$Version = ')(?P<v>[0-9.]+)(')", lambda v: v, 1),
+    ('outputs/ThingsBook/android/Build-Android.ps1', r'(\[int\]\$VersionCode = )(?P<v>\d+)(\n)', lambda v: str(code(v)), 1),
     ('outputs/ThingsBook/index.html', r'(<span>AnF Books )(?P<v>[0-9.]+)( ·)', lambda v: v, 1),
 ]
 
