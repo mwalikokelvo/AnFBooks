@@ -3,7 +3,7 @@ param(
   [string]$BuildRoot = '',
   [string]$SigningRoot = '',
   [string]$Version = '1.17.0',
-  [int]$VersionCode = 11205
+  [int]$VersionCode = 11700
 )
 $ErrorActionPreference = 'Stop'
 $appRoot = Split-Path -Parent $PSScriptRoot
