@@ -18,6 +18,21 @@ categories:
       - "refactor"
       - "perf"
 
+version-resolver:
+  major:
+    labels: []
+  minor:
+    labels:
+      - "feature"
+      - "enhancement"
+      - "moonshot"
+  patch:
+    labels:
+      - "fix"
+      - "bug"
+      - "security"
+  default: patch
+
 template: |
   ## What's Changed
 
