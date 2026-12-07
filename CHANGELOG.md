@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 1.17.0 — 2026-12-07
+
 - CI: cross-platform verification (Ubuntu + Windows) for the Electron app and Rust core, plus a rolling draft release via Release Drafter.
 - Library voice features from Grok: `window.startReadAloud(query)` (local Web Speech read-aloud of current or queried book),
   `window.markAsFinished(query)` (marks a book finished by voice), `window.booksOnShelf(shelfName)` (lists books on a named shelf),

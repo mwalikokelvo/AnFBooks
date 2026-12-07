@@ -11,10 +11,10 @@ using System.Threading;
 using System.Windows.Forms;
 [assembly:AssemblyTitle("AnF Books Independent Desktop")]
 [assembly:AssemblyProduct("AnF Books")]
-[assembly:AssemblyVersion("1.16.0.0")]
-[assembly:AssemblyFileVersion("1.16.0.0")]
+[assembly:AssemblyVersion("1.17.0.0")]
+[assembly:AssemblyFileVersion("1.17.0.0")]
 internal static class IndependentLauncher {
- const string Version="1.16.0";
+ const string Version="1.17.0";
  [STAThread] static void Main(){
   Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);
   string baseRoot=Environment.GetEnvironmentVariable("THINGSBOOK_TEST_RUNTIME");
