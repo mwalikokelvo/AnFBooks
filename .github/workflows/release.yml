@@ -163,6 +163,12 @@ jobs:
         run: |
           $assets = @("AnF-Books-Independent-$env:VERSION.exe", "AnF-Books-Android-$env:VERSION.apk", "AnF-Books-$env:VERSION-SHA256SUMS.txt") |
             ForEach-Object { Join-Path outputs $_ } | Where-Object { Test-Path $_ }
+          # A rolling Release Drafter draft may already hold this tag, and
+          # `gh release create` fails when the tag is taken. Remove only a
+          # draft for this tag (never a published release); the notes here
+          # come from CHANGELOG.md, not the draft.
+          $existingIsDraft = gh release view "v$env:VERSION" --json isDraft --jq .isDraft 2>$null
+          if ($LASTEXITCODE -eq 0 -and $existingIsDraft -eq 'true') { gh release delete "v$env:VERSION" --yes --cleanup-tag }
           gh release create "v$env:VERSION" @assets --target $env:GITHUB_SHA --title "AnF Books $env:VERSION" --notes-file "$env:RUNNER_TEMP/release-notes.md"
       - name: Add the EXE to the existing release
         if: env.WINDOWS_ONLY == 'true'

@@ -1,0 +1,103 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: never
+
+jobs:
+  verify:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Rust stable
+        uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+        with:
+          toolchain: stable
+          components: clippy
+
+      - name: Install Linux GUI dev packages (Ubuntu)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libwebkit2gtk-4.1-dev \
+            libgtk-3-dev \
+            libglib2.0-dev \
+            libpulse-dev \
+            libssl-dev
+
+      - name: Install Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: work/thingsbook-desktop/package-lock.json
+
+      - name: Install Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: npm ci (Electron app)
+        run: npm ci --no-audit --no-fund
+        working-directory: work/thingsbook-desktop
+
+      - name: Generate the desktop web bundle
+        # prepare-independent.py copies the tracked outputs/ThingsBook web app
+        # into work/thingsbook-desktop/web/, which electron-builder packages
+        # as web/**/*.
+        run: python work/prepare-independent.py
+
+      - name: Compile SpeechBridge (Windows)
+        # System.Speech is Windows-only, so the voice helper can only be
+        # compiled on the Windows leg (same csc.exe call as
+        # work/Build-Independent.ps1).
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $compiler = Join-Path $env:WINDIR 'Microsoft.NET/Framework64/v4.0.30319/csc.exe'
+          $speechDll = Get-ChildItem (Join-Path $env:WINDIR 'Microsoft.NET/assembly/GAC_MSIL/System.Speech') -Recurse -Filter System.Speech.dll | Select-Object -First 1 -ExpandProperty FullName
+          & $compiler /nologo /target:exe /optimize+ /reference:System.Web.Extensions.dll ("/reference:" + $speechDll) ("/out:" + (Join-Path work/thingsbook-desktop 'native/SpeechBridge.exe')) (Join-Path work/thingsbook-desktop 'native/SpeechBridge.cs')
+          if ($LASTEXITCODE) { throw 'The Windows voice helper failed to compile.' }
+
+      - name: Build native core (Windows)
+        # build-apps.py windows requires core/target/release/thingsbook-core.exe
+        # to exist before packaging.
+        if: runner.os == 'Windows'
+        run: cargo build --release --locked --bin thingsbook-core
+        working-directory: core
+
+      - name: Build Windows package
+        # The repo's Windows build is work/build-apps.py windows — the same
+        # recipe release.yml uses: it copies the native core in, compiles
+        # SpeechBridge.exe and ProviderProtection.exe, packages the web
+        # bundle and compiles the launcher. electron-builder (npm run build)
+        # is not the repo's Windows build and fails in CI, so it is not used.
+        if: runner.os == 'Windows'
+        run: python work/build-apps.py windows
+
+      - name: Cargo check
+        run: cargo check --all-targets --locked
+        working-directory: core
+
+      - name: Cargo clippy (warnings as errors)
+        run: cargo clippy --all-targets --locked -- -D warnings
+        working-directory: core
+
+      - name: Cargo test
+        run: cargo test --locked
+        working-directory: core
