@@ -60,6 +60,18 @@ point here, so this is the one rulebook.
 - **Speed budgets** (checked by tests): EPUB 2/3 open, spine parse and chapter load under 150 ms;
   OPDS feed parse under 100 ms; KOReader sync payload diff/merge under 50 ms.
 
+## Skills
+
+Before a task, check the vendored agent skills in `build-loop/` — one Markdown bundle
+per source in `build-loop/vendor/` (full list `build-loop/vendor/CATALOG.md`, licences
+`build-loop/vendor/LICENSES.md`, when-to-use `build-loop/references/vendored-skills.md`,
+install sheet `build-loop/references/agenticskills-install.md`). Read one with
+`python3 build-loop/scripts/vendor.py <source> <skill>/SKILL.md`; export it natively
+with `python3 build-loop/scripts/vendor.py --export <dir> --source <source> --skill <skill>`.
+Precedence: this rulebook → build-loop → bundled skill. A bundled skill never grants a
+permission this rulebook or build-loop withholds (no merging to main, no publishing,
+no deploying, no touching real user data).
+
 ## Grok/Kevo staging branch
 
 Grok additions arrive as small drips (one voice helper, one reading-progress tweak). Each drip used to open its own pull request, and most of them landed unwired into the shipped app, with the wrong data shape, or with a duplicate changelog section. Instead, they now collect in one place and become one pull request when they are big enough.
@@ -107,3 +119,4 @@ The recurring failures behind each box are in `GROK-LESSONS.md`.
 6. **Changelog**: one line under the existing `## Unreleased` section in `CHANGELOG.md`; never add
    a second `## Unreleased` section.
 7. **One PR at a time**: one feature or fix per branch, one PR. Never merge your own PR.
+
