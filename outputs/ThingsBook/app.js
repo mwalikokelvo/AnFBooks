@@ -589,6 +589,88 @@ function lastBookmarkSnippet(query) {
 }
 window.lastBookmarkSnippet = lastBookmarkSnippet;
 
+// "What books are similar to Dune?" in one sentence: up to three books
+// from the real library — same series first, then same author, then most
+// shared tags; the named book itself is never listed. Written fresh for
+// this PR: the audit's picks (grok/library-style-features-2026,
+// similarBooks; grok/library-voice-stats-similar-progress,
+// findSimilarBooks) were never verified against the real data shapes, so
+// this scores on the real book.series, book.author and book.tags[] fields.
+// Distinct from recommendBookFromLibrary (best rated / tagged pick, no
+// named book) and from booksByAuthor (lists books for a named author).
+function similarBooks(query) {
+  const q = String(query || '').trim();
+  if (!q) return 'Say the title of a book.';
+  const book = booksMatching(q)[0];
+  if (!book) return `I found no book matching "${q}" in your library.`;
+  const bookTags = new Set((book.tags || []).map(t => String(t).toLowerCase()));
+  const scored = books.filter(b => b !== book).map(b => {
+    let score = 0;
+    const reasons = [];
+    if (b.series && book.series && b.series.toLowerCase() === book.series.toLowerCase()) { score += 3; reasons.push('same series'); }
+    if (b.author && book.author && b.author !== 'Unknown author' && b.author.toLowerCase() === book.author.toLowerCase()) { score += 2; reasons.push('same author'); }
+    const shared = (b.tags || []).map(t => String(t).toLowerCase()).filter(t => bookTags.has(t));
+    if (shared.length) { score += shared.length; reasons.push(`shares the tag${shared.length === 1 ? '' : 's'} ${[...new Set(shared)].join(', ')}`); }
+    return { book: b, score, reasons };
+  }).filter(x => x.score > 0)
+    .sort((a, b) => b.score - a.score || (b.book.rating || 0) - (a.book.rating || 0) || (b.book.lastRead || 0) - (a.book.lastRead || 0));
+  if (!scored.length) return `Nothing similar to ${book.title} in your library — no other book shares its series, author, or tags.`;
+  const list = scored.slice(0, 3).map(x => `${x.book.title}${spokenBy(x.book)} — ${x.reasons.join(', ')}`).join('; ');
+  return `Similar to ${book.title}: ${list}${scored.length > 3 ? `; and ${scored.length - 3} more` : ''}.`;
+}
+window.similarBooks = similarBooks;
+
+// "List my sci-fi books" in one sentence: up to three books carrying the
+// named tag, best rated first. Written fresh for this PR: the audit's
+// picks (grok/library-books-by-genre, grok/library-voice-style-extras,
+// grok/library-voice-style-features, booksWithTag) were never verified
+// against the real data — and on grok/library-books-by-genre the code
+// exists only as a snippet inside GROK-NOTE.md, never applied. This reads
+// the real book.tags[] field, case-insensitively, and matches tags
+// exactly (the same match readingStatsByTag uses). Books have tags, not
+// genres: tags ARE the genre mechanism, so there is no book.genre field
+// to read. Distinct from readingStatsByTag, which gives counts and pages
+// for a tag, not the titles.
+function listBooksByTag(tag) {
+  const n = String(tag || '').toLowerCase().trim();
+  if (!n) return 'Tell me a tag to look up, for example sci-fi.';
+  const tagged = books.filter(b => (b.tags || []).some(t => String(t).toLowerCase() === n))
+    .sort((a, b) => (b.rating || 0) - (a.rating || 0) || (b.lastRead || 0) - (a.lastRead || 0));
+  if (!tagged.length) return books.length ? `You have no books tagged "${n}".` : 'Your library is empty.';
+  const list = tagged.slice(0, 3).map(b => `${b.title}${spokenBy(b)}${b.rating ? `, ${b.rating} stars` : ''}`).join('; ');
+  return `Books tagged ${n}: ${list}${tagged.length > 3 ? `; and ${tagged.length - 3} more` : ''}.`;
+}
+window.listBooksByTag = listBooksByTag;
+
+// "What haven't I opened in a while?" in one sentence: up to three
+// unfinished books untouched for at least N days (default 30), longest
+// untouched first, naming when each was last opened — or that it was
+// never opened and when it was added. Written fresh for this PR; it is
+// NOT in the audit and NOT a duplicate of anything landed: listUnfinished
+// names the most recently read unfinished books, whatWasIReading names
+// only the single most recent one, and nothing answers for books going
+// stale. Reads only the real book.lastRead and book.added timestamps.
+// Honest limit: a book with neither a lastRead nor an added date carries
+// no date to measure from, so it cannot be shown stale. nowMs is the
+// reference "now" (default Date.now()); tests pass a pinned value.
+function staleBooks(days = 30, nowMs = Date.now()) {
+  const n = Number(days);
+  if (!Number.isFinite(n) || n < 1) return 'Tell me how many days back to look, for example 30.';
+  const cutoff = nowMs - n * 86400000;
+  const isFinished = b => b.status === 'finished' || (b.progress?.percent || 0) >= 100;
+  const lastTouched = b => b.lastRead || b.added || 0;
+  const stale = books.filter(b => !isFinished(b) && lastTouched(b) && lastTouched(b) <= cutoff)
+    .sort((a, b) => lastTouched(a) - lastTouched(b));
+  if (!stale.length) return books.length ? `No unfinished book has gone untouched for ${n} days.` : 'Your library is empty.';
+  const list = stale.slice(0, 3).map(b => {
+    const ago = Math.floor((nowMs - lastTouched(b)) / 86400000);
+    const when = b.lastRead ? `last opened ${plural(ago, 'day')} ago` : `never opened, added ${plural(ago, 'day')} ago`;
+    return `${b.title}${spokenBy(b)} — ${when}`;
+  }).join('; ');
+  return `Books you have not opened in ${n} days: ${list}${stale.length > 3 ? `; and ${stale.length - 3} more` : ''}.`;
+}
+window.staleBooks = staleBooks;
+
 // "How is my library doing?" — one-sentence reading stats: totals, finished this week
 // and this month, average progress, total pages. From Grok (canonical pick:
 // grok/library-style-voice-features, commit 78ec55a, readingStats hunk only,
