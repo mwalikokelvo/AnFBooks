@@ -923,16 +923,24 @@ const READ_ALOUD_STYLES = {
 };
 const READING_THEMES = {calm: 'paper', night: 'dark', classic: 'sepia', forest: 'forest', paper: 'paper', sepia: 'sepia', dark: 'dark', 'dark slate': 'dark', light: 'light', oled: 'oled'};
 
-// Restore the saved read-aloud style and reading theme after unlock, from
-// the vault settings record saveLibrarySettings writes. Runs after
-// config/books are loaded, so a saved reading session (commit 3) can also
-// check its book still exists.
+// Restore the saved read-aloud style, reading theme and reading session
+// after unlock, from the vault settings record saveLibrarySettings
+// writes. Runs after config/books are loaded, so a saved session can
+// check its book still exists; a session for a deleted book is dropped.
 function restoreVoiceSettings() {
   if (typeof config === 'undefined' || !config) return;
   const style = READ_ALOUD_STYLES[config.readAloudStyle];
   if (style) { readAloudRate = style.rate; readAloudPitch = style.pitch; }
   const theme = typeof config.readingTheme === 'string' ? READING_THEMES[config.readingTheme.toLowerCase()] : undefined;
   if (theme && typeof window !== 'undefined') window.ThingsDefaultReadingTheme = theme;
+  const session = config.readingSession;
+  if (session && typeof session.bookId === 'string' && (typeof session.startedAt === 'number' || session.startedAt === null)) {
+    readingSession = {bookId: session.bookId, startedAt: session.startedAt === null ? null : session.startedAt, accumulatedMs: typeof session.accumulatedMs === 'number' ? session.accumulatedMs : 0};
+    if (typeof books !== 'undefined' && Array.isArray(books) && !books.some(b => b.id === readingSession.bookId)) {
+      readingSession = null;
+      if (typeof saveLibrarySettings === 'function') saveLibrarySettings({readingSession: null}).catch(() => {});
+    }
+  }
 }
 
 // "Switch to the bedtime style" — set the read-aloud rate and pitch new
@@ -987,6 +995,79 @@ function setReadingTheme(name, bookQuery) {
   return book ? `Switched to the ${key} theme for ${book.title}${spokenBy(book)}.` : `Switched to the ${key} theme. It will apply to the next book you open.`;
 }
 window.setReadingTheme = setReadingTheme;
+
+// Reading session timer — "how long have I been reading?" From Grok
+// (canonical pick: grok/library-voice-enhancements,
+// work/library-reading-stats.ts: startReadingSession / getReadingTime /
+// endReadingSession — reworked: the pick kept its state in module-local
+// variables, so a reload lost the session; here the session persists in
+// the vault settings record saveLibrarySettings writes, and is restored
+// on unlock by restoreVoiceSettings, so a reload keeps counting from the
+// original start. The session starts when a book is opened (readBook),
+// pauses when the reader closes, and ends on close or an explicit stop.
+// startedAt null means paused: the accumulated time is kept, the clock
+// is not running. nowMs is a parameter so tests can pin the clock,
+// exactly like readingStats(nowMs).
+let readingSession = null; // {bookId, startedAt, accumulatedMs}
+function formatReadingTime(ms) {
+  const total = Math.max(0, Math.floor(ms / 60000));
+  const hours = Math.floor(total / 60), minutes = total % 60;
+  return hours ? `${plural(hours, 'hour')}${minutes ? ` ${plural(minutes, 'minute')}` : ''}` : plural(total, 'minute');
+}
+window.formatReadingTime = formatReadingTime;
+function persistReadingSession() {
+  if (typeof saveLibrarySettings === 'function') saveLibrarySettings({readingSession}).catch(() => {});
+}
+function startSessionForBook(book, nowMs = Date.now()) {
+  if (readingSession && readingSession.bookId === book.id && readingSession.startedAt !== null) {
+    return `Already reading ${book.title}${spokenBy(book)} — ${formatReadingTime(readingSessionElapsed(nowMs))} so far.`;
+  }
+  if (readingSession && readingSession.bookId === book.id && readingSession.startedAt === null) {
+    readingSession.startedAt = nowMs;
+    persistReadingSession();
+    return `Resumed reading ${book.title}${spokenBy(book)} — ${formatReadingTime(readingSession.accumulatedMs)} so far.`;
+  }
+  readingSession = {bookId: book.id, startedAt: nowMs, accumulatedMs: 0};
+  persistReadingSession();
+  return `Reading session started for ${book.title}${spokenBy(book)}.`;
+}
+function startReadingSession(query, nowMs = Date.now()) {
+  const q = String(query || '').trim();
+  const book = q ? booksMatching(q)[0] : lastBookInProgress();
+  if (!book) return q ? `I found no book matching "${q}" in your library.` : 'No book is open to start a reading session for.';
+  return startSessionForBook(book, nowMs);
+}
+window.startReadingSession = startReadingSession;
+function readingSessionElapsed(nowMs) {
+  if (!readingSession) return 0;
+  return readingSession.accumulatedMs + (readingSession.startedAt === null ? 0 : nowMs - readingSession.startedAt);
+}
+function getReadingTime(nowMs = Date.now()) {
+  if (!readingSession) return 'No reading session is active.';
+  const book = books.find(b => b.id === readingSession.bookId);
+  const name = book ? book.title : 'your book';
+  const paused = readingSession.startedAt === null ? ' The session is paused.' : '';
+  return `You have been reading ${name} for ${formatReadingTime(readingSessionElapsed(nowMs))}.${paused}`;
+}
+window.getReadingTime = getReadingTime;
+function endReadingSession(nowMs = Date.now()) {
+  if (!readingSession) return 'No reading session is active.';
+  const msg = getReadingTime(nowMs);
+  readingSession = null;
+  persistReadingSession();
+  return `${msg} Session ended.`;
+}
+window.endReadingSession = endReadingSession;
+// Pause the clock when the reader closes (or the library locks): the
+// accumulated time is kept and persisted, so reopening the same book
+// resumes the session instead of losing it.
+function pauseReadingSession(nowMs = Date.now()) {
+  if (!readingSession || readingSession.startedAt === null) return;
+  readingSession.accumulatedMs += nowMs - readingSession.startedAt;
+  readingSession.startedAt = null;
+  persistReadingSession();
+}
+window.pauseReadingSession = pauseReadingSession;
 
 // Mark a book as finished by voice. From Grok.
 function markAsFinished(query) {
@@ -1547,7 +1628,7 @@ async function bookSource(id) {
     close() { cache.clear(); }};
 }
 async function downloadBook(id) { if (busy) return; busy = true; try { const book = books.find(b => b.id === id); await downloadBlob(await bookBlob(id),book.filename); toast(book.sourceFormat ? (window.ThingsBookAndroid ? 'Choose where to save the converted EPUB. This copy is unencrypted.' : 'Converted EPUB downloaded. Keep this unencrypted copy somewhere private.') : window.ThingsBookAndroid ? 'Choose where to save your original. This copy is unencrypted.' : 'Original downloaded. Keep this unencrypted copy somewhere private.'); } catch { toast('Could not decrypt or save this book. Check free space and try again.'); } finally { busy = false; resetIdle(); } }
-async function readBook(id) { if (busy) return; busy = true; try { const book = books.find(b => b.id === id), blob = (book?.format === 'PDF' && await bookSource(id)) || await bookBlob(id); if (book.status === 'unread') await updateBook(id,{status:'reading'}); await closeReader(); $('detail-dialog').close(); if (!$('reader-dialog').open) $('reader-dialog').showModal(); await ThingsReader.open(book,blob,changes => updateBook(id,changes).then(next => { window.ThingsKosync?.saved(id,next); return next; })); if (!book.sourceFormat) window.ThingsKosync?.opened(book,blob); } catch(e) { const message=e.message || 'Could not open this book. Check its format or download the original.'; $('reader-message').textContent=message;const notice=el('p','reading-error',message);$('reader-content').replaceChildren(notice);$('reader-save-status').textContent='Book could not be opened';toast(message); } finally { busy = false; resetIdle(); } }
+async function readBook(id) { if (busy) return; busy = true; try { const book = books.find(b => b.id === id), blob = (book?.format === 'PDF' && await bookSource(id)) || await bookBlob(id); if (book.status === 'unread') await updateBook(id,{status:'reading'}); await closeReader(); $('detail-dialog').close(); if (!$('reader-dialog').open) $('reader-dialog').showModal(); await ThingsReader.open(book,blob,changes => updateBook(id,changes).then(next => { window.ThingsKosync?.saved(id,next); return next; })); startSessionForBook(book); if (!book.sourceFormat) window.ThingsKosync?.opened(book,blob); } catch(e) { const message=e.message || 'Could not open this book. Check its format or download the original.'; $('reader-message').textContent=message;const notice=el('p','reading-error',message);$('reader-content').replaceChildren(notice);$('reader-save-status').textContent='Book could not be opened';toast(message); } finally { busy = false; resetIdle(); } }
 async function prepareBackup() {
   if (busy || !key) return;
   busy = true;
@@ -1614,7 +1695,7 @@ async function init() {
   const addShelf = el('button','text-button','+ Create a new shelf'); addShelf.type = 'button'; addShelf.onclick = () => $('new-shelf').click(); $('shelf-select').after(addShelf);
   $('shelf-form').onsubmit = async e => { e.preventDefault(); if (busy) return; const name = $('shelf-name').value.trim(); if (!name) return; busy = true; try { await saveShelves([...shelves,{id:crypto.randomUUID(),name}]); $('shelf-dialog').close(); if ($('upload-dialog').open) fillShelves($('shelf-select'),shelves.at(-1).id); render(); toast('Your new shelf is ready.'); } catch(e) { $('shelf-error').textContent = storageError(e); } finally { busy = false; } };
   document.querySelectorAll('[data-close]').forEach(btn => btn.onclick = () => { if (busy) { toast('Please wait for the current save to finish.'); return; } btn.closest('dialog').close(); });
-  document.querySelectorAll('dialog').forEach(d => d.addEventListener('cancel',e => { if (busy) e.preventDefault(); })); $('reader-dialog').addEventListener('close',() => {if(!$('reader-dialog').open)closeReader().catch(() => toast('Reading position could not be saved.'));}); ThingsReader.init();
+  document.querySelectorAll('dialog').forEach(d => d.addEventListener('cancel',e => { if (busy) e.preventDefault(); })); $('reader-dialog').addEventListener('close',() => {if(!$('reader-dialog').open){pauseReadingSession();closeReader().catch(() => toast('Reading position could not be saved.'));}}); ThingsReader.init();
   const zone = $('drop-zone'); zone.onclick = () => openUpload(); zone.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openUpload(); } };
   for (const type of ['dragenter','dragover']) zone.addEventListener(type,e => { e.preventDefault(); zone.classList.add('dragover'); }); zone.ondragleave = () => zone.classList.remove('dragover'); zone.ondrop = e => { e.preventDefault(); zone.classList.remove('dragover'); openUpload(e.dataTransfer.files); };
   window.addEventListener('dragover',e => e.preventDefault()); window.addEventListener('drop',e => e.preventDefault());

@@ -20,7 +20,7 @@ for (const name of ['startReadAloud', 'setReadAloudRate', 'stopReadAloud', 'paus
 // Naming: resumeReading already opens the Continue reading book on main, so
 // the read-aloud pair is pauseReadAloud/resumeReadAloud, never pauseReading/
 // resumeReading; chapter jump is not landed (the reader has no gotoChapter).
-assert(!source.includes('window.pauseReading'), 'no stub pauseReading');
+assert(!source.includes('window.pauseReading = pauseReading;'), 'no stub pauseReading (window.pauseReadingSession is the real session pause)');
 assert(!source.includes('window.jumpToChapter'), 'no stub jumpToChapter');
 assert(source.includes('window.resumeReading = resumeReading;'), 'resumeReading still opens the book');
 
