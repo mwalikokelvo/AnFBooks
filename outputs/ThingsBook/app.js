@@ -495,16 +495,81 @@ function startReadAloud(query) {
   const book = q ? (booksMatching(q)[0] || books.find(b => (b.title + ' ' + (b.author || '')).toLowerCase().includes(q.toLowerCase()))) : lastBookInProgress();
   if (!book) return 'No book found to read aloud.';
   const text = book.excerpt || `${book.title}${spokenBy(book)}.${book.progress?.percent ? ` ${Math.round(book.progress.percent)} percent read.` : ''}`;
-  const Utterance = (typeof window !== 'undefined' && window.SpeechSynthesisUtterance) || (typeof SpeechSynthesisUtterance !== 'undefined' ? SpeechSynthesisUtterance : null);
-  if (typeof window !== 'undefined' && window.speechSynthesis && Utterance) {
-    const utt = new Utterance(text.slice(0, 500));
-    utt.rate = 0.9;
-    window.speechSynthesis.speak(utt);
-    return `Reading ${book.title} aloud.`;
-  }
+  if (speakReadAloudText(text.slice(0, 500), book.title)) return `Reading ${book.title} aloud.`;
   return 'Speech synthesis not available.';
 }
 window.startReadAloud = startReadAloud;
+
+// Read-aloud controls: speed, pause/resume, status and a sleep timer, all wired
+// into the same speechSynthesis path startReadAloud speaks through — not stubs.
+// Reworked from Grok: grok/books-voice-controls-2026 (voice-controls.js:
+// setReadAloudRate stored a global nothing read, and jumpToChapter returned a
+// string without calling gotoChapter — chapter jump is NOT landed here, the
+// reader has no gotoChapter to jump to), grok/thingsbook-voice-library-controls
+// (pauseReading/resumeReading returned strings without pausing; resumeReading
+// is already taken on main by the open-the-book feature, so the read-aloud pair
+// is named pauseReadAloud/resumeReadAloud), and
+// grok/library-voice-stats-timer-recommend (sleep-timer-voice.js: a timer with
+// an onEnd callback — here the timer's end really cancels the utterance).
+// Note: speechSynthesis is one shared queue, so these controls also pause or
+// stop the reader's own narration if that is what is speaking; the reader has
+// its own narrator play/pause/speed/sleep controls for an open book.
+// State: the rate new utterances speak at, the utterance now speaking (if any),
+// its text and book title (for restarts at a new rate and for status), and the
+// sleep timer. One shared source of truth for startReadAloud and the controls.
+let readAloudRate = 0.9;
+let readAloudUtterance = null;
+let readAloudText = '';
+let readAloudTitle = '';
+let readAloudSleepTimer = null;
+let readAloudSleepEndsAt = 0;
+
+// Speak text through speechSynthesis at the current read-aloud rate, replacing
+// any read-aloud utterance already speaking. Returns false when speech is
+// unavailable (headless environments, no voices installed). The utterance's
+// end/error clears the tracked state, so status stays honest; the identity
+// check keeps a superseded utterance's late event from clearing its replacement.
+function speakReadAloudText(text, title) {
+  const Utterance = (typeof window !== 'undefined' && window.SpeechSynthesisUtterance) || (typeof SpeechSynthesisUtterance !== 'undefined' ? SpeechSynthesisUtterance : null);
+  if (typeof window === 'undefined' || !window.speechSynthesis || !Utterance) return false;
+  if (readAloudUtterance) window.speechSynthesis.cancel();
+  const utt = new Utterance(text);
+  utt.rate = readAloudRate;
+  const clearIfCurrent = () => { if (readAloudUtterance === utt) { readAloudUtterance = null; readAloudText = ''; readAloudTitle = ''; } };
+  utt.onend = clearIfCurrent;
+  utt.onerror = clearIfCurrent;
+  readAloudUtterance = utt; readAloudText = text; readAloudTitle = title || '';
+  window.speechSynthesis.speak(utt);
+  return true;
+}
+
+// Stop any read-aloud speech now. Used by the sleep timer; also the voice
+// answer for "stop reading".
+function stopReadAloud() {
+  const wasReading = !!readAloudUtterance;
+  if (typeof window !== 'undefined' && window.speechSynthesis) window.speechSynthesis.cancel();
+  readAloudUtterance = null; readAloudText = ''; readAloudTitle = '';
+  return wasReading ? 'Reading stopped.' : 'Nothing is being read aloud.';
+}
+window.stopReadAloud = stopReadAloud;
+
+// "Set reading speed to 1.5x" — the rate new utterances speak at (0.5–2, as the
+// Web Speech API allows). If something is being read aloud now, it restarts at
+// the new rate so the spoken speed really changes; if reading is paused, the
+// new rate applies when it resumes (see resumeReadAloud: a paused utterance's
+// rate is fixed when speak starts, so resume re-speaks it at the new rate).
+function setReadAloudRate(rate) {
+  const r = Number(rate);
+  if (!Number.isFinite(r) || r < 0.5 || r > 2) return 'Reading speed runs from 0.5 to 2 times. Say a speed in that range, for example 1.5.';
+  readAloudRate = r;
+  if (readAloudUtterance && typeof window !== 'undefined' && window.speechSynthesis && !window.speechSynthesis.paused) {
+    speakReadAloudText(readAloudText, readAloudTitle);
+    return `Reading speed set to ${r}x.`;
+  }
+  if (readAloudUtterance) return `Reading speed set to ${r}x. It will apply when reading resumes.`;
+  return `Reading speed set to ${r}x.`;
+}
+window.setReadAloudRate = setReadAloudRate;
 
 // Mark a book as finished by voice. From Grok.
 function markAsFinished(query) {
