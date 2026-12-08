@@ -17,7 +17,7 @@ assert(start > 0 && end > start, 'staleBooks is in app.js');
 const from = source.indexOf('\nfunction booksMatching(');
 const to = source.indexOf('function scheduleLibrarySearch()');
 assert(from > 0 && to > from, 'the library answers are in app.js');
-const code = source.slice(from, to).replace(/window\.\w+ = \w+;/g, '')
+const code = source.slice(from, to).replace(/^window\.\w+ = \w+;$/gm, '') // strip whole-line window exports only, not assignments inside functions
   + source.slice(start, end);
 
 const now = 1732428000000; // 2024-11-24, pinned so day boundaries are exact
