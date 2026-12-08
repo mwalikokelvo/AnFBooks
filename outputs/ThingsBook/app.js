@@ -763,6 +763,52 @@ function unmarkFavorite(query) {
 }
 window.unmarkFavorite = unmarkFavorite;
 
+// "Find my note about spice" — search your reading notes and tags by voice.
+// From Grok (grok/library-voice-stats-notes-tags-2026-12, searchNotes): a
+// book matches when its reading note (book.notes) or any of its tags contains
+// the query, case-insensitive. Read-only; nothing is written.
+function searchNotes(query) {
+  const q = String(query || '').toLowerCase().trim();
+  if (!q) return 'Say what to search for in your notes.';
+  const hits = books.filter(b => (b.notes || '').toLowerCase().includes(q) || (b.tags || []).join(' ').toLowerCase().includes(q));
+  if (!hits.length) return `No notes or tags match "${String(query).trim()}".`;
+  const sample = hits.slice(0, 3).map(b => {
+    const note = (b.notes || '').trim();
+    return note ? `${b.title} (${note.slice(0, 60)}${note.length > 60 ? '…' : ''})` : b.title;
+  }).join('; ');
+  return `Found in ${plural(hits.length, 'book')}: ${sample}${hits.length > 3 ? `; and ${hits.length - 3} more` : ''}.`;
+}
+window.searchNotes = searchNotes;
+
+// "Read my highlights" / "find my highlight about spice" — search your saved
+// highlights and reading notes by voice. From Grok
+// (grok/library-voice-stats-highlights, searchHighlights), reworked: the pick
+// only searched book.notes, case-sensitively, and called the matches
+// highlights. The real highlights store does exist — book.highlights[] holds
+// the reader-saved passages ({id, location, paragraph, text, note, created}),
+// persisted through updateBook — so this searches highlight text and notes
+// first, and the book's reading note (book.notes) too, case-insensitive, and
+// says which kind each match is. Read-only; nothing is written.
+function searchHighlights(query) {
+  const q = String(query || '').toLowerCase().trim();
+  if (!q) return 'Say what to search for in your highlights and notes.';
+  const items = [];
+  for (const book of books) {
+    for (const h of (book.highlights || [])) {
+      const text = `${h.text || ''} ${h.note || ''}`.toLowerCase();
+      if (text.includes(q)) items.push({book, kind: 'highlight', snippet: (h.text || h.note || '').trim()});
+    }
+    if ((book.notes || '').toLowerCase().includes(q)) items.push({book, kind: 'note', snippet: book.notes.trim()});
+  }
+  if (!items.length) return `No highlights or notes match "${String(query).trim()}".`;
+  const sample = items.slice(0, 3).map(i => {
+    const snippet = i.snippet.slice(0, 60);
+    return `${i.book.title} (${i.kind}: "${snippet}${i.snippet.length > 60 ? '…' : ''}")`;
+  }).join('; ');
+  return `Found ${items.length} ${items.length === 1 ? 'match' : 'matches'} for "${String(query).trim()}": ${sample}${items.length > 3 ? `; and ${items.length - 3} more` : ''}.`;
+}
+window.searchHighlights = searchHighlights;
+
 // List books on a named shelf. From Grok.
 function booksOnShelf(shelfName) {
   const q = String(shelfName || '').trim();
