@@ -924,6 +924,39 @@ function booksFinishedLastWeek(nowMs = Date.now()) {
 }
 window.booksFinishedLastWeek = booksFinishedLastWeek;
 
+// "What books are in the Dune series?" in one sentence: up to three books
+// in the named series, in series order, with "and N more" when there are
+// more. Series matching mirrors seriesProgress (case-insensitive substring
+// on the real book.series field; an exact-name match wins, else the series
+// with the most books), so "Dune" answers for the Dune series even when
+// another series name contains the word. Order is the real
+// book.seriesNumber when the series has one (books without a number sort
+// last, most recently added first); a series with no numbers at all lists
+// most recently added first. Distinct from seriesProgress, which answers
+// how far along the series you are, not which books it holds.
+function booksBySeries(series) {
+  if (!books.length) return 'Your library is empty.';
+  const q = String(series || '').toLowerCase().trim();
+  if (!q) return 'Which series? Say a series name, for example Dune.';
+  const inSeries = books.filter(b => b.series && b.series.toLowerCase().includes(q));
+  if (!inSeries.length) return `I found no books in a series matching "${String(series).trim()}" in your library.`;
+  const groups = new Map();
+  for (const b of inSeries) { const key = b.series.toLowerCase(); if (!groups.has(key)) groups.set(key, []); groups.get(key).push(b); }
+  const picked = groups.get(q) || [...groups.values()].sort((a, b) => b.length - a.length)[0];
+  const name = picked[0].series;
+  const num = b => { const n = Number(b.seriesNumber); return Number.isFinite(n) ? n : null; };
+  const ordered = picked.slice().sort((a, b) => {
+    const na = num(a), nb = num(b);
+    if (na !== null && nb !== null) return na - nb;
+    if (na !== null) return -1;
+    if (nb !== null) return 1;
+    return (b.added || 0) - (a.added || 0);
+  });
+  const list = ordered.slice(0, 3).map(b => `${b.title}${num(b) !== null ? ' #' + b.seriesNumber : ''}${spokenBy(b)}`).join('; ');
+  return `The ${name} series has ${plural(ordered.length, 'book')}: ${list}${ordered.length > 3 ? `; and ${ordered.length - 3} more` : ''}.`;
+}
+window.booksBySeries = booksBySeries;
+
 // "How many pages did I read this month?" in one sentence: total pages
 // read in the current local calendar month, from the real book.pages.
 // The rule, stated plainly: a book finished this month (same finish-date
