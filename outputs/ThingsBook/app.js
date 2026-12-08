@@ -854,6 +854,23 @@ function booksFinishedThisYear(nowMs = Date.now()) {
 }
 window.booksFinishedThisYear = booksFinishedThisYear;
 
+// "What are my best books?" in one sentence: up to three highest-rated books,
+// best rated first, ties by most recently read. Ratings are the real
+// book.rating field, 1–5 stars; the rating editor offers 0 ("Not rated") to 5,
+// so 0 or absent means unrated and never ranks. Distinct from
+// booksRatedAtLeast, which lists books at or above a caller-chosen minimum
+// instead of the top of the library, and from unratedBooks, which lists the
+// opposite end.
+function topRatedBooks() {
+  if (!books.length) return 'Your library is empty.';
+  const rated = books.filter(b => (b.rating || 0) >= 1)
+    .sort((a, b) => (b.rating || 0) - (a.rating || 0) || (b.lastRead || 0) - (a.lastRead || 0) || (b.added || 0) - (a.added || 0));
+  if (!rated.length) return 'You have no rated books yet.';
+  const list = rated.slice(0, 3).map(b => `${b.title}${spokenBy(b)}, ${b.rating} stars`).join('; ');
+  return `Your top rated ${plural(rated.length, 'book')}: ${list}${rated.length > 3 ? `; and ${rated.length - 3} more` : ''}.`;
+}
+window.topRatedBooks = topRatedBooks;
+
 // "How much of my library have I finished?" in one sentence: total books,
 // finished and unfinished counts, and the finished percentage. Distinct
 // from librarySummary, which gives counts by status and the average
