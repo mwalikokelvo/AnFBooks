@@ -814,6 +814,22 @@ function libraryCompletion() {
 }
 window.libraryCompletion = libraryCompletion;
 
+// "Which books haven't I rated yet?" in one sentence: up to three unrated
+// books, most recently read first. Written fresh for this cycle: the
+// planned listBooksByAuthor is NOT landed — booksByAuthor already answers
+// "what books do I have by X" on the real book.author field, so a second
+// function with the same purpose would be a duplicate. This lists by the
+// real book.rating field instead: books carry a 1–5 star rating, and an
+// unrated book is one with no rating at all.
+function unratedBooks() {
+  const unrated = books.filter(b => !(b.rating || 0))
+    .sort((a, b) => (b.lastRead || 0) - (a.lastRead || 0) || (b.added || 0) - (a.added || 0));
+  if (!unrated.length) return books.length ? 'Every book in your library is rated.' : 'Your library is empty.';
+  const list = unrated.slice(0, 3).map(b => `${b.title}${spokenBy(b)}`).join('; ');
+  return `You have ${plural(unrated.length, 'unrated book')}: ${list}${unrated.length > 3 ? `; and ${unrated.length - 3} more` : ''}.`;
+}
+window.unratedBooks = unratedBooks;
+
 // "What should I read next?" in one sentence: the book on the Continue reading card, else the furthest-read
 // unfinished book with no read date (restored or synced), else the best rated, then most recently added, book you
 // have not opened yet. From Grok.
