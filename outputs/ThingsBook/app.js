@@ -797,6 +797,23 @@ function booksFinishedThisMonth(nowMs = Date.now()) {
 }
 window.booksFinishedThisMonth = booksFinishedThisMonth;
 
+// "How much of my library have I finished?" in one sentence: total books,
+// finished and unfinished counts, and the finished percentage. Distinct
+// from librarySummary, which gives counts by status and the average
+// progress but no finished percentage, and from readingStats, which counts
+// finished this week/month but not the share of the whole library.
+// Finished means status finished or 100 percent, as in readingStats.
+function libraryCompletion() {
+  if (!books.length) return 'Your library is empty.';
+  const isFinished = b => b.status === 'finished' || (b.progress?.percent || 0) >= 100;
+  const finished = books.filter(isFinished).length;
+  const unfinished = books.length - finished;
+  if (!unfinished) return `You have finished all ${plural(books.length, 'book')} in your library — 100 percent complete.`;
+  const pct = Math.round(finished / books.length * 100);
+  return `You have finished ${finished} of ${plural(books.length, 'book')} in your library — ${pct} percent complete, with ${plural(unfinished, 'unfinished book')} to go.`;
+}
+window.libraryCompletion = libraryCompletion;
+
 // "What should I read next?" in one sentence: the book on the Continue reading card, else the furthest-read
 // unfinished book with no read date (restored or synced), else the best rated, then most recently added, book you
 // have not opened yet. From Grok.
