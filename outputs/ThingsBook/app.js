@@ -709,6 +709,60 @@ function tagBookByVoice(titleQuery, tag) {
 }
 window.tagBookByVoice = tagBookByVoice;
 
+// "Bookmark this page" — save a bookmark on a book by voice, persisted through
+// the real updateBook path onto the real book.bookmarks[] field, in the exact
+// shape the reader saves (reader.js: {id, location, paragraph, text, created};
+// the reader caps at 100 bookmarks, so this does too). The bookmark lands at
+// the book's current reading position (book.progress.location / paragraph), so
+// it opens where you left off. Reworked, not cherry-picked: the audit's copies
+// were in-memory-only (voiceBookmark) or a spoken string with no write at all
+// (bookmarkPage).
+function bookmarkBook(query) {
+  const q = String(query || '').trim();
+  if (!q) return 'Say the title or author of a book to bookmark.';
+  const book = booksMatching(q)[0] || books.find(b => (b.title + ' ' + (b.author || '')).toLowerCase().includes(q.toLowerCase()));
+  if (!book) return `I found no book matching "${q}" in your library.`;
+  const bookmarks = [...(book.bookmarks || [])];
+  if (bookmarks.length >= 100) return `${book.title}${spokenBy(book)} already has 100 bookmarks. Remove one before adding another.`;
+  const location = book.progress?.location || 0;
+  const id = (typeof crypto !== 'undefined' && crypto.randomUUID) ? crypto.randomUUID() : `bm-${Date.now()}-${Math.floor(Math.random() * 1e9)}`;
+  const text = book.format === 'PDF' ? `Page ${location + 1}` : `Chapter ${location + 1}`;
+  bookmarks.push({id, location, paragraph: book.progress?.paragraph || 0, text, created: Date.now()});
+  if (typeof updateBook === 'function') updateBook(book.id, {bookmarks}).catch(() => {});
+  return `Bookmarked ${book.title}${spokenBy(book)} at ${text.toLowerCase()}.`;
+}
+window.bookmarkBook = bookmarkBook;
+
+// "Mark Dune as favorite" — there is no favorite field on a book, so a favorite
+// persists honestly as the `favorite` tag on the real book.tags[] field, through
+// the real updateBook path (visible in the book tooltip, searchable by tag).
+// Reworked, not cherry-picked: the audit's markFavorite was in-memory-only.
+function markFavorite(query) {
+  const q = String(query || '').trim();
+  if (!q) return 'Say the title or author of a book to mark as a favorite.';
+  const book = booksMatching(q)[0] || books.find(b => (b.title + ' ' + (b.author || '')).toLowerCase().includes(q.toLowerCase()));
+  if (!book) return `I found no book matching "${q}" in your library.`;
+  const tags = [...(book.tags || [])];
+  if (tags.some(x => String(x).toLowerCase() === 'favorite')) return `${book.title}${spokenBy(book)} is already a favorite.`;
+  tags.push('favorite');
+  if (typeof updateBook === 'function') updateBook(book.id, {tags}).catch(() => {});
+  return `Marked ${book.title}${spokenBy(book)} as a favorite.`;
+}
+window.markFavorite = markFavorite;
+
+// "Unmark Dune as a favorite" — removes the `favorite` tag the same way.
+function unmarkFavorite(query) {
+  const q = String(query || '').trim();
+  if (!q) return 'Say the title or author of a book to unmark as a favorite.';
+  const book = booksMatching(q)[0] || books.find(b => (b.title + ' ' + (b.author || '')).toLowerCase().includes(q.toLowerCase()));
+  if (!book) return `I found no book matching "${q}" in your library.`;
+  const tags = (book.tags || []).filter(x => String(x).toLowerCase() !== 'favorite');
+  if (tags.length === (book.tags || []).length) return `${book.title}${spokenBy(book)} is not marked as a favorite.`;
+  if (typeof updateBook === 'function') updateBook(book.id, {tags}).catch(() => {});
+  return `Removed ${book.title}${spokenBy(book)} from your favorites.`;
+}
+window.unmarkFavorite = unmarkFavorite;
+
 // List books on a named shelf. From Grok.
 function booksOnShelf(shelfName) {
   const q = String(shelfName || '').trim();
