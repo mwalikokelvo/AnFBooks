@@ -339,13 +339,15 @@ window.estimatedTimeLeft = estimatedTimeLeft;
 // and this month, average progress, total pages. From Grok (canonical pick:
 // grok/library-style-voice-features, commit 78ec55a, readingStats hunk only,
 // completed with week/month counts and average progress).
+// nowMs is the reference "now" (default Date.now()); tests pass a pinned value
+// so week/month boundaries are exact.
 function readingStats(nowMs = Date.now()) {
   if (!books.length) return 'Your library is empty.';
   const isFinished = b => b.status === 'finished' || (b.progress?.percent || 0) >= 100;
   // Finish date: finishedAt when stamped (exact), else lastRead (legacy proxy —
   // exact once finishedAt is stamped; see updateBook).
   const finishDate = b => b.finishedAt || b.lastRead;
-  const finishedSince = since => books.filter(b => isFinished(b) && finishDate(b) && finishDate(b) >= since).length;
+  const finishedSince = since => books.filter(b => { const d = finishDate(b); return isFinished(b) && d && d >= since; }).length;
   const monthStart = () => { const d = new Date(nowMs); d.setDate(1); d.setHours(0, 0, 0, 0); return d.getTime(); };
   const finished = books.filter(isFinished).length;
   const inProgress = books.filter(b => b.lastRead && !isFinished(b)).length;
@@ -363,7 +365,7 @@ function readingStatsByTag(tag) {
   const n = (tag || '').toLowerCase().trim();
   if (!n) return 'Tell me a tag to look up.';
   const tagged = books.filter(b => (b.tags || []).some(t => String(t).toLowerCase() === n));
-  if (!tagged.length) return `No books tagged ${tag}.`;
+  if (!tagged.length) return `No books tagged ${n}.`;
   const isFinished = b => b.status === 'finished' || (b.progress?.percent || 0) >= 100;
   const finished = tagged.filter(isFinished).length;
   const inProgress = tagged.filter(b => b.lastRead && !isFinished(b)).length;
@@ -467,10 +469,10 @@ function markAsFinished(query) {
   if (!q) return 'Say the title or author of a book to mark as finished.';
   const book = booksMatching(q)[0] || books.find(b => (b.title + ' ' + (b.author || '')).toLowerCase().includes(q.toLowerCase()));
   if (!book) return `I found no book matching "${q}" in your library.`;
-  book.status = 'finished';
-  if (!book.progress) book.progress = {};
-  book.progress.percent = 100;
-  if (typeof updateBook === 'function') updateBook(book.id, {status: 'finished', progress: book.progress}).catch(() => {});
+  // Pass the finish in the patch only — do not mutate status/progress in place,
+  // or updateBook can no longer tell a genuine finish from a later edit of a
+  // book that is already finished (see the finishedAt guard there).
+  if (typeof updateBook === 'function') updateBook(book.id, {status: 'finished', progress: {...(book.progress || {}), percent: 100}}).catch(() => {});
   return `${book.title}${spokenBy(book)} marked as finished.`;
 }
 window.markAsFinished = markAsFinished;
@@ -691,9 +693,10 @@ async function upload(event) {
 }
 async function makeCover(file){if(!['image/jpeg','image/png','image/webp'].includes(file.type)||file.size>10*1024*1024)throw new Error('Choose a JPEG, PNG or WebP image under 10 MB.');const image=await createImageBitmap(file);try{if(!image.width||!image.height||image.width*image.height>50000000)throw new Error('Choose a smaller cover image.');const canvas=document.createElement('canvas');const scale=Math.min(1,720/Math.max(image.width,image.height));canvas.width=Math.max(1,Math.round(image.width*scale));canvas.height=Math.max(1,Math.round(image.height*scale));canvas.getContext('2d').drawImage(image,0,0,canvas.width,canvas.height);return canvas.toDataURL('image/jpeg',.82);}finally{image.close();}}
 // Stamp finishedAt the first time a book becomes finished, so week/month stats are exact.
-// The guard is the missing stamp, not the old status: markAsFinished mutates status
-// before calling here, so the old status is already 'finished' on that path.
-async function updateBook(id, changes) { const vaultKey = key; const task = metadataQueue.catch(() => {}).then(async () => { if (!vaultKey || key !== vaultKey) throw new Error('The library is locked'); const book = books.find(b => b.id === id), record = await getRecord(id); if (!book || !record) throw new Error('Book not found'); const patch=typeof changes==='function'?changes(book):changes;const next = {...book,...patch};if(patch.progress?.percent===100)next.status="finished";if(next.status==="finished"&&!next.finishedAt)next.finishedAt=Date.now(); record.meta = await seal(encoder.encode(JSON.stringify(next)),vaultKey); await transaction(['books'], tx => tx.objectStore('books').put(record)); if (key === vaultKey) { books = books.map(b => b.id === id ? next : b); refreshLibrary(); } return next; }); metadataQueue = task.catch(() => {}); return task; }
+// Guard on the old status: a book that is already finished and only gets edited or
+// moved later must not be re-stamped with today's date (that would falsely count it
+// as finished this week / this month).
+async function updateBook(id, changes) { const vaultKey = key; const task = metadataQueue.catch(() => {}).then(async () => { if (!vaultKey || key !== vaultKey) throw new Error('The library is locked'); const book = books.find(b => b.id === id), record = await getRecord(id); if (!book || !record) throw new Error('Book not found'); const patch=typeof changes==='function'?changes(book):changes;const next = {...book,...patch};if(patch.progress?.percent===100)next.status="finished";if(next.status==="finished"&&book.status!=="finished"&&!next.finishedAt)next.finishedAt=Date.now(); record.meta = await seal(encoder.encode(JSON.stringify(next)),vaultKey); await transaction(['books'], tx => tx.objectStore('books').put(record)); if (key === vaultKey) { books = books.map(b => b.id === id ? next : b); refreshLibrary(); } return next; }); metadataQueue = task.catch(() => {}); return task; }
 // fromReader: opened with "Book details" inside the reader; edit only (no open, download or remove).
 function showDetail(id, fromReader = false) {
   activeBook = id; const book = books.find(b => b.id === id); if (!book) return;

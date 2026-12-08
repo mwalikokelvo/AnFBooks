@@ -98,8 +98,67 @@ assert.equal(
   askTag(tagged, 'history'),
   '1 book tagged history: 0 finished, 0 in progress, about 0 pages total.'
 );
-assert.equal(askTag(tagged, 'Romance'), 'No books tagged Romance.');
+assert.equal(askTag(tagged, 'Romance'), 'No books tagged romance.');
 assert.equal(askTag(tagged, ''), 'Tell me a tag to look up.');
 assert.equal(askTag([], 'sci-fi'), 'No books tagged sci-fi.');
+
+// --- finishedAt stamp guard: updateBook stamps ONLY when a book BECOMES finished ---
+// Extract the real updateBook from app.js (same vm pattern as above) and run it
+// against stubbed vault functions, so the guard itself is under test, not a copy.
+const updateStart = source.indexOf('async function updateBook');
+const updateEnd = source.indexOf('\n', updateStart);
+assert(updateStart > 0 && updateEnd > updateStart, 'updateBook is in app.js');
+const updateCode = source.slice(updateStart, updateEnd);
+
+const runUpdate = async (initialBooks, id, changes) => {
+  const context = {
+    window: {},
+    books: initialBooks,
+    key: 'k',
+    metadataQueue: Promise.resolve(),
+    getRecord: async () => ({ meta: null }),
+    seal: async () => new Uint8Array(0),
+    encoder: { encode: s => s },
+    transaction: async (_stores, fn) => fn({ objectStore: () => ({ put: async () => {} }) }),
+    refreshLibrary: () => {},
+  };
+  vm.createContext(context);
+  vm.runInContext(updateCode, context);
+  return vm.runInContext(`updateBook(${JSON.stringify(id)}, ${JSON.stringify(changes)})`, context);
+};
+
+(async () => {
+  // 1. Legacy finished book edited later: must NOT be stamped.
+  const edited = await runUpdate(
+    [{ id: '1', title: 'Old', status: 'finished', progress: { percent: 100 } }],
+    '1', { title: 'Old (revised)' });
+  assert.equal(edited.finishedAt, undefined, 'edit on a legacy finished book must not stamp finishedAt');
+
+  // 1b. Legacy finished book moved to another shelf: must NOT be stamped.
+  const moved = await runUpdate(
+    [{ id: '1', title: 'Old', status: 'finished', progress: { percent: 100 } }],
+    '1', { shelfId: 's2' });
+  assert.equal(moved.finishedAt, undefined, 'shelf move on a legacy finished book must not stamp finishedAt');
+
+  // 2. Genuine finish via status patch (the markAsFinished path): MUST be stamped.
+  const finished = await runUpdate(
+    [{ id: '2', title: 'New', status: 'reading', progress: { percent: 60 } }],
+    '2', { status: 'finished', progress: { percent: 100 } });
+  assert.equal(typeof finished.finishedAt, 'number', 'genuine finish must stamp finishedAt');
+
+  // 3. Genuine finish via 100 percent progress only (status derived): MUST be stamped.
+  const viaProgress = await runUpdate(
+    [{ id: '3', title: 'P', status: 'reading', progress: { percent: 60 } }],
+    '3', { progress: { percent: 100 } });
+  assert.equal(typeof viaProgress.finishedAt, 'number', 'finish via 100 percent must stamp finishedAt');
+
+  // 4. An already-stamped book keeps its original stamp on later edits.
+  const stamped = await runUpdate(
+    [{ id: '4', title: 'S', status: 'finished', progress: { percent: 100 }, finishedAt: 1000 }],
+    '4', { title: 'S2' });
+  assert.equal(stamped.finishedAt, 1000, 'existing finishedAt must be preserved');
+
+  console.log('library-reading-stats finishedAt stamp test passed');
+})().catch(e => { console.error(e); process.exit(1); });
 
 console.log('library-reading-stats test passed');
