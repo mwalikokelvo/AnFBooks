@@ -612,6 +612,35 @@ function readAloudStatus() {
 }
 window.readAloudStatus = readAloudStatus;
 
+// "Stop after 20 minutes" — from grok/library-voice-stats-timer-recommend
+// (sleep-timer-voice.js: setReadAloudSleepTimer/cancelSleepTimer with an
+// onEnd callback that did nothing on its own). Here the timer's end really
+// stops speech: it cancels the read-aloud utterance, so reading stops even
+// mid-excerpt — including while paused. Replacing a running timer replaces
+// it; the timer survives starting a new book, so "stop after 20 minutes"
+// still stops that book. The timer fires only while this read-aloud is
+// running, so it never silences the reader's own narration unprompted.
+function setReadAloudSleepTimer(minutes) {
+  const mins = Number(minutes);
+  if (!Number.isFinite(mins) || mins <= 0) return 'Say how many minutes until reading should stop, for example 20.';
+  if (readAloudSleepTimer) clearTimeout(readAloudSleepTimer);
+  readAloudSleepEndsAt = Date.now() + mins * 60000;
+  readAloudSleepTimer = setTimeout(() => {
+    readAloudSleepTimer = null; readAloudSleepEndsAt = 0;
+    if (readAloudUtterance) stopReadAloud();
+  }, mins * 60000);
+  return `Reading will stop in ${mins} ${mins === 1 ? 'minute' : 'minutes'}.`;
+}
+window.setReadAloudSleepTimer = setReadAloudSleepTimer;
+
+function cancelReadAloudSleepTimer() {
+  if (!readAloudSleepTimer) return 'No sleep timer is set.';
+  clearTimeout(readAloudSleepTimer);
+  readAloudSleepTimer = null; readAloudSleepEndsAt = 0;
+  return 'Sleep timer cancelled.';
+}
+window.cancelReadAloudSleepTimer = cancelReadAloudSleepTimer;
+
 // Mark a book as finished by voice. From Grok.
 function markAsFinished(query) {
   const q = String(query || '').trim();

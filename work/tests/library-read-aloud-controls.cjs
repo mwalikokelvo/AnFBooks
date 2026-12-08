@@ -14,7 +14,7 @@ const slice = (fromStart, toStart) => {
   assert(from > 0 && to > from, `${fromStart} .. ${toStart} is in app.js`);
   return source.slice(from, to);
 };
-for (const name of ['startReadAloud', 'setReadAloudRate', 'stopReadAloud', 'pauseReadAloud', 'resumeReadAloud', 'readAloudStatus']) {
+for (const name of ['startReadAloud', 'setReadAloudRate', 'stopReadAloud', 'pauseReadAloud', 'resumeReadAloud', 'readAloudStatus', 'setReadAloudSleepTimer', 'cancelReadAloudSleepTimer']) {
   assert(source.includes(`window.${name} = ${name};`), `window.${name} is exported`);
 }
 // Naming: resumeReading already opens the Continue reading book on main, so
@@ -47,7 +47,7 @@ function makeRunner(books, withSpeech = true) {
     pause() { calls.push('pause'); this.paused = true; },
     resume() { calls.push('resume'); this.paused = false; },
   };
-  const context = {books, window: withSpeech ? {speechSynthesis: synth, SpeechSynthesisUtterance: StubUtterance} : {}};
+  const context = {books, window: withSpeech ? {speechSynthesis: synth, SpeechSynthesisUtterance: StubUtterance} : {}, setTimeout, clearTimeout};
   if (withSpeech) context.SpeechSynthesisUtterance = StubUtterance;
   vm.createContext(context);
   vm.runInContext(code, context);
@@ -144,4 +144,52 @@ assert.equal(p3.call('readAloudStatus()'), 'Speech synthesis is not available.')
 assert.equal(makeRunner([]).call('startReadAloud()'), 'No book found to read aloud.');
 assert.equal(makeRunner(library).call('startReadAloud("xyzzy")'), 'No book found to read aloud.');
 
-console.log('library read-aloud controls checks passed.');
+const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+(async () => {
+  // --- Sleep timer: set, cancel, and a firing timer that really stops speech. ---
+  const t1 = makeRunner(library);
+  assert.equal(t1.call('cancelReadAloudSleepTimer()'), 'No sleep timer is set.');
+  for (const bad of ['setReadAloudSleepTimer(0)', 'setReadAloudSleepTimer(-5)', 'setReadAloudSleepTimer("soon")', 'setReadAloudSleepTimer()']) {
+    assert.equal(t1.call(bad), 'Say how many minutes until reading should stop, for example 20.');
+  }
+  assert.equal(t1.call('startReadAloud("Dune Messiah")'), 'Reading Dune Messiah aloud.');
+  assert.equal(t1.call('setReadAloudSleepTimer(20)'), 'Reading will stop in 20 minutes.');
+  assert.equal(t1.call('readAloudStatus()'), 'Reading Dune Messiah aloud at 0.9x speed. Sleep timer stops it in about 20 minutes.');
+  assert.equal(t1.call('setReadAloudSleepTimer(1)'), 'Reading will stop in 1 minute.');
+  assert.equal(t1.call('cancelReadAloudSleepTimer()'), 'Sleep timer cancelled.');
+  assert.equal(t1.call('readAloudStatus()'), 'Reading Dune Messiah aloud at 0.9x speed.');
+  assert.equal(t1.call('cancelReadAloudSleepTimer()'), 'No sleep timer is set.');
+
+  // A firing timer cancels the utterance: reading really stops.
+  const t2 = makeRunner(library);
+  assert.equal(t2.call('startReadAloud("dune")'), 'Reading Dune aloud.');
+  assert.equal(t2.call('setReadAloudSleepTimer(0.001)'), 'Reading will stop in 0.001 minutes.');
+  await sleep(200);
+  assert(t2.calls.includes('cancel'), 'the timer cancelled speech when it fired');
+  assert.equal(t2.call('readAloudStatus()'), 'Nothing is being read aloud.');
+  assert.equal(t2.call('cancelReadAloudSleepTimer()'), 'No sleep timer is set.');
+
+  // A firing timer stops paused reading too.
+  const t3 = makeRunner(library);
+  assert.equal(t3.call('startReadAloud("dune")'), 'Reading Dune aloud.');
+  assert.equal(t3.call('pauseReadAloud()'), 'Reading paused.');
+  assert.equal(t3.call('setReadAloudSleepTimer(0.001)'), 'Reading will stop in 0.001 minutes.');
+  await sleep(200);
+  assert(t3.calls.includes('cancel'), 'the timer cancelled paused speech when it fired');
+  assert.equal(t3.call('readAloudStatus()'), 'Nothing is being read aloud.');
+
+  // Setting a new timer replaces the old one, and the timer survives
+  // starting a new book: it still stops the new book when it fires.
+  const t4 = makeRunner(library);
+  assert.equal(t4.call('setReadAloudSleepTimer(30)'), 'Reading will stop in 30 minutes.');
+  assert.equal(t4.call('startReadAloud("Dune Messiah")'), 'Reading Dune Messiah aloud.');
+  assert.equal(t4.call('setReadAloudSleepTimer(0.001)'), 'Reading will stop in 0.001 minutes.');
+  assert.equal(t4.call('startReadAloud("dune")'), 'Reading Dune aloud.');
+  await sleep(200);
+  assert(t4.calls.includes('cancel'), 'the replacement timer stopped the new book when it fired');
+  assert.equal(t4.call('readAloudStatus()'), 'Nothing is being read aloud.');
+  assert.equal(t4.call('cancelReadAloudSleepTimer()'), 'No sleep timer is set.', 'the 30-minute timer was replaced, not left pending');
+
+  console.log('library read-aloud controls checks passed.');
+})().catch(e => { console.error(e); process.exit(1); });
