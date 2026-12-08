@@ -1,5 +1,15 @@
 # AnF Books handoff
 
+## 2026-12-08 — Cycle 24: library-stats voice answers (Kevo, branch `kevo/recover-library-stats-2`)
+
+- Three new library voice answers in `outputs/ThingsBook/app.js`, each wired as a `window.*` function in the library-answers block alongside the others, with a test in `work/tests/` and one CHANGELOG line each under `## Unreleased`:
+  - `window.booksFinishedThisMonth(nowMs)` — count + titles of books finished in the current calendar month (the user's local calendar month), most recently finished first, from the real finish date (`finishedAt` when stamped, else `lastRead` — the same proxy `readingStats` uses). Distinct from `readingStats`, which only counts them.
+  - `window.libraryCompletion()` — total books, finished and unfinished counts, and the finished percentage (finished means status finished or 100 percent, as in `readingStats`). Distinct from `librarySummary`, which gives counts by status and average progress but no finished percentage.
+  - `window.unratedBooks()` — up to 3 books with no rating at all on the real `book.rating` field, most recently read first. Substitute for the planned `listBooksByAuthor` (see below).
+- Verify-first substitution: `listBooksByAuthor` was NOT built — `booksByAuthor(authorQuery)` already exists on main (`outputs/ThingsBook/app.js:1389`, landed in 1.17.0) and already answers "what books do I have by X" on the real `book.author` field, so a second function with the same purpose would be a duplicate (AGENTS.md landing checklist item 2). `unratedBooks` is the substitute in the same spirit (list books by a real field, honest no-match). `booksFinishedThisMonth` and `libraryCompletion` were confirmed absent from main before building (grep at `14f0f8b`).
+- Known limits: a finished book with neither a `finishedAt` nor a `lastRead` date cannot be placed in a month, so `booksFinishedThisMonth` does not count it; the month is the user's local calendar month (same `monthStart()` as `readingStats`).
+- Verification: `node work/run-tests.cjs` 56 passed, 0 failed, 48 skipped (base at `14f0f8b` was 53/0/48); all three new tests fail against base `app.js` (negative control). Not merged — left for the coordinator.
+
 ## 2026-12-08 — Cycle 22: discover-more voice answers (Kevo, branch `kevo/recover-discover-more`)
 
 - Three new library voice answers in `outputs/ThingsBook/app.js`, each wired as a `window.*` function in the library-answers block alongside the others, with a test in `work/tests/` and one CHANGELOG line each under `## Unreleased`:
