@@ -338,6 +338,29 @@ function recommendBookFromLibrary() {
 }
 window.recommendBookFromLibrary = recommendBookFromLibrary;
 
+// "Something quick to read" in one sentence: the shortest unfinished book
+// with a real page count, under maxPages (default 150), shortest first, best
+// rated breaking ties, with its page count and the time it takes at the
+// library's 1.5 minutes a page. From Grok (canonical pick:
+// grok/library-stats-short-recs-bookmarks, recommendShortBook — reworked:
+// the pick also matched books with no page count at all and read an invented
+// book.pageCount field; books here store only book.pages, and a book with no
+// page count is not "short", it is unknown, so it is not a candidate).
+// Distinct from recommendBookFromLibrary, which picks the best rated or
+// tagged book, not the shortest.
+function recommendShortBook(maxPages = 150) {
+  const max = Number(maxPages);
+  const limit = Number.isFinite(max) && max > 0 ? max : 150;
+  const candidates = books.filter(b => b.status !== 'finished' && (b.progress?.percent || 0) < 100 && Number.isFinite(b.pages) && b.pages > 0 && b.pages <= limit)
+    .sort((a, b) => a.pages - b.pages || (b.rating || 0) - (a.rating || 0));
+  const pick = candidates[0];
+  if (!pick) return books.length ? `I could not find an unfinished book under ${limit} pages with a known page count.` : 'Your library is empty.';
+  const minutes = readingMinutesLeft(pick);
+  const spoken = minutes ? [Math.floor(minutes / 60) && plural(Math.floor(minutes / 60), 'hour'), minutes % 60 && plural(minutes % 60, 'minute')].filter(Boolean).join(' ') : '';
+  return `How about ${pick.title}${spokenBy(pick)}? It is ${pick.pages} pages${spoken ? `, about ${spoken} to finish` : ''}.`;
+}
+window.recommendShortBook = recommendShortBook;
+
 // The book a spoken query names: an exact title first, else a title, author or series containing it,
 // the most recently read first. Used by the voice and script answers below.
 function booksMatching(query) {

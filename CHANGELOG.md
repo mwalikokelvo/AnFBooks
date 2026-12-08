@@ -18,6 +18,7 @@
 - Vendor 14 agent skills from agenticskills.io into `build-loop/` (superpowers, Sentry, Vercel, Google rust-skills) with a per-partner install sheet; fix the updater's repo-basename clone collision (anthropics/skills vs getsentry/skills).
 - `window.recentReadingRecap(limit)` answers "what have I read recently?": the last few books with a read date, most recently read first, each with its progress and a relative day label (today, yesterday, N days ago). From Grok (canonical pick: `grok/recent-reading-assistant`, `recentReadingSummary` — a standalone module, never wired in; reworked onto the real `books` array and the file's voice-answer style).
 - `window.randomUnfinishedBook()` answers "surprise me": a genuinely random unfinished book, a different pick on different calls — finished books are never picked. From Grok (canonical pick: `grok/random-unfinished-book`, landed as written).
+- `window.recommendShortBook(maxPages)` answers "something quick to read": the shortest unfinished book with a real page count, under `maxPages` (default 150), shortest first, best rated breaking ties, with its page count and the time it takes at the library's 1.5 minutes a page. From Grok (canonical pick: `grok/library-stats-short-recs-bookmarks`, `recommendShortBook` — reworked: the pick also matched books with no page count and read an invented `book.pageCount` field; books store only `book.pages`, and a book with no page count is unknown, not short).
 
 ## 1.17.0 — 2026-12-07
 
