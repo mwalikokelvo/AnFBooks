@@ -518,17 +518,15 @@ function seriesProgress(query) {
 }
 window.seriesProgress = seriesProgress;
 
-// "Who do I read most?" in one sentence: the author with the most finished
-// books. From Grok (canonical pick: grok/library-voice-style-2026,
-// mostReadAuthor — reworked: the pick scored authors by summed progress
-// fractions plus 1 per finished book, so a half-read shelf could outrank
-// the author with the most finished books; this counts finished books).
-// Rule: most finished books wins; ties break by most books total, then by
-// most recently finished. Books by 'Unknown author' never count, and an
-// author is only named from the real book.author field.
-// Distinct from booksByAuthor, which lists books for a named author.
-function mostReadAuthor() {
-  if (!books.length) return 'Your library is empty.';
+// The most-read author, as a record: the author with the most finished
+// books (ties: most books total, then most recently finished), on the real
+// book.author field. Shared by mostReadAuthor (the sentence) and
+// recommendFromTopAuthor (which needs the author, not the sentence), so
+// the ranking is defined once, not copied. Returns null when there is no
+// most-read author (empty library, or no finished books). Books by
+// 'Unknown author' never count.
+function topAuthor() {
+  if (!books.length) return null;
   const isFinished = b => b.status === 'finished' || (b.progress?.percent || 0) >= 100;
   const finishDate = b => b.finishedAt || b.lastRead || 0;
   const byAuthor = new Map();
@@ -543,11 +541,49 @@ function mostReadAuthor() {
   const ranked = [...byAuthor.entries()].filter(([, row]) => row.finished > 0)
     .sort((a, b) => b[1].finished - a[1].finished || b[1].total - a[1].total || b[1].lastFinished - a[1].lastFinished);
   const top = ranked[0];
+  return top ? { author: top[0], finished: top[1].finished, total: top[1].total, lastFinished: top[1].lastFinished } : null;
+}
+
+// "Who do I read most?" in one sentence: the author with the most finished
+// books. From Grok (canonical pick: grok/library-voice-style-2026,
+// mostReadAuthor — reworked: the pick scored authors by summed progress
+// fractions plus 1 per finished book, so a half-read shelf could outrank
+// the author with the most finished books; this counts finished books).
+// Rule: most finished books wins; ties break by most books total, then by
+// most recently finished. Books by 'Unknown author' never count, and an
+// author is only named from the real book.author field.
+// Distinct from booksByAuthor, which lists books for a named author.
+function mostReadAuthor() {
+  if (!books.length) return 'Your library is empty.';
+  const top = topAuthor();
   if (!top) return 'You have not finished any books yet, so there is no most-read author.';
-  const [author, row] = top;
-  return `You have read the most by ${author} — ${plural(row.finished, 'finished book')} of the ${plural(row.total, 'book')} by ${author} in your library.`;
+  return `You have read the most by ${top.author} — ${plural(top.finished, 'finished book')} of the ${plural(top.total, 'book')} by ${top.author} in your library.`;
 }
 window.mostReadAuthor = mostReadAuthor;
+
+// "What should I read next by my favourite author?" in one sentence: the
+// next unread book by the user's most-read author — best rated, then most
+// recently added. Written fresh for this cycle: it calls the shared
+// topAuthor() ranking that mostReadAuthor answers from, so the top author
+// is defined once, not copied. A never-started book is one with no
+// progress and no read date (not finished, 0 percent, never opened); a
+// book already started does not count as the next one to start. Distinct
+// from recommendBookFromLibrary, which recommends across the whole
+// library, not from the most-read author.
+// Honest when there is no unread book by that author, or no finished
+// books at all (then there is no top author yet).
+function recommendFromTopAuthor() {
+  if (!books.length) return 'Your library is empty.';
+  const top = topAuthor();
+  if (!top) return 'You have not finished any books yet, so there is no top author to recommend from.';
+  const neverStarted = b => b.status !== 'finished' && !(b.progress?.percent || 0) && !b.lastRead;
+  const candidates = books.filter(b => (b.author || '').trim() === top.author && neverStarted(b))
+    .sort((a, b) => (b.rating || 0) - (a.rating || 0) || (b.added || 0) - (a.added || 0));
+  const pick = candidates[0];
+  if (!pick) return `There is no book by ${top.author} you have not started yet.`;
+  return `From ${top.author}, your most-read author, try ${pick.title}${spokenBy(pick)}${pick.rating ? `, rated ${pick.rating} stars` : ''} — you have not started it yet.`;
+}
+window.recommendFromTopAuthor = recommendFromTopAuthor;
 
 // "What was my last bookmark?" in one sentence: the most recent bookmark's
 // book, position and excerpt. Written fresh for this PR: both audit picks
@@ -797,6 +833,27 @@ function booksFinishedThisMonth(nowMs = Date.now()) {
 }
 window.booksFinishedThisMonth = booksFinishedThisMonth;
 
+// "Which books did I finish this year?" in one sentence: the count and
+// titles of books finished in the current calendar year (the user's local
+// calendar year), most recently finished first. The year companion to
+// booksFinishedThisMonth, on the same finish-date proxy (finishedAt when
+// stamped, else lastRead) and the same local-calendar rule; a finished
+// book with neither date cannot be placed in a year, so it is not counted.
+// nowMs is the reference "now" (default Date.now()); tests pass a pinned
+// value so year boundaries are exact.
+function booksFinishedThisYear(nowMs = Date.now()) {
+  if (!books.length) return 'Your library is empty.';
+  const isFinished = b => b.status === 'finished' || (b.progress?.percent || 0) >= 100;
+  const finishDate = b => b.finishedAt || b.lastRead;
+  const yearStart = () => { const d = new Date(nowMs); d.setMonth(0, 1); d.setHours(0, 0, 0, 0); return d.getTime(); };
+  const finished = books.filter(b => { const d = finishDate(b); return isFinished(b) && d && d >= yearStart(); })
+    .sort((a, b) => (finishDate(b) || 0) - (finishDate(a) || 0));
+  if (!finished.length) return 'You have not finished any books this year yet.';
+  const list = finished.slice(0, 3).map(b => `${b.title}${spokenBy(b)}`).join('; ');
+  return `You finished ${plural(finished.length, 'book')} this year: ${list}${finished.length > 3 ? `; and ${finished.length - 3} more` : ''}.`;
+}
+window.booksFinishedThisYear = booksFinishedThisYear;
+
 // "How much of my library have I finished?" in one sentence: total books,
 // finished and unfinished counts, and the finished percentage. Distinct
 // from librarySummary, which gives counts by status and the average
@@ -813,6 +870,28 @@ function libraryCompletion() {
   return `You have finished ${finished} of ${plural(books.length, 'book')} in your library — ${pct} percent complete, with ${plural(unfinished, 'unfinished book')} to go.`;
 }
 window.libraryCompletion = libraryCompletion;
+
+// "What is my longest and shortest book?" in one sentence: the longest and
+// shortest books in the library by the real book.pages. Written fresh for
+// this cycle — nothing landed answers for page-count extremes
+// (recommendShortBook picks the shortest unfinished book under a limit,
+// not the library's longest and shortest). Only books with a known page
+// count are ranked; a book with no page count is unknown, not short, so it
+// is left out and the answer says how many were left out. Ties break by
+// most recently added, so the pick is deterministic.
+function longestAndShortestBook() {
+  if (!books.length) return 'Your library is empty.';
+  const known = books.filter(b => Number.isFinite(b.pages) && b.pages > 0);
+  const unknown = books.length - known.length;
+  if (!known.length) return 'No book in your library has a known page count, so I cannot say which is longest or shortest.';
+  const byPages = (a, b) => b.pages - a.pages || (b.added || 0) - (a.added || 0);
+  const longest = [...known].sort(byPages)[0];
+  if (known.length === 1) return `${longest.title}${spokenBy(longest)} is the only book with a known page count, at ${plural(longest.pages, 'page')}.${unknown ? ` ${plural(unknown, 'other book')} ${unknown === 1 ? 'has' : 'have'} no known page count.` : ''}`;
+  const shortest = [...known].sort((a, b) => a.pages - b.pages || (b.added || 0) - (a.added || 0))[0];
+  const note = unknown ? ` ${plural(unknown, 'book')} ${unknown === 1 ? 'has' : 'have'} no known page count and ${unknown === 1 ? 'was' : 'were'} left out.` : '';
+  return `The longest book in your library is ${longest.title}${spokenBy(longest)} at ${plural(longest.pages, 'page')}, and the shortest is ${shortest.title}${spokenBy(shortest)} at ${plural(shortest.pages, 'page')}.${note}`;
+}
+window.longestAndShortestBook = longestAndShortestBook;
 
 // "Which books haven't I rated yet?" in one sentence: up to three unrated
 // books, most recently read first. Written fresh for this cycle: the
