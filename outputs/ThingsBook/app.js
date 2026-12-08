@@ -797,6 +797,27 @@ function booksFinishedThisMonth(nowMs = Date.now()) {
 }
 window.booksFinishedThisMonth = booksFinishedThisMonth;
 
+// "Which books did I finish this year?" in one sentence: the count and
+// titles of books finished in the current calendar year (the user's local
+// calendar year), most recently finished first. The year companion to
+// booksFinishedThisMonth, on the same finish-date proxy (finishedAt when
+// stamped, else lastRead) and the same local-calendar rule; a finished
+// book with neither date cannot be placed in a year, so it is not counted.
+// nowMs is the reference "now" (default Date.now()); tests pass a pinned
+// value so year boundaries are exact.
+function booksFinishedThisYear(nowMs = Date.now()) {
+  if (!books.length) return 'Your library is empty.';
+  const isFinished = b => b.status === 'finished' || (b.progress?.percent || 0) >= 100;
+  const finishDate = b => b.finishedAt || b.lastRead;
+  const yearStart = () => { const d = new Date(nowMs); d.setMonth(0, 1); d.setHours(0, 0, 0, 0); return d.getTime(); };
+  const finished = books.filter(b => { const d = finishDate(b); return isFinished(b) && d && d >= yearStart(); })
+    .sort((a, b) => (finishDate(b) || 0) - (finishDate(a) || 0));
+  if (!finished.length) return 'You have not finished any books this year yet.';
+  const list = finished.slice(0, 3).map(b => `${b.title}${spokenBy(b)}`).join('; ');
+  return `You finished ${plural(finished.length, 'book')} this year: ${list}${finished.length > 3 ? `; and ${finished.length - 3} more` : ''}.`;
+}
+window.booksFinishedThisYear = booksFinishedThisYear;
+
 // "How much of my library have I finished?" in one sentence: total books,
 // finished and unfinished counts, and the finished percentage. Distinct
 // from librarySummary, which gives counts by status and the average
