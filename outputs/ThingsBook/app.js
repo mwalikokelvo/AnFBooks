@@ -589,6 +589,37 @@ function lastBookmarkSnippet(query) {
 }
 window.lastBookmarkSnippet = lastBookmarkSnippet;
 
+// "What books are similar to Dune?" in one sentence: up to three books
+// from the real library — same series first, then same author, then most
+// shared tags; the named book itself is never listed. Written fresh for
+// this PR: the audit's picks (grok/library-style-features-2026,
+// similarBooks; grok/library-voice-stats-similar-progress,
+// findSimilarBooks) were never verified against the real data shapes, so
+// this scores on the real book.series, book.author and book.tags[] fields.
+// Distinct from recommendBookFromLibrary (best rated / tagged pick, no
+// named book) and from booksByAuthor (lists books for a named author).
+function similarBooks(query) {
+  const q = String(query || '').trim();
+  if (!q) return 'Say the title of a book.';
+  const book = booksMatching(q)[0];
+  if (!book) return `I found no book matching "${q}" in your library.`;
+  const bookTags = new Set((book.tags || []).map(t => String(t).toLowerCase()));
+  const scored = books.filter(b => b !== book).map(b => {
+    let score = 0;
+    const reasons = [];
+    if (b.series && book.series && b.series.toLowerCase() === book.series.toLowerCase()) { score += 3; reasons.push('same series'); }
+    if (b.author && book.author && b.author !== 'Unknown author' && b.author.toLowerCase() === book.author.toLowerCase()) { score += 2; reasons.push('same author'); }
+    const shared = (b.tags || []).map(t => String(t).toLowerCase()).filter(t => bookTags.has(t));
+    if (shared.length) { score += shared.length; reasons.push(`shares the tag${shared.length === 1 ? '' : 's'} ${[...new Set(shared)].join(', ')}`); }
+    return { book: b, score, reasons };
+  }).filter(x => x.score > 0)
+    .sort((a, b) => b.score - a.score || (b.book.rating || 0) - (a.book.rating || 0) || (b.book.lastRead || 0) - (a.book.lastRead || 0));
+  if (!scored.length) return `Nothing similar to ${book.title} in your library — no other book shares its series, author, or tags.`;
+  const list = scored.slice(0, 3).map(x => `${x.book.title}${spokenBy(x.book)} — ${x.reasons.join(', ')}`).join('; ');
+  return `Similar to ${book.title}: ${list}${scored.length > 3 ? `; and ${scored.length - 3} more` : ''}.`;
+}
+window.similarBooks = similarBooks;
+
 // "How is my library doing?" — one-sentence reading stats: totals, finished this week
 // and this month, average progress, total pages. From Grok (canonical pick:
 // grok/library-style-voice-features, commit 78ec55a, readingStats hunk only,
