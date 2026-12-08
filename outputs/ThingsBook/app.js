@@ -775,6 +775,28 @@ function booksRatedAtLeast(minRating) {
 }
 window.booksRatedAtLeast = booksRatedAtLeast;
 
+// "Which books have I finished this month?" in one sentence: the count and
+// titles of books finished in the current calendar month (the user's local
+// calendar month), most recently finished first. Distinct from readingStats,
+// which only counts finished this month, and from listFinished, which lists
+// finished books regardless of when. Finish date is finishedAt when stamped,
+// else lastRead (the same proxy readingStats uses); a finished book with
+// neither date cannot be placed in a month, so it is not counted. nowMs is
+// the reference "now" (default Date.now()); tests pass a pinned value so
+// month boundaries are exact.
+function booksFinishedThisMonth(nowMs = Date.now()) {
+  if (!books.length) return 'Your library is empty.';
+  const isFinished = b => b.status === 'finished' || (b.progress?.percent || 0) >= 100;
+  const finishDate = b => b.finishedAt || b.lastRead;
+  const monthStart = () => { const d = new Date(nowMs); d.setDate(1); d.setHours(0, 0, 0, 0); return d.getTime(); };
+  const finished = books.filter(b => { const d = finishDate(b); return isFinished(b) && d && d >= monthStart(); })
+    .sort((a, b) => (finishDate(b) || 0) - (finishDate(a) || 0));
+  if (!finished.length) return 'You have not finished any books this month yet.';
+  const list = finished.slice(0, 3).map(b => `${b.title}${spokenBy(b)}`).join('; ');
+  return `You finished ${plural(finished.length, 'book')} this month: ${list}${finished.length > 3 ? `; and ${finished.length - 3} more` : ''}.`;
+}
+window.booksFinishedThisMonth = booksFinishedThisMonth;
+
 // "What should I read next?" in one sentence: the book on the Continue reading card, else the furthest-read
 // unfinished book with no read date (restored or synced), else the best rated, then most recently added, book you
 // have not opened yet. From Grok.
