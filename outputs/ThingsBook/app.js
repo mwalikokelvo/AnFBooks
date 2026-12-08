@@ -1065,6 +1065,35 @@ function booksOnShelf(shelfName) {
 }
 window.booksOnShelf = booksOnShelf;
 
+// "Put Dune on the Sci-fi shelf" — move a book to a named shelf by voice,
+// persisted through the real updateBook path as a {shelfId} patch (same
+// fire-and-forget patch pattern as markAsFinished). From Grok (canonical
+// pick: grok/library-voice-progress-shelf-recommend, assignBookToShelf —
+// reworked: the pick mutated book.shelfId in place and noted "persist
+// would happen in real app via save"; here the shelf id is passed in the
+// patch only, so the in-memory book is untouched until updateBook applies
+// it, and the finishedAt guard there keeps a shelf move from re-stamping
+// a finished book). The shelf must already exist: the app creates shelves
+// only from its shelf form, never on its own, so an unknown shelf is an
+// honest no-match instead of an invented shelf. Same shelf matching as
+// booksOnShelf. The audit's other copy (grok/library-voice-style-20261201,
+// suggestShelfMove) only returns a string and writes nothing, so it is
+// not used.
+function assignBookToShelf(bookQuery, shelfName) {
+  const q = String(bookQuery || '').trim();
+  if (!q) return 'Say which book to move.';
+  const s = String(shelfName || '').trim();
+  if (!s) return 'Say which shelf to move it to.';
+  const book = booksMatching(q)[0] || books.find(b => (b.title + ' ' + (b.author || '')).toLowerCase().includes(q.toLowerCase()));
+  if (!book) return `I found no book matching "${q}" in your library.`;
+  const shelf = shelves.find(x => x.name && x.name.toLowerCase().includes(s.toLowerCase()));
+  if (!shelf) return `No shelf matching "${s}" found.`;
+  if (book.shelfId === shelf.id) return `${book.title}${spokenBy(book)} is already on the ${shelf.name} shelf.`;
+  if (typeof updateBook === 'function') updateBook(book.id, {shelfId: shelf.id}).catch(() => {});
+  return `Moved ${book.title}${spokenBy(book)} to the ${shelf.name} shelf.`;
+}
+window.assignBookToShelf = assignBookToShelf;
+
 // "What should I read next on my sci-fi shelf?" in one sentence: the next
 // unread book on a named shelf — the best rated, then most recently added,
 // unread book on that shelf. From Grok (canonical pick:
