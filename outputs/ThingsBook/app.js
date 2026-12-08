@@ -941,6 +941,23 @@ function booksAddedThisMonth(nowMs = Date.now()) {
 }
 window.booksAddedThisMonth = booksAddedThisMonth;
 
+// "What books did I add recently?" in one sentence: up to three most
+// recently added books, from the real book.added date, most recently added
+// first. The unscoped companion to booksAddedThisMonth — no month window,
+// just the newest additions — with the same "and N more" listing pattern.
+// A book with no added date cannot be ranked, so it is not listed (the
+// same exclusion booksAddedThisMonth applies: a missing date cannot be
+// placed, so it is left out rather than guessed at the end).
+function recentlyAddedBooks() {
+  if (!books.length) return 'Your library is empty.';
+  const added = books.filter(b => b.added)
+    .sort((a, b) => (b.added || 0) - (a.added || 0));
+  if (!added.length) return 'Your books have no added dates recorded.';
+  const list = added.slice(0, 3).map(b => `${b.title}${spokenBy(b)}`).join('; ');
+  return `Your most recently added ${plural(added.length, 'book')}: ${list}${added.length > 3 ? `; and ${added.length - 3} more` : ''}.`;
+}
+window.recentlyAddedBooks = recentlyAddedBooks;
+
 // "How much of my library have I finished?" in one sentence: total books,
 // finished and unfinished counts, and the finished percentage. Distinct
 // from librarySummary, which gives counts by status and the average
