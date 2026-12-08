@@ -924,6 +924,79 @@ function booksFinishedLastWeek(nowMs = Date.now()) {
 }
 window.booksFinishedLastWeek = booksFinishedLastWeek;
 
+// "What books are in the Dune series?" in one sentence: up to three books
+// in the named series, in series order, with "and N more" when there are
+// more. Series matching mirrors seriesProgress (case-insensitive substring
+// on the real book.series field; an exact-name match wins, else the series
+// with the most books), so "Dune" answers for the Dune series even when
+// another series name contains the word. Order is the real
+// book.seriesNumber when the series has one (books without a number sort
+// last, most recently added first); a series with no numbers at all lists
+// most recently added first. Distinct from seriesProgress, which answers
+// how far along the series you are, not which books it holds.
+function booksBySeries(series) {
+  if (!books.length) return 'Your library is empty.';
+  const q = String(series || '').toLowerCase().trim();
+  if (!q) return 'Which series? Say a series name, for example Dune.';
+  const inSeries = books.filter(b => b.series && b.series.toLowerCase().includes(q));
+  if (!inSeries.length) return `I found no books in a series matching "${String(series).trim()}" in your library.`;
+  const groups = new Map();
+  for (const b of inSeries) { const key = b.series.toLowerCase(); if (!groups.has(key)) groups.set(key, []); groups.get(key).push(b); }
+  const picked = groups.get(q) || [...groups.values()].sort((a, b) => b.length - a.length)[0];
+  const name = picked[0].series;
+  const num = b => { const n = Number(b.seriesNumber); return Number.isFinite(n) ? n : null; };
+  const ordered = picked.slice().sort((a, b) => {
+    const na = num(a), nb = num(b);
+    if (na !== null && nb !== null) return na - nb;
+    if (na !== null) return -1;
+    if (nb !== null) return 1;
+    return (b.added || 0) - (a.added || 0);
+  });
+  const list = ordered.slice(0, 3).map(b => `${b.title}${num(b) !== null ? ' #' + b.seriesNumber : ''}${spokenBy(b)}`).join('; ');
+  return `The ${name} series has ${plural(ordered.length, 'book')}: ${list}${ordered.length > 3 ? `; and ${ordered.length - 3} more` : ''}.`;
+}
+window.booksBySeries = booksBySeries;
+
+// "What was the last book I finished?" in one sentence: the single most
+// recently finished book and the date it was finished. Same finish-date
+// proxy as booksFinishedThisMonth (finishedAt when stamped, else lastRead)
+// and the same finished convention (status finished or 100 percent). A
+// finished book with neither date cannot be placed in time, so it is never
+// the answer; when finished books exist but none has a date, the answer
+// says so instead of guessing. Distinct from listFinished, which lists
+// finished books regardless of when, and from booksFinishedThisMonth,
+// which only counts this month's finishes.
+function mostRecentlyFinishedBook() {
+  if (!books.length) return 'Your library is empty.';
+  const isFinished = b => b.status === 'finished' || (b.progress?.percent || 0) >= 100;
+  const finishDate = b => b.finishedAt || b.lastRead;
+  const finished = books.filter(isFinished);
+  if (!finished.length) return 'You have not finished any books yet.';
+  const dated = finished.filter(b => finishDate(b)).sort((a, b) => (finishDate(b) || 0) - (finishDate(a) || 0));
+  if (!dated.length) return 'You have finished books, but none of them has a finish date recorded, so I cannot tell which was most recent.';
+  const book = dated[0];
+  const when = new Date(finishDate(book)).toLocaleDateString('en-US', {month: 'long', day: 'numeric', year: 'numeric'});
+  return `Your most recently finished book is ${book.title}${spokenBy(book)}, finished on ${when}.`;
+}
+window.mostRecentlyFinishedBook = mostRecentlyFinishedBook;
+
+// "What is my average rating?" in one sentence: the average rating across
+// rated books only, to one decimal, plus how many books are rated and how
+// many are unrated. Ratings are the real book.rating field, 1–5 stars; the
+// rating editor offers 0 ("Not rated") to 5, so 0 or absent means unrated
+// and is excluded from the average, never counted as a zero. Distinct from
+// topRatedBooks, which lists the highest-rated books, and from
+// booksRatedAtLeast / booksByRating, which list books at a rating.
+function averageRating() {
+  if (!books.length) return 'Your library is empty.';
+  const rated = books.filter(b => Number.isFinite(b.rating) && b.rating >= 1 && b.rating <= 5);
+  const unrated = books.length - rated.length;
+  if (!rated.length) return `You have not rated any books yet. ${unrated === 1 ? 'Your 1 book is unrated.' : `All ${unrated} of your books are unrated.`}`;
+  const avg = (rated.reduce((sum, b) => sum + b.rating, 0) / rated.length).toFixed(1);
+  return `Your average rating is ${avg} stars across ${plural(rated.length, 'rated book')}. ${unrated ? `${plural(unrated, 'book')} ${unrated === 1 ? 'is' : 'are'} unrated.` : 'Every book in your library is rated.'}`;
+}
+window.averageRating = averageRating;
+
 // "How many pages did I read this month?" in one sentence: total pages
 // read in the current local calendar month, from the real book.pages.
 // The rule, stated plainly: a book finished this month (same finish-date
