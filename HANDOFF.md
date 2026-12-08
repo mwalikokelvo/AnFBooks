@@ -1,5 +1,16 @@
 # AnF Books handoff
 
+## 2026-12-08 — Cycle 36: library-stats voice answers (Kevo, branch `kevo/recover-library-stats-7`)
+
+- Three new library voice answers in `outputs/ThingsBook/app.js`, each wired as a `window.*` function in the library-answers block alongside the others, with a test in `work/tests/` and one CHANGELOG line each under `## Unreleased`:
+  - `window.booksBySeries(series)` — up to 3 books in the named series, in series order from the real `book.seriesNumber` (books without a number sort last, most recently added first; a series with no numbers at all lists most recently added first), with "and N more" when there are more. Series matching mirrors `seriesProgress` (case-insensitive substring on the real `book.series`; an exact-name match wins, else the series with the most books).
+  - `window.mostRecentlyFinishedBook()` — the single most recently finished book and the date it was finished, from the same finish-date proxy `booksFinishedThisMonth` uses (`finishedAt` when stamped, else `lastRead`) and the same finished convention (status finished or 100 percent).
+  - `window.averageRating()` — the average rating across rated books only, to one decimal, plus how many books are rated and how many are unrated, on the real `book.rating` field (1–5 stars; 0 or absent means "Not rated" and is excluded, never counted as a zero).
+- Verify-first: all three names were confirmed absent from main before building (grep at `743367a`); no substitution was needed. `booksBySeries` is distinct from `seriesProgress` (how far along a series you are, not which books it holds); `mostRecentlyFinishedBook` is distinct from `listFinished` (lists finished books regardless of when) and from `booksFinishedThisMonth` (only this month's finishes); `averageRating` is distinct from `topRatedBooks` (lists the highest-rated books) and from `booksRatedAtLeast` / `booksByRating` (list books at a rating).
+- Known limits: a finished book with neither a `finishedAt` nor a `lastRead` date is never the answer for `mostRecentlyFinishedBook`, and when finished books exist but none has a date the answer says so instead of guessing; ratings outside 1–5 never count as rated in `averageRating`; a series query matching more than one series name answers for the exact match when there is one, else the series with the most books.
+- Verification: `node work/run-tests.cjs` 71 passed, 0 failed, 48 skipped in both `TZ=America/Chicago` and `TZ=UTC` (base at `743367a` was 68/0/48); all three new tests fail against base `app.js` (negative control, missing-export assertion). All date test datums are noon UTC, per the cycle-29 timezone discipline. The app was not opened in a browser (no live browser in this session) — flagged in the PR body for the reviewer/coordinator. Not merged — left for the coordinator.
+- Note: one execution-risk notice appeared on the clone output (false positive on Kelvin's own repo under his authorized overnight instruction); logged here, work continued with a fresh clone and plain file reads only.
+
 ## 2026-12-08 — Cycle 33: library-stats voice answers (Kevo, branch `kevo/recover-library-stats-6`)
 
 - Three new library voice answers in `outputs/ThingsBook/app.js`, each wired as a `window.*` function in the library-answers block alongside the others, with a test in `work/tests/` and one CHANGELOG line each under `## Unreleased`:
