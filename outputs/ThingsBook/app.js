@@ -473,6 +473,38 @@ function readingPaceEstimate(query) {
 }
 window.readingPaceEstimate = readingPaceEstimate;
 
+// "How far am I in the Dune series?" in one sentence: how many of the
+// series' books are finished, and the book currently being read in it.
+// From Grok (canonical pick: grok/library-voice-style-2026, seriesProgress —
+// reworked: the pick only gave finished/total and an average percent, and
+// the audit's named pick grok/library-voice-controls-series-bookmark-20261201
+// has no series function in its app.js at all, so there was nothing to
+// cherry-pick from it; this answers finished/total plus the current book
+// and its progress, on the real book.series field).
+// Distinct from progressOnBook, which answers for one named book, and from
+// searchLibrary, which only lists matches.
+// A query matching more than one series name answers for the exact match
+// when there is one, else the series with the most books in the library.
+function seriesProgress(query) {
+  const q = String(query || '').toLowerCase().trim();
+  if (!q) return 'Which series? Say a series name, for example Dune.';
+  const inSeries = books.filter(b => b.series && b.series.toLowerCase().includes(q));
+  if (!inSeries.length) return `I found no books in a series matching "${String(query).trim()}" in your library.`;
+  const groups = new Map();
+  for (const b of inSeries) { const key = b.series.toLowerCase(); if (!groups.has(key)) groups.set(key, []); groups.get(key).push(b); }
+  const picked = groups.get(q) || [...groups.values()].sort((a, b) => b.length - a.length)[0];
+  const name = picked[0].series;
+  const isFinished = b => b.status === 'finished' || (b.progress?.percent || 0) >= 100;
+  const finished = picked.filter(isFinished).length;
+  const current = picked.filter(b => !isFinished(b))
+    .sort((a, b) => (b.lastRead || 0) - (a.lastRead || 0) || (b.added || 0) - (a.added || 0))[0];
+  if (!current) return `In the ${name} series: ${finished} of ${picked.length} books finished. You have finished the whole series.`;
+  const pct = Math.round(current.progress?.percent || 0);
+  const now = pct ? ` You are currently reading ${current.title}${spokenBy(current)}, ${pct} percent read.` : ` You have not started ${current.title}${spokenBy(current)} yet.`;
+  return `In the ${name} series: ${finished} of ${picked.length} books finished.${now}`;
+}
+window.seriesProgress = seriesProgress;
+
 // "How is my library doing?" — one-sentence reading stats: totals, finished this week
 // and this month, average progress, total pages. From Grok (canonical pick:
 // grok/library-style-voice-features, commit 78ec55a, readingStats hunk only,
