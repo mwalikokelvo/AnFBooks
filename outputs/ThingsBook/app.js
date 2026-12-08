@@ -980,6 +980,23 @@ function mostRecentlyFinishedBook() {
 }
 window.mostRecentlyFinishedBook = mostRecentlyFinishedBook;
 
+// "What is my average rating?" in one sentence: the average rating across
+// rated books only, to one decimal, plus how many books are rated and how
+// many are unrated. Ratings are the real book.rating field, 1–5 stars; the
+// rating editor offers 0 ("Not rated") to 5, so 0 or absent means unrated
+// and is excluded from the average, never counted as a zero. Distinct from
+// topRatedBooks, which lists the highest-rated books, and from
+// booksRatedAtLeast / booksByRating, which list books at a rating.
+function averageRating() {
+  if (!books.length) return 'Your library is empty.';
+  const rated = books.filter(b => Number.isFinite(b.rating) && b.rating >= 1 && b.rating <= 5);
+  const unrated = books.length - rated.length;
+  if (!rated.length) return `You have not rated any books yet. ${unrated === 1 ? 'Your 1 book is unrated.' : `All ${unrated} of your books are unrated.`}`;
+  const avg = (rated.reduce((sum, b) => sum + b.rating, 0) / rated.length).toFixed(1);
+  return `Your average rating is ${avg} stars across ${plural(rated.length, 'rated book')}. ${unrated ? `${plural(unrated, 'book')} ${unrated === 1 ? 'is' : 'are'} unrated.` : 'Every book in your library is rated.'}`;
+}
+window.averageRating = averageRating;
+
 // "How many pages did I read this month?" in one sentence: total pages
 // read in the current local calendar month, from the real book.pages.
 // The rule, stated plainly: a book finished this month (same finish-date
