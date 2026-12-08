@@ -473,6 +473,109 @@ function readingPaceEstimate(query) {
 }
 window.readingPaceEstimate = readingPaceEstimate;
 
+// "How far am I in the Dune series?" in one sentence: how many of the
+// series' books are finished, and the book currently being read in it.
+// From Grok (canonical pick: grok/library-voice-style-2026, seriesProgress —
+// reworked: the pick only gave finished/total and an average percent, and
+// the audit's named pick grok/library-voice-controls-series-bookmark-20261201
+// has no series function in its app.js at all, so there was nothing to
+// cherry-pick from it; this answers finished/total plus the current book
+// and its progress, on the real book.series field).
+// Distinct from progressOnBook, which answers for one named book, and from
+// searchLibrary, which only lists matches.
+// A query matching more than one series name answers for the exact match
+// when there is one, else the series with the most books in the library.
+function seriesProgress(query) {
+  const q = String(query || '').toLowerCase().trim();
+  if (!q) return 'Which series? Say a series name, for example Dune.';
+  const inSeries = books.filter(b => b.series && b.series.toLowerCase().includes(q));
+  if (!inSeries.length) return `I found no books in a series matching "${String(query).trim()}" in your library.`;
+  const groups = new Map();
+  for (const b of inSeries) { const key = b.series.toLowerCase(); if (!groups.has(key)) groups.set(key, []); groups.get(key).push(b); }
+  const picked = groups.get(q) || [...groups.values()].sort((a, b) => b.length - a.length)[0];
+  const name = picked[0].series;
+  const isFinished = b => b.status === 'finished' || (b.progress?.percent || 0) >= 100;
+  const finished = picked.filter(isFinished).length;
+  const current = picked.filter(b => !isFinished(b))
+    .sort((a, b) => (b.lastRead || 0) - (a.lastRead || 0) || (b.added || 0) - (a.added || 0))[0];
+  if (!current) return `In the ${name} series: ${finished} of ${picked.length} books finished. You have finished the whole series.`;
+  const pct = Math.round(current.progress?.percent || 0);
+  const now = pct ? ` You are currently reading ${current.title}${spokenBy(current)}, ${pct} percent read.` : ` You have not started ${current.title}${spokenBy(current)} yet.`;
+  return `In the ${name} series: ${finished} of ${picked.length} books finished.${now}`;
+}
+window.seriesProgress = seriesProgress;
+
+// "Who do I read most?" in one sentence: the author with the most finished
+// books. From Grok (canonical pick: grok/library-voice-style-2026,
+// mostReadAuthor — reworked: the pick scored authors by summed progress
+// fractions plus 1 per finished book, so a half-read shelf could outrank
+// the author with the most finished books; this counts finished books).
+// Rule: most finished books wins; ties break by most books total, then by
+// most recently finished. Books by 'Unknown author' never count, and an
+// author is only named from the real book.author field.
+// Distinct from booksByAuthor, which lists books for a named author.
+function mostReadAuthor() {
+  if (!books.length) return 'Your library is empty.';
+  const isFinished = b => b.status === 'finished' || (b.progress?.percent || 0) >= 100;
+  const finishDate = b => b.finishedAt || b.lastRead || 0;
+  const byAuthor = new Map();
+  for (const b of books) {
+    const a = (b.author || '').trim();
+    if (!a || a === 'Unknown author') continue;
+    if (!byAuthor.has(a)) byAuthor.set(a, { finished: 0, total: 0, lastFinished: 0 });
+    const row = byAuthor.get(a);
+    row.total++;
+    if (isFinished(b)) { row.finished++; row.lastFinished = Math.max(row.lastFinished, finishDate(b)); }
+  }
+  const ranked = [...byAuthor.entries()].filter(([, row]) => row.finished > 0)
+    .sort((a, b) => b[1].finished - a[1].finished || b[1].total - a[1].total || b[1].lastFinished - a[1].lastFinished);
+  const top = ranked[0];
+  if (!top) return 'You have not finished any books yet, so there is no most-read author.';
+  const [author, row] = top;
+  return `You have read the most by ${author} — ${plural(row.finished, 'finished book')} of the ${plural(row.total, 'book')} by ${author} in your library.`;
+}
+window.mostReadAuthor = mostReadAuthor;
+
+// "What was my last bookmark?" in one sentence: the most recent bookmark's
+// book, position and excerpt. Written fresh for this PR: both audit picks
+// fail on the real data — grok/library-pace-and-activity's
+// lastBookmarkSnippet reads an invented book.excerpt field, then falls back
+// to the reading note, and never touches book.bookmarks[]; and
+// grok/library-stats-short-recs-bookmarks names makeProgressBookmark in
+// its test but never defines it in app.js.
+// Reads the real bookmarks store (book.bookmarks[], the reader's exact
+// shape: {id, location, paragraph, text, created}, capped at 100): the
+// most recent bookmark by created date, across the whole library, or in
+// the named book when one is given. Position is page for a PDF, chapter
+// otherwise (book.format), 1-based like the reader shows it. The excerpt
+// is the stored passage text; the reader's 'Saved bookmark' placeholder
+// (no passage text) is not read back as if it were one.
+// Distinct from whatWasIReading (the book in progress, no bookmark) and
+// from searchNotes/searchHighlights (they search notes/highlights, not
+// bookmarks).
+function lastBookmarkSnippet(query) {
+  const q = String(query || '').trim();
+  const scoped = q ? booksMatching(q)[0] : null;
+  if (q && !scoped) return `I found no book matching "${q}" in your library.`;
+  const booksToSearch = scoped ? [scoped] : books;
+  let latest = null;
+  for (const b of booksToSearch) {
+    for (const mark of (b.bookmarks || [])) {
+      if (!mark || typeof mark.location !== 'number') continue;
+      if (!latest || (mark.created || 0) >= (latest.mark.created || 0)) latest = { book: b, mark };
+    }
+  }
+  if (!latest) return scoped ? `No bookmarks in ${scoped.title}${spokenBy(scoped)} yet.` : (books.length ? 'You have no bookmarks yet. Open a book and tap the bookmark button to save one.' : 'Your library is empty.');
+  const { book, mark } = latest;
+  const where = book.format === 'PDF' ? `page ${mark.location + 1}` : `chapter ${mark.location + 1}`;
+  const text = (mark.text || '').trim();
+  const excerpt = text && text !== 'Saved bookmark' ? `: "${text.slice(0, 120)}"` : '';
+  const pct = Math.round(book.progress?.percent || 0);
+  const state = excerpt ? '' : ` — ${pct} percent read`;
+  return `Your last bookmark is in ${book.title}${spokenBy(book)}, ${where}${state}${excerpt}.`;
+}
+window.lastBookmarkSnippet = lastBookmarkSnippet;
+
 // "How is my library doing?" — one-sentence reading stats: totals, finished this week
 // and this month, average progress, total pages. From Grok (canonical pick:
 // grok/library-style-voice-features, commit 78ec55a, readingStats hunk only,
