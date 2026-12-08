@@ -293,6 +293,38 @@ function resumeReading() {
 }
 window.resumeReading = resumeReading;
 
+// "What have I read recently?" in one sentence: the last few books with a read
+// date, most recently read first, each with its progress and when it was read.
+// From Grok (canonical pick: grok/recent-reading-assistant,
+// recentReadingSummary — a standalone module, never wired into the shipped
+// app; reworked onto the real books array and the file's voice-answer style,
+// with relative day labels instead of a locale date string so the reply reads
+// the same in any locale).
+// nowMs is the reference "now" (default Date.now()); tests pass a pinned value
+// so the day labels are exact.
+function recentReadingRecap(limit = 3, nowMs = Date.now()) {
+  const n = Math.max(1, Math.floor(Number(limit) || 3));
+  const recent = books.filter(b => b && b.lastRead)
+    .sort((a, b) => b.lastRead - a.lastRead)
+    .slice(0, n);
+  if (!recent.length) return books.length ? 'No recent reading recorded yet. Open a book to start.' : 'Your library is empty.';
+  const dayMs = 86400000;
+  const when = ts => {
+    const days = Math.floor((nowMs - ts) / dayMs);
+    if (days <= 0) return 'today';
+    if (days === 1) return 'yesterday';
+    return `${days} days ago`;
+  };
+  const list = recent.map(b => {
+    const finished = b.status === 'finished' || (b.progress?.percent || 0) >= 100;
+    const pct = unfinishedPercent(b);
+    const state = finished ? 'finished' : (pct ? `${pct} percent read` : 'not started');
+    return `${b.title}${spokenBy(b)}, ${state}, ${when(b.lastRead)}`;
+  }).join('; ');
+  return `Recently you read: ${list}.`;
+}
+window.recentReadingRecap = recentReadingRecap;
+
 // "Recommend a book" in one sentence, for a voice assistant or a script: an unfinished book rated 4 stars or more,
 // or else one with tags, the best rated first and then the most recently added. From Grok.
 function recommendBookFromLibrary() {
@@ -305,6 +337,29 @@ function recommendBookFromLibrary() {
   return `You might enjoy ${pick.title}${by}. ${read ? `You are ${read} percent through it.` : 'You have not started it yet.'}`;
 }
 window.recommendBookFromLibrary = recommendBookFromLibrary;
+
+// "Something quick to read" in one sentence: the shortest unfinished book
+// with a real page count, under maxPages (default 150), shortest first, best
+// rated breaking ties, with its page count and the time it takes at the
+// library's 1.5 minutes a page. From Grok (canonical pick:
+// grok/library-stats-short-recs-bookmarks, recommendShortBook — reworked:
+// the pick also matched books with no page count at all and read an invented
+// book.pageCount field; books here store only book.pages, and a book with no
+// page count is not "short", it is unknown, so it is not a candidate).
+// Distinct from recommendBookFromLibrary, which picks the best rated or
+// tagged book, not the shortest.
+function recommendShortBook(maxPages = 150) {
+  const max = Number(maxPages);
+  const limit = Number.isFinite(max) && max > 0 ? max : 150;
+  const candidates = books.filter(b => b.status !== 'finished' && (b.progress?.percent || 0) < 100 && Number.isFinite(b.pages) && b.pages > 0 && b.pages <= limit)
+    .sort((a, b) => a.pages - b.pages || (b.rating || 0) - (a.rating || 0));
+  const pick = candidates[0];
+  if (!pick) return books.length ? `I could not find an unfinished book under ${limit} pages with a known page count.` : 'Your library is empty.';
+  const minutes = readingMinutesLeft(pick);
+  const spoken = minutes ? [Math.floor(minutes / 60) && plural(Math.floor(minutes / 60), 'hour'), minutes % 60 && plural(minutes % 60, 'minute')].filter(Boolean).join(' ') : '';
+  return `How about ${pick.title}${spokenBy(pick)}? It is ${pick.pages} pages${spoken ? `, about ${spoken} to finish` : ''}.`;
+}
+window.recommendShortBook = recommendShortBook;
 
 // The book a spoken query names: an exact title first, else a title, author or series containing it,
 // the most recently read first. Used by the voice and script answers below.
@@ -410,6 +465,21 @@ function listUnfinished() {
   return `You have ${plural(unfinished.length, 'unfinished book')}: ${list}${unfinished.length > 3 ? `; and ${unfinished.length - 3} more` : ''}.`;
 }
 window.listUnfinished = listUnfinished;
+
+// "Surprise me" in one sentence: a genuinely random unfinished book, a
+// different pick on different calls. From Grok (canonical pick:
+// grok/random-unfinished-book — the app.js hunk, landed as written; it
+// uses the real unfinished filter, so finished books are never picked, and
+// it is distinct from recommendBookFromLibrary, which picks the best rated
+// or tagged book instead of a random one).
+function randomUnfinishedBook() {
+  const unfinished = books.filter(b => b.status !== 'finished' && (b.progress?.percent || 0) < 100);
+  if (!unfinished.length) return books.length ? 'You have finished every book in your library.' : 'Your library is empty.';
+  const pick = unfinished[Math.floor(Math.random() * unfinished.length)];
+  const pct = unfinishedPercent(pick);
+  return `How about ${pick.title}${spokenBy(pick)}${pct ? `, ${pct} percent read` : ', not started'}?`;
+}
+window.randomUnfinishedBook = randomUnfinishedBook;
 
 // "Which books have I finished?" in one sentence: up to three finished books, the most recently
 // finished first. From Grok (grok/library-voice-resume-stats, listFinished).
