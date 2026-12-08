@@ -39,6 +39,9 @@ assert.equal(ask(library, 'inProgressBooks()'),
   'You have 4 books in progress: Dune by Frank Herbert, 40 percent read; Neuromancer by William Gibson, 80 percent read; Fourth Started by Someone, 20 percent read; and 1 more.');
 assert.equal(ask([library[0]], 'inProgressBooks()'),
   'You have 1 book in progress: Dune by Frank Herbert, 40 percent read.');
+// Progress is capped at 99: 99.6 rounds to 100 but is reported as 99.
+assert.equal(ask([{title: 'Almost Done', author: 'A', status: 'reading', lastRead: Date.UTC(2026, 11, 5), progress: {percent: 99.6}}], 'inProgressBooks()'),
+  'You have 1 book in progress: Almost Done by A, 99 percent read.');
 assert.equal(ask([library[4], library[5], library[6]], 'inProgressBooks()'),
   'You have no books in progress right now.');
 assert.equal(ask([library[5]], 'inProgressBooks()'),

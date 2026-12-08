@@ -29,7 +29,7 @@ const library = [
   {title: 'Dune', author: 'Frank Herbert', status: 'finished', added: Date.UTC(2026, 11, 10), lastRead: Date.UTC(2026, 11, 10), progress: {percent: 100}, rating: 5},
   {title: 'Neuromancer', author: 'William Gibson', status: 'reading', added: Date.UTC(2026, 11, 3), lastRead: Date.UTC(2026, 11, 3), progress: {percent: 40}, rating: 5},
   {title: 'The Left Hand of Darkness', author: 'Ursula K. Le Guin', status: 'finished', added: Date.UTC(2026, 11, 12), lastRead: Date.UTC(2026, 11, 12), progress: {percent: 100}, rating: 4},
-  {title: 'Fourth This Month', author: 'Someone', status: 'unread', added: Date.UTC(2026, 11, 1), progress: {percent: 0}},
+  {title: 'Fourth This Month', author: 'Someone', status: 'unread', added: Date.UTC(2026, 11, 1, 12, 0, 0), progress: {percent: 0}},
   // No added date: cannot be placed in a month, so it is not counted.
   {title: 'Added No Date', author: 'Someone', status: 'unread', progress: {percent: 0}},
   {title: 'Old Addition', author: 'Someone Else', status: 'finished', added: Date.UTC(2026, 10, 28), lastRead: Date.UTC(2026, 10, 28), progress: {percent: 100}, rating: 4},
