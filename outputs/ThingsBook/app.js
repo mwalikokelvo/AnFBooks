@@ -620,6 +620,28 @@ function similarBooks(query) {
 }
 window.similarBooks = similarBooks;
 
+// "List my sci-fi books" in one sentence: up to three books carrying the
+// named tag, best rated first. Written fresh for this PR: the audit's
+// picks (grok/library-books-by-genre, grok/library-voice-style-extras,
+// grok/library-voice-style-features, booksWithTag) were never verified
+// against the real data — and on grok/library-books-by-genre the code
+// exists only as a snippet inside GROK-NOTE.md, never applied. This reads
+// the real book.tags[] field, case-insensitively, and matches tags
+// exactly (the same match readingStatsByTag uses). Books have tags, not
+// genres: tags ARE the genre mechanism, so there is no book.genre field
+// to read. Distinct from readingStatsByTag, which gives counts and pages
+// for a tag, not the titles.
+function listBooksByTag(tag) {
+  const n = String(tag || '').toLowerCase().trim();
+  if (!n) return 'Tell me a tag to look up, for example sci-fi.';
+  const tagged = books.filter(b => (b.tags || []).some(t => String(t).toLowerCase() === n))
+    .sort((a, b) => (b.rating || 0) - (a.rating || 0) || (b.lastRead || 0) - (a.lastRead || 0));
+  if (!tagged.length) return books.length ? `You have no books tagged "${n}".` : 'Your library is empty.';
+  const list = tagged.slice(0, 3).map(b => `${b.title}${spokenBy(b)}${b.rating ? `, ${b.rating} stars` : ''}`).join('; ');
+  return `Books tagged ${n}: ${list}${tagged.length > 3 ? `; and ${tagged.length - 3} more` : ''}.`;
+}
+window.listBooksByTag = listBooksByTag;
+
 // "How is my library doing?" — one-sentence reading stats: totals, finished this week
 // and this month, average progress, total pages. From Grok (canonical pick:
 // grok/library-style-voice-features, commit 78ec55a, readingStats hunk only,
