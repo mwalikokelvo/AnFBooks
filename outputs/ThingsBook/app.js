@@ -448,6 +448,31 @@ function estimatedTimeLeft() {
 }
 window.estimatedTimeLeft = estimatedTimeLeft;
 
+// "At this pace, how long to finish Dune?" in one sentence: the time left
+// in a named book — or the book on the Continue reading card when no book
+// is named — from its real page count and progress, at the library's
+// established 1.5 minutes a page, saying so. From Grok (canonical pick:
+// grok/library-pace-and-activity, readingPaceEstimate — reworked: the
+// pick took a words-per-minute argument and assumed 250 words a page,
+// neither of which the library stores; there is no reading-speed figure
+// in the app, so this uses the tooltips' 1.5 minutes a page and names it).
+// Distinct from estimatedTimeLeft, which answers only for the Continue
+// reading book and does not name the pace.
+function readingPaceEstimate(query) {
+  const q = String(query || '').trim();
+  const book = q ? booksMatching(q)[0] : lastBookInProgress();
+  if (!book) return q ? `I found no book matching "${q}" in your library.` : 'You have no books in progress.';
+  const pct = Math.min(100, book.progress?.percent || 0);
+  if (book.status === 'finished' || pct >= 100) return `You have already finished ${book.title}${spokenBy(book)}.`;
+  const minutes = readingMinutesLeft(book);
+  if (!minutes) return `I cannot estimate the pace for ${book.title}, because its page count is missing.`;
+  const pagesLeft = Math.ceil(timeLeft(book));
+  const hours = Math.floor(minutes / 60), rest = minutes % 60;
+  const spoken = [hours && plural(hours, 'hour'), rest && plural(rest, 'minute')].filter(Boolean).join(' ');
+  return `At about 1.5 minutes a page, you have about ${spoken} left in ${book.title}${spokenBy(book)} — ${plural(pagesLeft, 'page')} to go.`;
+}
+window.readingPaceEstimate = readingPaceEstimate;
+
 // "How is my library doing?" — one-sentence reading stats: totals, finished this week
 // and this month, average progress, total pages. From Grok (canonical pick:
 // grok/library-style-voice-features, commit 78ec55a, readingStats hunk only,
