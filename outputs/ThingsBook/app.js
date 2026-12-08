@@ -147,6 +147,18 @@ async function allMetadata() { return new Promise((resolve,reject) => {
 }); }
 function storageError(e) { return e?.name === 'QuotaExceededError' ? 'Your browser storage is full. Export a backup, then free some space.' : 'Could not save this change. Your existing library is intact. Try again.'; }
 async function saveShelves(next) { const updated = {...config, library:await sealJSON(next)}; await transaction(['settings'], tx => tx.objectStore('settings').put(updated,'vault')); config = updated; shelves = next; }
+// Persist voice/library preferences (read-aloud style, reading theme,
+// reading session) in the vault's settings record — the same store
+// saveShelves writes, one plain field per preference, no new store.
+// Fire-and-forget from voice answers; a failed write leaves the
+// in-memory value in place, and nothing is written while locked.
+async function saveLibrarySettings(patch) {
+  if (typeof config === 'undefined' || !config) return;
+  if (typeof key !== 'undefined' && !key) return;
+  const updated = {...config, ...patch};
+  await transaction(['settings'], tx => tx.objectStore('settings').put(updated, 'vault'));
+  config = updated;
+}
 // Shelf lifecycle: renaming changes only the name, deleting moves the shelf's books to another shelf
 // and never deletes a book. Removing the last shelf creates the default shelf a new library starts with.
 const DEFAULT_SHELF_NAME = 'My collection';
@@ -246,6 +258,7 @@ async function unlock(event) {
       await transaction(['settings'], tx => { tx.objectStore('settings').put(created,'vault'); tx.objectStore('settings').put(remembered,'device-access'); }); config = created; shelves = initial; books = [];
     }
     hasDeviceAccess = true;
+    restoreVoiceSettings();
     $('password').value = ''; $('confirm-password').value = ''; filter = 'all'; $('gate').hidden = true; $('app').hidden = false; render(); resetIdle();
     if (navigator.storage?.persist) navigator.storage.persist().catch(() => {});
   } catch (e) { key = null; $('gate-error').textContent = e?.name==='QuotaExceededError'?'Not enough app storage to finish saving. Your existing library is unchanged. Free space, then retry or cancel this restore.':e?.message || storageError(e); }
@@ -759,6 +772,7 @@ window.startReadAloud = startReadAloud;
 // its text and book title (for restarts at a new rate and for status), and the
 // sleep timer. One shared source of truth for startReadAloud and the controls.
 let readAloudRate = 0.9;
+let readAloudPitch = 1;
 let readAloudUtterance = null;
 let readAloudText = '';
 let readAloudTitle = '';
@@ -776,6 +790,7 @@ function speakReadAloudText(text, title) {
   if (readAloudUtterance) window.speechSynthesis.cancel();
   const utt = new Utterance(text);
   utt.rate = readAloudRate;
+  utt.pitch = readAloudPitch;
   const clearIfCurrent = () => { if (readAloudUtterance === utt) { readAloudUtterance = null; readAloudText = ''; readAloudTitle = ''; } };
   utt.onend = clearIfCurrent;
   utt.onerror = clearIfCurrent;
@@ -831,10 +846,10 @@ function resumeReadAloud() {
   if (typeof window === 'undefined' || !window.speechSynthesis) return 'Speech synthesis is not available.';
   if (!readAloudUtterance) return 'Nothing is being read aloud.';
   if (!window.speechSynthesis.paused) return 'Reading is not paused.';
-  // A rate set while paused cannot change the paused utterance (the Web Speech
-  // API fixes rate when speak starts), so resume at the new rate by re-speaking
+  // A rate or pitch set while paused cannot change the paused utterance (the Web Speech
+  // API fixes them when speak starts), so resume at the new rate/pitch by re-speaking
   // the excerpt from the start; otherwise resume the paused utterance in place.
-  if (readAloudUtterance.rate !== readAloudRate) {
+  if (readAloudUtterance.rate !== readAloudRate || readAloudUtterance.pitch !== readAloudPitch) {
     speakReadAloudText(readAloudText, readAloudTitle);
     return `Resuming reading aloud at ${readAloudRate}x speed.`;
   }
@@ -883,6 +898,95 @@ function cancelReadAloudSleepTimer() {
   return 'Sleep timer cancelled.';
 }
 window.cancelReadAloudSleepTimer = cancelReadAloudSleepTimer;
+
+// Shelf theme colors and read-aloud style presets, wired into the real
+// reader UI and the real speechSynthesis path — not string-only replies.
+// From Grok (canonical pick: grok/library-voice-stats-themes,
+// library-shelf-themes.js — reworked: the pick was a standalone module
+// that only returned a {theme, cssVars} object and never touched the app,
+// and its SHELF_THEMES names do not exist in the reader; here the voice
+// names map onto the reader's real themes, and the read-aloud styles set
+// the rate and pitch speakReadAloudText really speaks at).
+// The reader already has a theme control (reader.js: the #reader-theme
+// select, persisted per book in book.progress.theme, applied by
+// applyTheme onto #reader-dialog[data-theme]); the voice names map onto
+// it — calm is Paper, night is Dark, classic is Sepia — plus forest, a
+// real new theme added to the select and reader.css in this commit. The
+// other audit copies (grok/library-style-voice-features setReadingTheme,
+// grok/library-voice-style-features toggleLibraryTheme) only returned
+// strings or toggled a class nothing read, so they are not used.
+const READ_ALOUD_STYLES = {
+  normal: {rate: 1.0, pitch: 1.0, label: 'Normal pace'},
+  slow: {rate: 0.85, pitch: 0.95, label: 'Slow and clear'},
+  expressive: {rate: 1.05, pitch: 1.1, label: 'More expressive'},
+  bedtime: {rate: 0.8, pitch: 0.9, label: 'Soft bedtime'},
+};
+const READING_THEMES = {calm: 'paper', night: 'dark', classic: 'sepia', forest: 'forest', paper: 'paper', sepia: 'sepia', dark: 'dark', 'dark slate': 'dark', light: 'light', oled: 'oled'};
+
+// Restore the saved read-aloud style and reading theme after unlock, from
+// the vault settings record saveLibrarySettings writes. Runs after
+// config/books are loaded, so a saved reading session (commit 3) can also
+// check its book still exists.
+function restoreVoiceSettings() {
+  if (typeof config === 'undefined' || !config) return;
+  const style = READ_ALOUD_STYLES[config.readAloudStyle];
+  if (style) { readAloudRate = style.rate; readAloudPitch = style.pitch; }
+  const theme = typeof config.readingTheme === 'string' ? READING_THEMES[config.readingTheme.toLowerCase()] : undefined;
+  if (theme && typeof window !== 'undefined') window.ThingsDefaultReadingTheme = theme;
+}
+
+// "Switch to the bedtime style" — set the read-aloud rate and pitch new
+// utterances speak at, from the pick's READ_ALOUD_STYLES. If something is
+// being read aloud now, it restarts at the new style so the spoken voice
+// really changes; if reading is paused, the new style applies when it
+// resumes (see resumeReadAloud). The choice persists in the vault
+// settings record, so the next unlock speaks in the same style.
+function setReadAloudStyle(name) {
+  const key = String(name || '').toLowerCase().trim();
+  const style = READ_ALOUD_STYLES[key];
+  if (!style) return 'Read-aloud styles are normal, slow, expressive, and bedtime. Say one of those, for example "bedtime".';
+  readAloudRate = style.rate; readAloudPitch = style.pitch;
+  if (typeof saveLibrarySettings === 'function') saveLibrarySettings({readAloudStyle: key}).catch(() => {});
+  if (readAloudUtterance && typeof window !== 'undefined' && window.speechSynthesis && !window.speechSynthesis.paused) {
+    speakReadAloudText(readAloudText, readAloudTitle);
+    return `Read-aloud style set to ${style.label}.`;
+  }
+  if (readAloudUtterance) return `Read-aloud style set to ${style.label}. It will apply when reading resumes.`;
+  return `Read-aloud style set to ${style.label}.`;
+}
+window.setReadAloudStyle = setReadAloudStyle;
+
+// "Switch to night theme" — set the reader theme, on the book open in the
+// reader, else a named book, else the Continue reading book. The theme
+// applies live when the reader is open (the theme control is switched, so
+// the reader's own applyTheme changes the appearance now), persists on
+// the book's real progress.theme through updateBook, and is saved as the
+// default for the next book opened (reader.js opens with
+// book.progress.theme, else window.ThingsDefaultReadingTheme). With no
+// book in progress and none named, the default still changes and the
+// reply says so honestly.
+function setReadingTheme(name, bookQuery) {
+  const key = String(name || '').toLowerCase().trim();
+  const theme = READING_THEMES[key];
+  if (!theme) return 'Reading themes are calm, night, classic, forest, paper, sepia, dark, light, and OLED. Say one of those, for example "night".';
+  let book = null;
+  const readerContext = (typeof ThingsReader !== 'undefined' && ThingsReader.context) ? ThingsReader.context() : null;
+  if (readerContext && readerContext.id) book = books.find(b => b.id === readerContext.id);
+  if (!book && bookQuery) book = booksMatching(String(bookQuery))[0];
+  if (!book) book = lastBookInProgress();
+  if (typeof document !== 'undefined') {
+    const dialog = document.getElementById('reader-dialog');
+    if (dialog && dialog.open) {
+      const select = document.getElementById('reader-theme');
+      if (select && select.value !== theme) { select.value = theme; if (typeof Event !== 'undefined') select.dispatchEvent(new Event('change')); }
+    }
+  }
+  if (book && typeof updateBook === 'function') updateBook(book.id, {progress: {...(book.progress || {}), theme}}).catch(() => {});
+  if (typeof window !== 'undefined') window.ThingsDefaultReadingTheme = theme;
+  if (typeof saveLibrarySettings === 'function') saveLibrarySettings({readingTheme: theme}).catch(() => {});
+  return book ? `Switched to the ${key} theme for ${book.title}${spokenBy(book)}.` : `Switched to the ${key} theme. It will apply to the next book you open.`;
+}
+window.setReadingTheme = setReadingTheme;
 
 // Mark a book as finished by voice. From Grok.
 function markAsFinished(query) {

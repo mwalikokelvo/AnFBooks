@@ -10,7 +10,7 @@ assert(from > 0 && to > from, 'the library answers are in app.js');
 for (const name of ['startReadAloud', 'markAsFinished', 'booksOnShelf', 'booksByAuthor']) {
   assert(source.includes(`window.${name} = ${name};`), `window.${name} is exported`);
 }
-const code = line('function lastBookInProgress(') + source.slice(from, to).replace(/window\.\w+ = \w+;/g, '');
+const code = line('function lastBookInProgress(') + source.slice(from, to).replace(/^window\.\w+ = \w+;$/gm, '') // strip whole-line window exports only, not assignments inside functions;
 
 class MockSpeechSynthesisUtterance {
   constructor(text) { this.text = text; }

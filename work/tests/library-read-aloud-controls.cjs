@@ -26,7 +26,7 @@ assert(source.includes('window.resumeReading = resumeReading;'), 'resumeReading 
 
 const code = line('function lastBookInProgress(') + line('const spokenBy = ')
   + slice('\nfunction booksMatching(', '\nconst spokenBy = ')
-  + slice('\nfunction startReadAloud(', '\nfunction markAsFinished(').replace(/window\.\w+ = \w+;/g, '');
+  + slice('\nfunction startReadAloud(', '\nfunction markAsFinished(').replace(/^window\.\w+ = \w+;$/gm, ''); // strip whole-line window exports only, not assignments inside functions (window.ThingsDefaultReadingTheme)
 
 class StubUtterance {
   constructor(text) { this.text = text; this.rate = 1; this.onend = null; this.onerror = null; }

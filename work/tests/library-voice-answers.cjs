@@ -9,7 +9,7 @@ const from = source.indexOf('\nfunction booksMatching('), to = source.indexOf('w
 assert(from > 0 && to > from, 'the library answers are in app.js');
 for (const name of ['progressOnBook', 'searchLibrary', 'estimatedTimeLeft', 'librarySummary']) assert(source.includes(`window.${name} = ${name};`));
 const code = line('function lastBookInProgress(') + line('const timeLeft = ') + line('function readingMinutesLeft(') + line('function readingLeft(')
-  + source.slice(from, to).replace(/window\.\w+ = \w+;/g, '');
+  + source.slice(from, to).replace(/^window\.\w+ = \w+;$/gm, '') // strip whole-line window exports only, not assignments inside functions;
 const ask = (books, call) => { const context = {books}; vm.createContext(context); vm.runInContext(code, context); return vm.runInContext(call, context); };
 
 const library = [
