@@ -492,6 +492,37 @@ function markAsFinished(query) {
 }
 window.markAsFinished = markAsFinished;
 
+// "I'm on page 42" — set a book's progress by voice, persisted through the real
+// updateBook path (same fire-and-forget patch pattern as markAsFinished).
+// Reworked from grok/library-voice-stats-similar-progress, whose setProgress
+// treated book.progress as a plain number, wrote a lastOpened field books do
+// not have, and returned a changed copy without persisting anything. Real books
+// store progress as {percent, ...} and the page count as book.pages.
+// `page` is a page number when the book has a page count; without one, a value
+// of 0–100 is read as a percent.
+function formatProgressUpdate(book, percent, page) {
+  const pageNote = book.pages && page ? ` (page ${page} of ${book.pages})` : '';
+  return `Updated ${book.title}${spokenBy(book)} to ${percent} percent read${pageNote}.`;
+}
+function setProgress(query, page) {
+  const q = String(query || '').trim();
+  if (!q) return 'Say the title or author of a book, and which page you are on.';
+  const value = Number(page);
+  if (!Number.isFinite(value) || value < 0) return 'Say which page you are on, for example "Dune, page 42".';
+  const book = booksMatching(q)[0] || books.find(b => (b.title + ' ' + (b.author || '')).toLowerCase().includes(q.toLowerCase()));
+  if (!book) return `I found no book matching "${q}" in your library.`;
+  if (book.pages && value > book.pages) return `${book.title}${spokenBy(book)} has only ${book.pages} pages.`;
+  const percent = book.pages ? Math.round((value / book.pages) * 100) : Math.round(Math.min(100, value));
+  // Pass the change in the patch only — do not mutate status/progress in place,
+  // or updateBook can no longer tell a genuine finish from a later edit (see
+  // the finishedAt guard there; a 100 percent patch also flips status to finished).
+  const status = percent >= 100 ? 'finished' : percent > 0 ? 'reading' : 'unread';
+  if (typeof updateBook === 'function') updateBook(book.id, {status, progress: {...(book.progress || {}), percent}}).catch(() => {});
+  return formatProgressUpdate(book, percent, book.pages ? value : 0);
+}
+window.setProgress = setProgress;
+window.formatProgressUpdate = formatProgressUpdate;
+
 // List books on a named shelf. From Grok.
 function booksOnShelf(shelfName) {
   const q = String(shelfName || '').trim();
