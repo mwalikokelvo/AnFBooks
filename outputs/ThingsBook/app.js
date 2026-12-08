@@ -854,6 +854,68 @@ function booksFinishedThisYear(nowMs = Date.now()) {
 }
 window.booksFinishedThisYear = booksFinishedThisYear;
 
+// "What are my best books?" in one sentence: up to three highest-rated books,
+// best rated first, ties by most recently read. Ratings are the real
+// book.rating field, 1–5 stars; the rating editor offers 0 ("Not rated") to 5,
+// so 0 or absent means unrated and never ranks. Distinct from
+// booksRatedAtLeast, which lists books at or above a caller-chosen minimum
+// instead of the top of the library, and from unratedBooks, which lists the
+// opposite end.
+function topRatedBooks() {
+  if (!books.length) return 'Your library is empty.';
+  const rated = books.filter(b => (b.rating || 0) >= 1)
+    .sort((a, b) => (b.rating || 0) - (a.rating || 0) || (b.lastRead || 0) - (a.lastRead || 0) || (b.added || 0) - (a.added || 0));
+  if (!rated.length) return 'You have no rated books yet.';
+  const list = rated.slice(0, 3).map(b => `${b.title}${spokenBy(b)}, ${b.rating} stars`).join('; ');
+  return `Your top rated ${plural(rated.length, 'book')}: ${list}${rated.length > 3 ? `; and ${rated.length - 3} more` : ''}.`;
+}
+window.topRatedBooks = topRatedBooks;
+
+// "What am I in the middle of?" in one sentence: up to three books started
+// but not finished, most recently read first, with their real progress.
+// Started means real progress above 0 percent; finished means status
+// finished or 100 percent, as in readingStats and libraryCompletion — so a
+// book with status "reading" but 100 percent progress counts as finished,
+// never as in progress. Substitute for the planned unfinishedBooks:
+// listUnfinished already answers "which books haven't I finished?" with the
+// same shape (up to 3 unfinished, most recently read first, title +
+// progress), so a second function under that name would be a duplicate; this
+// isolates the started-but-unfinished middle, which nothing landed answers
+// (listUnfinished includes never-started books; readingStats only counts
+// in-progress books without naming them). Progress is capped at 99, as in
+// unfinishedPercent, so an unfinished book is never spoken as 100 percent.
+function inProgressBooks() {
+  if (!books.length) return 'Your library is empty.';
+  const isFinished = b => b.status === 'finished' || (b.progress?.percent || 0) >= 100;
+  const started = books.filter(b => !isFinished(b) && (b.progress?.percent || 0) > 0)
+    .sort((a, b) => (b.lastRead || 0) - (a.lastRead || 0) || (b.added || 0) - (a.added || 0));
+  if (!started.length) return 'You have no books in progress right now.';
+  const list = started.slice(0, 3).map(b => { const pct = Math.min(99, Math.round(b.progress?.percent || 0)); return `${b.title}${spokenBy(b)}, ${pct} percent read`; }).join('; ');
+  return `You have ${plural(started.length, 'book')} in progress: ${list}${started.length > 3 ? `; and ${started.length - 3} more` : ''}.`;
+}
+window.inProgressBooks = inProgressBooks;
+
+// "What books did I add this month?" in one sentence: the count and titles
+// of books added in the current calendar month (the user's local calendar
+// month), most recently added first. The month companion to
+// booksFinishedThisMonth, on the same local-calendar rule (the same
+// monthStart() approach) and the same "and N more" listing pattern — but on
+// the real book.added date, not a finish date, so the finished-with-no-date
+// limits do not apply here; instead a book with no added date cannot be
+// placed in a month, so it is not counted. nowMs is the reference "now"
+// (default Date.now()); tests pass a pinned value so month boundaries are
+// exact.
+function booksAddedThisMonth(nowMs = Date.now()) {
+  if (!books.length) return 'Your library is empty.';
+  const monthStart = () => { const d = new Date(nowMs); d.setDate(1); d.setHours(0, 0, 0, 0); return d.getTime(); };
+  const added = books.filter(b => b.added && b.added >= monthStart())
+    .sort((a, b) => (b.added || 0) - (a.added || 0));
+  if (!added.length) return 'You have not added any books this month yet.';
+  const list = added.slice(0, 3).map(b => `${b.title}${spokenBy(b)}`).join('; ');
+  return `You added ${plural(added.length, 'book')} this month: ${list}${added.length > 3 ? `; and ${added.length - 3} more` : ''}.`;
+}
+window.booksAddedThisMonth = booksAddedThisMonth;
+
 // "How much of my library have I finished?" in one sentence: total books,
 // finished and unfinished counts, and the finished percentage. Distinct
 // from librarySummary, which gives counts by status and the average
