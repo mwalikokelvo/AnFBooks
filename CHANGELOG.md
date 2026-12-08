@@ -3,6 +3,7 @@
 ## Unreleased
 
 - `window.readingStreak()` answers "What is my reading streak?" in one sentence: consecutive days with reading activity, from each book's last-read date (canonical pick from the seven competing streak copies; see PR).
+- Library voice stats: `window.readingStats()` (books finished this week and this month, average progress, total pages) and `window.readingStatsByTag(tag)` (finished / in-progress counts by tag, since books have tags, not genres). From Grok.
 - Build: `Build-Android.ps1` default version code now tracks the release via `set-version.py` (1.17.0 → 11700); a manual build can no longer stamp a stale code.
 
 - Vendor 14 agent skills from agenticskills.io into `build-loop/` (superpowers, Sentry, Vercel, Google rust-skills) with a per-partner install sheet; fix the updater's repo-basename clone collision (anthropics/skills vs getsentry/skills).

@@ -63,9 +63,23 @@ assert.equal(ask(library, 'startReadAloud("Neuromancer")', shelves, mockWindow),
 assert.equal(ask(library, 'markAsFinished("")'), 'Say the title or author of a book to mark as finished.');
 assert.equal(ask(library, 'markAsFinished("Nonexistent")'), 'I found no book matching "Nonexistent" in your library.');
 const b2Copy = {...library[1], progress: {...library[1].progress}};
-assert.equal(ask([b2Copy], 'markAsFinished("dune")'), 'Dune by Frank Herbert marked as finished.');
-assert.equal(b2Copy.status, 'finished');
-assert.equal(b2Copy.progress.percent, 100);
+// markAsFinished passes the finish through updateBook and must NOT mutate the
+// book in place: on a failed vault write the old code left the UI claiming
+// finished while the vault disagreed (see the finishedAt guard in updateBook).
+const updateCalls = [];
+const finishContext = {books: [b2Copy], shelves: [], window: {}, SpeechSynthesisUtterance: MockSpeechSynthesisUtterance,
+  updateBook: (id, patch) => { updateCalls.push([id, patch]); return Promise.resolve(); }};
+vm.createContext(finishContext);
+vm.runInContext(code, finishContext);
+assert.equal(vm.runInContext('markAsFinished("dune")', finishContext), 'Dune by Frank Herbert marked as finished.');
+// Field-by-field: the patch object comes from the vm realm, so deepStrictEqual
+// would fail on prototypes even when the values match.
+assert.equal(updateCalls.length, 1);
+assert.equal(updateCalls[0][0], 'b2');
+assert.equal(updateCalls[0][1].status, 'finished');
+assert.equal(updateCalls[0][1].progress.percent, 100);
+assert.equal(b2Copy.status, 'reading');
+assert.equal(b2Copy.progress.percent, 62.4);
 
 // booksOnShelf
 assert.equal(ask(library, 'booksOnShelf("")', shelves), 'Say the name of a shelf.');
