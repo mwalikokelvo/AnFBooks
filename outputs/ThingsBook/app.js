@@ -894,6 +894,30 @@ function booksOnShelf(shelfName) {
 }
 window.booksOnShelf = booksOnShelf;
 
+// "What should I read next on my sci-fi shelf?" in one sentence: the next
+// unread book on a named shelf — the best rated, then most recently added,
+// unread book on that shelf. From Grok (canonical pick:
+// grok/library-style-features, nextUnreadOnShelf — reworked: the pick's
+// implementation never made it into that branch's app.js, only its test
+// did, so this is written fresh on the real books/shelves shapes, using
+// the same shelf matching as booksOnShelf).
+// Unread means never started: not finished and 0 percent read. A book
+// part-way read is not "next unread" — whatToReadNext covers carrying on.
+function nextUnreadOnShelf(shelfName) {
+  const q = String(shelfName || '').trim();
+  if (!q) return 'Say the name of a shelf.';
+  const shelf = shelves.find(s => s.name && s.name.toLowerCase().includes(q.toLowerCase()));
+  if (!shelf) return `No shelf matching "${q}" found.`;
+  const onIt = books.filter(b => b.shelfId === shelf.id);
+  if (!onIt.length) return `${shelf.name} is empty.`;
+  const unread = onIt.filter(b => b.status !== 'finished' && (b.progress?.percent || 0) === 0)
+    .sort((a, b) => (b.rating || 0) - (a.rating || 0) || (b.added || 0) - (a.added || 0));
+  if (!unread.length) return `Every book on ${shelf.name} is started or finished.`;
+  const pick = unread[0];
+  return `Next unread on ${shelf.name}: ${pick.title}${spokenBy(pick)}.`;
+}
+window.nextUnreadOnShelf = nextUnreadOnShelf;
+
 // "What books do I have by Frank Herbert?" in one sentence. From Grok.
 function booksByAuthor(authorQuery) {
   const q = String(authorQuery || '').trim();
