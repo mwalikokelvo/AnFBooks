@@ -505,6 +505,37 @@ function seriesProgress(query) {
 }
 window.seriesProgress = seriesProgress;
 
+// "Who do I read most?" in one sentence: the author with the most finished
+// books. From Grok (canonical pick: grok/library-voice-style-2026,
+// mostReadAuthor — reworked: the pick scored authors by summed progress
+// fractions plus 1 per finished book, so a half-read shelf could outrank
+// the author with the most finished books; this counts finished books).
+// Rule: most finished books wins; ties break by most books total, then by
+// most recently finished. Books by 'Unknown author' never count, and an
+// author is only named from the real book.author field.
+// Distinct from booksByAuthor, which lists books for a named author.
+function mostReadAuthor() {
+  if (!books.length) return 'Your library is empty.';
+  const isFinished = b => b.status === 'finished' || (b.progress?.percent || 0) >= 100;
+  const finishDate = b => b.finishedAt || b.lastRead || 0;
+  const byAuthor = new Map();
+  for (const b of books) {
+    const a = (b.author || '').trim();
+    if (!a || a === 'Unknown author') continue;
+    if (!byAuthor.has(a)) byAuthor.set(a, { finished: 0, total: 0, lastFinished: 0 });
+    const row = byAuthor.get(a);
+    row.total++;
+    if (isFinished(b)) { row.finished++; row.lastFinished = Math.max(row.lastFinished, finishDate(b)); }
+  }
+  const ranked = [...byAuthor.entries()].filter(([, row]) => row.finished > 0)
+    .sort((a, b) => b[1].finished - a[1].finished || b[1].total - a[1].total || b[1].lastFinished - a[1].lastFinished);
+  const top = ranked[0];
+  if (!top) return 'You have not finished any books yet, so there is no most-read author.';
+  const [author, row] = top;
+  return `You have read the most by ${author} — ${plural(row.finished, 'finished book')} of the ${plural(row.total, 'book')} by ${author} in your library.`;
+}
+window.mostReadAuthor = mostReadAuthor;
+
 // "How is my library doing?" — one-sentence reading stats: totals, finished this week
 // and this month, average progress, total pages. From Grok (canonical pick:
 // grok/library-style-voice-features, commit 78ec55a, readingStats hunk only,
