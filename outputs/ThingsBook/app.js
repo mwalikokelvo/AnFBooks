@@ -293,6 +293,38 @@ function resumeReading() {
 }
 window.resumeReading = resumeReading;
 
+// "What have I read recently?" in one sentence: the last few books with a read
+// date, most recently read first, each with its progress and when it was read.
+// From Grok (canonical pick: grok/recent-reading-assistant,
+// recentReadingSummary — a standalone module, never wired into the shipped
+// app; reworked onto the real books array and the file's voice-answer style,
+// with relative day labels instead of a locale date string so the reply reads
+// the same in any locale).
+// nowMs is the reference "now" (default Date.now()); tests pass a pinned value
+// so the day labels are exact.
+function recentReadingRecap(limit = 3, nowMs = Date.now()) {
+  const n = Math.max(1, Math.floor(Number(limit) || 3));
+  const recent = books.filter(b => b && b.lastRead)
+    .sort((a, b) => b.lastRead - a.lastRead)
+    .slice(0, n);
+  if (!recent.length) return books.length ? 'No recent reading recorded yet. Open a book to start.' : 'Your library is empty.';
+  const dayMs = 86400000;
+  const when = ts => {
+    const days = Math.floor((nowMs - ts) / dayMs);
+    if (days <= 0) return 'today';
+    if (days === 1) return 'yesterday';
+    return `${days} days ago`;
+  };
+  const list = recent.map(b => {
+    const finished = b.status === 'finished' || (b.progress?.percent || 0) >= 100;
+    const pct = unfinishedPercent(b);
+    const state = finished ? 'finished' : (pct ? `${pct} percent read` : 'not started');
+    return `${b.title}${spokenBy(b)}, ${state}, ${when(b.lastRead)}`;
+  }).join('; ');
+  return `Recently you read: ${list}.`;
+}
+window.recentReadingRecap = recentReadingRecap;
+
 // "Recommend a book" in one sentence, for a voice assistant or a script: an unfinished book rated 4 stars or more,
 // or else one with tags, the best rated first and then the most recently added. From Grok.
 function recommendBookFromLibrary() {
