@@ -688,6 +688,27 @@ function setProgress(query, page) {
 window.setProgress = setProgress;
 window.formatProgressUpdate = formatProgressUpdate;
 
+// "Tag Dune sci-fi" — add a tag to a book by voice, persisted through the real
+// updateBook path onto the real book.tags[] field (same fire-and-forget patch
+// pattern as markAsFinished). From Grok (grok/library-voice-stats-notes-tags-2026-12,
+// tagBookByVoice), reworked: the pick mutated book.tags in place before calling
+// updateBook; here the new tag list is built as a fresh array and passed in the
+// patch only, so the in-memory book is untouched until updateBook applies it.
+function tagBookByVoice(titleQuery, tag) {
+  const q = String(titleQuery || '').trim();
+  if (!q) return 'Say which book to tag.';
+  const t = String(tag || '').trim();
+  if (!t) return 'Say the tag to add.';
+  const book = booksMatching(q)[0] || books.find(b => (b.title + ' ' + (b.author || '')).toLowerCase().includes(q.toLowerCase()));
+  if (!book) return `I found no book matching "${q}" in your library.`;
+  const tags = [...(book.tags || [])];
+  if (tags.some(x => String(x).toLowerCase() === t.toLowerCase())) return `${book.title}${spokenBy(book)} is already tagged ${t}.`;
+  tags.push(t);
+  if (typeof updateBook === 'function') updateBook(book.id, {tags}).catch(() => {});
+  return `Tagged ${book.title}${spokenBy(book)} with ${t}.`;
+}
+window.tagBookByVoice = tagBookByVoice;
+
 // List books on a named shelf. From Grok.
 function booksOnShelf(shelfName) {
   const q = String(shelfName || '').trim();
