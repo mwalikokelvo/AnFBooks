@@ -899,6 +899,31 @@ function booksFinishedLastMonth(nowMs = Date.now()) {
 }
 window.booksFinishedLastMonth = booksFinishedLastMonth;
 
+// "Which books did I finish last week?" in one sentence: the count and
+// titles of books finished in the previous local calendar week, most
+// recently finished first. The week is Monday–Sunday in the user's local
+// calendar: the app has no calendar-week helper (readingStats counts a
+// rolling 7 days instead), so the week is defined here — from Monday of
+// last week up to, not including, Monday of the current week, computed
+// with local setDate arithmetic like monthStart() so daylight-saving
+// shifts cannot move the boundary. Same finish-date proxy as
+// booksFinishedThisMonth (finishedAt when stamped, else lastRead); a
+// finished book with neither date cannot be placed in a week, so it is
+// not counted. nowMs is the reference "now" (default Date.now()); tests
+// pass a pinned value so week boundaries are exact.
+function booksFinishedLastWeek(nowMs = Date.now()) {
+  if (!books.length) return 'Your library is empty.';
+  const isFinished = b => b.status === 'finished' || (b.progress?.percent || 0) >= 100;
+  const finishDate = b => b.finishedAt || b.lastRead;
+  const mondayOf = offsetWeeks => { const d = new Date(nowMs); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - ((d.getDay() + 6) % 7) - 7 * offsetWeeks); return d.getTime(); };
+  const finished = books.filter(b => { const d = finishDate(b); return isFinished(b) && d && d >= mondayOf(1) && d < mondayOf(0); })
+    .sort((a, b) => (finishDate(b) || 0) - (finishDate(a) || 0));
+  if (!finished.length) return 'You did not finish any books last week.';
+  const list = finished.slice(0, 3).map(b => `${b.title}${spokenBy(b)}`).join('; ');
+  return `You finished ${plural(finished.length, 'book')} last week: ${list}${finished.length > 3 ? `; and ${finished.length - 3} more` : ''}.`;
+}
+window.booksFinishedLastWeek = booksFinishedLastWeek;
+
 // "What are my best books?" in one sentence: up to three highest-rated books,
 // best rated first, ties by most recently read. Ratings are the real
 // book.rating field, 1–5 stars; the rating editor offers 0 ("Not rated") to 5,
