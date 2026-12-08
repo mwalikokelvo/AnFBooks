@@ -361,6 +361,49 @@ function recommendShortBook(maxPages = 150) {
 }
 window.recommendShortBook = recommendShortBook;
 
+// "Recommend something uplifting / something light" in one sentence: an
+// unfinished book whose tags match the mood or style asked for. From Grok
+// (canonical pick: grok/library-style-voice-features, recommendByStyle —
+// reworked: the pick read the mood from the DOM (.book-card data-tags)
+// instead of the books array, so this is written fresh on the real
+// book.tags[] field).
+// Honest limit: books store tags, not moods — there is no mood field. The
+// answer matches the mood word (plus a few plain synonyms) against the
+// tags the books actually carry, and says which tag matched, so a reply
+// never pretends the library knows a mood it does not store.
+const MOOD_TAG_KEYWORDS = {
+  calm: ['calm', 'relaxing', 'peaceful', 'gentle', 'slow', 'cozy'],
+  relaxing: ['relaxing', 'calm', 'peaceful', 'gentle', 'slow', 'cozy'],
+  adventure: ['adventure', 'action', 'epic', 'quest', 'journey', 'thriller'],
+  uplifting: ['uplifting', 'inspiring', 'hopeful', 'feel-good', 'joyful'],
+  inspiring: ['inspiring', 'uplifting', 'hopeful', 'motivational'],
+  light: ['light', 'fun', 'funny', 'humor', 'humorous', 'easy', 'breezy'],
+  funny: ['funny', 'humor', 'humorous', 'comedy', 'witty'],
+  dark: ['dark', 'grim', 'horror', 'thriller', 'suspense'],
+  learn: ['learn', 'learning', 'educational', 'history', 'science', 'biography'],
+  romantic: ['romance', 'romantic', 'love'],
+};
+function recommendByMood(mood) {
+  const m = String(mood || '').toLowerCase().trim();
+  if (!m) return 'Tell me a mood or style, for example calm or adventure.';
+  if (!books.length) return 'Your library is empty.';
+  const keywords = [...new Set([m, ...(MOOD_TAG_KEYWORDS[m] || [])])];
+  const matches = (tags) => {
+    const lower = (tags || []).map(t => String(t).toLowerCase());
+    return lower.find(tag => keywords.some(kw => tag.includes(kw) || kw.includes(tag)));
+  };
+  const candidates = books
+    .filter(b => b.status !== 'finished' && (b.progress?.percent || 0) < 100)
+    .map(b => ({ book: b, tag: matches(b.tags) }))
+    .filter(x => x.tag)
+    .sort((a, b) => (b.book.rating || 0) - (a.book.rating || 0) || (b.book.added || 0) - (a.book.added || 0));
+  const pick = candidates[0];
+  if (!pick) return `I could not find an unfinished book tagged for "${m}" in your library.`;
+  const rating = pick.book.rating ? `, rated ${pick.book.rating} stars` : '';
+  return `For something ${m}, try ${pick.book.title}${spokenBy(pick.book)} — tagged ${pick.tag}${rating}.`;
+}
+window.recommendByMood = recommendByMood;
+
 // The book a spoken query names: an exact title first, else a title, author or series containing it,
 // the most recently read first. Used by the voice and script answers below.
 function booksMatching(query) {
