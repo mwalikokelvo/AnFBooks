@@ -972,6 +972,32 @@ function pagesReadThisMonth(nowMs = Date.now()) {
 }
 window.pagesReadThisMonth = pagesReadThisMonth;
 
+// "What is the shortest book I have not started?" in one sentence: the
+// shortest never-started book by the real book.pages. Never started
+// means not finished (status finished or 100 percent, as in readingStats)
+// and 0 percent progress — so a book merely opened counts as started.
+// Distinct from recommendShortBook, which picks the shortest unfinished
+// book under a 150-page limit and includes books already in progress,
+// and from longestAndShortestBook, which gives the library's extremes
+// regardless of whether they were started: this one has no page cap and
+// only ranks books never started. Only books with a known page count are
+// ranked; a book with no page count is unknown, not short, so it is left
+// out and the answer says how many were left out. Ties break by most
+// recently added, so the pick is deterministic.
+function recommendShortestUnread() {
+  if (!books.length) return 'Your library is empty.';
+  const isFinished = b => b.status === 'finished' || (b.progress?.percent || 0) >= 100;
+  const unread = books.filter(b => !isFinished(b) && (b.progress?.percent || 0) === 0);
+  if (!unread.length) return 'You have started every book in your library.';
+  const known = unread.filter(b => Number.isFinite(b.pages) && b.pages > 0);
+  const unknown = unread.length - known.length;
+  if (!known.length) return 'No unread book in your library has a known page count, so I cannot say which is shortest.';
+  const pick = [...known].sort((a, b) => a.pages - b.pages || (b.added || 0) - (a.added || 0))[0];
+  const note = unknown ? ` ${plural(unknown, 'book')} ${unknown === 1 ? 'has' : 'have'} no known page count and ${unknown === 1 ? 'was' : 'were'} left out.` : '';
+  return `The shortest book you have not started is ${pick.title}${spokenBy(pick)} at ${plural(pick.pages, 'page')}.${note}`;
+}
+window.recommendShortestUnread = recommendShortestUnread;
+
 // "What are my best books?" in one sentence: up to three highest-rated books,
 // best rated first, ties by most recently read. Ratings are the real
 // book.rating field, 1–5 stars; the rating editor offers 0 ("Not rated") to 5,
