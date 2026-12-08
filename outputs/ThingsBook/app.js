@@ -811,6 +811,26 @@ function booksRatedAtLeast(minRating) {
 }
 window.booksRatedAtLeast = booksRatedAtLeast;
 
+// "Which books did I rate exactly 4 stars?" in one sentence: up to three
+// books rated exactly N stars, most recently read first (best rated first
+// is meaningless within one rating). Ratings are the real book.rating
+// field, 1–5 stars; the rating editor offers 0 ("Not rated") to 5, so 0 or
+// absent means unrated and never matches. Distinct from booksRatedAtLeast,
+// which lists books at or above a minimum, and from topRatedBooks, which
+// lists the top of the library. A rating outside 1–5 gets an honest
+// "ratings run 1 to 5" answer, not a crash or an empty list; a fractional
+// rating is not a star rating either.
+function booksByRating(rating) {
+  const n = Number(rating);
+  if (!Number.isInteger(n) || n < 1 || n > 5) return 'Ratings run from 1 to 5 stars. Tell me a rating in that range.';
+  const rated = books.filter(b => (b.rating || 0) === n)
+    .sort((a, b) => (b.lastRead || 0) - (a.lastRead || 0) || (b.added || 0) - (a.added || 0));
+  if (!rated.length) return books.length ? `You have no books rated ${n} stars.` : 'Your library is empty.';
+  const list = rated.slice(0, 3).map(b => `${b.title}${spokenBy(b)}`).join('; ');
+  return `You have ${plural(rated.length, 'book')} rated ${n} stars: ${list}${rated.length > 3 ? `; and ${rated.length - 3} more` : ''}.`;
+}
+window.booksByRating = booksByRating;
+
 // "Which books have I finished this month?" in one sentence: the count and
 // titles of books finished in the current calendar month (the user's local
 // calendar month), most recently finished first. Distinct from readingStats,
