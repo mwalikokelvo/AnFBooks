@@ -1,5 +1,14 @@
 # AnF Books handoff
 
+## 2026-12-08 — Cycle 22: discover-more voice answers (Kevo, branch `kevo/recover-discover-more`)
+
+- Three new library voice answers in `outputs/ThingsBook/app.js`, each wired as a `window.*` function in the library-answers block alongside the others, with a test in `work/tests/` and one CHANGELOG line each under `## Unreleased`:
+  - `window.similarBooks(query)` — up to 3 similar books: same series, then same author, then most shared tags; never the book itself; honest no-match (audit family #6, written fresh).
+  - `window.listBooksByTag(tag)` — books carrying the tag in real `book.tags[]`, best rated first (audit family #5, written fresh — the audit's pick on `grok/library-books-by-genre` exists only as a snippet in GROK-NOTE.md). Books have tags, not genres; no `book.genre` field invented.
+  - `window.staleBooks(days)` — unfinished books untouched ≥N days (default 30), longest untouched first, from real `book.lastRead` / `book.added`. Kevo's pick, not in the audit, not a duplicate of anything landed.
+- Verification: `node work/run-tests.cjs` 50 passed, 0 failed, 48 skipped (base at #45 head was 47/0/48); all three new tests fail against base `app.js` (negative control). Not merged — left for the coordinator.
+- Verify-first note: `similarBooks` / `listBooksByTag` / `staleBooks` were all confirmed absent from main before building (grep of `outputs/ThingsBook/app.js` and `work/*.cjs` at `3ed6923`).
+
 ## 2026-12-02 — Landing checklist + Grok lessons memory (Kevo, branch `claude/grok-landing-checklist-20261202`)
 
 - Added the landing checklist to `AGENTS.md` and a step-0 landing check to `.claude/agents/verifier.md`, plus `GROK-LESSONS.md` (recurring defects from past Grok PRs, with the fixes). `AGENTS.md` now says to read `GROK-LESSONS.md` before any task.
