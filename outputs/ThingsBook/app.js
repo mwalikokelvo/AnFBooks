@@ -443,6 +443,21 @@ function listUnfinished() {
 }
 window.listUnfinished = listUnfinished;
 
+// "Surprise me" in one sentence: a genuinely random unfinished book, a
+// different pick on different calls. From Grok (canonical pick:
+// grok/random-unfinished-book — the app.js hunk, landed as written; it
+// uses the real unfinished filter, so finished books are never picked, and
+// it is distinct from recommendBookFromLibrary, which picks the best rated
+// or tagged book instead of a random one).
+function randomUnfinishedBook() {
+  const unfinished = books.filter(b => b.status !== 'finished' && (b.progress?.percent || 0) < 100);
+  if (!unfinished.length) return books.length ? 'You have finished every book in your library.' : 'Your library is empty.';
+  const pick = unfinished[Math.floor(Math.random() * unfinished.length)];
+  const pct = unfinishedPercent(pick);
+  return `How about ${pick.title}${spokenBy(pick)}${pct ? `, ${pct} percent read` : ', not started'}?`;
+}
+window.randomUnfinishedBook = randomUnfinishedBook;
+
 // "Which books have I finished?" in one sentence: up to three finished books, the most recently
 // finished first. From Grok (grok/library-voice-resume-stats, listFinished).
 // Finished means status finished or 100 percent, as in readingStats; sorted by finish date
