@@ -688,6 +688,127 @@ function setProgress(query, page) {
 window.setProgress = setProgress;
 window.formatProgressUpdate = formatProgressUpdate;
 
+// "Tag Dune sci-fi" — add a tag to a book by voice, persisted through the real
+// updateBook path onto the real book.tags[] field (same fire-and-forget patch
+// pattern as markAsFinished). From Grok (grok/library-voice-stats-notes-tags-2026-12,
+// tagBookByVoice), reworked: the pick mutated book.tags in place before calling
+// updateBook; here the new tag list is built as a fresh array and passed in the
+// patch only, so the in-memory book is untouched until updateBook applies it.
+function tagBookByVoice(titleQuery, tag) {
+  const q = String(titleQuery || '').trim();
+  if (!q) return 'Say which book to tag.';
+  const t = String(tag || '').trim();
+  if (!t) return 'Say the tag to add.';
+  const book = booksMatching(q)[0] || books.find(b => (b.title + ' ' + (b.author || '')).toLowerCase().includes(q.toLowerCase()));
+  if (!book) return `I found no book matching "${q}" in your library.`;
+  const tags = [...(book.tags || [])];
+  if (tags.some(x => String(x).toLowerCase() === t.toLowerCase())) return `${book.title}${spokenBy(book)} is already tagged ${t}.`;
+  tags.push(t);
+  if (typeof updateBook === 'function') updateBook(book.id, {tags}).catch(() => {});
+  return `Tagged ${book.title}${spokenBy(book)} with ${t}.`;
+}
+window.tagBookByVoice = tagBookByVoice;
+
+// "Bookmark this page" — save a bookmark on a book by voice, persisted through
+// the real updateBook path onto the real book.bookmarks[] field, in the exact
+// shape the reader saves (reader.js: {id, location, paragraph, text, created};
+// the reader caps at 100 bookmarks, so this does too). The bookmark lands at
+// the book's current reading position (book.progress.location / paragraph), so
+// it opens where you left off. Reworked, not cherry-picked: the audit's copies
+// were in-memory-only (voiceBookmark) or a spoken string with no write at all
+// (bookmarkPage).
+function bookmarkBook(query) {
+  const q = String(query || '').trim();
+  if (!q) return 'Say the title or author of a book to bookmark.';
+  const book = booksMatching(q)[0] || books.find(b => (b.title + ' ' + (b.author || '')).toLowerCase().includes(q.toLowerCase()));
+  if (!book) return `I found no book matching "${q}" in your library.`;
+  const bookmarks = [...(book.bookmarks || [])];
+  if (bookmarks.length >= 100) return `${book.title}${spokenBy(book)} already has 100 bookmarks. Remove one before adding another.`;
+  const location = book.progress?.location || 0;
+  const id = (typeof crypto !== 'undefined' && crypto.randomUUID) ? crypto.randomUUID() : `bm-${Date.now()}-${Math.floor(Math.random() * 1e9)}`;
+  const text = book.format === 'PDF' ? `Page ${location + 1}` : `Chapter ${location + 1}`;
+  bookmarks.push({id, location, paragraph: book.progress?.paragraph || 0, text, created: Date.now()});
+  if (typeof updateBook === 'function') updateBook(book.id, {bookmarks}).catch(() => {});
+  return `Bookmarked ${book.title}${spokenBy(book)} at ${text.toLowerCase()}.`;
+}
+window.bookmarkBook = bookmarkBook;
+
+// "Mark Dune as favorite" — there is no favorite field on a book, so a favorite
+// persists honestly as the `favorite` tag on the real book.tags[] field, through
+// the real updateBook path (visible in the book tooltip, searchable by tag).
+// Reworked, not cherry-picked: the audit's markFavorite was in-memory-only.
+function markFavorite(query) {
+  const q = String(query || '').trim();
+  if (!q) return 'Say the title or author of a book to mark as a favorite.';
+  const book = booksMatching(q)[0] || books.find(b => (b.title + ' ' + (b.author || '')).toLowerCase().includes(q.toLowerCase()));
+  if (!book) return `I found no book matching "${q}" in your library.`;
+  const tags = [...(book.tags || [])];
+  if (tags.some(x => String(x).toLowerCase() === 'favorite')) return `${book.title}${spokenBy(book)} is already a favorite.`;
+  tags.push('favorite');
+  if (typeof updateBook === 'function') updateBook(book.id, {tags}).catch(() => {});
+  return `Marked ${book.title}${spokenBy(book)} as a favorite.`;
+}
+window.markFavorite = markFavorite;
+
+// "Unmark Dune as a favorite" — removes the `favorite` tag the same way.
+function unmarkFavorite(query) {
+  const q = String(query || '').trim();
+  if (!q) return 'Say the title or author of a book to unmark as a favorite.';
+  const book = booksMatching(q)[0] || books.find(b => (b.title + ' ' + (b.author || '')).toLowerCase().includes(q.toLowerCase()));
+  if (!book) return `I found no book matching "${q}" in your library.`;
+  const tags = (book.tags || []).filter(x => String(x).toLowerCase() !== 'favorite');
+  if (tags.length === (book.tags || []).length) return `${book.title}${spokenBy(book)} is not marked as a favorite.`;
+  if (typeof updateBook === 'function') updateBook(book.id, {tags}).catch(() => {});
+  return `Removed ${book.title}${spokenBy(book)} from your favorites.`;
+}
+window.unmarkFavorite = unmarkFavorite;
+
+// "Find my note about spice" — search your reading notes and tags by voice.
+// From Grok (grok/library-voice-stats-notes-tags-2026-12, searchNotes): a
+// book matches when its reading note (book.notes) or any of its tags contains
+// the query, case-insensitive. Read-only; nothing is written.
+function searchNotes(query) {
+  const q = String(query || '').toLowerCase().trim();
+  if (!q) return 'Say what to search for in your notes.';
+  const hits = books.filter(b => (b.notes || '').toLowerCase().includes(q) || (b.tags || []).join(' ').toLowerCase().includes(q));
+  if (!hits.length) return `No notes or tags match "${String(query).trim()}".`;
+  const sample = hits.slice(0, 3).map(b => {
+    const note = (b.notes || '').trim();
+    return note ? `${b.title} (${note.slice(0, 60)}${note.length > 60 ? '…' : ''})` : b.title;
+  }).join('; ');
+  return `Found in ${plural(hits.length, 'book')}: ${sample}${hits.length > 3 ? `; and ${hits.length - 3} more` : ''}.`;
+}
+window.searchNotes = searchNotes;
+
+// "Read my highlights" / "find my highlight about spice" — search your saved
+// highlights and reading notes by voice. From Grok
+// (grok/library-voice-stats-highlights, searchHighlights), reworked: the pick
+// only searched book.notes, case-sensitively, and called the matches
+// highlights. The real highlights store does exist — book.highlights[] holds
+// the reader-saved passages ({id, location, paragraph, text, note, created}),
+// persisted through updateBook — so this searches highlight text and notes
+// first, and the book's reading note (book.notes) too, case-insensitive, and
+// says which kind each match is. Read-only; nothing is written.
+function searchHighlights(query) {
+  const q = String(query || '').toLowerCase().trim();
+  if (!q) return 'Say what to search for in your highlights and notes.';
+  const items = [];
+  for (const book of books) {
+    for (const h of (book.highlights || [])) {
+      const text = `${h.text || ''} ${h.note || ''}`.toLowerCase();
+      if (text.includes(q)) items.push({book, kind: 'highlight', snippet: (h.text || h.note || '').trim()});
+    }
+    if ((book.notes || '').toLowerCase().includes(q)) items.push({book, kind: 'note', snippet: book.notes.trim()});
+  }
+  if (!items.length) return `No highlights or notes match "${String(query).trim()}".`;
+  const sample = items.slice(0, 3).map(i => {
+    const snippet = i.snippet.slice(0, 60);
+    return `${i.book.title} (${i.kind}: "${snippet}${i.snippet.length > 60 ? '…' : ''}")`;
+  }).join('; ');
+  return `Found ${items.length} ${items.length === 1 ? 'match' : 'matches'} for "${String(query).trim()}": ${sample}${items.length > 3 ? `; and ${items.length - 3} more` : ''}.`;
+}
+window.searchHighlights = searchHighlights;
+
 // List books on a named shelf. From Grok.
 function booksOnShelf(shelfName) {
   const q = String(shelfName || '').trim();
