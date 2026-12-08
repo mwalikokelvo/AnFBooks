@@ -411,6 +411,34 @@ function listUnfinished() {
 }
 window.listUnfinished = listUnfinished;
 
+// "Which books have I finished?" in one sentence: up to three finished books, the most recently
+// finished first. From Grok (grok/library-voice-resume-stats, listFinished).
+// Finished means status finished or 100 percent, as in readingStats; sorted by finish date
+// (finishedAt when stamped, else lastRead).
+function listFinished() {
+  const finished = books.filter(b => b.status === 'finished' || (b.progress?.percent || 0) >= 100)
+    .sort((a,b) => ((b.finishedAt || b.lastRead) || 0) - ((a.finishedAt || a.lastRead) || 0));
+  if (!finished.length) return books.length ? 'You have not finished any books yet.' : 'Your library is empty.';
+  const list = finished.slice(0, 3).map(b => `${b.title}${spokenBy(b)}`).join('; ');
+  return `You have finished ${plural(finished.length, 'book')}: ${list}${finished.length > 3 ? `; and ${finished.length - 3} more` : ''}.`;
+}
+window.listFinished = listFinished;
+
+// "Which books did I rate 4 stars or more?" in one sentence: up to three, best rated first.
+// Books carry a real rating field (1–5 stars); unrated books never match. Written for this
+// PR: the audit's pick (grok/library-voice-resume-stats) names booksRatedAtLeast in its test
+// but never defines it in app.js, so there was nothing to cherry-pick.
+function booksRatedAtLeast(minRating) {
+  const min = Number(minRating);
+  if (!Number.isFinite(min) || min < 1 || min > 5) return 'Ratings run from 1 to 5 stars. Tell me a minimum rating in that range.';
+  const rated = books.filter(b => (b.rating || 0) >= min)
+    .sort((a,b) => (b.rating || 0) - (a.rating || 0) || (b.lastRead || 0) - (a.lastRead || 0));
+  if (!rated.length) return books.length ? `You have no books rated ${min} stars or more.` : 'Your library is empty.';
+  const list = rated.slice(0, 3).map(b => `${b.title}${spokenBy(b)}, ${b.rating} stars`).join('; ');
+  return `You have ${plural(rated.length, 'book')} rated ${min} stars or more: ${list}${rated.length > 3 ? `; and ${rated.length - 3} more` : ''}.`;
+}
+window.booksRatedAtLeast = booksRatedAtLeast;
+
 // "What should I read next?" in one sentence: the book on the Continue reading card, else the furthest-read
 // unfinished book with no read date (restored or synced), else the best rated, then most recently added, book you
 // have not opened yet. From Grok.
