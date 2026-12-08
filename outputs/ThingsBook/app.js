@@ -361,6 +361,49 @@ function recommendShortBook(maxPages = 150) {
 }
 window.recommendShortBook = recommendShortBook;
 
+// "Recommend something uplifting / something light" in one sentence: an
+// unfinished book whose tags match the mood or style asked for. From Grok
+// (canonical pick: grok/library-style-voice-features, recommendByStyle —
+// reworked: the pick read the mood from the DOM (.book-card data-tags)
+// instead of the books array, so this is written fresh on the real
+// book.tags[] field).
+// Honest limit: books store tags, not moods — there is no mood field. The
+// answer matches the mood word (plus a few plain synonyms) against the
+// tags the books actually carry, and says which tag matched, so a reply
+// never pretends the library knows a mood it does not store.
+const MOOD_TAG_KEYWORDS = {
+  calm: ['calm', 'relaxing', 'peaceful', 'gentle', 'slow', 'cozy'],
+  relaxing: ['relaxing', 'calm', 'peaceful', 'gentle', 'slow', 'cozy'],
+  adventure: ['adventure', 'action', 'epic', 'quest', 'journey', 'thriller'],
+  uplifting: ['uplifting', 'inspiring', 'hopeful', 'feel-good', 'joyful'],
+  inspiring: ['inspiring', 'uplifting', 'hopeful', 'motivational'],
+  light: ['light', 'fun', 'funny', 'humor', 'humorous', 'easy', 'breezy'],
+  funny: ['funny', 'humor', 'humorous', 'comedy', 'witty'],
+  dark: ['dark', 'grim', 'horror', 'thriller', 'suspense'],
+  learn: ['learn', 'learning', 'educational', 'history', 'science', 'biography'],
+  romantic: ['romance', 'romantic', 'love'],
+};
+function recommendByMood(mood) {
+  const m = String(mood || '').toLowerCase().trim();
+  if (!m) return 'Tell me a mood or style, for example calm or adventure.';
+  if (!books.length) return 'Your library is empty.';
+  const keywords = [...new Set([m, ...(MOOD_TAG_KEYWORDS[m] || [])])];
+  const matches = (tags) => {
+    const lower = (tags || []).map(t => String(t).toLowerCase());
+    return lower.find(tag => keywords.some(kw => tag.includes(kw) || kw.includes(tag)));
+  };
+  const candidates = books
+    .filter(b => b.status !== 'finished' && (b.progress?.percent || 0) < 100)
+    .map(b => ({ book: b, tag: matches(b.tags) }))
+    .filter(x => x.tag)
+    .sort((a, b) => (b.book.rating || 0) - (a.book.rating || 0) || (b.book.added || 0) - (a.book.added || 0));
+  const pick = candidates[0];
+  if (!pick) return `I could not find an unfinished book tagged for "${m}" in your library.`;
+  const rating = pick.book.rating ? `, rated ${pick.book.rating} stars` : '';
+  return `For something ${m}, try ${pick.book.title}${spokenBy(pick.book)} — tagged ${pick.tag}${rating}.`;
+}
+window.recommendByMood = recommendByMood;
+
 // The book a spoken query names: an exact title first, else a title, author or series containing it,
 // the most recently read first. Used by the voice and script answers below.
 function booksMatching(query) {
@@ -404,6 +447,31 @@ function estimatedTimeLeft() {
   return `About ${spoken} left in ${recent.title}${spokenBy(recent)}.`;
 }
 window.estimatedTimeLeft = estimatedTimeLeft;
+
+// "At this pace, how long to finish Dune?" in one sentence: the time left
+// in a named book — or the book on the Continue reading card when no book
+// is named — from its real page count and progress, at the library's
+// established 1.5 minutes a page, saying so. From Grok (canonical pick:
+// grok/library-pace-and-activity, readingPaceEstimate — reworked: the
+// pick took a words-per-minute argument and assumed 250 words a page,
+// neither of which the library stores; there is no reading-speed figure
+// in the app, so this uses the tooltips' 1.5 minutes a page and names it).
+// Distinct from estimatedTimeLeft, which answers only for the Continue
+// reading book and does not name the pace.
+function readingPaceEstimate(query) {
+  const q = String(query || '').trim();
+  const book = q ? booksMatching(q)[0] : lastBookInProgress();
+  if (!book) return q ? `I found no book matching "${q}" in your library.` : 'You have no books in progress.';
+  const pct = Math.min(100, book.progress?.percent || 0);
+  if (book.status === 'finished' || pct >= 100) return `You have already finished ${book.title}${spokenBy(book)}.`;
+  const minutes = readingMinutesLeft(book);
+  if (!minutes) return `I cannot estimate the pace for ${book.title}, because its page count is missing.`;
+  const pagesLeft = Math.ceil(timeLeft(book));
+  const hours = Math.floor(minutes / 60), rest = minutes % 60;
+  const spoken = [hours && plural(hours, 'hour'), rest && plural(rest, 'minute')].filter(Boolean).join(' ');
+  return `At about 1.5 minutes a page, you have about ${spoken} left in ${book.title}${spokenBy(book)} — ${plural(pagesLeft, 'page')} to go.`;
+}
+window.readingPaceEstimate = readingPaceEstimate;
 
 // "How is my library doing?" — one-sentence reading stats: totals, finished this week
 // and this month, average progress, total pages. From Grok (canonical pick:
@@ -893,6 +961,30 @@ function booksOnShelf(shelfName) {
   return `On ${shelf.name}: ${titles}${more}.`;
 }
 window.booksOnShelf = booksOnShelf;
+
+// "What should I read next on my sci-fi shelf?" in one sentence: the next
+// unread book on a named shelf — the best rated, then most recently added,
+// unread book on that shelf. From Grok (canonical pick:
+// grok/library-style-features, nextUnreadOnShelf — reworked: the pick's
+// implementation never made it into that branch's app.js, only its test
+// did, so this is written fresh on the real books/shelves shapes, using
+// the same shelf matching as booksOnShelf).
+// Unread means never started: not finished and 0 percent read. A book
+// part-way read is not "next unread" — whatToReadNext covers carrying on.
+function nextUnreadOnShelf(shelfName) {
+  const q = String(shelfName || '').trim();
+  if (!q) return 'Say the name of a shelf.';
+  const shelf = shelves.find(s => s.name && s.name.toLowerCase().includes(q.toLowerCase()));
+  if (!shelf) return `No shelf matching "${q}" found.`;
+  const onIt = books.filter(b => b.shelfId === shelf.id);
+  if (!onIt.length) return `${shelf.name} is empty.`;
+  const unread = onIt.filter(b => b.status !== 'finished' && (b.progress?.percent || 0) === 0)
+    .sort((a, b) => (b.rating || 0) - (a.rating || 0) || (b.added || 0) - (a.added || 0));
+  if (!unread.length) return `Every book on ${shelf.name} is started or finished.`;
+  const pick = unread[0];
+  return `Next unread on ${shelf.name}: ${pick.title}${spokenBy(pick)}.`;
+}
+window.nextUnreadOnShelf = nextUnreadOnShelf;
 
 // "What books do I have by Frank Herbert?" in one sentence. From Grok.
 function booksByAuthor(authorQuery) {
