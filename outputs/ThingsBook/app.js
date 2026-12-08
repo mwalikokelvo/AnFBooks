@@ -871,6 +871,30 @@ function topRatedBooks() {
 }
 window.topRatedBooks = topRatedBooks;
 
+// "What am I in the middle of?" in one sentence: up to three books started
+// but not finished, most recently read first, with their real progress.
+// Started means real progress above 0 percent; finished means status
+// finished or 100 percent, as in readingStats and libraryCompletion — so a
+// book with status "reading" but 100 percent progress counts as finished,
+// never as in progress. Substitute for the planned unfinishedBooks:
+// listUnfinished already answers "which books haven't I finished?" with the
+// same shape (up to 3 unfinished, most recently read first, title +
+// progress), so a second function under that name would be a duplicate; this
+// isolates the started-but-unfinished middle, which nothing landed answers
+// (listUnfinished includes never-started books; readingStats only counts
+// in-progress books without naming them). Progress is capped at 99, as in
+// unfinishedPercent, so an unfinished book is never spoken as 100 percent.
+function inProgressBooks() {
+  if (!books.length) return 'Your library is empty.';
+  const isFinished = b => b.status === 'finished' || (b.progress?.percent || 0) >= 100;
+  const started = books.filter(b => !isFinished(b) && (b.progress?.percent || 0) > 0)
+    .sort((a, b) => (b.lastRead || 0) - (a.lastRead || 0) || (b.added || 0) - (a.added || 0));
+  if (!started.length) return 'You have no books in progress right now.';
+  const list = started.slice(0, 3).map(b => { const pct = Math.min(99, Math.round(b.progress?.percent || 0)); return `${b.title}${spokenBy(b)}, ${pct} percent read`; }).join('; ');
+  return `You have ${plural(started.length, 'book')} in progress: ${list}${started.length > 3 ? `; and ${started.length - 3} more` : ''}.`;
+}
+window.inProgressBooks = inProgressBooks;
+
 // "How much of my library have I finished?" in one sentence: total books,
 // finished and unfinished counts, and the finished percentage. Distinct
 // from librarySummary, which gives counts by status and the average
