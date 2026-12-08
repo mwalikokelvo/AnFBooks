@@ -895,6 +895,27 @@ function inProgressBooks() {
 }
 window.inProgressBooks = inProgressBooks;
 
+// "What books did I add this month?" in one sentence: the count and titles
+// of books added in the current calendar month (the user's local calendar
+// month), most recently added first. The month companion to
+// booksFinishedThisMonth, on the same local-calendar rule (the same
+// monthStart() approach) and the same "and N more" listing pattern — but on
+// the real book.added date, not a finish date, so the finished-with-no-date
+// limits do not apply here; instead a book with no added date cannot be
+// placed in a month, so it is not counted. nowMs is the reference "now"
+// (default Date.now()); tests pass a pinned value so month boundaries are
+// exact.
+function booksAddedThisMonth(nowMs = Date.now()) {
+  if (!books.length) return 'Your library is empty.';
+  const monthStart = () => { const d = new Date(nowMs); d.setDate(1); d.setHours(0, 0, 0, 0); return d.getTime(); };
+  const added = books.filter(b => b.added && b.added >= monthStart())
+    .sort((a, b) => (b.added || 0) - (a.added || 0));
+  if (!added.length) return 'You have not added any books this month yet.';
+  const list = added.slice(0, 3).map(b => `${b.title}${spokenBy(b)}`).join('; ');
+  return `You added ${plural(added.length, 'book')} this month: ${list}${added.length > 3 ? `; and ${added.length - 3} more` : ''}.`;
+}
+window.booksAddedThisMonth = booksAddedThisMonth;
+
 // "How much of my library have I finished?" in one sentence: total books,
 // finished and unfinished counts, and the finished percentage. Distinct
 // from librarySummary, which gives counts by status and the average
