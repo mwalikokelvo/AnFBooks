@@ -1,5 +1,16 @@
 # AnF Books handoff
 
+## 2026-12-08 — Cycle 33: library-stats voice answers (Kevo, branch `kevo/recover-library-stats-6`)
+
+- Three new library voice answers in `outputs/ThingsBook/app.js`, each wired as a `window.*` function in the library-answers block alongside the others, with a test in `work/tests/` and one CHANGELOG line each under `## Unreleased`:
+  - `window.booksFinishedLastWeek(nowMs)` — count + titles of books finished in the previous local calendar week (Monday–Sunday in the user's local calendar), most recently finished first, from the same finish-date proxy `booksFinishedThisMonth` uses (`finishedAt` when stamped, else `lastRead`).
+  - `window.pagesReadThisMonth(nowMs)` — total pages read in the current local calendar month: a book finished this month contributes its full real `book.pages`; a book still in progress and touched this month contributes its progress percent of its pages, rounded (capped at 99 percent for an unfinished book), with an honest note of how many books were left out for having no known page count.
+  - `window.recommendShortestUnread()` — the shortest never-started book (not finished and 0 percent progress) by the real `book.pages`, with no page cap and an honest note of how many unread books were left out for having no known page count.
+- Verify-first: all three names were confirmed absent from main before building (grep at `e425f42`); no substitution was needed. Week check: the app has no calendar-week helper — `readingStats` counts a rolling 7 days — so the Monday–Sunday week is defined in the function with local `setDate` arithmetic (DST-safe), and the choice is stated in the code comment and PR body. `recommendShortestUnread` is distinct from `recommendShortBook` (shortest unfinished under a 150-page limit, includes in-progress books, best-rated ties) and from `longestAndShortestBook` (library extremes regardless of started): no cap, never-started only.
+- Known limits: a finished book with neither a `finishedAt` nor a `lastRead` date cannot be placed in a week or month, so `booksFinishedLastWeek` / `pagesReadThisMonth` do not count it; a book not touched this month contributes no pages to `pagesReadThisMonth`; a 0-percent in-progress book contributes 0 known pages either way, so it is not counted as unknown; the week/month are the user's local calendar week/month.
+- Verification: `node work/run-tests.cjs` 68 passed, 0 failed, 48 skipped in both `TZ=America/Chicago` and `TZ=UTC` (base at `e425f42` was 65/0/48); all three new tests fail against base `app.js` (negative control). All week/month boundary test datums are noon UTC, per the cycle-29 timezone discipline. The app was not opened in a browser (no live browser in this session) — flagged in the PR body for the reviewer/coordinator. Not merged — left for the coordinator.
+- Note: one execution-risk notice appeared on the clone output (false positive on Kelvin's own repo under his authorized overnight instruction); logged here, work continued with a fresh clone and plain file reads only.
+
 ## 2026-12-08 — Cycle 31: library-stats voice answers (Kevo, branch `kevo/recover-library-stats-5`)
 
 - Three new library voice answers in `outputs/ThingsBook/app.js`, each wired as a `window.*` function in the library-answers block alongside the others, with a test in `work/tests/` and one CHANGELOG line each under `## Unreleased`:

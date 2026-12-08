@@ -899,6 +899,105 @@ function booksFinishedLastMonth(nowMs = Date.now()) {
 }
 window.booksFinishedLastMonth = booksFinishedLastMonth;
 
+// "Which books did I finish last week?" in one sentence: the count and
+// titles of books finished in the previous local calendar week, most
+// recently finished first. The week is Monday–Sunday in the user's local
+// calendar: the app has no calendar-week helper (readingStats counts a
+// rolling 7 days instead), so the week is defined here — from Monday of
+// last week up to, not including, Monday of the current week, computed
+// with local setDate arithmetic like monthStart() so daylight-saving
+// shifts cannot move the boundary. Same finish-date proxy as
+// booksFinishedThisMonth (finishedAt when stamped, else lastRead); a
+// finished book with neither date cannot be placed in a week, so it is
+// not counted. nowMs is the reference "now" (default Date.now()); tests
+// pass a pinned value so week boundaries are exact.
+function booksFinishedLastWeek(nowMs = Date.now()) {
+  if (!books.length) return 'Your library is empty.';
+  const isFinished = b => b.status === 'finished' || (b.progress?.percent || 0) >= 100;
+  const finishDate = b => b.finishedAt || b.lastRead;
+  const mondayOf = offsetWeeks => { const d = new Date(nowMs); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - ((d.getDay() + 6) % 7) - 7 * offsetWeeks); return d.getTime(); };
+  const finished = books.filter(b => { const d = finishDate(b); return isFinished(b) && d && d >= mondayOf(1) && d < mondayOf(0); })
+    .sort((a, b) => (finishDate(b) || 0) - (finishDate(a) || 0));
+  if (!finished.length) return 'You did not finish any books last week.';
+  const list = finished.slice(0, 3).map(b => `${b.title}${spokenBy(b)}`).join('; ');
+  return `You finished ${plural(finished.length, 'book')} last week: ${list}${finished.length > 3 ? `; and ${finished.length - 3} more` : ''}.`;
+}
+window.booksFinishedLastWeek = booksFinishedLastWeek;
+
+// "How many pages did I read this month?" in one sentence: total pages
+// read in the current local calendar month, from the real book.pages.
+// The rule, stated plainly: a book finished this month (same finish-date
+// proxy and monthStart() idiom as booksFinishedThisMonth — finishedAt
+// when stamped, else lastRead) contributes its full page count; a book
+// still in progress and touched this month (lastRead in this month)
+// contributes the pages its progress represents, rounded — progress
+// percent of its page count, capped at 99 percent for an unfinished book
+// as in unfinishedPercent. A book finished this month, or in progress
+// with progress above 0 and touched this month, whose page count is
+// unknown contributes nothing and is counted in the answer's "left out"
+// note; a 0-percent in-progress book contributes 0 known pages either
+// way, so it is not counted unknown. A finished book with neither date
+// cannot be placed in a month, so it is not counted, and a book not
+// touched this month contributes nothing. nowMs is the reference "now"
+// (default Date.now()); tests pass a pinned value so month boundaries
+// are exact.
+function pagesReadThisMonth(nowMs = Date.now()) {
+  if (!books.length) return 'Your library is empty.';
+  const isFinished = b => b.status === 'finished' || (b.progress?.percent || 0) >= 100;
+  const finishDate = b => b.finishedAt || b.lastRead;
+  const monthStart = () => { const d = new Date(nowMs); d.setDate(1); d.setHours(0, 0, 0, 0); return d.getTime(); };
+  const start = monthStart();
+  const known = b => Number.isFinite(b.pages) && b.pages > 0;
+  let total = 0, finishedCount = 0, finishedPages = 0, inProgressCount = 0, inProgressPages = 0, unknown = 0;
+  for (const b of books) {
+    if (isFinished(b)) {
+      const d = finishDate(b);
+      if (!d || d < start) continue;
+      if (!known(b)) { unknown++; continue; }
+      finishedCount++; finishedPages += b.pages; total += b.pages;
+    } else if ((b.lastRead || 0) >= start) {
+      const pct = Math.min(99, Math.round(b.progress?.percent || 0));
+      if (pct <= 0) continue;
+      if (!known(b)) { unknown++; continue; }
+      const read = Math.round(b.pages * pct / 100);
+      inProgressCount++; inProgressPages += read; total += read;
+    }
+  }
+  if (!total && !unknown) return 'You have not read any pages this month yet.';
+  const parts = [];
+  if (finishedCount) parts.push(`${plural(finishedCount, 'book')} finished (${plural(finishedPages, 'page')})`);
+  if (inProgressCount) parts.push(`${plural(inProgressCount, 'book')} in progress (${plural(inProgressPages, 'page')})`);
+  const note = unknown ? ` ${plural(unknown, 'book')} ${unknown === 1 ? 'has' : 'have'} no known page count and ${unknown === 1 ? 'was' : 'were'} left out.` : '';
+  return total ? `You read ${plural(total, 'page')} this month: ${parts.join(' and ')}.${note}` : `You read no pages with a known page count this month.${note}`;
+}
+window.pagesReadThisMonth = pagesReadThisMonth;
+
+// "What is the shortest book I have not started?" in one sentence: the
+// shortest never-started book by the real book.pages. Never started
+// means not finished (status finished or 100 percent, as in readingStats)
+// and 0 percent progress — so a book merely opened counts as started.
+// Distinct from recommendShortBook, which picks the shortest unfinished
+// book under a 150-page limit and includes books already in progress,
+// and from longestAndShortestBook, which gives the library's extremes
+// regardless of whether they were started: this one has no page cap and
+// only ranks books never started. Only books with a known page count are
+// ranked; a book with no page count is unknown, not short, so it is left
+// out and the answer says how many were left out. Ties break by most
+// recently added, so the pick is deterministic.
+function recommendShortestUnread() {
+  if (!books.length) return 'Your library is empty.';
+  const isFinished = b => b.status === 'finished' || (b.progress?.percent || 0) >= 100;
+  const unread = books.filter(b => !isFinished(b) && (b.progress?.percent || 0) === 0);
+  if (!unread.length) return 'You have started every book in your library.';
+  const known = unread.filter(b => Number.isFinite(b.pages) && b.pages > 0);
+  const unknown = unread.length - known.length;
+  if (!known.length) return 'No unread book in your library has a known page count, so I cannot say which is shortest.';
+  const pick = [...known].sort((a, b) => a.pages - b.pages || (b.added || 0) - (a.added || 0))[0];
+  const note = unknown ? ` ${plural(unknown, 'book')} ${unknown === 1 ? 'has' : 'have'} no known page count and ${unknown === 1 ? 'was' : 'were'} left out.` : '';
+  return `The shortest book you have not started is ${pick.title}${spokenBy(pick)} at ${plural(pick.pages, 'page')}.${note}`;
+}
+window.recommendShortestUnread = recommendShortestUnread;
+
 // "What are my best books?" in one sentence: up to three highest-rated books,
 // best rated first, ties by most recently read. Ratings are the real
 // book.rating field, 1–5 stars; the rating editor offers 0 ("Not rated") to 5,
