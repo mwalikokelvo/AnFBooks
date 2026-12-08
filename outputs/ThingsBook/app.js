@@ -571,6 +571,47 @@ function setReadAloudRate(rate) {
 }
 window.setReadAloudRate = setReadAloudRate;
 
+// "Pause reading" / "resume reading" for read-aloud, wired to the real
+// speechSynthesis pause/resume — not the string-only pauseReading/
+// resumeReading from grok/thingsbook-voice-library-controls (those names
+// are not reused: resumeReading already opens the Continue reading book).
+function pauseReadAloud() {
+  if (typeof window === 'undefined' || !window.speechSynthesis) return 'Speech synthesis is not available.';
+  if (!readAloudUtterance) return 'Nothing is being read aloud.';
+  if (window.speechSynthesis.paused) return 'Reading is already paused.';
+  window.speechSynthesis.pause();
+  return 'Reading paused.';
+}
+window.pauseReadAloud = pauseReadAloud;
+
+function resumeReadAloud() {
+  if (typeof window === 'undefined' || !window.speechSynthesis) return 'Speech synthesis is not available.';
+  if (!readAloudUtterance) return 'Nothing is being read aloud.';
+  if (!window.speechSynthesis.paused) return 'Reading is not paused.';
+  // A rate set while paused cannot change the paused utterance (the Web Speech
+  // API fixes rate when speak starts), so resume at the new rate by re-speaking
+  // the excerpt from the start; otherwise resume the paused utterance in place.
+  if (readAloudUtterance.rate !== readAloudRate) {
+    speakReadAloudText(readAloudText, readAloudTitle);
+    return `Resuming reading aloud at ${readAloudRate}x speed.`;
+  }
+  window.speechSynthesis.resume();
+  return 'Resuming reading aloud.';
+}
+window.resumeReadAloud = resumeReadAloud;
+
+// "Is it still reading?" — the real state: speaking, paused, or idle, with the
+// current rate, book title, and the sleep timer's remaining time when one is set.
+function readAloudStatus() {
+  if (typeof window === 'undefined' || !window.speechSynthesis) return 'Speech synthesis is not available.';
+  if (!readAloudUtterance) return 'Nothing is being read aloud.';
+  const what = readAloudTitle ? `Reading ${readAloudTitle} aloud` : 'Reading aloud';
+  const timer = readAloudSleepTimer ? ` Sleep timer stops it in about ${Math.max(1, Math.ceil((readAloudSleepEndsAt - Date.now()) / 60000))} minutes.` : '';
+  if (window.speechSynthesis.paused) return `${what} is paused.${timer}`;
+  return `${what} at ${readAloudRate}x speed.${timer}`;
+}
+window.readAloudStatus = readAloudStatus;
+
 // Mark a book as finished by voice. From Grok.
 function markAsFinished(query) {
   const q = String(query || '').trim();

@@ -14,7 +14,7 @@ const slice = (fromStart, toStart) => {
   assert(from > 0 && to > from, `${fromStart} .. ${toStart} is in app.js`);
   return source.slice(from, to);
 };
-for (const name of ['startReadAloud', 'setReadAloudRate', 'stopReadAloud']) {
+for (const name of ['startReadAloud', 'setReadAloudRate', 'stopReadAloud', 'pauseReadAloud', 'resumeReadAloud', 'readAloudStatus']) {
   assert(source.includes(`window.${name} = ${name};`), `window.${name} is exported`);
 }
 // Naming: resumeReading already opens the Continue reading book on main, so
@@ -105,6 +105,40 @@ const r7 = makeRunner(library, false);
 assert.equal(r7.call('startReadAloud("dune")'), 'Speech synthesis not available.');
 assert.equal(r7.call('setReadAloudRate(1.5)'), 'Reading speed set to 1.5x.');
 assert.equal(r7.call('stopReadAloud()'), 'Nothing is being read aloud.');
+
+// --- Pause / resume / status: the real speechSynthesis calls, not strings. ---
+const p1 = makeRunner(library);
+assert.equal(p1.call('pauseReadAloud()'), 'Nothing is being read aloud.');
+assert.equal(p1.call('resumeReadAloud()'), 'Nothing is being read aloud.');
+assert.equal(p1.call('readAloudStatus()'), 'Nothing is being read aloud.');
+assert.equal(p1.call('startReadAloud("Dune Messiah")'), 'Reading Dune Messiah aloud.');
+assert.equal(p1.call('readAloudStatus()'), 'Reading Dune Messiah aloud at 0.9x speed.');
+assert.equal(p1.call('resumeReadAloud()'), 'Reading is not paused.');
+assert.equal(p1.call('pauseReadAloud()'), 'Reading paused.');
+assert.deepEqual(p1.calls, ['speak', 'pause']);
+assert.equal(p1.call('readAloudStatus()'), 'Reading Dune Messiah aloud is paused.');
+assert.equal(p1.call('pauseReadAloud()'), 'Reading is already paused.');
+assert.equal(p1.call('resumeReadAloud()'), 'Resuming reading aloud.');
+assert.deepEqual(p1.calls, ['speak', 'pause', 'resume']);
+assert.equal(p1.call('readAloudStatus()'), 'Reading Dune Messiah aloud at 0.9x speed.');
+
+// A rate set while paused applies on resume: the paused utterance's rate is
+// fixed, so resume re-speaks the excerpt at the new rate.
+const p2 = makeRunner(library);
+assert.equal(p2.call('startReadAloud("Dune Messiah")'), 'Reading Dune Messiah aloud.');
+assert.equal(p2.call('pauseReadAloud()'), 'Reading paused.');
+assert.equal(p2.call('setReadAloudRate(1.5)'), 'Reading speed set to 1.5x. It will apply when reading resumes.');
+assert.equal(p2.spoken.length, 1, 'no restart while paused');
+assert.equal(p2.call('resumeReadAloud()'), 'Resuming reading aloud at 1.5x speed.');
+assert.equal(p2.spoken.length, 2);
+assert.equal(p2.spoken[1].rate, 1.5);
+assert.equal(p2.call('readAloudStatus()'), 'Reading Dune Messiah aloud at 1.5x speed.');
+
+// No speech synthesis: pause, resume and status say so.
+const p3 = makeRunner(library, false);
+assert.equal(p3.call('pauseReadAloud()'), 'Speech synthesis is not available.');
+assert.equal(p3.call('resumeReadAloud()'), 'Speech synthesis is not available.');
+assert.equal(p3.call('readAloudStatus()'), 'Speech synthesis is not available.');
 
 // No book: nothing to read.
 assert.equal(makeRunner([]).call('startReadAloud()'), 'No book found to read aloud.');
