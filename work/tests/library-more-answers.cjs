@@ -8,7 +8,7 @@ const line = start => { const found = source.split('\n').find(l => l.startsWith(
 const from = source.indexOf('\nfunction booksMatching('), to = source.indexOf('window.shelvesSummary = shelvesSummary;');
 assert(from > 0 && to > from, 'the library answers are in app.js');
 for (const name of ['listUnfinished', 'whatToReadNext', 'shelvesSummary']) assert(source.includes(`window.${name} = ${name};`));
-const code = line('function lastBookInProgress(') + source.slice(from, to).replace(/window\.\w+ = \w+;/g, '');
+const code = line('function lastBookInProgress(') + source.slice(from, to).replace(/^window\.\w+ = \w+;$/gm, '') // strip whole-line window exports only, not assignments inside functions;
 const ask = (books, call, shelves = []) => { const context = {books, shelves}; vm.createContext(context); vm.runInContext(code, context); return vm.runInContext(call, context); };
 
 const library = [

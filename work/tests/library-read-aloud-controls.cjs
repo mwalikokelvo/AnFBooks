@@ -20,13 +20,13 @@ for (const name of ['startReadAloud', 'setReadAloudRate', 'stopReadAloud', 'paus
 // Naming: resumeReading already opens the Continue reading book on main, so
 // the read-aloud pair is pauseReadAloud/resumeReadAloud, never pauseReading/
 // resumeReading; chapter jump is not landed (the reader has no gotoChapter).
-assert(!source.includes('window.pauseReading'), 'no stub pauseReading');
+assert(!source.includes('window.pauseReading = pauseReading;'), 'no stub pauseReading (window.pauseReadingSession is the real session pause)');
 assert(!source.includes('window.jumpToChapter'), 'no stub jumpToChapter');
 assert(source.includes('window.resumeReading = resumeReading;'), 'resumeReading still opens the book');
 
 const code = line('function lastBookInProgress(') + line('const spokenBy = ')
   + slice('\nfunction booksMatching(', '\nconst spokenBy = ')
-  + slice('\nfunction startReadAloud(', '\nfunction markAsFinished(').replace(/window\.\w+ = \w+;/g, '');
+  + slice('\nfunction startReadAloud(', '\nfunction markAsFinished(').replace(/^window\.\w+ = \w+;$/gm, ''); // strip whole-line window exports only, not assignments inside functions (window.ThingsDefaultReadingTheme)
 
 class StubUtterance {
   constructor(text) { this.text = text; this.rate = 1; this.onend = null; this.onerror = null; }

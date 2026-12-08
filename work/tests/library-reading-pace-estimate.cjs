@@ -21,7 +21,7 @@ assert(from > 0 && to > from, 'the library answers are in app.js');
 const code = line('function lastBookInProgress(')
   + line('const timeLeft = ')
   + line('function readingMinutesLeft(')
-  + source.slice(from, to).replace(/window\.\w+ = \w+;/g, '')
+  + source.slice(from, to).replace(/^window\.\w+ = \w+;$/gm, '') // strip whole-line window exports only, not assignments inside functions
   + source.slice(start, end);
 
 const ask = (books, query) => {
