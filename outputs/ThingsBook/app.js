@@ -384,6 +384,29 @@ function shelvesSummary() {
 }
 window.shelvesSummary = shelvesSummary;
 
+// "What is my reading streak?" in one sentence: consecutive days with reading activity.
+// A reading day is a calendar day on which at least one book has a lastRead date; the streak
+// counts back from today, or from yesterday if nothing has been read today yet. From Grok
+// (canonical pick: grok/library-pace-and-activity, reworked from its week/month summary into
+// a true consecutive-day streak on the real lastRead field).
+// Honest limit: lastRead keeps only the latest read per book, so consecutive days spent on
+// the same single book are invisible — this streak is a lower bound on days read.
+function readingStreak(nowMs = Date.now()) {
+  if (!books.length) return 'Your library is empty.';
+  const dayKey = ts => { const d = new Date(ts); return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`; };
+  const readDays = new Set(books.filter(b => b && b.lastRead).map(b => dayKey(b.lastRead)));
+  if (!readDays.size) return 'No reading streak yet. Open a book today to start one.';
+  const cursor = new Date(nowMs); cursor.setHours(0, 0, 0, 0);
+  const readToday = readDays.has(dayKey(cursor.getTime()));
+  if (!readToday) cursor.setDate(cursor.getDate() - 1);
+  if (!readDays.has(dayKey(cursor.getTime()))) return 'No reading streak yet. Open a book today to start one.';
+  let streak = 0;
+  while (readDays.has(dayKey(cursor.getTime()))) { streak++; cursor.setDate(cursor.getDate() - 1); }
+  if (streak === 1) return readToday ? 'You read today. Your reading streak is 1 day. Keep it going!' : 'You read yesterday. Your reading streak is 1 day. Read today to keep it going!';
+  return `You have a ${streak}-day reading streak. Keep it going!`;
+}
+window.readingStreak = readingStreak;
+
 // Voice read-aloud of the current or selected book excerpt (Web Speech API, local). From Grok.
 function startReadAloud(query) {
   const q = String(query || '').trim();

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- `window.readingStreak()` answers "What is my reading streak?" in one sentence: consecutive days with reading activity, from each book's last-read date (canonical pick from the seven competing streak copies; see PR).
 - Build: `Build-Android.ps1` default version code now tracks the release via `set-version.py` (1.17.0 → 11700); a manual build can no longer stamp a stale code.
 
 ## 1.17.0 — 2026-12-07
