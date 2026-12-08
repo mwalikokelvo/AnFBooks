@@ -1,5 +1,15 @@
 # AnF Books handoff
 
+## 2026-12-08 — Cycle 26: library-stats voice answers (Kevo, branch `kevo/recover-library-stats-3`)
+
+- Three new library voice answers in `outputs/ThingsBook/app.js`, each wired as a `window.*` function in the library-answers block alongside the others, with a test in `work/tests/` and one CHANGELOG line each under `## Unreleased`:
+  - `window.longestAndShortestBook()` — longest and shortest books by the real `book.pages`; only books with a known page count are ranked, and the answer says how many were left out for having none. Written fresh — nothing landed answers for page-count extremes.
+  - `window.booksFinishedThisYear(nowMs)` — count + titles of books finished in the current calendar year (the user's local calendar year), most recently finished first, from the same finish-date proxy `booksFinishedThisMonth` uses (`finishedAt` when stamped, else `lastRead`).
+  - `window.recommendFromTopAuthor()` — the next unread book by the most-read author (best rated, then most recently added, never started). It calls the shared `topAuthor()` ranking `mostReadAuthor` answers from, so the ranking is defined once, not copied; `mostReadAuthor` is now a thin wrapper over `topAuthor()` with identical wording (its test still passes unchanged).
+- Verify-first: all three names were confirmed absent from main before building (grep at `fc789ca4`); no substitution was needed.
+- Known limits: a finished book with neither a `finishedAt` nor a `lastRead` date cannot be placed in a year, so `booksFinishedThisYear` does not count it; the year is the user's local calendar year (same `setMonth(0, 1)` start as the monthly one's `setDate(1)`); a never-started book for `recommendFromTopAuthor` means not finished, 0 percent, never opened — a book already started is never recommended as the next one to start.
+- Verification: `node work/run-tests.cjs` 59 passed, 0 failed, 48 skipped (base at `fc789ca4` was 56/0/48); all three new tests fail against base `app.js` (negative control). Not merged — left for the coordinator.
+
 ## 2026-12-08 — Cycle 24: library-stats voice answers (Kevo, branch `kevo/recover-library-stats-2`)
 
 - Three new library voice answers in `outputs/ThingsBook/app.js`, each wired as a `window.*` function in the library-answers block alongside the others, with a test in `work/tests/` and one CHANGELOG line each under `## Unreleased`:
