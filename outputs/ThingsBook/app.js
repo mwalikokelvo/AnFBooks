@@ -544,10 +544,12 @@ function speakReadAloudText(text, title) {
 }
 
 // Stop any read-aloud speech now. Used by the sleep timer; also the voice
-// answer for "stop reading".
+// answer for "stop reading". Only cancels when a read-aloud utterance is
+// tracked: an unconditional cancel would also silence the reader's own
+// narration, which is not a read-aloud utterance.
 function stopReadAloud() {
   const wasReading = !!readAloudUtterance;
-  if (typeof window !== 'undefined' && window.speechSynthesis) window.speechSynthesis.cancel();
+  if (readAloudUtterance && typeof window !== 'undefined' && window.speechSynthesis) window.speechSynthesis.cancel();
   readAloudUtterance = null; readAloudText = ''; readAloudTitle = '';
   return wasReading ? 'Reading stopped.' : 'Nothing is being read aloud.';
 }

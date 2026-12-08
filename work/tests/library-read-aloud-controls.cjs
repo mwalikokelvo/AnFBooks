@@ -100,6 +100,14 @@ assert.equal(r6.call('startReadAloud("dune")'), 'Reading Dune aloud.');
 r6.spoken[0].onend();
 assert.equal(r6.call('stopReadAloud()'), 'Nothing is being read aloud.');
 
+// With nothing being read aloud, stop must not cancel anything else that is
+// speaking: the reader's own narration is not a tracked read-aloud
+// utterance, so the synth is left untouched.
+const r6b = makeRunner(library);
+r6b.synth.speak(new StubUtterance('reader narration'));
+assert.equal(r6b.call('stopReadAloud()'), 'Nothing is being read aloud.');
+assert.deepEqual(r6b.calls, ['speak'], 'stop left the reader narration alone: no cancel');
+
 // --- No speech synthesis: answers say so, and the rate still stores. ---
 const r7 = makeRunner(library, false);
 assert.equal(r7.call('startReadAloud("dune")'), 'Speech synthesis not available.');
