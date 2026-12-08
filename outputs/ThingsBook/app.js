@@ -278,6 +278,21 @@ function whatWasIReading() {
 }
 window.whatWasIReading = whatWasIReading;
 
+// "Resume reading" — unlike whatWasIReading, which only names the book, this actually
+// opens it, via the real readBook path. From Grok (canonical pick:
+// grok/library-voice-more, resumeReading — the only copy that calls readBook).
+function resumeReading() {
+  const book = lastBookInProgress();
+  if (!book) return 'You have no book currently in progress.';
+  if (typeof readBook === 'function') {
+    readBook(book.id).catch(() => {});
+    const by = book.author && book.author !== 'Unknown author' ? ` by ${book.author}` : '';
+    return `Resuming ${book.title}${by}.`;
+  }
+  return whatWasIReading();
+}
+window.resumeReading = resumeReading;
+
 // "Recommend a book" in one sentence, for a voice assistant or a script: an unfinished book rated 4 stars or more,
 // or else one with tags, the best rated first and then the most recently added. From Grok.
 function recommendBookFromLibrary() {
@@ -396,6 +411,34 @@ function listUnfinished() {
 }
 window.listUnfinished = listUnfinished;
 
+// "Which books have I finished?" in one sentence: up to three finished books, the most recently
+// finished first. From Grok (grok/library-voice-resume-stats, listFinished).
+// Finished means status finished or 100 percent, as in readingStats; sorted by finish date
+// (finishedAt when stamped, else lastRead).
+function listFinished() {
+  const finished = books.filter(b => b.status === 'finished' || (b.progress?.percent || 0) >= 100)
+    .sort((a,b) => ((b.finishedAt || b.lastRead) || 0) - ((a.finishedAt || a.lastRead) || 0));
+  if (!finished.length) return books.length ? 'You have not finished any books yet.' : 'Your library is empty.';
+  const list = finished.slice(0, 3).map(b => `${b.title}${spokenBy(b)}`).join('; ');
+  return `You have finished ${plural(finished.length, 'book')}: ${list}${finished.length > 3 ? `; and ${finished.length - 3} more` : ''}.`;
+}
+window.listFinished = listFinished;
+
+// "Which books did I rate 4 stars or more?" in one sentence: up to three, best rated first.
+// Books carry a real rating field (1–5 stars); unrated books never match. Written for this
+// PR: the audit's pick (grok/library-voice-resume-stats) names booksRatedAtLeast in its test
+// but never defines it in app.js, so there was nothing to cherry-pick.
+function booksRatedAtLeast(minRating) {
+  const min = Number(minRating);
+  if (!Number.isFinite(min) || min < 1 || min > 5) return 'Ratings run from 1 to 5 stars. Tell me a minimum rating in that range.';
+  const rated = books.filter(b => (b.rating || 0) >= min)
+    .sort((a,b) => (b.rating || 0) - (a.rating || 0) || (b.lastRead || 0) - (a.lastRead || 0));
+  if (!rated.length) return books.length ? `You have no books rated ${min} stars or more.` : 'Your library is empty.';
+  const list = rated.slice(0, 3).map(b => `${b.title}${spokenBy(b)}, ${b.rating} stars`).join('; ');
+  return `You have ${plural(rated.length, 'book')} rated ${min} stars or more: ${list}${rated.length > 3 ? `; and ${rated.length - 3} more` : ''}.`;
+}
+window.booksRatedAtLeast = booksRatedAtLeast;
+
 // "What should I read next?" in one sentence: the book on the Continue reading card, else the furthest-read
 // unfinished book with no read date (restored or synced), else the best rated, then most recently added, book you
 // have not opened yet. From Grok.
@@ -476,6 +519,37 @@ function markAsFinished(query) {
   return `${book.title}${spokenBy(book)} marked as finished.`;
 }
 window.markAsFinished = markAsFinished;
+
+// "I'm on page 42" — set a book's progress by voice, persisted through the real
+// updateBook path (same fire-and-forget patch pattern as markAsFinished).
+// Reworked from grok/library-voice-stats-similar-progress, whose setProgress
+// treated book.progress as a plain number, wrote a lastOpened field books do
+// not have, and returned a changed copy without persisting anything. Real books
+// store progress as {percent, ...} and the page count as book.pages.
+// `page` is a page number when the book has a page count; without one, a value
+// of 0–100 is read as a percent.
+function formatProgressUpdate(book, percent, page) {
+  const pageNote = book.pages && page ? ` (page ${page} of ${book.pages})` : '';
+  return `Updated ${book.title}${spokenBy(book)} to ${percent} percent read${pageNote}.`;
+}
+function setProgress(query, page) {
+  const q = String(query || '').trim();
+  if (!q) return 'Say the title or author of a book, and which page you are on.';
+  const value = Number(page);
+  if (!Number.isFinite(value) || value < 0) return 'Say which page you are on, for example "Dune, page 42".';
+  const book = booksMatching(q)[0] || books.find(b => (b.title + ' ' + (b.author || '')).toLowerCase().includes(q.toLowerCase()));
+  if (!book) return `I found no book matching "${q}" in your library.`;
+  if (book.pages && value > book.pages) return `${book.title}${spokenBy(book)} has only ${book.pages} pages.`;
+  const percent = book.pages ? Math.round((value / book.pages) * 100) : Math.round(Math.min(100, value));
+  // Pass the change in the patch only — do not mutate status/progress in place,
+  // or updateBook can no longer tell a genuine finish from a later edit (see
+  // the finishedAt guard there; a 100 percent patch also flips status to finished).
+  const status = percent >= 100 ? 'finished' : percent > 0 ? 'reading' : 'unread';
+  if (typeof updateBook === 'function') updateBook(book.id, {status, progress: {...(book.progress || {}), percent}}).catch(() => {});
+  return formatProgressUpdate(book, percent, book.pages ? value : 0);
+}
+window.setProgress = setProgress;
+window.formatProgressUpdate = formatProgressUpdate;
 
 // List books on a named shelf. From Grok.
 function booksOnShelf(shelfName) {
