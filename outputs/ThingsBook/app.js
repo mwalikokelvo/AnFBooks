@@ -642,6 +642,35 @@ function listBooksByTag(tag) {
 }
 window.listBooksByTag = listBooksByTag;
 
+// "What haven't I opened in a while?" in one sentence: up to three
+// unfinished books untouched for at least N days (default 30), longest
+// untouched first, naming when each was last opened — or that it was
+// never opened and when it was added. Written fresh for this PR; it is
+// NOT in the audit and NOT a duplicate of anything landed: listUnfinished
+// names the most recently read unfinished books, whatWasIReading names
+// only the single most recent one, and nothing answers for books going
+// stale. Reads only the real book.lastRead and book.added timestamps.
+// Honest limit: a book with neither a lastRead nor an added date carries
+// no date to measure from, so it cannot be shown stale. nowMs is the
+// reference "now" (default Date.now()); tests pass a pinned value.
+function staleBooks(days = 30, nowMs = Date.now()) {
+  const n = Number(days);
+  if (!Number.isFinite(n) || n < 1) return 'Tell me how many days back to look, for example 30.';
+  const cutoff = nowMs - n * 86400000;
+  const isFinished = b => b.status === 'finished' || (b.progress?.percent || 0) >= 100;
+  const lastTouched = b => b.lastRead || b.added || 0;
+  const stale = books.filter(b => !isFinished(b) && lastTouched(b) && lastTouched(b) <= cutoff)
+    .sort((a, b) => lastTouched(a) - lastTouched(b));
+  if (!stale.length) return books.length ? `No unfinished book has gone untouched for ${n} days.` : 'Your library is empty.';
+  const list = stale.slice(0, 3).map(b => {
+    const ago = Math.floor((nowMs - lastTouched(b)) / 86400000);
+    const when = b.lastRead ? `last opened ${plural(ago, 'day')} ago` : `never opened, added ${plural(ago, 'day')} ago`;
+    return `${b.title}${spokenBy(b)} — ${when}`;
+  }).join('; ');
+  return `Books you have not opened in ${n} days: ${list}${stale.length > 3 ? `; and ${stale.length - 3} more` : ''}.`;
+}
+window.staleBooks = staleBooks;
+
 // "How is my library doing?" — one-sentence reading stats: totals, finished this week
 // and this month, average progress, total pages. From Grok (canonical pick:
 // grok/library-style-voice-features, commit 78ec55a, readingStats hunk only,
