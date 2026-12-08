@@ -278,6 +278,21 @@ function whatWasIReading() {
 }
 window.whatWasIReading = whatWasIReading;
 
+// "Resume reading" — unlike whatWasIReading, which only names the book, this actually
+// opens it, via the real readBook path. From Grok (canonical pick:
+// grok/library-voice-more, resumeReading — the only copy that calls readBook).
+function resumeReading() {
+  const book = lastBookInProgress();
+  if (!book) return 'You have no book currently in progress.';
+  if (typeof readBook === 'function') {
+    readBook(book.id).catch(() => {});
+    const by = book.author && book.author !== 'Unknown author' ? ` by ${book.author}` : '';
+    return `Resuming ${book.title}${by}.`;
+  }
+  return whatWasIReading();
+}
+window.resumeReading = resumeReading;
+
 // "Recommend a book" in one sentence, for a voice assistant or a script: an unfinished book rated 4 stars or more,
 // or else one with tags, the best rated first and then the most recently added. From Grok.
 function recommendBookFromLibrary() {

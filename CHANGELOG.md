@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- `window.resumeReading()` opens the Continue reading book via the real `readBook` path, instead of only naming it like `window.whatWasIReading()` does. From Grok (canonical pick: `grok/library-voice-more`, the only copy that calls `readBook`).
 - `window.readingStreak()` answers "What is my reading streak?" in one sentence: consecutive days with reading activity, from each book's last-read date (canonical pick from the seven competing streak copies; see PR).
 - Library voice stats: `window.readingStats()` (books finished this week and this month, average progress, total pages) and `window.readingStatsByTag(tag)` (finished / in-progress counts by tag, since books have tags, not genres). From Grok.
 - Build: `Build-Android.ps1` default version code now tracks the release via `set-version.py` (1.17.0 → 11700); a manual build can no longer stamp a stale code.
