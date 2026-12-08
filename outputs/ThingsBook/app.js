@@ -957,6 +957,29 @@ function booksBySeries(series) {
 }
 window.booksBySeries = booksBySeries;
 
+// "What was the last book I finished?" in one sentence: the single most
+// recently finished book and the date it was finished. Same finish-date
+// proxy as booksFinishedThisMonth (finishedAt when stamped, else lastRead)
+// and the same finished convention (status finished or 100 percent). A
+// finished book with neither date cannot be placed in time, so it is never
+// the answer; when finished books exist but none has a date, the answer
+// says so instead of guessing. Distinct from listFinished, which lists
+// finished books regardless of when, and from booksFinishedThisMonth,
+// which only counts this month's finishes.
+function mostRecentlyFinishedBook() {
+  if (!books.length) return 'Your library is empty.';
+  const isFinished = b => b.status === 'finished' || (b.progress?.percent || 0) >= 100;
+  const finishDate = b => b.finishedAt || b.lastRead;
+  const finished = books.filter(isFinished);
+  if (!finished.length) return 'You have not finished any books yet.';
+  const dated = finished.filter(b => finishDate(b)).sort((a, b) => (finishDate(b) || 0) - (finishDate(a) || 0));
+  if (!dated.length) return 'You have finished books, but none of them has a finish date recorded, so I cannot tell which was most recent.';
+  const book = dated[0];
+  const when = new Date(finishDate(book)).toLocaleDateString('en-US', {month: 'long', day: 'numeric', year: 'numeric'});
+  return `Your most recently finished book is ${book.title}${spokenBy(book)}, finished on ${when}.`;
+}
+window.mostRecentlyFinishedBook = mostRecentlyFinishedBook;
+
 // "How many pages did I read this month?" in one sentence: total pages
 // read in the current local calendar month, from the real book.pages.
 // The rule, stated plainly: a book finished this month (same finish-date
