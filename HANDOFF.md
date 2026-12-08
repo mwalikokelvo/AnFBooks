@@ -1,5 +1,16 @@
 # AnF Books handoff
 
+## 2026-12-08 — Cycle 29: library-stats voice answers (Kevo, branch `kevo/recover-library-stats-4`)
+
+- Three new library voice answers in `outputs/ThingsBook/app.js`, each wired as a `window.*` function in the library-answers block alongside the others, with a test in `work/tests/` and one CHANGELOG line each under `## Unreleased`:
+  - `window.topRatedBooks()` — up to 3 highest-rated books, best rated first, ties by most recently read, from the real `book.rating` field (1–5 stars; 0 or absent means unrated and never ranks). Distinct from `booksRatedAtLeast` (caller-chosen minimum) and `unratedBooks` (the opposite end).
+  - `window.inProgressBooks()` — up to 3 books started (real progress above 0 percent) but not finished, most recently read first, with their progress percent. Substitute for the planned `unfinishedBooks` (see below).
+  - `window.booksAddedThisMonth(nowMs)` — count + titles of books added in the current calendar month (the user's local calendar month), most recently added first, from the real `book.added` date, on the same local-calendar `monthStart()` rule and "and N more" pattern as `booksFinishedThisMonth`.
+- Verify-first substitution: `unfinishedBooks` was NOT built — `listUnfinished()` already exists on main (`outputs/ThingsBook/app.js:762`) and already answers "which books haven't I finished?" with the same shape (up to 3 unfinished books, most recently read first, title + progress percent / "not started"), so a second function under that name would be a duplicate (AGENTS.md landing checklist item 2). `inProgressBooks` is the substitute in the same spirit: it isolates the started-but-unfinished middle, which nothing landed answers (`listUnfinished` includes never-started books; `readingStats` only counts in-progress books without naming them). `topRatedBooks` and `booksAddedThisMonth` were confirmed absent from main before building (grep at `6ca4599c`).
+- Known limits: a book with status "reading" but 100 percent progress counts as finished, as in `readingStats`, so `inProgressBooks` never lists it; a book with no `added` date cannot be placed in a month, so `booksAddedThisMonth` does not count it; the month is the user's local calendar month (same `monthStart()` as `readingStats`).
+- Verification: `node work/run-tests.cjs` 62 passed, 0 failed, 48 skipped (base at `6ca4599c` was 59/0/48); all three new tests fail against base `app.js` (negative control). The app was not opened in a browser (no live browser in this session) — flagged in the PR body for the reviewer/coordinator. Not merged — left for the coordinator.
+- Note: one execution-risk notice appeared on the clone output (false positive on Kelvin's own repo under his authorized overnight instruction); logged here, work continued with a fresh clone and plain file reads only.
+
 ## 2026-12-08 — Cycle 26: library-stats voice answers (Kevo, branch `kevo/recover-library-stats-3`)
 
 - Three new library voice answers in `outputs/ThingsBook/app.js`, each wired as a `window.*` function in the library-answers block alongside the others, with a test in `work/tests/` and one CHANGELOG line each under `## Unreleased`:
