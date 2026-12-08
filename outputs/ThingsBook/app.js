@@ -536,6 +536,46 @@ function mostReadAuthor() {
 }
 window.mostReadAuthor = mostReadAuthor;
 
+// "What was my last bookmark?" in one sentence: the most recent bookmark's
+// book, position and excerpt. Written fresh for this PR: both audit picks
+// fail on the real data — grok/library-pace-and-activity's
+// lastBookmarkSnippet reads an invented book.excerpt field, then falls back
+// to the reading note, and never touches book.bookmarks[]; and
+// grok/library-stats-short-recs-bookmarks names makeProgressBookmark in
+// its test but never defines it in app.js.
+// Reads the real bookmarks store (book.bookmarks[], the reader's exact
+// shape: {id, location, paragraph, text, created}, capped at 100): the
+// most recent bookmark by created date, across the whole library, or in
+// the named book when one is given. Position is page for a PDF, chapter
+// otherwise (book.format), 1-based like the reader shows it. The excerpt
+// is the stored passage text; the reader's 'Saved bookmark' placeholder
+// (no passage text) is not read back as if it were one.
+// Distinct from whatWasIReading (the book in progress, no bookmark) and
+// from searchNotes/searchHighlights (they search notes/highlights, not
+// bookmarks).
+function lastBookmarkSnippet(query) {
+  const q = String(query || '').trim();
+  const scoped = q ? booksMatching(q)[0] : null;
+  if (q && !scoped) return `I found no book matching "${q}" in your library.`;
+  const booksToSearch = scoped ? [scoped] : books;
+  let latest = null;
+  for (const b of booksToSearch) {
+    for (const mark of (b.bookmarks || [])) {
+      if (!mark || typeof mark.location !== 'number') continue;
+      if (!latest || (mark.created || 0) >= (latest.mark.created || 0)) latest = { book: b, mark };
+    }
+  }
+  if (!latest) return scoped ? `No bookmarks in ${scoped.title}${spokenBy(scoped)} yet.` : (books.length ? 'You have no bookmarks yet. Open a book and tap the bookmark button to save one.' : 'Your library is empty.');
+  const { book, mark } = latest;
+  const where = book.format === 'PDF' ? `page ${mark.location + 1}` : `chapter ${mark.location + 1}`;
+  const text = (mark.text || '').trim();
+  const excerpt = text && text !== 'Saved bookmark' ? `: "${text.slice(0, 120)}"` : '';
+  const pct = Math.round(book.progress?.percent || 0);
+  const state = excerpt ? '' : ` — ${pct} percent read`;
+  return `Your last bookmark is in ${book.title}${spokenBy(book)}, ${where}${state}${excerpt}.`;
+}
+window.lastBookmarkSnippet = lastBookmarkSnippet;
+
 // "How is my library doing?" — one-sentence reading stats: totals, finished this week
 // and this month, average progress, total pages. From Grok (canonical pick:
 // grok/library-style-voice-features, commit 78ec55a, readingStats hunk only,
