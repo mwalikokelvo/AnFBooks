@@ -1,5 +1,16 @@
 # AnF Books handoff
 
+## 2026-12-08 — Cycle 31: library-stats voice answers (Kevo, branch `kevo/recover-library-stats-5`)
+
+- Three new library voice answers in `outputs/ThingsBook/app.js`, each wired as a `window.*` function in the library-answers block alongside the others, with a test in `work/tests/` and one CHANGELOG line each under `## Unreleased`:
+  - `window.booksFinishedLastMonth(nowMs)` — count + titles of books finished in the previous local calendar month, most recently finished first, from the same finish-date proxy `booksFinishedThisMonth` uses (`finishedAt` when stamped, else `lastRead`); the January case correctly reaches back into the previous December.
+  - `window.recentlyAddedBooks()` — up to 3 most recently added books from the real `book.added` date, most recently added first. A book with no `added` date cannot be ranked, so it is not listed (the same exclusion `booksAddedThisMonth` applies).
+  - `window.booksByRating(rating)` — up to 3 books rated exactly N stars on the real `book.rating` field, most recently read first; 0 or absent means "Not rated" and never matches, and a rating outside 1–5 (or fractional) gets an honest "ratings run 1 to 5" answer instead of a crash. Distinct from `booksRatedAtLeast` (at or above a minimum) and `topRatedBooks` (the top of the library).
+- Verify-first: all three names were confirmed absent from main before building (grep at `c5a48076`); no substitution was needed. No existing function lists recently added books without a month window, and no existing function answers an exact-rating question.
+- Known limits: a finished book with neither a `finishedAt` nor a `lastRead` date cannot be placed in a month, so `booksFinishedLastMonth` does not count it; the month is the user's local calendar month (same `monthStart()` as `readingStats`); a book with no `added` date is excluded from `recentlyAddedBooks` rather than ranked last.
+- Verification: `node work/run-tests.cjs` 65 passed, 0 failed, 48 skipped in both `TZ=America/Chicago` and `TZ=UTC` (base at `c5a48076` was 62/0/48); all three new tests fail against base `app.js` (negative control). All test datums on month boundaries are noon UTC, per the cycle-29 timezone discipline. The app was not opened in a browser (no live browser in this session) — flagged in the PR body for the reviewer/coordinator. Not merged — left for the coordinator.
+- Note: one execution-risk notice appeared on the clone output (false positive on Kelvin's own repo under his authorized overnight instruction); logged here, work continued with a fresh clone and plain file reads only.
+
 ## 2026-12-08 — Cycle 29: library-stats voice answers (Kevo, branch `kevo/recover-library-stats-4`)
 
 - Three new library voice answers in `outputs/ThingsBook/app.js`, each wired as a `window.*` function in the library-answers block alongside the others, with a test in `work/tests/` and one CHANGELOG line each under `## Unreleased`:

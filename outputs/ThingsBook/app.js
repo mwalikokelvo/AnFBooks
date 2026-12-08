@@ -811,6 +811,26 @@ function booksRatedAtLeast(minRating) {
 }
 window.booksRatedAtLeast = booksRatedAtLeast;
 
+// "Which books did I rate exactly 4 stars?" in one sentence: up to three
+// books rated exactly N stars, most recently read first (best rated first
+// is meaningless within one rating). Ratings are the real book.rating
+// field, 1–5 stars; the rating editor offers 0 ("Not rated") to 5, so 0 or
+// absent means unrated and never matches. Distinct from booksRatedAtLeast,
+// which lists books at or above a minimum, and from topRatedBooks, which
+// lists the top of the library. A rating outside 1–5 gets an honest
+// "ratings run 1 to 5" answer, not a crash or an empty list; a fractional
+// rating is not a star rating either.
+function booksByRating(rating) {
+  const n = Number(rating);
+  if (!Number.isInteger(n) || n < 1 || n > 5) return 'Ratings run from 1 to 5 stars. Tell me a rating in that range.';
+  const rated = books.filter(b => (b.rating || 0) === n)
+    .sort((a, b) => (b.lastRead || 0) - (a.lastRead || 0) || (b.added || 0) - (a.added || 0));
+  if (!rated.length) return books.length ? `You have no books rated ${n} stars.` : 'Your library is empty.';
+  const list = rated.slice(0, 3).map(b => `${b.title}${spokenBy(b)}`).join('; ');
+  return `You have ${plural(rated.length, 'book')} rated ${n} stars: ${list}${rated.length > 3 ? `; and ${rated.length - 3} more` : ''}.`;
+}
+window.booksByRating = booksByRating;
+
 // "Which books have I finished this month?" in one sentence: the count and
 // titles of books finished in the current calendar month (the user's local
 // calendar month), most recently finished first. Distinct from readingStats,
@@ -853,6 +873,31 @@ function booksFinishedThisYear(nowMs = Date.now()) {
   return `You finished ${plural(finished.length, 'book')} this year: ${list}${finished.length > 3 ? `; and ${finished.length - 3} more` : ''}.`;
 }
 window.booksFinishedThisYear = booksFinishedThisYear;
+
+// "Which books did I finish last month?" in one sentence: the count and
+// titles of books finished in the previous local calendar month, most
+// recently finished first. The month companion to booksFinishedThisMonth,
+// on the same finish-date proxy (finishedAt when stamped, else lastRead),
+// the same monthStart() approach (the previous month runs from the first
+// of last month up to, not including, the first of this month — so the
+// January case correctly reaches back into the previous December) and the
+// same "and N more" listing pattern; a finished book with neither date
+// cannot be placed in a month, so it is not counted. nowMs is the
+// reference "now" (default Date.now()); tests pass a pinned value so
+// month boundaries are exact.
+function booksFinishedLastMonth(nowMs = Date.now()) {
+  if (!books.length) return 'Your library is empty.';
+  const isFinished = b => b.status === 'finished' || (b.progress?.percent || 0) >= 100;
+  const finishDate = b => b.finishedAt || b.lastRead;
+  const monthStart = () => { const d = new Date(nowMs); d.setDate(1); d.setHours(0, 0, 0, 0); return d.getTime(); };
+  const prevMonthStart = () => { const d = new Date(nowMs); d.setDate(1); d.setHours(0, 0, 0, 0); d.setMonth(d.getMonth() - 1); return d.getTime(); };
+  const finished = books.filter(b => { const d = finishDate(b); return isFinished(b) && d && d >= prevMonthStart() && d < monthStart(); })
+    .sort((a, b) => (finishDate(b) || 0) - (finishDate(a) || 0));
+  if (!finished.length) return 'You did not finish any books last month.';
+  const list = finished.slice(0, 3).map(b => `${b.title}${spokenBy(b)}`).join('; ');
+  return `You finished ${plural(finished.length, 'book')} last month: ${list}${finished.length > 3 ? `; and ${finished.length - 3} more` : ''}.`;
+}
+window.booksFinishedLastMonth = booksFinishedLastMonth;
 
 // "What are my best books?" in one sentence: up to three highest-rated books,
 // best rated first, ties by most recently read. Ratings are the real
@@ -915,6 +960,23 @@ function booksAddedThisMonth(nowMs = Date.now()) {
   return `You added ${plural(added.length, 'book')} this month: ${list}${added.length > 3 ? `; and ${added.length - 3} more` : ''}.`;
 }
 window.booksAddedThisMonth = booksAddedThisMonth;
+
+// "What books did I add recently?" in one sentence: up to three most
+// recently added books, from the real book.added date, most recently added
+// first. The unscoped companion to booksAddedThisMonth — no month window,
+// just the newest additions — with the same "and N more" listing pattern.
+// A book with no added date cannot be ranked, so it is not listed (the
+// same exclusion booksAddedThisMonth applies: a missing date cannot be
+// placed, so it is left out rather than guessed at the end).
+function recentlyAddedBooks() {
+  if (!books.length) return 'Your library is empty.';
+  const added = books.filter(b => b.added)
+    .sort((a, b) => (b.added || 0) - (a.added || 0));
+  if (!added.length) return 'Your books have no added dates recorded.';
+  const list = added.slice(0, 3).map(b => `${b.title}${spokenBy(b)}`).join('; ');
+  return `Your most recently added ${plural(added.length, 'book')}: ${list}${added.length > 3 ? `; and ${added.length - 3} more` : ''}.`;
+}
+window.recentlyAddedBooks = recentlyAddedBooks;
 
 // "How much of my library have I finished?" in one sentence: total books,
 // finished and unfinished counts, and the finished percentage. Distinct
