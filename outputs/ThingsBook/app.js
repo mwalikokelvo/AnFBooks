@@ -518,17 +518,15 @@ function seriesProgress(query) {
 }
 window.seriesProgress = seriesProgress;
 
-// "Who do I read most?" in one sentence: the author with the most finished
-// books. From Grok (canonical pick: grok/library-voice-style-2026,
-// mostReadAuthor — reworked: the pick scored authors by summed progress
-// fractions plus 1 per finished book, so a half-read shelf could outrank
-// the author with the most finished books; this counts finished books).
-// Rule: most finished books wins; ties break by most books total, then by
-// most recently finished. Books by 'Unknown author' never count, and an
-// author is only named from the real book.author field.
-// Distinct from booksByAuthor, which lists books for a named author.
-function mostReadAuthor() {
-  if (!books.length) return 'Your library is empty.';
+// The most-read author, as a record: the author with the most finished
+// books (ties: most books total, then most recently finished), on the real
+// book.author field. Shared by mostReadAuthor (the sentence) and
+// recommendFromTopAuthor (which needs the author, not the sentence), so
+// the ranking is defined once, not copied. Returns null when there is no
+// most-read author (empty library, or no finished books). Books by
+// 'Unknown author' never count.
+function topAuthor() {
+  if (!books.length) return null;
   const isFinished = b => b.status === 'finished' || (b.progress?.percent || 0) >= 100;
   const finishDate = b => b.finishedAt || b.lastRead || 0;
   const byAuthor = new Map();
@@ -543,11 +541,49 @@ function mostReadAuthor() {
   const ranked = [...byAuthor.entries()].filter(([, row]) => row.finished > 0)
     .sort((a, b) => b[1].finished - a[1].finished || b[1].total - a[1].total || b[1].lastFinished - a[1].lastFinished);
   const top = ranked[0];
+  return top ? { author: top[0], finished: top[1].finished, total: top[1].total, lastFinished: top[1].lastFinished } : null;
+}
+
+// "Who do I read most?" in one sentence: the author with the most finished
+// books. From Grok (canonical pick: grok/library-voice-style-2026,
+// mostReadAuthor — reworked: the pick scored authors by summed progress
+// fractions plus 1 per finished book, so a half-read shelf could outrank
+// the author with the most finished books; this counts finished books).
+// Rule: most finished books wins; ties break by most books total, then by
+// most recently finished. Books by 'Unknown author' never count, and an
+// author is only named from the real book.author field.
+// Distinct from booksByAuthor, which lists books for a named author.
+function mostReadAuthor() {
+  if (!books.length) return 'Your library is empty.';
+  const top = topAuthor();
   if (!top) return 'You have not finished any books yet, so there is no most-read author.';
-  const [author, row] = top;
-  return `You have read the most by ${author} — ${plural(row.finished, 'finished book')} of the ${plural(row.total, 'book')} by ${author} in your library.`;
+  return `You have read the most by ${top.author} — ${plural(top.finished, 'finished book')} of the ${plural(top.total, 'book')} by ${top.author} in your library.`;
 }
 window.mostReadAuthor = mostReadAuthor;
+
+// "What should I read next by my favourite author?" in one sentence: the
+// next unread book by the user's most-read author — best rated, then most
+// recently added. Written fresh for this cycle: it calls the shared
+// topAuthor() ranking that mostReadAuthor answers from, so the top author
+// is defined once, not copied. A never-started book is one with no
+// progress and no read date (not finished, 0 percent, never opened); a
+// book already started does not count as the next one to start. Distinct
+// from recommendBookFromLibrary, which recommends across the whole
+// library, not from the most-read author.
+// Honest when there is no unread book by that author, or no finished
+// books at all (then there is no top author yet).
+function recommendFromTopAuthor() {
+  if (!books.length) return 'Your library is empty.';
+  const top = topAuthor();
+  if (!top) return 'You have not finished any books yet, so there is no top author to recommend from.';
+  const neverStarted = b => b.status !== 'finished' && !(b.progress?.percent || 0) && !b.lastRead;
+  const candidates = books.filter(b => (b.author || '').trim() === top.author && neverStarted(b))
+    .sort((a, b) => (b.rating || 0) - (a.rating || 0) || (b.added || 0) - (a.added || 0));
+  const pick = candidates[0];
+  if (!pick) return `There is no book by ${top.author} you have not started yet.`;
+  return `From ${top.author}, your most-read author, try ${pick.title}${spokenBy(pick)}${pick.rating ? `, rated ${pick.rating} stars` : ''} — you have not started it yet.`;
+}
+window.recommendFromTopAuthor = recommendFromTopAuthor;
 
 // "What was my last bookmark?" in one sentence: the most recent bookmark's
 // book, position and excerpt. Written fresh for this PR: both audit picks
