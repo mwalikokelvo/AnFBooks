@@ -814,6 +814,28 @@ function libraryCompletion() {
 }
 window.libraryCompletion = libraryCompletion;
 
+// "What is my longest and shortest book?" in one sentence: the longest and
+// shortest books in the library by the real book.pages. Written fresh for
+// this cycle — nothing landed answers for page-count extremes
+// (recommendShortBook picks the shortest unfinished book under a limit,
+// not the library's longest and shortest). Only books with a known page
+// count are ranked; a book with no page count is unknown, not short, so it
+// is left out and the answer says how many were left out. Ties break by
+// most recently added, so the pick is deterministic.
+function longestAndShortestBook() {
+  if (!books.length) return 'Your library is empty.';
+  const known = books.filter(b => Number.isFinite(b.pages) && b.pages > 0);
+  const unknown = books.length - known.length;
+  if (!known.length) return 'No book in your library has a known page count, so I cannot say which is longest or shortest.';
+  const byPages = (a, b) => b.pages - a.pages || (b.added || 0) - (a.added || 0);
+  const longest = [...known].sort(byPages)[0];
+  if (known.length === 1) return `${longest.title}${spokenBy(longest)} is the only book with a known page count, at ${plural(longest.pages, 'page')}.${unknown ? ` ${plural(unknown, 'other book')} ${unknown === 1 ? 'has' : 'have'} no known page count.` : ''}`;
+  const shortest = [...known].sort((a, b) => a.pages - b.pages || (b.added || 0) - (a.added || 0))[0];
+  const note = unknown ? ` ${plural(unknown, 'book')} ${unknown === 1 ? 'has' : 'have'} no known page count and ${unknown === 1 ? 'was' : 'were'} left out.` : '';
+  return `The longest book in your library is ${longest.title}${spokenBy(longest)} at ${plural(longest.pages, 'page')}, and the shortest is ${shortest.title}${spokenBy(shortest)} at ${plural(shortest.pages, 'page')}.${note}`;
+}
+window.longestAndShortestBook = longestAndShortestBook;
+
 // "Which books haven't I rated yet?" in one sentence: up to three unrated
 // books, most recently read first. Written fresh for this cycle: the
 // planned listBooksByAuthor is NOT landed — booksByAuthor already answers
