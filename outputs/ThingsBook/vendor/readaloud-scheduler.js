@@ -16,9 +16,11 @@
 // parallel synthesis would thrash and slow the chunk that is playing. A
 // chunk that fails is reported through onError with a plain message and
 // never blocks the chunks after it; a chunk that never answers is cut off
-// by the timeout and reported the same way. Nothing here hangs, and
-// nothing fails silently: every failure reaches onError and rejects the
-// matching get().
+// by the timeout and reported the same way. A failed chunk is retried once
+// on demand — two attempts in total — and after that the stored failure is
+// reported without calling the voice again, so a broken voice is not
+// hammered. Nothing here hangs, and nothing fails silently: every failure
+// reaches onError and rejects the matching get().
 const ThingsReadAloudScheduler = (() => {
   const DEFAULT_LOOKAHEAD = 2; // chunks prepared ahead, like the reader today
   const DEFAULT_TIMEOUT_MS = 30000; // a hung voice becomes an error, not a stall
@@ -43,7 +45,7 @@ const ThingsReadAloudScheduler = (() => {
     const state = new Map(); // index -> {status, audio, error, promise}
 
     function slot(index) {
-      if (!state.has(index)) state.set(index, {status: 'idle', audio: null, error: null, promise: null});
+      if (!state.has(index)) state.set(index, {status: 'idle', audio: null, error: null, promise: null, attempts: 0});
       return state.get(index);
     }
 
@@ -65,6 +67,7 @@ const ThingsReadAloudScheduler = (() => {
         if (cached) { item.audio = cached; item.status = 'ready'; onReady(index); return cached; }
         let audio;
         try {
+          item.attempts = (item.attempts || 0) + 1;
           audio = await withTimeout(engine.synthesize(chunk.text), 'The free voice took too long on this passage. Try again, or choose another voice.');
         } catch (error) {
           if (cancelled) throw new Error('Narration was stopped.');
@@ -109,13 +112,21 @@ const ThingsReadAloudScheduler = (() => {
         const item = slot(index);
         if (item.status === 'ready') return item.audio;
         if (item.status === 'failed' && item.error) {
-          // A failed chunk is tried once more on demand; a second failure
-          // reports again through onError via synthesizeOne.
+          // A failed chunk is tried once more on demand — two attempts in
+          // total. After that the stored failure is reported without
+          // calling the voice again, so a broken voice is not hammered.
+          if ((item.attempts || 0) >= 2) throw new Error(item.error);
           item.status = 'idle';
           item.error = null;
           item.promise = null;
         }
-        const audio = await synthesizeOne(index);
+        // On-demand synthesis goes through the same queue as lookahead
+        // preparation, so only one chunk is ever synthesised at a time.
+        // The chain itself never stays rejected: the caller sees the
+        // failure through run while queue moves on.
+        const run = queue.then(() => synthesizeOne(index));
+        queue = run.catch(() => {});
+        const audio = await run;
         prepare(index + 1);
         return audio;
       },

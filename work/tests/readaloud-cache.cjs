@@ -65,6 +65,47 @@ function memoryStore() {
   assert.equal(await cache2.get('v', 'Corrupt.'), null, 'corrupt audio reads as a miss');
   assert.equal((await store.keys()).length, 0, 'the corrupt entry was deleted');
 
+  // A corrupt entry deleted on read also leaves the byte count, or pruning
+  // would over-count and evict good audio early.
+  const store3 = memoryStore();
+  await store3.put(Cache.keyFor('v', 'Corrupt chunk.'), Buffer.from('not audio at all'));
+  const cache3 = Cache.createCache(store3);
+  await cache3.put('v', 'Good chunk text.', wav(100)); // refresh counts the corrupt 16 bytes: 160 total
+  assert.equal((await cache3.stats()).bytes, 160);
+  assert.equal(await cache3.get('v', 'Corrupt chunk.'), null);
+  assert.equal((await cache3.stats()).bytes, 144, 'the corrupt entry left the byte count');
+
+  // has() is a read-only check: it does not refresh recency, so the oldest
+  // entry is still the one pruned when the cache fills up.
+  const tiny2 = Cache.createCache(memoryStore(), {maxBytes: 300});
+  await tiny2.put('v', 'First chunk text.', wav(100));
+  await tiny2.put('v', 'Second chunk text.', wav(100));
+  assert.equal(await tiny2.has('v', 'First chunk text.'), true);
+  await tiny2.put('v', 'Third chunk text.', wav(100)); // 432 > 300: oldest goes
+  assert.equal(await tiny2.has('v', 'First chunk text.'), false, 'has() did not save the oldest entry from pruning');
+  assert.equal(await tiny2.has('v', 'Second chunk text.'), true);
+
+  // Pruning after a restart evicts by file time, not by key order: the
+  // oldest file goes first even when it is not listed first.
+  const restartStore = (() => {
+    const data = new Map([
+      ['v:1:newest', {bytes: wav(100), mtimeMs: 3000}],
+      ['v:1:oldest', {bytes: wav(100), mtimeMs: 1000}],
+      ['v:1:middle', {bytes: wav(100), mtimeMs: 2000}],
+    ]);
+    return {
+      async get(key) { return data.has(key) ? data.get(key).bytes : null; },
+      async put(key, bytes) { data.set(key, {bytes: Buffer.from(bytes), mtimeMs: Date.now()}); },
+      async delete(key) { data.delete(key); },
+      async keys() { return [...data.entries()].map(([key, e]) => ({key, bytes: e.bytes.length, mtimeMs: e.mtimeMs})); },
+    };
+  })();
+  const restartCache = Cache.createCache(restartStore, {maxBytes: 500});
+  await restartCache.put('v', 'Fresh chunk text.', wav(100)); // 576 > 500: one entry goes, the oldest by time
+  assert.equal(await restartStore.get('v:1:oldest'), null, 'the oldest file was evicted first');
+  assert.ok(await restartStore.get('v:1:middle'), 'the middle file survived');
+  assert.ok(await restartStore.get('v:1:newest'), 'the newest file survived');
+
   // Pruning drops the least-recently-used entry when over budget.
   const tiny = Cache.createCache(memoryStore(), {maxBytes: 250});
   await tiny.put('v', 'First chunk text.', wav(100)); // 144 bytes

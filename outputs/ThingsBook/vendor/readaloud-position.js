@@ -38,11 +38,16 @@ const ThingsReadAloudPosition = (() => {
   function createPositionStore(store, listeningCore) {
     const backend = validStore(store);
     const listening = core(listeningCore);
+    // ListeningCore works on plain strings; this pipeline's chunks are the
+    // objects groupSentences returns ({index, text, charOffset, ...}), so
+    // normalize once here — passing objects through made resume return a
+    // NaN character offset and remap throw.
+    const texts = chunks => (Array.isArray(chunks) ? chunks : []).map(c => typeof c === 'string' ? c : (c && c.text) || '');
     return Object.freeze({
       // Save the position after a chunk finished, on pause, and on close.
-      // position is {location, paragraph}; text is the passage text and
-      // chunks the current narration chunks for it.
-      save(position, text, chunks) {
+      // position is {location, paragraph}; text is the passage text.
+      // Saving never throws: a store that fails to write reports null.
+      save(position, text) {
         if (!position || typeof text !== 'string') return null;
         const saved = listening.checkpoint({
           location: position.location || 0,
@@ -50,7 +55,9 @@ const ThingsReadAloudPosition = (() => {
           chunk: position.chunk || 0,
           character: position.character || 0,
         }, text);
-        if (saved) backend.set(saved);
+        if (saved) {
+          try { backend.set(saved); } catch { return null; }
+        }
         return saved;
       },
       // Load the saved position for this passage, or {chunk: 0, character: 0,
@@ -60,7 +67,7 @@ const ThingsReadAloudPosition = (() => {
         try {
           const saved = backend.get();
           const at = {location: (position && position.location) || 0, paragraph: (position && position.paragraph) || 0};
-          const resumed = listening.resume(saved, at, text, chunks || []);
+          const resumed = listening.resume(saved, at, text, texts(chunks));
           return resumed && typeof resumed.chunk === 'number' ? resumed : {chunk: 0, character: 0, valid: false};
         } catch {
           return {chunk: 0, character: 0, valid: false};
@@ -71,7 +78,7 @@ const ThingsReadAloudPosition = (() => {
       remap(saved, position, text, oldChunks, newChunks) {
         if (typeof listening.rechunk !== 'function') return saved;
         const at = {location: (position && position.location) || 0, paragraph: (position && position.paragraph) || 0};
-        return listening.rechunk(saved, at, text, oldChunks, newChunks);
+        return listening.rechunk(saved, at, text, texts(oldChunks), texts(newChunks));
       },
       clear() {
         backend.set(null);

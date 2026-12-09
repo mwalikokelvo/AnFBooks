@@ -13,7 +13,13 @@
 // idempotent: cleaning cleaned text changes nothing.
 const ThingsReadAloudCleaner = (() => {
   // A line that is only a page number: "12", "Page 12", "12 / 34", "— 12 —".
-  const PAGE_NUMBER = /^(?:page\s+)?\d{1,4}(?:\s*(?:\/|of)\s*\d{1,4})?$/i;
+  // The "of" form only counts with the word Page ("Page 3 of 5"): a bare
+  // "3 of 5" is a score or a count, not a page number. A bare four-digit
+  // year (1900–2099) is a date line, not a page number — "Page 2024" still
+  // counts, because the word Page makes it one.
+  const PAGE_NUMBER = /^(?:page\s+)?\d{1,4}(?:\s*\/\s*\d{1,4})?$/i;
+  const PAGE_OF_TOTAL = /^page\s+\d{1,4}\s+of\s+\d{1,4}$/i;
+  const BARE_YEAR = /^(?:19|20)\d{2}$/;
   const DASHED_NUMBER = /^[—–-]\s*\d{1,4}\s*[—–-]$/;
   // A bare web address, whole line or inline.
   const URL_TOKEN = /(?:https?:\/\/|www\.)[^\s<>"']+/gi;
@@ -23,8 +29,12 @@ const ThingsReadAloudCleaner = (() => {
   const IMAGE_PLACEHOLDER = /^\[(?:image|illustration|figure|photo|diagram)(?:\s+\d+)?\]$/i;
   // A running header/footer repeats on every page: short, in capitals or
   // title case, and identical at least three times. A refrain in sentence
-  // case is not a header and is kept.
-  const HEADER_LIKE = line => line.length <= 60 && (/^[A-Z0-9][A-Z0-9\s'’.,:&-]{2,}$/.test(line) || (/^[A-Z][a-z]+(?:\s+[A-Z][a-z]+){0,5}$/.test(line) && !/[.!?]$/.test(line)));
+  // case is not a header and is kept. A single title-case word is a scene
+  // break, not a header ("Meanwhile" between paragraphs); the title-case
+  // branch needs at least two words. A repeated chapter title ("Chapter
+  // One" on every page of the chapter) is a running header by shape — a
+  // chapter heading itself appears once — so it is still stripped.
+  const HEADER_LIKE = line => line.length <= 60 && (/^[A-Z0-9][A-Z0-9\s'’.,:&-]{2,}$/.test(line) || (/^[A-Z][a-z]+(?:\s+[A-Z][a-z]+){1,5}$/.test(line) && !/[.!?]$/.test(line)));
 
   function cleanText(input) {
     const original = String(input ?? '');
@@ -44,7 +54,7 @@ const ThingsReadAloudCleaner = (() => {
     for (const raw of lines) {
       const line = raw.trim();
       if (!line) continue;
-      if (PAGE_NUMBER.test(line) || DASHED_NUMBER.test(line)) { note('page-number', line); dropped++; continue; }
+      if ((PAGE_NUMBER.test(line) && !BARE_YEAR.test(line)) || PAGE_OF_TOTAL.test(line) || DASHED_NUMBER.test(line)) { note('page-number', line); dropped++; continue; }
       if (IMAGE_PLACEHOLDER.test(line)) { note('image', line); dropped++; continue; }
       if (counts.get(line) >= 3 && HEADER_LIKE(line)) { note('running-header', line); dropped++; continue; }
       // Inline tokens are removed from the line; the rest of the sentence stays.

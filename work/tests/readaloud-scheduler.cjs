@@ -102,5 +102,34 @@ const chunks = [
   scheduler5.setChunks([]);
   await assert.rejects(() => scheduler5.get(0), /no passage chunk 0/);
 
+  // On-demand get() shares the queue with lookahead preparation: only one
+  // chunk is ever synthesised at a time.
+  let concurrent = 0, maxConcurrent = 0;
+  const tracked = {
+    id: 'tracked-voice',
+    async synthesize() { concurrent++; maxConcurrent = Math.max(maxConcurrent, concurrent); await sleep(50); concurrent--; return wav(); },
+  };
+  const scheduler6 = Scheduler.createScheduler({engine: tracked, cache: Cache.createCache(memoryStore())});
+  scheduler6.setChunks(chunks);
+  scheduler6.prepare(0);
+  await scheduler6.get(3);
+  assert.equal(maxConcurrent, 1, 'a direct get never overlaps lookahead synthesis');
+
+  // A failed chunk is retried once on demand — two attempts in total — and
+  // after that the stored failure is reported without calling the voice again.
+  let failCalls = 0;
+  const failing2 = {
+    id: 'failing-voice-2',
+    async synthesize() { failCalls++; throw new Error('The voice model is missing.'); },
+  };
+  const errors3 = [];
+  const scheduler7 = Scheduler.createScheduler({engine: failing2, cache: Cache.createCache(memoryStore()), onError: e => errors3.push(e)});
+  scheduler7.setChunks(chunks);
+  await assert.rejects(() => scheduler7.get(0), /voice model is missing/);
+  await assert.rejects(() => scheduler7.get(0), /voice model is missing/);
+  await assert.rejects(() => scheduler7.get(0), /voice model is missing/);
+  assert.equal(failCalls, 2, 'the third get reports the stored failure without calling the voice');
+  assert.equal(errors3.length, 2, 'onError fires once per attempt, not per get');
+
   console.log('PASS: read-aloud scheduler plays ahead from the cache, times out a hung voice, reports failures, and cancels cleanly.');
 })().catch(error => { console.error(error); process.exit(1); });

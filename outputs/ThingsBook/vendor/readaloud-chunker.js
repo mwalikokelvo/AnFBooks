@@ -12,7 +12,10 @@
 //
 // Sentences are [{text, offset}] with exact offsets from the passage, or
 // plain strings (offsets are then counted by joining with a single space;
-// the reader always passes exact offsets).
+// the reader always passes exact offsets). The single-space fallback is
+// approximate for a real passage — double spaces or newlines between
+// sentences shift the counted offsets — so the wiring step must pass exact
+// offsets (e.g. via indexOf from the passage), not plain strings.
 //
 // No network, no keys, no audio here: this module only shapes text.
 const ThingsReadAloudChunker = (() => {

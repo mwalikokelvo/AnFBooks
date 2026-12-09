@@ -52,7 +52,7 @@ const ThingsReadAloudCache = (() => {
     }
     const maxBytes = (options && Number(options.maxBytes)) || DEFAULT_MAX_BYTES;
     const maxEntryBytes = (options && Number(options.maxEntryBytes)) || DEFAULT_MAX_ENTRY_BYTES;
-    const order = new Map(); // key -> {when, bytes}, oldest access first
+    const order = new Map(); // key -> {when, bytes}; when is the last access, or the file time after a restart
     let bytes = 0;
     let known = false;
 
@@ -72,7 +72,11 @@ const ThingsReadAloudCache = (() => {
     async function prune() {
       await refresh();
       while (bytes > maxBytes && order.size) {
-        const oldest = order.keys().next().value;
+        // Evict the least recently used entry by its recorded time, not by
+        // map order: after a restart the map order is the store's key order,
+        // not recency, so the first key may be the newest entry.
+        let oldest = null, oldestWhen = Infinity;
+        for (const [key, recorded] of order) { if (recorded.when < oldestWhen) { oldestWhen = recorded.when; oldest = key; } }
         const recorded = order.get(oldest);
         await store.delete(oldest);
         order.delete(oldest);
@@ -86,7 +90,15 @@ const ThingsReadAloudCache = (() => {
         const key = keyFor(voiceId, text);
         const found = await store.get(key);
         if (!found) return null;
-        if (!isWav(found)) { await store.delete(key); order.delete(key); return null; }
+        if (!isWav(found)) {
+          // A corrupt entry is deleted and reported as a miss; its recorded
+          // size leaves the byte count too, or pruning would over-count.
+          const recorded = order.get(key);
+          await store.delete(key);
+          order.delete(key);
+          bytes = Math.max(0, bytes - (recorded ? recorded.bytes : 0));
+          return null;
+        }
         order.delete(key);
         order.set(key, {when: Date.now(), bytes: found.length});
         return found;
@@ -104,8 +116,12 @@ const ThingsReadAloudCache = (() => {
         await prune();
         return key;
       },
+      // A read-only existence check: it must not refresh recency the way
+      // get() does, and it leaves a corrupt entry for get() to clean up.
       async has(voiceId, text) {
-        return (await this.get(voiceId, text)) !== null;
+        const key = keyFor(voiceId, text);
+        const found = await store.get(key);
+        return !!found && isWav(found);
       },
       async remove(voiceId, text) {
         const key = keyFor(voiceId, text);

@@ -102,6 +102,14 @@ process.stdin.on('end', () => {
     () => synthesizeWithPiper({piperPath: fakePath, modelPath, text: 'x'.repeat(4001)}),
     /too long to read in one go/);
 
+  // Called with no argument at all, both entry points answer with install
+  // help instead of throwing a raw TypeError on destructuring.
+  await assert.rejects(
+    () => synthesizeWithPiper(),
+    error => error.message === INSTALL_HELP);
+  assert.equal(createPiperEngine().isAvailable(), false);
+  await assert.rejects(() => createPiperEngine().synthesize('Hello.'), error => error.message === INSTALL_HELP);
+
   // The engine interface: availability follows the files on disk.
   const engine = createPiperEngine({piperPath: fakePath, modelPath, voiceId: DEFAULT_VOICE_ID});
   assert.equal(engine.id, 'piper:' + DEFAULT_VOICE_ID);

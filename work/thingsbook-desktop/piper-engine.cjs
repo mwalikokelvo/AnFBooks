@@ -70,7 +70,7 @@ function isWav(bytes) {
 // Run Piper once for one passage. Returns the WAV bytes. Every failure is a
 // plain Error with a message the reader can show; nothing here hangs: the
 // timeout kills a stuck Piper and reports it.
-function synthesizeWithPiper({piperPath, modelPath, text, timeoutMs}) {
+function synthesizeWithPiper({piperPath, modelPath, text, timeoutMs} = {}) {
   return new Promise((resolve, reject) => {
     if (typeof piperPath !== 'string' || !piperPath) return reject(new Error(INSTALL_HELP));
     if (typeof modelPath !== 'string' || !modelPath) return reject(new Error(INSTALL_HELP));
@@ -105,7 +105,7 @@ function synthesizeWithPiper({piperPath, modelPath, text, timeoutMs}) {
       if (bytes > MAX_AUDIO_BYTES) { try { child.kill(); } catch {} finish(new Error('The free voice produced too much audio for one passage.')); }
       else chunks.push(chunk);
     });
-    child.stderr.on('data', chunk => { stderr += chunk.toString('utf8').slice(0, 500); });
+    child.stderr.on('data', chunk => { if (stderr.length < 500) stderr += chunk.toString('utf8').slice(0, 500 - stderr.length); });
     child.on('error', () => finish(new Error('The free voice could not start. ' + INSTALL_HELP)));
     child.on('close', code => {
       if (code !== 0) {
@@ -123,7 +123,7 @@ function synthesizeWithPiper({piperPath, modelPath, text, timeoutMs}) {
 
 // The scheduler's engine interface, backed by a Piper install:
 // {id, displayName, isAvailable(), synthesize(text)}.
-function createPiperEngine({piperPath, modelPath, voiceId, timeoutMs}) {
+function createPiperEngine({piperPath, modelPath, voiceId, timeoutMs} = {}) {
   const id = 'piper:' + (voiceId || DEFAULT_VOICE_ID);
   return Object.freeze({
     id,

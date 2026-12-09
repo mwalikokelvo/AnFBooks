@@ -47,4 +47,21 @@ const twice = Cleaner.cleanText(once.text);
 assert.equal(twice.text, once.text);
 assert.deepEqual(twice.stripped, []);
 
+// A bare year and a bare "N of N" are prose, not page numbers; the Page
+// form still strips, and so does the slash form.
+result = Cleaner.cleanText('2024\nThe garden was quiet.\n3 of 5\nA blackbird sang.\nPage 3 of 5\nRain fell.\n12 / 34\nPage 2024\n');
+assert.equal(result.text, '2024\nThe garden was quiet.\n3 of 5\nA blackbird sang.\nRain fell.');
+assert.deepEqual(result.stripped.map(s => s.type), ['page-number', 'page-number', 'page-number']);
+assert.equal(result.dropped, 3);
+
+// A repeated single word is a scene break, not a running header.
+result = Cleaner.cleanText('Meanwhile\nThe garden was quiet.\nMeanwhile\nA blackbird sang.\nMeanwhile\nRain fell.\n');
+assert.ok(result.text.includes('Meanwhile'), 'a repeated single-word scene break is read, not stripped');
+assert.equal(result.stripped.length, 0);
+
+// A repeated multi-word title-case line is still a running header.
+result = Cleaner.cleanText('The Garden Path\nThe garden was quiet.\nThe Garden Path\nA blackbird sang.\nThe Garden Path\nRain fell.\n');
+assert.equal(result.text, 'The garden was quiet.\nA blackbird sang.\nRain fell.');
+assert.equal(result.stripped[0].type, 'running-header');
+
 console.log('PASS: read-aloud cleaner strips page numbers, running headers, addresses, citations and image notes — and never mangles prose.');
