@@ -1311,6 +1311,32 @@ function whatToReadNext() {
 }
 window.whatToReadNext = whatToReadNext;
 
+// "What book am I closest to finishing?" in one sentence: the unfinished
+// book with the highest real progress percent, with about how many pages
+// are left when the page count is known. Written fresh — nothing landed
+// ranks by progress: whatToReadNext names the most recently read book and
+// only falls back to the furthest-read one when no book has a read date,
+// listUnfinished and inProgressBooks both sort by recency, and
+// recommendShortestUnread ranks never-started books by page count.
+// Finished means status finished or 100 percent, as in readingStats;
+// progress is capped at 99 by unfinishedPercent, so a 99.6-percent book
+// reads as 99 percent, never 100. Ties break by most recently read,
+// then most recently added, so the pick is deterministic.
+function closestToFinishing() {
+  if (!books.length) return 'Your library is empty.';
+  const started = books.filter(b => b.status !== 'finished' && (b.progress?.percent || 0) > 0 && (b.progress?.percent || 0) < 100)
+    .sort((a, b) => (b.progress.percent - a.progress.percent) || (b.lastRead || 0) - (a.lastRead || 0) || (b.added || 0) - (a.added || 0));
+  if (!started.length) {
+    const unfinished = books.some(b => b.status !== 'finished' && (b.progress?.percent || 0) < 100);
+    return unfinished ? 'You have no books in progress right now.' : 'You have finished every book in your library.';
+  }
+  const pick = started[0];
+  const pct = unfinishedPercent(pick);
+  const pagesLeft = Number.isFinite(pick.pages) && pick.pages > 0 ? Math.max(1, Math.round(pick.pages * (100 - pct) / 100)) : null;
+  return `You are closest to finishing ${pick.title}${spokenBy(pick)}, ${pct} percent read${pagesLeft !== null ? ` — about ${plural(pagesLeft, 'page')} left` : ''}.`;
+}
+window.closestToFinishing = closestToFinishing;
+
 // "What shelves do I have?" in one sentence: up to five shelves in their library order, with their book counts. From Grok.
 function shelvesSummary() {
   if (!shelves.length) return 'You have no shelves yet.';
