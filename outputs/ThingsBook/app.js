@@ -1111,6 +1111,36 @@ function pagesReadThisMonth(nowMs = Date.now()) {
 }
 window.pagesReadThisMonth = pagesReadThisMonth;
 
+// "How much do I still have to read?" in one sentence: the total pages
+// left across all unfinished books, from the real book.pages and
+// progress, plus the time at the library's established 1.5 minutes a
+// page. A book's remaining pages reuse the file's timeLeft() helper
+// (pages times the unread fraction; Infinity when the page count is
+// unknown, so such a book is counted in the answer's "left out" note
+// instead of being guessed at). Finished means status finished or 100
+// percent, as in readingStats. Distinct from readingPaceEstimate and
+// estimatedTimeLeft, which answer for one book, and from
+// pagesReadThisMonth, which counts pages already read.
+function pagesLeftToRead() {
+  if (!books.length) return 'Your library is empty.';
+  const unfinished = books.filter(b => b.status !== 'finished' && (b.progress?.percent || 0) < 100);
+  if (!unfinished.length) return 'You have finished every book in your library.';
+  let total = 0, unknown = 0;
+  for (const b of unfinished) {
+    const left = timeLeft(b);
+    if (!Number.isFinite(left)) { unknown++; continue; }
+    total += left;
+  }
+  const pages = Math.round(total);
+  if (!pages) return `I cannot tell how many pages you have left — none of your ${plural(unfinished.length, 'unfinished book')} has a known page count.`;
+  const minutes = Math.round(pages * 1.5);
+  const hours = Math.floor(minutes / 60), rest = minutes % 60;
+  const spoken = [hours && plural(hours, 'hour'), rest && plural(rest, 'minute')].filter(Boolean).join(' ');
+  const note = unknown ? ` ${plural(unknown, 'book')} ${unknown === 1 ? 'has' : 'have'} no known page count and ${unknown === 1 ? 'was' : 'were'} left out.` : '';
+  return `You have ${plural(pages, 'page')} left to read across ${plural(unfinished.length, 'unfinished book')} — about ${spoken} at about 1.5 minutes a page.${note}`;
+}
+window.pagesLeftToRead = pagesLeftToRead;
+
 // "What is the shortest book I have not started?" in one sentence: the
 // shortest never-started book by the real book.pages. Never started
 // means not finished (status finished or 100 percent, as in readingStats)
