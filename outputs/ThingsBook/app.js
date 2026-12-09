@@ -874,6 +874,49 @@ function booksFinishedThisYear(nowMs = Date.now()) {
 }
 window.booksFinishedThisYear = booksFinishedThisYear;
 
+// Annual reading goal — "set my reading goal to 24 books" / "how close
+// am I to my reading goal?" The companion to booksFinishedThisYear: the
+// goal persists as one field on the vault settings record (restored on
+// unlock by restoreVoiceSettings, like readingSession), and progress
+// counts books finished in the goal's local calendar year on the exact
+// finish-date proxy booksFinishedThisYear uses (finishedAt when stamped,
+// else lastRead); a finished book with neither date cannot be placed in
+// a year, so it is not counted. One goal, current year, like Goodreads.
+function countBooksFinishedInYear(year) {
+  const isFinished = b => b.status === 'finished' || (b.progress?.percent || 0) >= 100;
+  const finishDate = b => b.finishedAt || b.lastRead;
+  const start = new Date(year, 0, 1).getTime();
+  const end = new Date(year + 1, 0, 1).getTime();
+  return books.filter(b => { const d = finishDate(b); return isFinished(b) && d && d >= start && d < end; }).length;
+}
+function setReadingGoal(target, yearMs = Date.now()) {
+  const n = Number(target);
+  if (!Number.isInteger(n) || n < 1 || n > 365) return 'Reading goals run from 1 to 365 books a year.';
+  const year = new Date(yearMs).getFullYear();
+  readingGoal = {target: n, year};
+  if (typeof saveLibrarySettings === 'function') saveLibrarySettings({readingGoal}).catch(() => {});
+  const finished = countBooksFinishedInYear(year);
+  if (finished >= n) return `Your reading goal for ${year} is ${plural(n, 'book')}. You've already finished ${finished}, so you've already reached it.`;
+  if (finished > 0) return `Your reading goal for ${year} is ${plural(n, 'book')}. You've already finished ${finished}, so ${n - finished} to go.`;
+  return `Your reading goal for ${year} is ${plural(n, 'book')}.`;
+}
+function readingGoalProgress(nowMs = Date.now()) {
+  if (!readingGoal) return 'You have not set a reading goal yet. Say "set my reading goal to 24 books" to set one.';
+  if (!books.length) return 'Your library is empty.';
+  const {target, year} = readingGoal;
+  const finished = countBooksFinishedInYear(year);
+  const currentYear = new Date(nowMs).getFullYear();
+  if (year !== currentYear) return `Your ${year} goal was ${plural(target, 'book')} and you finished ${finished}.`;
+  if (finished >= target) return `You've reached your ${year} reading goal — ${finished} of ${plural(target, 'book')}!`;
+  const pct = Math.round(finished / target * 100);
+  const remaining = target - finished;
+  const monthsLeft = 12 - new Date(nowMs).getMonth();
+  const perMonth = Math.ceil(remaining / monthsLeft);
+  return `You've finished ${finished} of your ${plural(target, 'book')} this year — ${pct}% of your ${year} goal, ${remaining} to go. That's about ${plural(perMonth, 'book')} a month from here.`;
+}
+window.setReadingGoal = setReadingGoal;
+window.readingGoalProgress = readingGoalProgress;
+
 // "Which books did I finish last month?" in one sentence: the count and
 // titles of books finished in the previous local calendar month, most
 // recently finished first. The month companion to booksFinishedThisMonth,
@@ -1536,6 +1579,16 @@ function restoreVoiceSettings() {
       if (typeof saveLibrarySettings === 'function') saveLibrarySettings({readingSession: null}).catch(() => {});
     }
   }
+  // A saved reading goal restores as-is, even for a past year (progress
+  // then reports it in the past tense); an invalid saved value is
+  // dropped and the stale record cleared.
+  const goal = config.readingGoal;
+  if (goal && typeof goal.target === 'number' && Number.isInteger(goal.target) && goal.target >= 1 && goal.target <= 365 && typeof goal.year === 'number' && Number.isInteger(goal.year)) {
+    readingGoal = {target: goal.target, year: goal.year};
+  } else if (goal !== undefined && goal !== null) {
+    readingGoal = null;
+    if (typeof saveLibrarySettings === 'function') saveLibrarySettings({readingGoal: null}).catch(() => {});
+  }
 }
 
 // "Switch to the bedtime style" — set the read-aloud rate and pitch new
@@ -1603,6 +1656,7 @@ window.setReadingTheme = setReadingTheme;
 // startedAt null means paused: the accumulated time is kept, the clock
 // is not running. nowMs is a parameter so tests can pin the clock,
 // exactly like readingStats(nowMs).
+let readingGoal = null; // {target, year} — annual reading goal, see setReadingGoal
 let readingSession = null; // {bookId, startedAt, accumulatedMs}
 function formatReadingTime(ms) {
   const total = Math.max(0, Math.floor(ms / 60000));
