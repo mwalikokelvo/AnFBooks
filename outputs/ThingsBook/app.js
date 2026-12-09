@@ -2510,6 +2510,39 @@ function booksByAuthor(authorQuery) {
 }
 window.booksByAuthor = booksByAuthor;
 
+// "How many books by Frank Herbert have I finished?" in one sentence: the
+// finished count for a named author, the finished titles, and what is still
+// open. Written fresh — booksByAuthor lists up to three titles for a named
+// author with no finished count and no progress split, and mostReadAuthor
+// only names the top author; nothing landed answers how many of one named
+// author's books are finished. Matches the same way booksByAuthor does
+// (case-insensitive substring on the real book.author field); finished means
+// status finished or 100 percent, the same convention libraryCompletion
+// uses; finished titles are most recently finished first on the same
+// finish-date proxy booksFinishedThisYear uses (finishedAt when stamped,
+// else lastRead). Books by 'Unknown author' never count, and the author is
+// only named from the real book.author field.
+function booksFinishedByAuthor(authorQuery) {
+  const q = String(authorQuery || '').trim();
+  if (!q) return 'Say an author to look up.';
+  const byAuthor = books.filter(b => b.author && b.author !== 'Unknown author' && b.author.toLowerCase().includes(q.toLowerCase()));
+  if (!byAuthor.length) return `You have no books by ${q} in your library.`;
+  const isFinished = b => b.status === 'finished' || (b.progress?.percent || 0) >= 100;
+  const finishDate = b => b.finishedAt || b.lastRead || 0;
+  const finished = byAuthor.filter(isFinished).sort((a, b) => finishDate(b) - finishDate(a));
+  const inProgress = byAuthor.filter(b => b.lastRead && !isFinished(b)).length;
+  const notStarted = byAuthor.length - finished.length - inProgress;
+  const name = byAuthor[0].author;
+  const rest = [];
+  if (inProgress) rest.push(plural(inProgress, 'book') + ' in progress');
+  if (notStarted) rest.push(`${notStarted} not started`);
+  if (!finished.length) return `By ${name} you have ${plural(byAuthor.length, 'book')}, none finished yet.${rest.length ? ` ${rest.join(', ')}.` : ''}`;
+  const titles = finished.slice(0, 3).map(b => b.title).join('; ');
+  const more = finished.length > 3 ? `; and ${finished.length - 3} more` : '';
+  return `You have finished ${finished.length} of ${byAuthor.length} by ${name}: ${titles}${more}.${rest.length ? ` ${rest.join(', ')}.` : ''}`;
+}
+window.booksFinishedByAuthor = booksFinishedByAuthor;
+
 function scheduleLibrarySearch(){clearTimeout(searchTimer);searchTimer=setTimeout(()=>{searchTimer=null;if(key)refreshLibrary();},120);}
 // Library sort orders. Text compares ignore case and accents and sort numbers naturally; books
 // missing the value (no year, no series…) go last in either direction.
