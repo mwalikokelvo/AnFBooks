@@ -964,6 +964,40 @@ function booksFinishedLastYear(nowMs = Date.now()) {
 }
 window.booksFinishedLastYear = booksFinishedLastYear;
 
+// "How many books did I finish each month this year?" — the monthly
+// spread of finishes for one local calendar year (default this year):
+// each month that had a finish, in calendar order, with its count, plus
+// the year's total and, when finishes span more than one month, the best
+// month. Same finish-date proxy as booksFinishedThisYear (finishedAt when
+// stamped, else lastRead) and the same finished convention (status
+// finished or 100 percent); a finished book with neither date cannot be
+// placed in a month, so it is not counted. Distinct from
+// booksFinishedThisYear / booksFinishedLastYear, which list titles for one
+// year, and from countBooksFinishedInYear, which counts without naming
+// months or titles: nothing landed shows how finishes were spread across
+// the months of a year. year is the calendar year (default the current
+// local year); nowMs is the reference "now" (default Date.now()); tests
+// pass a pinned value so year boundaries are exact.
+function booksFinishedByMonth(year, nowMs = Date.now()) {
+  if (!books.length) return 'Your library is empty.';
+  const y = year === undefined ? new Date(nowMs).getFullYear() : Number(year);
+  if (!Number.isInteger(y) || y < 1900 || y > 2100) return 'Tell me a year between 1900 and 2100.';
+  const isFinished = b => b.status === 'finished' || (b.progress?.percent || 0) >= 100;
+  const finishDate = b => b.finishedAt || b.lastRead;
+  const start = new Date(y, 0, 1).getTime();
+  const end = new Date(y + 1, 0, 1).getTime();
+  const counts = new Array(12).fill(0);
+  for (const b of books) { const d = finishDate(b); if (isFinished(b) && d && d >= start && d < end) counts[new Date(d).getMonth()]++; }
+  const total = counts.reduce((s, n) => s + n, 0);
+  if (!total) return `You did not finish any books in ${y}.`;
+  const names = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  const parts = counts.map((n, i) => n ? `${names[i]} ${n}` : null).filter(Boolean);
+  const best = counts.indexOf(Math.max(...counts));
+  const bestLine = parts.length > 1 ? ` Your best month was ${names[best]} with ${plural(counts[best], 'book')}.` : '';
+  return `In ${y} you finished ${plural(total, 'book')}: ${parts.join(', ')}.${bestLine}`;
+}
+window.booksFinishedByMonth = booksFinishedByMonth;
+
 // Annual reading goal — "set my reading goal to 24 books" / "how close
 // am I to my reading goal?" The companion to booksFinishedThisYear: the
 // goal persists as one field on the vault settings record (restored on
