@@ -518,6 +518,38 @@ function seriesProgress(query) {
 }
 window.seriesProgress = seriesProgress;
 
+// "Which series have I finished?" in one sentence: up to three completed
+// series, most recently finished first, with "and N more" when there are
+// more. A series is finished when every book in it is finished (status
+// finished or 100 percent, the same convention seriesProgress uses), and a
+// series needs at least two books — a lone book carrying a series name is
+// not a series completed. Distinct from seriesProgress and booksBySeries,
+// which both need a series name and answer about that one series, and from
+// shelvesSummary, which lists shelves, not series. "Series" is its own
+// plural, so no plural() call — it would say "seriess".
+function finishedSeries() {
+  if (!books.length) return 'Your library is empty.';
+  const isFinished = b => b.status === 'finished' || (b.progress?.percent || 0) >= 100;
+  const finishDate = b => b.finishedAt || b.lastRead || 0;
+  const groups = new Map();
+  for (const b of books) {
+    if (!b.series) continue;
+    const key = b.series.toLowerCase();
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(b);
+  }
+  if (!groups.size) return 'You have no books in a series yet.';
+  const done = [...groups.values()]
+    .filter(list => list.length >= 2 && list.every(isFinished))
+    .sort((a, b) => Math.max(...b.map(finishDate)) - Math.max(...a.map(finishDate)));
+  if (!done.length) return 'You have not finished any series yet.';
+  const named = done.slice(0, 3).map(list => `${list[0].series} (${plural(list.length, 'book')})`);
+  const more = done.length > 3 ? ` and ${done.length - 3} more` : '';
+  const list = named.length > 1 ? `${named.slice(0, -1).join(', ')} and ${named[named.length - 1]}` : named[0];
+  return `You have finished ${done.length} series: ${list}${more}.`;
+}
+window.finishedSeries = finishedSeries;
+
 // The most-read author, as a record: the author with the most finished
 // books (ties: most books total, then most recently finished), on the real
 // book.author field. Shared by mostReadAuthor (the sentence) and
