@@ -54,11 +54,11 @@ const min = 60000;
 // Start by name, elapsed time, already-reading, pause, resume, end.
 let t = makeRunner(library());
 assert.equal(t.call('startReadingSession("dune", 100000)'), 'Reading session started for Dune by Frank Herbert.');
-assert.deepEqual(t.saved, [{readingSession: {bookId: 'b1', startedAt: 100000, accumulatedMs: 0}}]);
+assert.deepEqual(t.saved, [{readingSession: {bookId: 'b1', startedAt: 100000, accumulatedMs: 0, bankedMs: 0}}]);
 assert.equal(t.call('getReadingTime(100000 + 5 * 60000)'), 'You have been reading Dune for 5 minutes.');
 assert.equal(t.call('startReadingSession("dune", 100000 + 5 * 60000)'), 'Already reading Dune by Frank Herbert — 5 minutes so far.');
 t.call('pauseReadingSession(100000 + 5 * 60000)');
-assert.deepEqual(t.saved.at(-1), {readingSession: {bookId: 'b1', startedAt: null, accumulatedMs: 5 * min}});
+assert.deepEqual(t.saved.at(-1), {readingSession: {bookId: 'b1', startedAt: null, accumulatedMs: 5 * min, bankedMs: 5 * min}});
 assert.equal(t.call('getReadingTime(100000 + 50 * 60000)'), 'You have been reading Dune for 5 minutes. The session is paused.');
 assert.equal(t.call('startReadingSession("dune", 100000 + 50 * 60000)'), 'Resumed reading Dune by Frank Herbert — 5 minutes so far.');
 assert.equal(t.call('getReadingTime(100000 + 51 * 60000)'), 'You have been reading Dune for 6 minutes.');
