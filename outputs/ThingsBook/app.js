@@ -1629,6 +1629,30 @@ function booksAddedThisMonth(nowMs = Date.now()) {
 }
 window.booksAddedThisMonth = booksAddedThisMonth;
 
+// "How many books did I add this year?" in one sentence: the count and
+// titles of books added in the current local calendar year, most recently
+// added first. The year companion to booksAddedThisMonth, on the same real
+// book.added date and the same "and N more" listing pattern — but on the
+// local-year boundary (January 1, local midnight, via getFullYear()), the
+// same year idiom booksFinishedThisYear uses. A book with no added date
+// cannot be placed in a year, so it is not counted — but it is named
+// honestly in a trailing note, in the pages-read functions' idiom, so the
+// count never silently disagrees with the library. nowMs is the reference
+// "now" (default Date.now()); tests pass a pinned value so year
+// boundaries are exact.
+function booksAddedThisYear(nowMs = Date.now()) {
+  if (!books.length) return 'Your library is empty.';
+  const yearStart = new Date(new Date(nowMs).getFullYear(), 0, 1).getTime();
+  const undated = books.filter(b => !b.added).length;
+  const added = books.filter(b => b.added && b.added >= yearStart)
+    .sort((a, b) => (b.added || 0) - (a.added || 0));
+  const note = undated ? ` ${plural(undated, 'book')} ${undated === 1 ? 'has' : 'have'} no added date and ${undated === 1 ? 'was' : 'were'} left out.` : '';
+  if (!added.length) return `You have not added any books this year yet.${note}`;
+  const list = added.slice(0, 3).map(b => `${b.title}${spokenBy(b)}`).join('; ');
+  return `You added ${plural(added.length, 'book')} this year: ${list}${added.length > 3 ? `; and ${added.length - 3} more` : ''}.${note}`;
+}
+window.booksAddedThisYear = booksAddedThisYear;
+
 // "What books did I add last month?" in one sentence: the count and
 // titles of books added in the previous local calendar month, most
 // recently added first. The month companion to booksAddedThisMonth, on
