@@ -2903,6 +2903,29 @@ function booksFinishedByAuthor(authorQuery) {
 }
 window.booksFinishedByAuthor = booksFinishedByAuthor;
 
+// "How many fantasy books have I finished?" in one sentence: the
+// finished count for one named tag, plus the most recently finished
+// title. Written fresh — listBooksByTag lists up to three titles for a
+// named tag with no finished count, readingStatsByTag gives counts and
+// pages for a tag but never a finished count, and highestRatedTag only
+// names the top-rated tag; nothing landed answers how many of one named
+// tag's books are finished. Matches the same way listBooksByTag does
+// (case-insensitive exact match on the real book.tags[] field); finished
+// means status finished or 100 percent, the same convention
+// booksFinishedThisYear uses, on the same finish-date proxy (finishedAt
+// when stamped, else lastRead).
+function booksFinishedByTag(tagQuery) {
+  const q = String(tagQuery || '').trim().toLowerCase();
+  if (!q) return 'Say a tag to look up.';
+  const isFinished = b => b.status === 'finished' || (b.progress?.percent || 0) >= 100;
+  const finishDate = b => b.finishedAt || b.lastRead || 0;
+  const finished = books.filter(b => isFinished(b) && (b.tags || []).some(t => String(t).trim().toLowerCase() === q))
+    .sort((a, b) => finishDate(b) - finishDate(a));
+  if (!finished.length) return `You have not finished any books tagged ${q} yet.`;
+  return `You have finished ${plural(finished.length, q + ' book')}. Most recently finished: ${finished[0].title}.`;
+}
+window.booksFinishedByTag = booksFinishedByTag;
+
 function scheduleLibrarySearch(){clearTimeout(searchTimer);searchTimer=setTimeout(()=>{searchTimer=null;if(key)refreshLibrary();},120);}
 // Library sort orders. Text compares ignore case and accents and sort numbers naturally; books
 // missing the value (no year, no series…) go last in either direction.
