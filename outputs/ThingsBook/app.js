@@ -1732,6 +1732,31 @@ function longestAndShortestBook() {
 }
 window.longestAndShortestBook = longestAndShortestBook;
 
+// "What is my longest unread book?" in one sentence: the unread book
+// with the most real book.pages. Unread means not finished — status
+// finished or 100 percent, the same convention booksFinishedThisYear
+// uses — so a book halfway through still counts. Only books with a known
+// page count are ranked; a book with no page count is unknown, not
+// short, so it is left out and the answer says how many were left out,
+// in the pages-read functions' idiom. Ties break by most recently
+// added, so the pick is deterministic — the same tie-break
+// longestAndShortestBook uses.
+function longestUnreadBook() {
+  if (!books.length) return 'Your library is empty.';
+  const isFinished = b => b.status === 'finished' || (b.progress?.percent || 0) >= 100;
+  const unread = books.filter(b => !isFinished(b));
+  const known = unread.filter(b => Number.isFinite(b.pages) && b.pages > 0);
+  const unknown = unread.length - known.length;
+  if (!known.length) {
+    if (!unread.length) return 'You have finished every book in your library — there is no unread book.';
+    return 'No unread book in your library has a known page count, so I cannot say which is longest.';
+  }
+  const longest = [...known].sort((a, b) => b.pages - a.pages || (b.added || 0) - (a.added || 0))[0];
+  const note = unknown ? ` ${plural(unknown, 'unread book')} ${unknown === 1 ? 'has' : 'have'} no known page count and ${unknown === 1 ? 'was' : 'were'} left out.` : '';
+  return `Your longest unread book is ${longest.title}${spokenBy(longest)}, ${plural(longest.pages, 'page')}.${note}`;
+}
+window.longestUnreadBook = longestUnreadBook;
+
 // "Which books haven't I rated yet?" in one sentence: up to three unrated
 // books, most recently read first. Written fresh for this cycle: the
 // planned listBooksByAuthor is NOT landed — booksByAuthor already answers
