@@ -2,7 +2,9 @@
 // long book paragraphs stay whole with their italics; turning a screen, page or chapter while reading
 // carries on reading; Follow text never moves the view backwards; Read aloud starts at the screen being
 // read; stopping clears the "Reading…" status; a blank PDF page is called blank and whole-book
-// narration goes past it. Skips without Playwright.
+// narration goes past it. A desktop voice list that never answers, or fails outright, never leaves
+// the click silent; a slow-but-finite list does not fail a fast click; a device voice that
+// never starts says so. Skips without Playwright.
 'use strict';
 let chromium; try { ({chromium} = require('playwright')); } catch { console.log('SKIP: Playwright is not installed.'); process.exit(0); }
 const fs = require('node:fs'), os = require('node:os'), path = require('node:path');
@@ -25,7 +27,7 @@ const fakeVoice = () => {
   let timer = null;
   Object.defineProperty(window, 'speechSynthesis', {configurable:true, value:{
     paused:false, speaking:false, getVoices:() => [voice], addEventListener() {},
-    speak(u) { window.__spoken.push(u.text); clearTimeout(timer); timer = setTimeout(() => u.onend?.(), window.__speakMs ?? 40); },
+    speak(u) { window.__spoken.push(u.text); if (window.__speakNever) return; setTimeout(() => u.onstart?.(), 0); clearTimeout(timer); timer = setTimeout(() => u.onend?.(), window.__speakMs ?? 40); },
     cancel() { clearTimeout(timer); }, pause() { this.paused = true; }, resume() { this.paused = false; }
   }});
 };
@@ -123,6 +125,51 @@ async function main() {
   const message = await page.evaluate(() => $('reader-message').textContent);
   assert.match(message, /stopped/i); assert.doesNotMatch(message, /Reading/);
   report.push(`stopping says "${message}"`);
+
+  // A desktop voice list that never answers must not stall the click: reading still
+  // starts promptly with the voices already known.
+  await page.evaluate(() => { window.ThingsBookDesktop = {customVoices: () => new Promise(() => {}), voices: () => new Promise(() => {}), stopSpeech() {}}; window.__spoken = []; });
+  await page.click('#narrator-play');
+  await until(page, () => window.__spoken.length >= 1, null, 15000);
+  assert.match(await page.evaluate(() => $('reader-message').textContent), /Reading aloud/);
+  report.push('a desktop voice list that never answers does not stall the click: reading still starts');
+  await page.evaluate(() => ThingsReader.stop());
+
+  // A device voice that never starts must say so instead of sitting silent.
+  await page.evaluate(() => { delete window.ThingsBookDesktop; window.__speakNever = true; window.__spoken = []; });
+  await page.click('#narrator-play');
+  await until(page, () => /The device voice did not start/.test($('reader-message').textContent), null, 20000);
+  assert.equal(await page.evaluate(() => ThingsReader.isSpeaking()), false, 'the wedged voice is stopped, not left half-reading');
+  report.push('a device voice that never starts says so instead of sitting silent');
+  await page.evaluate(() => { window.__speakNever = false; });
+  await page.evaluate(() => closeReader());
+
+  // A desktop voice list that fails outright must say so instead of sitting silent.
+  // Fresh page, so no voice is cached from the earlier reading: the click has nothing
+  // to fall back on, and the failure must be visible.
+  await page.reload();
+  await page.waitForFunction(() => typeof db !== 'undefined' && !!db, null, {timeout:20000});
+  await page.evaluate(() => { $('password').value = $('confirm-password').value = 'Narration test password 1'; return unlock({preventDefault(){}}); });
+  await page.waitForFunction(() => !!key);
+  await until(page, () => books.length === 2);
+  await page.evaluate(() => { window.ThingsBookDesktop = {customVoices: () => Promise.reject(new Error('voice list failed')), voices: () => Promise.reject(new Error('voice list failed')), stopSpeech() {}}; });
+  await open(epub);
+  await page.click('#narrator-play');
+  await until(page, () => /No offline narrator is available/.test($('reader-message').textContent), null, 15000);
+  report.push('a desktop voice list that fails outright says so instead of sitting silent');
+  await page.evaluate(() => { delete window.ThingsBookDesktop; });
+  await page.evaluate(() => closeReader());
+
+  // A slow-but-finite desktop voice list must not fail a fast click: with no voice
+  // known yet, the click waits briefly for the list instead of failing with a false
+  // "no voice" error. The Windows voice answers after 1 s; the click must reach the
+  // Windows narration path, not the "No offline narrator" error.
+  await page.evaluate(() => { window.ThingsBookDesktop = {customVoices: () => Promise.resolve([]), voices: () => new Promise(resolve => setTimeout(() => resolve([{id:'win-voice-1', name:'Slow Windows Voice'}]), 1000)), synthesize: () => new Promise(() => {}), stopSpeech() {}}; });
+  await open(epub);
+  await page.click('#narrator-play');
+  await until(page, () => /Preparing narration with your offline Windows voice/.test($('reader-message').textContent), null, 15000);
+  report.push('a slow desktop voice list does not fail a fast click: reading still starts');
+  await page.evaluate(() => { ThingsReader.stop(); delete window.ThingsBookDesktop; });
   await page.evaluate(() => closeReader());
 
   // PDF: blank page 2 is called blank; whole-book reading goes from page 1 past it to page 3.
