@@ -1419,6 +1419,59 @@ function pagesReadThisYear(nowMs = Date.now()) {
 }
 window.pagesReadThisYear = pagesReadThisYear;
 
+// "How many pages did I read this week?" in one sentence: total pages
+// read in the current local calendar week (Monday–Sunday), from the real
+// book.pages. The week companion to pagesReadThisMonth, on the same rule
+// with the week boundary in place of the month boundary (mondayOf() is
+// the week math booksFinishedThisWeek and readingTimeThisWeek use —
+// Monday of the current week, local setDate arithmetic, so
+// daylight-saving shifts cannot move the boundary; the week runs up to,
+// not including, Monday of next week): a book finished this week (same
+// finish-date proxy and finished convention as pagesReadThisMonth —
+// finishedAt when stamped, else lastRead; status finished or 100
+// percent) contributes its full page count; a book still in progress and
+// touched this week (lastRead in this week) contributes the pages its
+// progress represents, rounded — progress percent of its page count,
+// capped at 99 percent for an unfinished book as in unfinishedPercent.
+// A book finished this week, or in progress with progress above 0 and
+// touched this week, whose page count is unknown contributes nothing and
+// is counted in the answer's "left out" note; a 0-percent in-progress
+// book contributes 0 known pages either way, so it is not counted
+// unknown. A finished book with neither date cannot be placed in a week,
+// so it is not counted, and a book not touched this week contributes
+// nothing. nowMs is the reference "now" (default Date.now()); tests pass
+// a pinned value so week boundaries are exact.
+function pagesReadThisWeek(nowMs = Date.now()) {
+  if (!books.length) return 'Your library is empty.';
+  const isFinished = b => b.status === 'finished' || (b.progress?.percent || 0) >= 100;
+  const finishDate = b => b.finishedAt || b.lastRead;
+  const mondayOf = offsetWeeks => { const d = new Date(nowMs); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - ((d.getDay() + 6) % 7) - 7 * offsetWeeks); return d.getTime(); };
+  const start = mondayOf(0), end = mondayOf(-1);
+  const known = b => Number.isFinite(b.pages) && b.pages > 0;
+  let total = 0, finishedCount = 0, finishedPages = 0, inProgressCount = 0, inProgressPages = 0, unknown = 0;
+  for (const b of books) {
+    if (isFinished(b)) {
+      const d = finishDate(b);
+      if (!d || d < start || d >= end) continue;
+      if (!known(b)) { unknown++; continue; }
+      finishedCount++; finishedPages += b.pages; total += b.pages;
+    } else if ((b.lastRead || 0) >= start && (b.lastRead || 0) < end) {
+      const pct = Math.min(99, Math.round(b.progress?.percent || 0));
+      if (pct <= 0) continue;
+      if (!known(b)) { unknown++; continue; }
+      const read = Math.round(b.pages * pct / 100);
+      inProgressCount++; inProgressPages += read; total += read;
+    }
+  }
+  if (!total && !unknown) return 'You have not read any pages this week yet.';
+  const parts = [];
+  if (finishedCount) parts.push(`${plural(finishedCount, 'book')} finished (${plural(finishedPages, 'page')})`);
+  if (inProgressCount) parts.push(`${plural(inProgressCount, 'book')} in progress (${plural(inProgressPages, 'page')})`);
+  const note = unknown ? ` ${plural(unknown, 'book')} ${unknown === 1 ? 'has' : 'have'} no known page count and ${unknown === 1 ? 'was' : 'were'} left out.` : '';
+  return total ? `You read ${plural(total, 'page')} this week: ${parts.join(' and ')}.${note}` : `You read no pages with a known page count this week.${note}`;
+}
+window.pagesReadThisWeek = pagesReadThisWeek;
+
 // "How much do I still have to read?" in one sentence: the total pages
 // left across all unfinished books, from the real book.pages and
 // progress, plus the time at the library's established 1.5 minutes a
