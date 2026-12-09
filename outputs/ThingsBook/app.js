@@ -939,6 +939,31 @@ function booksFinishedThisYear(nowMs = Date.now()) {
 }
 window.booksFinishedThisYear = booksFinishedThisYear;
 
+// "Which books did I finish last year?" in one sentence: the count and
+// titles of books finished in the previous local calendar year, most
+// recently finished first. The year companion to booksFinishedThisYear:
+// last year runs from January 1 of last year up to, not including,
+// January 1 of this year, computed with local setFullYear / setHours
+// arithmetic like yearStart() so daylight-saving shifts cannot move the
+// boundary — and so the January case needs no special handling, last year
+// is simply the year before this one. Same finish-date proxy as
+// booksFinishedThisMonth (finishedAt when stamped, else lastRead); a
+// finished book with neither date cannot be placed in a year, so it is
+// not counted. nowMs is the reference "now" (default Date.now()); tests
+// pass a pinned value so year boundaries are exact.
+function booksFinishedLastYear(nowMs = Date.now()) {
+  if (!books.length) return 'Your library is empty.';
+  const isFinished = b => b.status === 'finished' || (b.progress?.percent || 0) >= 100;
+  const finishDate = b => b.finishedAt || b.lastRead;
+  const yearStart = offset => { const d = new Date(nowMs); d.setFullYear(d.getFullYear() + offset, 0, 1); d.setHours(0, 0, 0, 0); return d.getTime(); };
+  const finished = books.filter(b => { const d = finishDate(b); return isFinished(b) && d && d >= yearStart(-1) && d < yearStart(0); })
+    .sort((a, b) => (finishDate(b) || 0) - (finishDate(a) || 0));
+  if (!finished.length) return 'You did not finish any books last year.';
+  const list = finished.slice(0, 3).map(b => `${b.title}${spokenBy(b)}`).join('; ');
+  return `You finished ${plural(finished.length, 'book')} last year: ${list}${finished.length > 3 ? `; and ${finished.length - 3} more` : ''}.`;
+}
+window.booksFinishedLastYear = booksFinishedLastYear;
+
 // Annual reading goal — "set my reading goal to 24 books" / "how close
 // am I to my reading goal?" The companion to booksFinishedThisYear: the
 // goal persists as one field on the vault settings record (restored on
