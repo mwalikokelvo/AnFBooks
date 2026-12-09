@@ -710,6 +710,39 @@ function listBooksByTag(tag) {
 }
 window.listBooksByTag = listBooksByTag;
 
+// "What tags do I use?" in one sentence: every distinct tag across the
+// library with its book count, most-used first. Written fresh for this PR;
+// listBooksByTag and readingStatsByTag both need a tag name, and
+// recommendByMood only matches a mood word against tags — nothing landed
+// lists the tags themselves, so a reader cannot discover what tags they
+// have by voice. Reads the real book.tags[] field, case-insensitively
+// (tags differing only by case count as one tag, shown with the casing
+// first seen), and a book carrying the same tag twice counts once. The
+// 'favorite' tag counts like any other: markFavorite persists favorites
+// as that tag, so it is a real tag in the library.
+function listTags() {
+  if (!books.length) return 'Your library is empty.';
+  const byTag = new Map();
+  for (const b of books) {
+    const seen = new Set();
+    for (const t of b.tags || []) {
+      const raw = String(t).trim();
+      if (!raw) continue;
+      const key = raw.toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const entry = byTag.get(key) || { name: raw, count: 0 };
+      entry.count += 1;
+      byTag.set(key, entry);
+    }
+  }
+  if (!byTag.size) return 'You have no tags yet.';
+  const ranked = [...byTag.values()].sort((a, b) => b.count - a.count || a.name.toLowerCase().localeCompare(b.name.toLowerCase()));
+  const list = ranked.slice(0, 5).map(t => `${t.name} (${plural(t.count, 'book')})`).join(', ');
+  return `Your tags: ${list}${ranked.length > 5 ? `; and ${ranked.length - 5} more` : ''}.`;
+}
+window.listTags = listTags;
+
 // "What haven't I opened in a while?" in one sentence: up to three
 // unfinished books untouched for at least N days (default 30), longest
 // untouched first, naming when each was last opened — or that it was
