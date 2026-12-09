@@ -2370,6 +2370,29 @@ function readingTimeThisMonth(nowMs = Date.now()) {
 }
 window.readingTimeThisMonth = readingTimeThisMonth;
 
+// "How long have I read this year?" in one sentence: the banked time
+// for every day of the current local calendar year, plus the live
+// session's unbanked time. The year companion to readingTimeThisMonth,
+// on the same rule with the year boundary in place of the month boundary
+// (yearStart() is the year idiom pagesReadThisYear uses — Jan 1, local
+// midnight, so daylight-saving shifts cannot move the boundary). A year
+// with no banked time and no live session says so honestly instead of
+// reporting zero minutes.
+function readingTimeThisYear(nowMs = Date.now()) {
+  const dayKey = ts => { const d = new Date(ts); return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`; };
+  const yearStart = () => { const d = new Date(nowMs); d.setMonth(0, 1); d.setHours(0, 0, 0, 0); return d.getTime(); };
+  const today = new Date(nowMs); today.setHours(0, 0, 0, 0);
+  let total = unbankedReadingMs(nowMs);
+  const cursor = new Date(yearStart());
+  while (cursor.getTime() <= today.getTime()) {
+    total += readingTimeByDay[dayKey(cursor.getTime())] || 0;
+    cursor.setDate(cursor.getDate() + 1);
+  }
+  if (!total) return 'You have not read yet this year.';
+  return `You have read for ${formatReadingTime(total)} this year.`;
+}
+window.readingTimeThisYear = readingTimeThisYear;
+
 // Mark a book as finished by voice. From Grok.
 function markAsFinished(query) {
   const q = String(query || '').trim();
