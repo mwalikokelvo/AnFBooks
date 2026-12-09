@@ -1757,6 +1757,33 @@ function longestUnreadBook() {
 }
 window.longestUnreadBook = longestUnreadBook;
 
+// "What is my shortest unread book?" in one sentence: the unread book
+// with the fewest real book.pages. Unread means not finished — status
+// finished or 100 percent, the same convention booksFinishedThisYear
+// uses — so a book halfway through still counts. Only books with a known
+// page count are ranked; a book with no page count is unknown, not
+// short, so it is left out and the answer says how many were left out,
+// in the pages-read functions' idiom. Ties break by most recently
+// added, so the pick is deterministic — the same tie-break
+// longestUnreadBook uses. The direct sibling of longestUnreadBook: it
+// includes in-progress books, unlike recommendShortestUnread, which
+// picks the shortest never-started book.
+function shortestUnreadBook() {
+  if (!books.length) return 'Your library is empty.';
+  const isFinished = b => b.status === 'finished' || (b.progress?.percent || 0) >= 100;
+  const unread = books.filter(b => !isFinished(b));
+  const known = unread.filter(b => Number.isFinite(b.pages) && b.pages > 0);
+  const unknown = unread.length - known.length;
+  if (!known.length) {
+    if (!unread.length) return 'You have finished every book in your library — there is no unread book.';
+    return 'No unread book in your library has a known page count, so I cannot say which is shortest.';
+  }
+  const shortest = [...known].sort((a, b) => a.pages - b.pages || (b.added || 0) - (a.added || 0))[0];
+  const note = unknown ? ` ${plural(unknown, 'unread book')} ${unknown === 1 ? 'has' : 'have'} no known page count and ${unknown === 1 ? 'was' : 'were'} left out.` : '';
+  return `Your shortest unread book is ${shortest.title}${spokenBy(shortest)}, ${plural(shortest.pages, 'page')}.${note}`;
+}
+window.shortestUnreadBook = shortestUnreadBook;
+
 // "How long are my books on average?" in one sentence: the average page
 // count across books with a known page count, rounded to the nearest
 // whole page, plus how many books have a known page count. Only books
