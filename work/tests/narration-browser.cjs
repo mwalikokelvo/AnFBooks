@@ -260,7 +260,9 @@ async function main() {
   assert.equal(await page.evaluate(() => $('narrator-voice').value), 'piper:en_US-lessac-medium', 'the free voice is selected');
   assert.equal(await page.evaluate(() => window.__piperCalls[0].text), expectedChunks[0], 'the first chunk played is the first pipeline chunk');
   assert.equal(await page.evaluate(() => window.__piperCalls[0].voiceId), 'en_US-lessac-medium', 'the voice id reaches the bridge');
-  assert.match(await page.evaluate(() => $('reader-message').textContent), /free offline voice/, 'the message names the free voice');
+  // The message alternates with the buffering notice while short chunks play, so
+  // wait for it to name the free voice instead of reading it once.
+  await until(page, () => /free offline voice/.test($('reader-message').textContent), null, 15000);
   await until(page, () => window.__piperCache.size >= 2, null, 15000);
   await until(page, () => ThingsReader.context().narrationChunk >= 1, null, 15000);
   assert.equal(await page.evaluate(() => ThingsReader.isSpeaking()), true, 'reading carries on past the first chunk');
