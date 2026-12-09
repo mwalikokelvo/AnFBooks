@@ -1301,6 +1301,43 @@ function readingStreak(nowMs = Date.now()) {
 }
 window.readingStreak = readingStreak;
 
+// "What is my longest reading streak?" in one sentence: the longest run
+// of consecutive days with reading activity anywhere in the library's
+// history, not just the current streak. A reading day is a calendar day
+// on which at least one book has a lastRead date — the same day-counting
+// convention readingStreak uses (local calendar day via dayKey, counted
+// with setDate arithmetic so daylight-saving shifts cannot move a
+// boundary) — plus a day on which a book was finished, where finishedAt
+// is stamped: finishing a book is reading activity on that day even when
+// its lastRead was stamped on another day. Runs are compared on local
+// calendar days, so a run is the same length in every timezone. Honest
+// limit, as with readingStreak: lastRead keeps only the latest read per
+// book, so consecutive days spent on the same single book are invisible
+// — the longest streak is a lower bound on days read. No nowMs: the
+// longest streak is over all history, not relative to today.
+function longestReadingStreak() {
+  if (!books.length) return 'Your library is empty.';
+  const dayKey = ts => { const d = new Date(ts); return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`; };
+  const readDays = new Set();
+  for (const b of books) {
+    if (!b) continue;
+    if (b.lastRead) readDays.add(dayKey(b.lastRead));
+    if (b.finishedAt) readDays.add(dayKey(b.finishedAt));
+  }
+  if (!readDays.size) return 'No reading activity yet, so there is no longest streak. Open a book today to start one.';
+  const days = [...readDays].map(k => { const parts = k.split('-').map(Number); return new Date(parts[0], parts[1], parts[2]).getTime(); }).sort((a, b) => a - b);
+  let longest = 1, run = 1, prev = days[0];
+  for (let i = 1; i < days.length; i++) {
+    const next = new Date(prev); next.setDate(next.getDate() + 1);
+    if (days[i] === next.getTime()) { run++; } else { run = 1; }
+    if (run > longest) longest = run;
+    prev = days[i];
+  }
+  if (longest === 1) return 'Your longest reading streak is 1 day.';
+  return `Your longest reading streak is ${longest} days.`;
+}
+window.longestReadingStreak = longestReadingStreak;
+
 // Voice read-aloud of the current or selected book excerpt (Web Speech API, local). From Grok.
 function startReadAloud(query) {
   const q = String(query || '').trim();
