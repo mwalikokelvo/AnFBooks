@@ -1269,6 +1269,57 @@ function highestRatedTag() {
 }
 window.highestRatedTag = highestRatedTag;
 
+// "How many pages did I read today?" in one sentence: total pages
+// read in the current local calendar day, from the real book.pages.
+// The day companion to pagesReadThisMonth, on the same rule with the
+// day boundary in place of the month boundary (dayStart() is local
+// midnight, the same day math readingTimeToday's dayKey uses, so
+// daylight-saving shifts cannot move the boundary): a book finished
+// today (same finish-date proxy and finished convention as
+// pagesReadThisMonth — finishedAt when stamped, else lastRead; status
+// finished or 100 percent) contributes its full page count; a book still
+// in progress and touched today (lastRead today) contributes the pages
+// its progress represents, rounded — progress percent of its page
+// count, capped at 99 percent for an unfinished book as in
+// unfinishedPercent. A book finished today, or in progress with
+// progress above 0 and touched today, whose page count is unknown
+// contributes nothing and is counted in the answer's "left out" note; a
+// 0-percent in-progress book contributes 0 known pages either way, so it
+// is not counted unknown. A finished book with neither date cannot be
+// placed in a day, so it is not counted, and a book not touched today
+// contributes nothing. nowMs is the reference "now" (default
+// Date.now()); tests pass a pinned value so day boundaries are exact.
+function pagesReadToday(nowMs = Date.now()) {
+  if (!books.length) return 'Your library is empty.';
+  const isFinished = b => b.status === 'finished' || (b.progress?.percent || 0) >= 100;
+  const finishDate = b => b.finishedAt || b.lastRead;
+  const dayStart = () => { const d = new Date(nowMs); d.setHours(0, 0, 0, 0); return d.getTime(); };
+  const start = dayStart();
+  const known = b => Number.isFinite(b.pages) && b.pages > 0;
+  let total = 0, finishedCount = 0, finishedPages = 0, inProgressCount = 0, inProgressPages = 0, unknown = 0;
+  for (const b of books) {
+    if (isFinished(b)) {
+      const d = finishDate(b);
+      if (!d || d < start) continue;
+      if (!known(b)) { unknown++; continue; }
+      finishedCount++; finishedPages += b.pages; total += b.pages;
+    } else if ((b.lastRead || 0) >= start) {
+      const pct = Math.min(99, Math.round(b.progress?.percent || 0));
+      if (pct <= 0) continue;
+      if (!known(b)) { unknown++; continue; }
+      const read = Math.round(b.pages * pct / 100);
+      inProgressCount++; inProgressPages += read; total += read;
+    }
+  }
+  if (!total && !unknown) return 'You have not read any pages today yet.';
+  const parts = [];
+  if (finishedCount) parts.push(`${plural(finishedCount, 'book')} finished (${plural(finishedPages, 'page')})`);
+  if (inProgressCount) parts.push(`${plural(inProgressCount, 'book')} in progress (${plural(inProgressPages, 'page')})`);
+  const note = unknown ? ` ${plural(unknown, 'book')} ${unknown === 1 ? 'has' : 'have'} no known page count and ${unknown === 1 ? 'was' : 'were'} left out.` : '';
+  return total ? `You read ${plural(total, 'page')} today: ${parts.join(' and ')}.${note}` : `You read no pages with a known page count today.${note}`;
+}
+window.pagesReadToday = pagesReadToday;
+
 // "How many pages did I read this month?" in one sentence: total pages
 // read in the current local calendar month, from the real book.pages.
 // The rule, stated plainly: a book finished this month (same finish-date
