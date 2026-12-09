@@ -924,6 +924,29 @@ function booksFinishedLastWeek(nowMs = Date.now()) {
 }
 window.booksFinishedLastWeek = booksFinishedLastWeek;
 
+// "Which books did I finish this week?" in one sentence: the count and
+// titles of books finished in the current local calendar week
+// (Monday–Sunday), most recently finished first. The week companion to
+// booksFinishedLastWeek, reusing its mondayOf() week math exactly — this
+// week runs from Monday of the current week up to, not including, Monday
+// of next week — and the same finish-date proxy as booksFinishedThisMonth
+// (finishedAt when stamped, else lastRead); a finished book with neither
+// date cannot be placed in a week, so it is not counted. nowMs is the
+// reference "now" (default Date.now()); tests pass a pinned value so
+// week boundaries are exact.
+function booksFinishedThisWeek(nowMs = Date.now()) {
+  if (!books.length) return 'Your library is empty.';
+  const isFinished = b => b.status === 'finished' || (b.progress?.percent || 0) >= 100;
+  const finishDate = b => b.finishedAt || b.lastRead;
+  const mondayOf = offsetWeeks => { const d = new Date(nowMs); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - ((d.getDay() + 6) % 7) - 7 * offsetWeeks); return d.getTime(); };
+  const finished = books.filter(b => { const d = finishDate(b); return isFinished(b) && d && d >= mondayOf(0) && d < mondayOf(-1); })
+    .sort((a, b) => (finishDate(b) || 0) - (finishDate(a) || 0));
+  if (!finished.length) return 'You have not finished any books this week yet.';
+  const list = finished.slice(0, 3).map(b => `${b.title}${spokenBy(b)}`).join('; ');
+  return `You finished ${plural(finished.length, 'book')} this week: ${list}${finished.length > 3 ? `; and ${finished.length - 3} more` : ''}.`;
+}
+window.booksFinishedThisWeek = booksFinishedThisWeek;
+
 // "What books are in the Dune series?" in one sentence: up to three books
 // in the named series, in series order, with "and N more" when there are
 // more. Series matching mirrors seriesProgress (case-insensitive substring
