@@ -1493,6 +1493,39 @@ function unratedBooks() {
 }
 window.unratedBooks = unratedBooks;
 
+// "Do I have any duplicate books?" in one sentence: groups of books sharing
+// the same title and author, most copies first, up to three groups with
+// "and N more". Written fresh for this PR — nothing landed answers it:
+// the import path skips a re-imported file by content fingerprint (and the
+// import-duplicates checkbox deliberately allows copies), but no voice
+// function lists the duplicates already in the library; searchLibrary
+// finds books by a query, booksByAuthor lists one author's books, and
+// similarBooks finds similar books but never flags exact copies. Title
+// and author match case-insensitively with surrounding space ignored, so
+// "Dune" and "dune" by the same author are one group; the same title by a
+// different author is not a duplicate (different book, same title). A book
+// with no title cannot be grouped; "Unknown author" is never spoken aloud.
+// Honest when the library is empty or has no duplicates.
+function duplicateBooks() {
+  if (!books.length) return 'Your library is empty.';
+  const groups = new Map();
+  for (const b of books) {
+    const title = String(b.title || '').trim();
+    if (!title) continue;
+    const author = String(b.author || '').trim();
+    const key = `${title.toLowerCase()}\0${author.toLowerCase()}`;
+    const entry = groups.get(key) || { title, author, count: 0 };
+    entry.count += 1;
+    groups.set(key, entry);
+  }
+  const dupes = [...groups.values()].filter(g => g.count >= 2)
+    .sort((a, b) => b.count - a.count || a.title.toLowerCase().localeCompare(b.title.toLowerCase()));
+  if (!dupes.length) return 'You have no duplicate books in your library.';
+  const list = dupes.slice(0, 3).map(g => `${g.title}${spokenBy({ author: g.author })} (${g.count} copies)`).join('; ');
+  return `You have ${plural(dupes.length, 'duplicate book')}: ${list}${dupes.length > 3 ? `; and ${dupes.length - 3} more` : ''}.`;
+}
+window.duplicateBooks = duplicateBooks;
+
 // "What should I read next?" in one sentence: the book on the Continue reading card, else the furthest-read
 // unfinished book with no read date (restored or synced), else the best rated, then most recently added, book you
 // have not opened yet. From Grok.
