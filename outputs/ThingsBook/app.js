@@ -2106,6 +2106,37 @@ function searchHighlights(query) {
 }
 window.searchHighlights = searchHighlights;
 
+// "What did I highlight in Dune?" — list the named book's own highlights,
+// most recent first, up to three, with each highlight's passage and any
+// note the reader attached to it. Written fresh on the real highlights
+// store (book.highlights[] holds the reader-saved passages {id, location,
+// paragraph, text, note, created}, persisted through updateBook — the
+// same store searchHighlights reads). Distinct from searchHighlights,
+// which only finds highlights by a keyword across the whole library and
+// cannot list one book's highlights, and from searchNotes, which reads
+// the book's reading note (book.notes), not its highlights. A highlight
+// with neither passage text nor a note cannot be spoken, so it is left
+// out; a highlight with a note but no passage is read back as the note.
+function bookHighlights(query) {
+  const q = String(query || '').trim();
+  if (!q) return 'Say the title or author of a book.';
+  const book = booksMatching(q)[0];
+  if (!book) return `I found no book matching "${q}" in your library.`;
+  const highlights = [...(book.highlights || [])]
+    .filter(h => h && ((h.text || '').trim() || (h.note || '').trim()))
+    .sort((a, b) => (b.created || 0) - (a.created || 0));
+  if (!highlights.length) return `No highlights in ${book.title}${spokenBy(book)} yet. Open the book and highlight a passage to save one.`;
+  const quote = text => { const t = String(text || '').trim(); return t ? `"${t.slice(0, 60)}${t.length > 60 ? '…' : ''}"` : ''; };
+  const list = highlights.slice(0, 3).map(h => {
+    const passage = quote(h.text);
+    const note = quote(h.note);
+    if (passage && note) return `${passage} — note: ${note}`;
+    return passage || `note: ${note}`;
+  }).join('; ');
+  return `In ${book.title}${spokenBy(book)} you highlighted ${plural(highlights.length, 'passage')}: ${list}${highlights.length > 3 ? `; and ${highlights.length - 3} more` : ''}.`;
+}
+window.bookHighlights = bookHighlights;
+
 // List books on a named shelf. From Grok.
 function booksOnShelf(shelfName) {
   const q = String(shelfName || '').trim();
