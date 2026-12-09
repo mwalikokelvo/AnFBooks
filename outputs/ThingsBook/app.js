@@ -1757,6 +1757,24 @@ function longestUnreadBook() {
 }
 window.longestUnreadBook = longestUnreadBook;
 
+// "How long are my books on average?" in one sentence: the average page
+// count across books with a known page count, rounded to the nearest
+// whole page, plus how many books have a known page count. Only books
+// with a known page count are averaged — Number.isFinite and > 0, the
+// same idiom longestUnreadBook uses — and a book with no page count is
+// unknown, not zero, so it is left out and the answer says how many
+// were left out, in the pages-read functions' idiom.
+function averagePagesPerBook() {
+  if (!books.length) return 'Your library is empty.';
+  const known = books.filter(b => Number.isFinite(b.pages) && b.pages > 0);
+  const unknown = books.length - known.length;
+  if (!known.length) return 'No book in your library has a known page count, so I cannot say how long your books are on average.';
+  const avg = Math.round(known.reduce((sum, b) => sum + b.pages, 0) / known.length);
+  const note = unknown ? ` ${plural(unknown, 'book')} ${unknown === 1 ? 'has' : 'have'} no known page count and ${unknown === 1 ? 'was' : 'were'} left out.` : '';
+  return `Your books average ${plural(avg, 'page')} across ${plural(known.length, 'book')} with known page counts.${note}`;
+}
+window.averagePagesPerBook = averagePagesPerBook;
+
 // "Which books haven't I rated yet?" in one sentence: up to three unrated
 // books, most recently read first. Written fresh for this cycle: the
 // planned listBooksByAuthor is NOT landed — booksByAuthor already answers
