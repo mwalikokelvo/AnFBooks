@@ -19,9 +19,11 @@ for (const name of ['startReadAloud', 'setReadAloudRate', 'stopReadAloud', 'paus
 }
 // Naming: resumeReading already opens the Continue reading book on main, so
 // the read-aloud pair is pauseReadAloud/resumeReadAloud, never pauseReading/
-// resumeReading; chapter jump is not landed (the reader has no gotoChapter).
+// resumeReading; chapter jump is landed as jumpToChapter, wired to the real
+// ThingsReader.jump (see library-voice-rate-note-jump.cjs), not the stub
+// that returned a string without calling anything.
 assert(!source.includes('window.pauseReading = pauseReading;'), 'no stub pauseReading (window.pauseReadingSession is the real session pause)');
-assert(!source.includes('window.jumpToChapter'), 'no stub jumpToChapter');
+assert(source.includes('window.jumpToChapter = jumpToChapter;'), 'jumpToChapter is wired to the real reader jump');
 assert(source.includes('window.resumeReading = resumeReading;'), 'resumeReading still opens the book');
 
 const code = line('function lastBookInProgress(') + line('const spokenBy = ')

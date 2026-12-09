@@ -1396,8 +1396,8 @@ window.startReadAloud = startReadAloud;
 // into the same speechSynthesis path startReadAloud speaks through — not stubs.
 // Reworked from Grok: grok/books-voice-controls-2026 (voice-controls.js:
 // setReadAloudRate stored a global nothing read, and jumpToChapter returned a
-// string without calling gotoChapter — chapter jump is NOT landed here, the
-// reader has no gotoChapter to jump to), grok/thingsbook-voice-library-controls
+// string without calling gotoChapter — chapter jump now lands below as
+// jumpToChapter, wired to the reader's real ThingsReader.jump), grok/thingsbook-voice-library-controls
 // (pauseReading/resumeReading returned strings without pausing; resumeReading
 // is already taken on main by the open-the-book feature, so the read-aloud pair
 // is named pauseReadAloud/resumeReadAloud), and
@@ -1536,6 +1536,80 @@ function cancelReadAloudSleepTimer() {
   return 'Sleep timer cancelled.';
 }
 window.cancelReadAloudSleepTimer = cancelReadAloudSleepTimer;
+
+// Resolve a spoken chapter against an open reader session: a 1-based number,
+// or (for EPUBs, which carry chapter titles) a title to match. Returns
+// {index, label} or {error}. The unit is "page" for PDFs, "chapter" otherwise;
+// the session's count is the number of chapters or pages.
+function resolveChapterTarget(session, chapter) {
+  const count = session && Number(session.count) || 0;
+  if (!count) return {error: 'I cannot tell how many chapters this book has.'};
+  if (chapter === undefined || chapter === null || String(chapter).trim() === '') return {error: 'Say which chapter to jump to — a number, or a chapter title.'};
+  const text = String(chapter).trim();
+  const unit = session.pdf ? 'page' : 'chapter';
+  const num = Number(text);
+  if (/^-?\d+$/.test(text) && Number.isInteger(num)) {
+    if (num < 1 || num > count) return {error: `This book has ${count} ${unit}${count === 1 ? '' : 's'}. Say a number from 1 to ${count}.`};
+    return {index: num - 1, label: `${unit} ${num}`};
+  }
+  const titles = session.epub && Array.isArray(session.epub.chapters) ? session.epub.chapters : [];
+  if (!titles.length) return {error: `Say a chapter number — this book has no chapter titles to match.`};
+  const at = titles.findIndex(c => String(c && c.title || '').toLowerCase().includes(text.toLowerCase()));
+  if (at < 0) return {error: `No chapter matching "${text}" in this book.`};
+  return {index: at, label: `chapter ${at + 1}, "${titles[at].title}"`};
+}
+
+// "Jump to chapter 5" / "jump to the chapter called The Prophet" — move the
+// reader to a chapter by voice, through the reader's real jump path
+// (reader.js: ThingsReader.jump stops narration, opens the location and
+// reveals the first passage). From Grok (grok/books-voice-controls-2026,
+// voice-controls.js: jumpToChapter — a stub that returned "Jumped to chapter
+// N" without calling anything; the #41 landing noted the reader had no
+// gotoChapter to jump to, but ThingsReader.jump is the real one: the location
+// is the 0-based chapter index for EPUBs and text books, the page index for
+// PDFs). With no book named it jumps in the book already open in the reader,
+// or the book in progress when nothing is open; naming another book opens it
+// first (the resumeReading pattern: the open is fire-and-forget and the reply
+// says what is happening, because the chapter can only resolve once the book
+// is open — the reader clamps an out-of-range number to the last chapter).
+// A single argument is the chapter: jumpToChapter(5) jumps in the open book.
+function jumpToChapter(query, chapter) {
+  if (chapter === undefined) { chapter = query; query = ''; }
+  const q = String(query || '').trim();
+  const session = (typeof ThingsReader !== 'undefined' && typeof ThingsReader.context === 'function') ? ThingsReader.context() : null;
+  const named = q ? (booksMatching(q)[0] || books.find(b => (b.title + ' ' + (b.author || '')).toLowerCase().includes(q.toLowerCase()))) : null;
+  if (q && !named) return `I found no book matching "${q}" in your library.`;
+  const jumpIn = (open, book) => {
+    const target = resolveChapterTarget(open, chapter);
+    if (target.error) return target.error;
+    if (open.location === target.index) return `Already on ${target.label} of ${book ? book.title + spokenBy(book) : 'this book'}.`;
+    if (typeof ThingsReader.jump === 'function') { try { const done = ThingsReader.jump(target.index); if (done && typeof done.catch === 'function') done.catch(() => {}); } catch {} }
+    return `Jumping to ${target.label} of ${book ? book.title + spokenBy(book) : 'this book'}.`;
+  };
+  if (session && session.id) {
+    if (named && named.id !== session.id) return openThenJump(named, chapter);
+    const book = named || books.find(b => b.id === session.id) || null;
+    return jumpIn(session, book);
+  }
+  const book = named || lastBookInProgress();
+  if (!book) return 'Open a book first, then say which chapter to jump to.';
+  return openThenJump(book, chapter);
+  function openThenJump(book, chapter) {
+    if (typeof readBook !== 'function') return 'I cannot open that book right now.';
+    const text = chapter === undefined || chapter === null ? '' : String(chapter).trim();
+    const unit = book.format === 'PDF' ? 'page' : 'chapter';
+    const what = /^-?\d+$/.test(text) ? `${unit} ${text}` : text ? `the chapter called "${text}"` : 'that chapter';
+    const opened = readBook(book.id);
+    if (opened && typeof opened.then === 'function') opened.then(() => {
+      const open = (typeof ThingsReader !== 'undefined' && typeof ThingsReader.context === 'function') ? ThingsReader.context() : null;
+      if (!open || open.id !== book.id) return;
+      const target = resolveChapterTarget(open, chapter);
+      if (!target.error && typeof ThingsReader.jump === 'function') { try { const done = ThingsReader.jump(target.index); if (done && typeof done.catch === 'function') done.catch(() => {}); } catch {} }
+    }).catch(() => {});
+    return `Opening ${book.title}${spokenBy(book)} — jumping to ${what} once it opens.`;
+  }
+}
+window.jumpToChapter = jumpToChapter;
 
 // Shelf theme colors and read-aloud style presets, wired into the real
 // reader UI and the real speechSynthesis path — not string-only replies.
@@ -1837,6 +1911,47 @@ function unmarkFavorite(query) {
   return `Removed ${book.title}${spokenBy(book)} from your favorites.`;
 }
 window.unmarkFavorite = unmarkFavorite;
+
+// "Rate Dune 4 stars" — set a book's rating by voice, persisted through the
+// real updateBook path onto the real book.rating field (1–5 stars; 0 clears
+// the rating, the same "Not rated" the rating editor offers). From Grok
+// (grok/library-style-rating-genre-streak, rateBook — reworked: the pick
+// mutated book.rating in place and never persisted, and defaulted a missing
+// number to 3 stars instead of asking).
+function rateBook(query, stars) {
+  const q = String(query || '').trim();
+  if (!q) return 'Say the title or author of a book to rate.';
+  const book = booksMatching(q)[0] || books.find(b => (b.title + ' ' + (b.author || '')).toLowerCase().includes(q.toLowerCase()));
+  if (!book) return `I found no book matching "${q}" in your library.`;
+  const n = Number(stars);
+  if (!Number.isFinite(n)) return 'Say how many stars, from 1 to 5 — or 0 to clear the rating.';
+  const rating = Math.round(n);
+  if (rating < 0 || rating > 5) return 'Ratings run from 0 to 5 stars. Say a number in that range.';
+  if ((book.rating || 0) === rating) return rating === 0 ? `${book.title}${spokenBy(book)} is already unrated.` : `${book.title}${spokenBy(book)} is already rated ${rating} ${rating === 1 ? 'star' : 'stars'}.`;
+  if (typeof updateBook === 'function') updateBook(book.id, {rating}).catch(() => {});
+  return rating === 0 ? `Cleared the rating on ${book.title}${spokenBy(book)}.` : `Rated ${book.title}${spokenBy(book)} ${rating} ${rating === 1 ? 'star' : 'stars'}.`;
+}
+window.rateBook = rateBook;
+
+// "Note on Dune: the spice must flow" — add a reading note to a book by voice,
+// persisted through the real updateBook path onto the real book.notes field
+// (the same field searchNotes reads). Reworked, not cherry-picked: the audit's
+// voiceBookmark (grok/library-voice-style-2026) appended to book.notes in
+// memory only and never persisted — and its name collides with the landed
+// bookmarkBook, which saves a position bookmark; this one writes a note, so
+// it is named addBookNote. Notes append, so an earlier note is never lost.
+function addBookNote(query, note) {
+  const q = String(query || '').trim();
+  if (!q) return 'Say the title or author of a book to add a note to.';
+  const text = String(note || '').trim();
+  if (!text) return 'Say what the note should say.';
+  const book = booksMatching(q)[0] || books.find(b => (b.title + ' ' + (b.author || '')).toLowerCase().includes(q.toLowerCase()));
+  if (!book) return `I found no book matching "${q}" in your library.`;
+  const notes = (book.notes || '').trim() ? `${book.notes.trim()}\n${text}` : text;
+  if (typeof updateBook === 'function') updateBook(book.id, {notes}).catch(() => {});
+  return `Noted on ${book.title}${spokenBy(book)}: ${text}${/[.!?…]$/.test(text) ? '' : '.'}`;
+}
+window.addBookNote = addBookNote;
 
 // "Find my note about spice" — search your reading notes and tags by voice.
 // From Grok (grok/library-voice-stats-notes-tags-2026-12, searchNotes): a
