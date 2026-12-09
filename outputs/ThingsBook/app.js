@@ -1653,6 +1653,32 @@ function booksAddedThisYear(nowMs = Date.now()) {
 }
 window.booksAddedThisYear = booksAddedThisYear;
 
+// "How many books did I add last year?" in one sentence: the count and
+// titles of books added in the previous local calendar year, most recently
+// added first. The year companion to booksAddedThisYear, on the same real
+// book.added date and the same "and N more" listing pattern — but on the
+// previous year's window (January 1 of last year up to, not including,
+// January 1 of this year, computed with the same local setFullYear /
+// setHours arithmetic booksFinishedLastYear uses, so daylight-saving
+// shifts cannot move the boundary and the January case needs no special
+// handling). A book with no added date cannot be placed in a year, so it
+// is not counted — but it is named honestly in a trailing note, in the
+// pages-read functions' idiom, so the count never silently disagrees
+// with the library. nowMs is the reference "now" (default Date.now());
+// tests pass a pinned value so year boundaries are exact.
+function booksAddedLastYear(nowMs = Date.now()) {
+  if (!books.length) return 'Your library is empty.';
+  const yearStart = offset => { const d = new Date(nowMs); d.setFullYear(d.getFullYear() + offset, 0, 1); d.setHours(0, 0, 0, 0); return d.getTime(); };
+  const undated = books.filter(b => !b.added).length;
+  const added = books.filter(b => b.added && b.added >= yearStart(-1) && b.added < yearStart(0))
+    .sort((a, b) => (b.added || 0) - (a.added || 0));
+  const note = undated ? ` ${plural(undated, 'book')} ${undated === 1 ? 'has' : 'have'} no added date and ${undated === 1 ? 'was' : 'were'} left out.` : '';
+  if (!added.length) return `You did not add any books last year.${note}`;
+  const list = added.slice(0, 3).map(b => `${b.title}${spokenBy(b)}`).join('; ');
+  return `You added ${plural(added.length, 'book')} last year: ${list}${added.length > 3 ? `; and ${added.length - 3} more` : ''}.${note}`;
+}
+window.booksAddedLastYear = booksAddedLastYear;
+
 // "What books did I add last month?" in one sentence: the count and
 // titles of books added in the previous local calendar month, most
 // recently added first. The month companion to booksAddedThisMonth, on
