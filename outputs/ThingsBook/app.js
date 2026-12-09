@@ -1187,6 +1187,51 @@ function averageRating() {
 }
 window.averageRating = averageRating;
 
+// "Which kind of book do I rate highest?" in one sentence: the tag with
+// the highest average rating, plus the runner-up tag when a second tag
+// qualifies. Written fresh for this PR — nothing landed answers it:
+// averageRating is library-wide with no tag split, readingStatsByTag
+// needs a tag name and gives counts and pages, never a rating, and
+// listTags counts books per tag without ratings. Reads the real
+// book.tags[] (case-insensitive, first-seen casing, a book carrying the
+// same tag twice counts once — the listTags convention) and the real
+// book.rating (1–5 stars; unrated or out-of-range ratings never count).
+// A tag needs at least two rated books to qualify, so one lone 5-star
+// book cannot win; ties break by more rated books, then alphabetically,
+// so the answer is deterministic. Honest when the library is empty, when
+// nothing is rated, or when no tag has two rated books yet.
+function highestRatedTag() {
+  if (!books.length) return 'Your library is empty.';
+  const byTag = new Map();
+  for (const b of books) {
+    if (!Number.isFinite(b.rating) || b.rating < 1 || b.rating > 5) continue;
+    const seen = new Set();
+    for (const t of b.tags || []) {
+      const raw = String(t).trim();
+      if (!raw) continue;
+      const key = raw.toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const entry = byTag.get(key) || { name: raw, sum: 0, count: 0 };
+      entry.sum += b.rating;
+      entry.count += 1;
+      byTag.set(key, entry);
+    }
+  }
+  const ranked = [...byTag.values()].filter(t => t.count >= 2)
+    .map(t => ({ ...t, avg: t.sum / t.count }))
+    .sort((a, b) => b.avg - a.avg || b.count - a.count || a.name.toLowerCase().localeCompare(b.name.toLowerCase()));
+  if (!ranked.length) {
+    const rated = books.filter(b => Number.isFinite(b.rating) && b.rating >= 1 && b.rating <= 5).length;
+    if (!rated) return 'You have not rated any books yet.';
+    return 'No tag has two rated books yet, so there is no highest-rated tag.';
+  }
+  const top = ranked[0];
+  const next = ranked[1] ? ` ${ranked[1].name} is next at ${ranked[1].avg.toFixed(1)} stars.` : '';
+  return `Your highest-rated tag is ${top.name}, averaging ${top.avg.toFixed(1)} stars across ${plural(top.count, 'rated book')}.${next}`;
+}
+window.highestRatedTag = highestRatedTag;
+
 // "How many pages did I read this month?" in one sentence: total pages
 // read in the current local calendar month, from the real book.pages.
 // The rule, stated plainly: a book finished this month (same finish-date
