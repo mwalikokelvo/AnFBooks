@@ -924,6 +924,29 @@ function booksFinishedLastWeek(nowMs = Date.now()) {
 }
 window.booksFinishedLastWeek = booksFinishedLastWeek;
 
+// "Which books did I finish this week?" in one sentence: the count and
+// titles of books finished in the current local calendar week
+// (Monday–Sunday), most recently finished first. The week companion to
+// booksFinishedLastWeek, reusing its mondayOf() week math exactly — this
+// week runs from Monday of the current week up to, not including, Monday
+// of next week — and the same finish-date proxy as booksFinishedThisMonth
+// (finishedAt when stamped, else lastRead); a finished book with neither
+// date cannot be placed in a week, so it is not counted. nowMs is the
+// reference "now" (default Date.now()); tests pass a pinned value so
+// week boundaries are exact.
+function booksFinishedThisWeek(nowMs = Date.now()) {
+  if (!books.length) return 'Your library is empty.';
+  const isFinished = b => b.status === 'finished' || (b.progress?.percent || 0) >= 100;
+  const finishDate = b => b.finishedAt || b.lastRead;
+  const mondayOf = offsetWeeks => { const d = new Date(nowMs); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - ((d.getDay() + 6) % 7) - 7 * offsetWeeks); return d.getTime(); };
+  const finished = books.filter(b => { const d = finishDate(b); return isFinished(b) && d && d >= mondayOf(0) && d < mondayOf(-1); })
+    .sort((a, b) => (finishDate(b) || 0) - (finishDate(a) || 0));
+  if (!finished.length) return 'You have not finished any books this week yet.';
+  const list = finished.slice(0, 3).map(b => `${b.title}${spokenBy(b)}`).join('; ');
+  return `You finished ${plural(finished.length, 'book')} this week: ${list}${finished.length > 3 ? `; and ${finished.length - 3} more` : ''}.`;
+}
+window.booksFinishedThisWeek = booksFinishedThisWeek;
+
 // "What books are in the Dune series?" in one sentence: up to three books
 // in the named series, in series order, with "and N more" when there are
 // more. Series matching mirrors seriesProgress (case-insensitive substring
@@ -1133,6 +1156,29 @@ function booksAddedThisMonth(nowMs = Date.now()) {
 }
 window.booksAddedThisMonth = booksAddedThisMonth;
 
+// "What books did I add last month?" in one sentence: the count and
+// titles of books added in the previous local calendar month, most
+// recently added first. The month companion to booksAddedThisMonth, on
+// the same month math as booksFinishedLastMonth (the previous month runs
+// from the first of last month up to, not including, the first of this
+// month — so the January case correctly reaches back into the previous
+// December) and the same "and N more" listing pattern — but on the real
+// book.added date, not a finish date. A book with no added date cannot
+// be placed in a month, so it is not counted. nowMs is the reference
+// "now" (default Date.now()); tests pass a pinned value so month
+// boundaries are exact.
+function booksAddedLastMonth(nowMs = Date.now()) {
+  if (!books.length) return 'Your library is empty.';
+  const monthStart = () => { const d = new Date(nowMs); d.setDate(1); d.setHours(0, 0, 0, 0); return d.getTime(); };
+  const prevMonthStart = () => { const d = new Date(nowMs); d.setDate(1); d.setHours(0, 0, 0, 0); d.setMonth(d.getMonth() - 1); return d.getTime(); };
+  const added = books.filter(b => b.added && b.added >= prevMonthStart() && b.added < monthStart())
+    .sort((a, b) => (b.added || 0) - (a.added || 0));
+  if (!added.length) return 'You did not add any books last month.';
+  const list = added.slice(0, 3).map(b => `${b.title}${spokenBy(b)}`).join('; ');
+  return `You added ${plural(added.length, 'book')} last month: ${list}${added.length > 3 ? `; and ${added.length - 3} more` : ''}.`;
+}
+window.booksAddedLastMonth = booksAddedLastMonth;
+
 // "What books did I add recently?" in one sentence: up to three most
 // recently added books, from the real book.added date, most recently added
 // first. The unscoped companion to booksAddedThisMonth — no month window,
@@ -1254,6 +1300,43 @@ function readingStreak(nowMs = Date.now()) {
   return `You have a ${streak}-day reading streak. Keep it going!`;
 }
 window.readingStreak = readingStreak;
+
+// "What is my longest reading streak?" in one sentence: the longest run
+// of consecutive days with reading activity anywhere in the library's
+// history, not just the current streak. A reading day is a calendar day
+// on which at least one book has a lastRead date — the same day-counting
+// convention readingStreak uses (local calendar day via dayKey, counted
+// with setDate arithmetic so daylight-saving shifts cannot move a
+// boundary) — plus a day on which a book was finished, where finishedAt
+// is stamped: finishing a book is reading activity on that day even when
+// its lastRead was stamped on another day. Runs are compared on local
+// calendar days, so a run is the same length in every timezone. Honest
+// limit, as with readingStreak: lastRead keeps only the latest read per
+// book, so consecutive days spent on the same single book are invisible
+// — the longest streak is a lower bound on days read. No nowMs: the
+// longest streak is over all history, not relative to today.
+function longestReadingStreak() {
+  if (!books.length) return 'Your library is empty.';
+  const dayKey = ts => { const d = new Date(ts); return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`; };
+  const readDays = new Set();
+  for (const b of books) {
+    if (!b) continue;
+    if (b.lastRead) readDays.add(dayKey(b.lastRead));
+    if (b.finishedAt) readDays.add(dayKey(b.finishedAt));
+  }
+  if (!readDays.size) return 'No reading activity yet, so there is no longest streak. Open a book today to start one.';
+  const days = [...readDays].map(k => { const parts = k.split('-').map(Number); return new Date(parts[0], parts[1], parts[2]).getTime(); }).sort((a, b) => a - b);
+  let longest = 1, run = 1, prev = days[0];
+  for (let i = 1; i < days.length; i++) {
+    const next = new Date(prev); next.setDate(next.getDate() + 1);
+    if (days[i] === next.getTime()) { run++; } else { run = 1; }
+    if (run > longest) longest = run;
+    prev = days[i];
+  }
+  if (longest === 1) return 'Your longest reading streak is 1 day.';
+  return `Your longest reading streak is ${longest} days.`;
+}
+window.longestReadingStreak = longestReadingStreak;
 
 // Voice read-aloud of the current or selected book excerpt (Web Speech API, local). From Grok.
 function startReadAloud(query) {
