@@ -1673,7 +1673,7 @@ function restoreVoiceSettings() {
   if (theme && typeof window !== 'undefined') window.ThingsDefaultReadingTheme = theme;
   const session = config.readingSession;
   if (session && typeof session.bookId === 'string' && (typeof session.startedAt === 'number' || session.startedAt === null)) {
-    readingSession = {bookId: session.bookId, startedAt: session.startedAt === null ? null : session.startedAt, accumulatedMs: typeof session.accumulatedMs === 'number' ? session.accumulatedMs : 0};
+    readingSession = {bookId: session.bookId, startedAt: session.startedAt === null ? null : session.startedAt, accumulatedMs: typeof session.accumulatedMs === 'number' ? session.accumulatedMs : 0, bankedMs: typeof session.bankedMs === 'number' ? session.bankedMs : 0};
     if (typeof books !== 'undefined' && Array.isArray(books) && !books.some(b => b.id === readingSession.bookId)) {
       readingSession = null;
       if (typeof saveLibrarySettings === 'function') saveLibrarySettings({readingSession: null}).catch(() => {});
@@ -1688,6 +1688,20 @@ function restoreVoiceSettings() {
   } else if (goal !== undefined && goal !== null) {
     readingGoal = null;
     if (typeof saveLibrarySettings === 'function') saveLibrarySettings({readingGoal: null}).catch(() => {});
+  }
+  // A saved per-day reading-time log restores as-is; only well-formed
+  // entries survive (a local day key and a finite positive millisecond
+  // count), and a malformed saved value is dropped and the stale record
+  // cleared, like the goal above.
+  const timeByDay = config.readingTimeByDay;
+  if (timeByDay && typeof timeByDay === 'object' && !Array.isArray(timeByDay)) {
+    readingTimeByDay = {};
+    for (const [key, value] of Object.entries(timeByDay)) {
+      if (/^\d{4}-\d{1,2}-\d{1,2}$/.test(key) && typeof value === 'number' && Number.isFinite(value) && value > 0) readingTimeByDay[key] = value;
+    }
+  } else if (timeByDay !== undefined && timeByDay !== null) {
+    readingTimeByDay = {};
+    if (typeof saveLibrarySettings === 'function') saveLibrarySettings({readingTimeByDay: null}).catch(() => {});
   }
 }
 
@@ -1757,7 +1771,8 @@ window.setReadingTheme = setReadingTheme;
 // is not running. nowMs is a parameter so tests can pin the clock,
 // exactly like readingStats(nowMs).
 let readingGoal = null; // {target, year} — annual reading goal, see setReadingGoal
-let readingSession = null; // {bookId, startedAt, accumulatedMs}
+let readingSession = null; // {bookId, startedAt, accumulatedMs, bankedMs}
+let readingTimeByDay = {}; // {'2026-12-9': ms} — minutes actually read per local calendar day, see bankReadingTime
 function formatReadingTime(ms) {
   const total = Math.max(0, Math.floor(ms / 60000));
   const hours = Math.floor(total / 60), minutes = total % 60;
@@ -1776,7 +1791,10 @@ function startSessionForBook(book, nowMs = Date.now()) {
     persistReadingSession();
     return `Resumed reading ${book.title}${spokenBy(book)} — ${formatReadingTime(readingSession.accumulatedMs)} so far.`;
   }
-  readingSession = {bookId: book.id, startedAt: nowMs, accumulatedMs: 0};
+  // Switching to another book ends the old session: bank its uncounted
+  // time first, or it would be lost when the session is replaced.
+  bankReadingTime(nowMs);
+  readingSession = {bookId: book.id, startedAt: nowMs, accumulatedMs: 0, bankedMs: 0};
   persistReadingSession();
   return `Reading session started for ${book.title}${spokenBy(book)}.`;
 }
@@ -1791,6 +1809,32 @@ function readingSessionElapsed(nowMs) {
   if (!readingSession) return 0;
   return readingSession.accumulatedMs + (readingSession.startedAt === null ? 0 : nowMs - readingSession.startedAt);
 }
+// How much of the current session has not been banked into
+// readingTimeByDay yet: the live session's running time, which the
+// answers below add on top of the banked log so mid-session answers are
+// right. Never negative — the clock can jump backwards.
+function unbankedReadingMs(nowMs) {
+  if (!readingSession) return 0;
+  return Math.max(0, readingSessionElapsed(nowMs) - (readingSession.bankedMs || 0));
+}
+// Bank the current session's not-yet-counted time into today's total in
+// readingTimeByDay, persisted in the vault settings record. Called when a
+// session segment ends — pause, end, or switching to another book — so
+// time is never lost when the session is replaced or cleared, and never
+// counted twice: bankedMs remembers how much of this session is already
+// in the log. Time is credited to the local calendar day the segment ends
+// on (the same dayKey readingStreak uses), so a session that runs past
+// midnight counts its whole segment on the later day.
+function bankReadingTime(nowMs = Date.now()) {
+  if (!readingSession) return;
+  const unbanked = unbankedReadingMs(nowMs);
+  if (!unbanked) return;
+  const d = new Date(nowMs);
+  const key = `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+  readingTimeByDay[key] = (readingTimeByDay[key] || 0) + unbanked;
+  readingSession.bankedMs = readingSessionElapsed(nowMs);
+  if (typeof saveLibrarySettings === 'function') saveLibrarySettings({readingTimeByDay}).catch(() => {});
+}
 function getReadingTime(nowMs = Date.now()) {
   if (!readingSession) return 'No reading session is active.';
   const book = books.find(b => b.id === readingSession.bookId);
@@ -1802,6 +1846,7 @@ window.getReadingTime = getReadingTime;
 function endReadingSession(nowMs = Date.now()) {
   if (!readingSession) return 'No reading session is active.';
   const msg = getReadingTime(nowMs);
+  bankReadingTime(nowMs);
   readingSession = null;
   persistReadingSession();
   return `${msg} Session ended.`;
@@ -1814,9 +1859,45 @@ function pauseReadingSession(nowMs = Date.now()) {
   if (!readingSession || readingSession.startedAt === null) return;
   readingSession.accumulatedMs += nowMs - readingSession.startedAt;
   readingSession.startedAt = null;
+  bankReadingTime(nowMs);
   persistReadingSession();
 }
 window.pauseReadingSession = pauseReadingSession;
+
+// \"How long have I read today?\" in one sentence: the banked time for
+// the current local calendar day, plus the live session's unbanked time,
+// so the answer is right mid-session. Written fresh — the session timer
+// only answers how long the current session has run, and ending a session
+// threw its time away; nothing anywhere kept a per-day total. Time is
+// real measured session time (sessions start when a book is opened and
+// pause when the reader closes), never a pages-per-minute estimate.
+function readingTimeToday(nowMs = Date.now()) {
+  const dayKey = ts => { const d = new Date(ts); return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`; };
+  const total = (readingTimeByDay[dayKey(nowMs)] || 0) + unbankedReadingMs(nowMs);
+  if (!total) return 'You have not read yet today.';
+  return `You have read for ${formatReadingTime(total)} today.`;
+}
+window.readingTimeToday = readingTimeToday;
+
+// \"How long have I read this week?\" in one sentence: the banked time
+// for every day of the current local calendar week (Monday–Sunday, the
+// same mondayOf week math booksFinishedThisWeek uses), plus the live
+// session's unbanked time. A week with no banked time and no live session
+// says so honestly instead of reporting zero minutes.
+function readingTimeThisWeek(nowMs = Date.now()) {
+  const dayKey = ts => { const d = new Date(ts); return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`; };
+  const mondayOf = offsetWeeks => { const d = new Date(nowMs); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - ((d.getDay() + 6) % 7) - 7 * offsetWeeks); return d.getTime(); };
+  const today = new Date(nowMs); today.setHours(0, 0, 0, 0);
+  let total = unbankedReadingMs(nowMs);
+  const cursor = new Date(mondayOf(0));
+  while (cursor.getTime() <= today.getTime()) {
+    total += readingTimeByDay[dayKey(cursor.getTime())] || 0;
+    cursor.setDate(cursor.getDate() + 1);
+  }
+  if (!total) return 'You have not read yet this week.';
+  return `You have read for ${formatReadingTime(total)} this week.`;
+}
+window.readingTimeThisWeek = readingTimeThisWeek;
 
 // Mark a book as finished by voice. From Grok.
 function markAsFinished(query) {
