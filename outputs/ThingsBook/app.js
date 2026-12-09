@@ -1409,6 +1409,30 @@ function shelvesSummary() {
 }
 window.shelvesSummary = shelvesSummary;
 
+// "How far along am I on my Sci-fi shelf?" in one sentence: finished count,
+// percent complete, and average progress for one named shelf. Written fresh
+// — shelvesSummary only lists shelves with their book counts, libraryCompletion
+// answers for the whole library, and nextUnreadOnShelf names one book; nothing
+// landed answers per-shelf completion. Same shelf matching as booksOnShelf.
+// Finished means status finished or 100 percent, the same convention
+// libraryCompletion uses; average progress clamps each book at 100, the way
+// readingStats does.
+function shelfProgress(shelfName) {
+  const q = String(shelfName || '').trim();
+  if (!q) return 'Say the name of a shelf.';
+  const shelf = shelves.find(s => s.name && s.name.toLowerCase().includes(q.toLowerCase()));
+  if (!shelf) return `No shelf matching "${q}" found.`;
+  const onIt = books.filter(b => b.shelfId === shelf.id);
+  if (!onIt.length) return `${shelf.name} is empty.`;
+  const isFinished = b => b.status === 'finished' || (b.progress?.percent || 0) >= 100;
+  const finished = onIt.filter(isFinished).length;
+  const pct = Math.round(finished / onIt.length * 100);
+  const avg = Math.round(onIt.reduce((s, b) => s + Math.min(100, b.progress?.percent || 0), 0) / onIt.length);
+  if (finished === onIt.length) return `On ${shelf.name}: all ${plural(onIt.length, 'book')} finished — 100 percent complete.`;
+  return `On ${shelf.name}: ${finished} of ${plural(onIt.length, 'book')} finished — ${pct} percent complete, averaging ${avg} percent read.`;
+}
+window.shelfProgress = shelfProgress;
+
 // "What is my reading streak?" in one sentence: consecutive days with reading activity.
 // A reading day is a calendar day on which at least one book has a lastRead date; the streak
 // counts back from today, or from yesterday if nothing has been read today yet. From Grok
