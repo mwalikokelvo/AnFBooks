@@ -1156,6 +1156,29 @@ function booksAddedThisMonth(nowMs = Date.now()) {
 }
 window.booksAddedThisMonth = booksAddedThisMonth;
 
+// "What books did I add last month?" in one sentence: the count and
+// titles of books added in the previous local calendar month, most
+// recently added first. The month companion to booksAddedThisMonth, on
+// the same month math as booksFinishedLastMonth (the previous month runs
+// from the first of last month up to, not including, the first of this
+// month — so the January case correctly reaches back into the previous
+// December) and the same "and N more" listing pattern — but on the real
+// book.added date, not a finish date. A book with no added date cannot
+// be placed in a month, so it is not counted. nowMs is the reference
+// "now" (default Date.now()); tests pass a pinned value so month
+// boundaries are exact.
+function booksAddedLastMonth(nowMs = Date.now()) {
+  if (!books.length) return 'Your library is empty.';
+  const monthStart = () => { const d = new Date(nowMs); d.setDate(1); d.setHours(0, 0, 0, 0); return d.getTime(); };
+  const prevMonthStart = () => { const d = new Date(nowMs); d.setDate(1); d.setHours(0, 0, 0, 0); d.setMonth(d.getMonth() - 1); return d.getTime(); };
+  const added = books.filter(b => b.added && b.added >= prevMonthStart() && b.added < monthStart())
+    .sort((a, b) => (b.added || 0) - (a.added || 0));
+  if (!added.length) return 'You did not add any books last month.';
+  const list = added.slice(0, 3).map(b => `${b.title}${spokenBy(b)}`).join('; ');
+  return `You added ${plural(added.length, 'book')} last month: ${list}${added.length > 3 ? `; and ${added.length - 3} more` : ''}.`;
+}
+window.booksAddedLastMonth = booksAddedLastMonth;
+
 // "What books did I add recently?" in one sentence: up to three most
 // recently added books, from the real book.added date, most recently added
 // first. The unscoped companion to booksAddedThisMonth — no month window,
