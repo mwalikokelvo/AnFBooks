@@ -550,6 +550,43 @@ function finishedSeries() {
 }
 window.finishedSeries = finishedSeries;
 
+// "Which series do I have the most books of?" in one sentence: the series
+// with the most books in the library, plus how many of them are finished
+// and the runner-up series when a second series qualifies. Written fresh
+// for this PR — nothing landed answers it: booksBySeries and seriesProgress
+// both need a series name and answer about that one series, and
+// finishedSeries answers which series are complete, not which is biggest
+// — the largest series is usually unfinished. Groups on the real
+// book.series field, case-insensitive with first-seen casing (the
+// finishedSeries grouping); a series needs at least two books, so a lone
+// book carrying a series name does not count as a series. Ties break by
+// more finished books, then alphabetically, so the answer is
+// deterministic. Honest when the library is empty, when no book is in a
+// series, or when no series has two books yet.
+function largestSeries() {
+  if (!books.length) return 'Your library is empty.';
+  const isFinished = b => b.status === 'finished' || (b.progress?.percent || 0) >= 100;
+  const groups = new Map();
+  for (const b of books) {
+    const raw = String(b.series || '').trim();
+    if (!raw) continue;
+    const key = raw.toLowerCase();
+    const entry = groups.get(key) || { name: raw, count: 0, finished: 0 };
+    entry.count += 1;
+    if (isFinished(b)) entry.finished += 1;
+    groups.set(key, entry);
+  }
+  if (!groups.size) return 'You have no books in a series yet.';
+  const ranked = [...groups.values()].filter(g => g.count >= 2)
+    .sort((a, b) => b.count - a.count || b.finished - a.finished || a.name.toLowerCase().localeCompare(b.name.toLowerCase()));
+  if (!ranked.length) return 'No series in your library has two books yet, so there is no largest series.';
+  const top = ranked[0];
+  const done = top.finished === top.count ? ' — all of them finished' : top.finished ? ` — ${top.finished} of them finished` : '';
+  const next = ranked[1] ? ` ${ranked[1].name} is next with ${plural(ranked[1].count, 'book')}.` : '';
+  return `Your largest series is ${top.name} with ${plural(top.count, 'book')}${done}.${next}`;
+}
+window.largestSeries = largestSeries;
+
 // The most-read author, as a record: the author with the most finished
 // books (ties: most books total, then most recently finished), on the real
 // book.author field. Shared by mostReadAuthor (the sentence) and
