@@ -1035,6 +1035,45 @@ function booksFinishedByMonth(year, nowMs = Date.now()) {
 }
 window.booksFinishedByMonth = booksFinishedByMonth;
 
+// "How many books did I finish each year?" — the yearly spread of
+// finishes across the whole library: each year that had a finish, in
+// calendar order, with its count, plus the total and, when finishes span
+// more than one year, the best year. The year companion to
+// booksFinishedByMonth, which shows the monthly spread inside one year:
+// nothing landed shows how finishes were spread across years. Same
+// finish-date proxy (finishedAt when stamped, else lastRead) and the same
+// finished convention (status finished or 100 percent); a finished book
+// with neither date cannot be placed in a year, so it is not counted in
+// the breakdown — but it is named honestly in a trailing note, so the
+// total and the breakdown never silently disagree. Years are local
+// calendar years, as in booksFinishedByMonth.
+function booksFinishedByYear() {
+  if (!books.length) return 'Your library is empty.';
+  const isFinished = b => b.status === 'finished' || (b.progress?.percent || 0) >= 100;
+  const finishDate = b => b.finishedAt || b.lastRead;
+  const counts = {};
+  let undated = 0;
+  for (const b of books) {
+    if (!isFinished(b)) continue;
+    const d = finishDate(b);
+    if (!d) { undated++; continue; }
+    const y = new Date(d).getFullYear();
+    counts[y] = (counts[y] || 0) + 1;
+  }
+  const years = Object.keys(counts).map(Number).sort((a, b) => a - b);
+  if (!years.length) {
+    if (undated) return `You have finished ${plural(undated, 'book')}, but ${undated === 1 ? 'it has' : 'they have'} no finish date, so I can't break ${undated === 1 ? 'it' : 'them'} down by year.`;
+    return 'You have not finished any books yet.';
+  }
+  const total = years.reduce((s, y) => s + counts[y], 0);
+  const parts = years.map(y => `${y} ${counts[y]}`);
+  const best = years.reduce((a, y) => counts[y] > counts[a] ? y : a, years[0]);
+  const bestLine = years.length > 1 ? ` Your best year was ${best} with ${plural(counts[best], 'book')}.` : '';
+  const undatedLine = undated ? ` ${undated === 1 ? '1 finished book has' : `${undated} finished books have`} no finish date, so ${undated === 1 ? 'it is' : 'they are'} not counted here.` : '';
+  return `You finished ${plural(total, 'book')}: ${parts.join(', ')}.${bestLine}${undatedLine}`;
+}
+window.booksFinishedByYear = booksFinishedByYear;
+
 // Annual reading goal — "set my reading goal to 24 books" / "how close
 // am I to my reading goal?" The companion to booksFinishedThisYear: the
 // goal persists as one field on the vault settings record (restored on
