@@ -7,6 +7,8 @@ const ORIGIN='thingsbook://library';
 const {NativeCore}=require('./native-core.cjs');
 const {voiceCatalog}=require('./voice-catalog.cjs');
 const kosync=require('./kosync.cjs');
+const {findPiper,findVoiceModel,synthesizeWithPiper}=require('./piper-engine.cjs');
+const {createFileStore}=require('./readaloud-file-store.cjs');
 const nativeCore=new NativeCore(app.isPackaged?path.join(process.resourcesPath,'thingsbook-core.exe'):path.join(__dirname,'native/thingsbook-core.exe'));
 protocol.registerSchemesAsPrivileged([{scheme:'thingsbook',privileges:{standard:true,secure:true,supportFetchAPI:true,stream:true,corsEnabled:true}}]);
 const profile=process.env.THINGSBOOK_TEST_PROFILE || path.join(process.env.LOCALAPPDATA || app.getPath('appData'),'ThingsBookDesktop');
@@ -14,6 +16,7 @@ fsSync.mkdirSync(profile,{recursive:true});app.setPath('userData',profile);
 const zlibraryProvider=new (require('./zlibrary.cjs').Provider)(profile,app.isPackaged?path.join(process.resourcesPath,'ProviderProtection.exe'):path.join(__dirname,'native/ProviderProtection.exe'));
 let window,speechJob,voiceListJob,customWorker,customBuffer='',customSequence=0,quitting=false,closeAfterSave=false;
 const customPending=new Map(),customStreams=new Map(),warmedVoices=new Set(),voicePack=path.join(profile,'VoicePack');
+const piperDir=path.join(profile,'Piper'),readAloudCache=createFileStore(path.join(profile,'ReadAloudCache'));
 let warming,customGeneration=0;
 function wavHeader(size=0xffffffff){const b=Buffer.alloc(44);b.write('RIFF');b.writeUInt32LE(size===0xffffffff?size:size+36,4);b.write('WAVEfmt ',8);b.writeUInt32LE(16,16);b.writeUInt16LE(1,20);b.writeUInt16LE(1,22);b.writeUInt32LE(24000,24);b.writeUInt32LE(48000,28);b.writeUInt16LE(2,32);b.writeUInt16LE(16,34);b.write('data',36);b.writeUInt32LE(size,40);return b;}
 const ownUrl=url=>{try{const parsed=new URL(url);return parsed.protocol==='thingsbook:'&&parsed.hostname==='library'&&!parsed.port;}catch{return false;}};
@@ -111,6 +114,15 @@ function configureIpc(){
  ipcMain.on('thingsbook:release-stream',(event,url)=>{if(!trusted(event)||typeof url!=='string'||!url.startsWith(ORIGIN+'/speech/audio/'))return;const token=url.slice((ORIGIN+'/speech/audio/').length),item=customStreams.get(token);if(!item)return;if(customPending.has(item.id))softCancel([item.id]);customStreams.delete(token);});
  ipcMain.handle('thingsbook:voices',async event=>{if(!trusted(event))throw new Error('Unavailable');if(!voicesCache){voicesCache=speechProcess('--voices').then(bytes=>JSON.parse(bytes.toString('utf8'))).catch(()=>{voicesCache=null;return [];});}return voicesCache;});
  ipcMain.handle('thingsbook:speech',async(event,value)=>{if(!trusted(event)||!value||typeof value.text!=='string'||value.text.length>4000||typeof value.voice!=='string'||value.voice.length>200)throw new Error('Invalid narration request');return new Uint8Array(await speechProcess('--synthesize',{text:value.text,voice:value.voice}));});
+ // The free offline voice: Piper is looked up in the app profile (same pattern as
+ // VoicePack) and fails visibly with install instructions when it is absent; the
+ // narration audio cache lives in its own profile folder. No Piper, model or audio
+ // ever leaves this machine.
+ ipcMain.handle('thingsbook:piper-speech',async(event,value)=>{if(!trusted(event)||!value||typeof value.text!=='string'||!value.text.trim()||value.text.length>4000||typeof value.voice!=='string'||!/^[A-Za-z0-9_-]+$/.test(value.voice))throw new Error('Invalid narration request');const model=findVoiceModel(piperDir,value.voice);return new Uint8Array(await synthesizeWithPiper({piperPath:findPiper([piperDir]),modelPath:model?model.model:null,text:value.text}));});
+ ipcMain.handle('thingsbook:readaloud-cache-get',async(event,key)=>{if(!trusted(event)||typeof key!=='string'||!key||key.length>200)throw new Error('Invalid cache request');const bytes=await readAloudCache.get(key);return bytes?new Uint8Array(bytes):null;});
+ ipcMain.handle('thingsbook:readaloud-cache-put',async(event,value)=>{if(!trusted(event)||!value||typeof value.key!=='string'||!value.key||value.key.length>200||!(value.audio instanceof Uint8Array)||value.audio.length>16*1024*1024)throw new Error('Invalid cache request');await readAloudCache.put(value.key,Buffer.from(value.audio));});
+ ipcMain.handle('thingsbook:readaloud-cache-delete',async(event,key)=>{if(!trusted(event)||typeof key!=='string'||!key||key.length>200)throw new Error('Invalid cache request');await readAloudCache.delete(key);});
+ ipcMain.handle('thingsbook:readaloud-cache-keys',async event=>{if(!trusted(event))throw new Error('Unavailable');return readAloudCache.keys();});
  ipcMain.on('thingsbook:stop-speech',(event,release)=>{if(trusted(event))cancelSpeech(release!==false);});
  // While reading aloud, Windows must not suspend the app when the screen turns off or the PC is idle
  // (silent moments while the next words are prepared do not count as playing audio), and a minimised

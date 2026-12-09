@@ -145,18 +145,19 @@ async function main() {
   await page.evaluate(() => closeReader());
 
   // A desktop voice list that fails outright must say so instead of sitting silent.
-  // Fresh page, so no voice is cached from the earlier reading: the click has nothing
-  // to fall back on, and the failure must be visible.
+  // Fresh page, so no voice is cached from the earlier reading. The free voice is
+  // now the fallback, so the failure shown is that it is not connected — the
+  // bridge method is missing — and the click still ends visibly, not silently.
   await page.reload();
   await page.waitForFunction(() => typeof db !== 'undefined' && !!db, null, {timeout:20000});
   await page.evaluate(() => { $('password').value = $('confirm-password').value = 'Narration test password 1'; return unlock({preventDefault(){}}); });
   await page.waitForFunction(() => !!key);
   await until(page, () => books.length === 2);
-  await page.evaluate(() => { window.ThingsBookDesktop = {customVoices: () => Promise.reject(new Error('voice list failed')), voices: () => Promise.reject(new Error('voice list failed')), stopSpeech() {}}; });
+  await page.evaluate(() => { window.ThingsBookDesktop = {customVoices: () => Promise.reject(new Error('voice list failed')), voices: () => Promise.reject(new Error('voice list failed')), readaloudCacheGet: () => Promise.resolve(null), readaloudCachePut: () => Promise.resolve(), readaloudCacheDelete: () => Promise.resolve(), readaloudCacheKeys: () => Promise.resolve([]), stopSpeech() {}}; });
   await open(epub);
   await page.click('#narrator-play');
-  await until(page, () => /No offline narrator is available/.test($('reader-message').textContent), null, 15000);
-  report.push('a desktop voice list that fails outright says so instead of sitting silent');
+  await until(page, () => /not connected yet/.test($('reader-message').textContent), null, 15000);
+  report.push('a desktop voice list that fails outright says the free voice is not connected instead of sitting silent');
   await page.evaluate(() => { delete window.ThingsBookDesktop; });
   await page.evaluate(() => closeReader());
 
@@ -164,11 +165,131 @@ async function main() {
   // known yet, the click waits briefly for the list instead of failing with a false
   // "no voice" error. The Windows voice answers after 1 s; the click must reach the
   // Windows narration path, not the "No offline narrator" error.
+  // Fresh page, so no voice is cached from the earlier reading: with the free voice
+  // already known, the click would rightly start with it instead of waiting.
+  await page.reload();
+  await page.waitForFunction(() => typeof db !== 'undefined' && !!db, null, {timeout:20000});
+  await page.evaluate(() => { $('password').value = $('confirm-password').value = 'Narration test password 1'; return unlock({preventDefault(){}}); });
+  await page.waitForFunction(() => !!key);
+  await until(page, () => books.length === 2);
   await page.evaluate(() => { window.ThingsBookDesktop = {customVoices: () => Promise.resolve([]), voices: () => new Promise(resolve => setTimeout(() => resolve([{id:'win-voice-1', name:'Slow Windows Voice'}]), 1000)), synthesize: () => new Promise(() => {}), stopSpeech() {}}; });
   await open(epub);
   await page.click('#narrator-play');
   await until(page, () => /Preparing narration with your offline Windows voice/.test($('reader-message').textContent), null, 15000);
   report.push('a slow desktop voice list does not fail a fast click: reading still starts');
+  await page.evaluate(() => { ThingsReader.stop(); delete window.ThingsBookDesktop; });
+  await page.evaluate(() => closeReader());
+
+  // The free offline voice (Piper) reads through the pipeline: sentences are grouped
+  // into chunks, the next chunks are prepared ahead into the disk cache, and the
+  // reading position resumes from the saved checkpoint.
+  const installPiperDesktop = mode => page.evaluate((impl) => {
+    window.__piperCalls = [];
+    window.__piperCache = new Map();
+    const wav = (() => { const samples = 2205, buf = new ArrayBuffer(44 + samples * 2), v = new DataView(buf);
+      const ws = (o, s) => { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
+      ws(0, 'RIFF'); v.setUint32(4, 36 + samples * 2, true); ws(8, 'WAVE'); ws(12, 'fmt ');
+      v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+      v.setUint32(24, 22050, true); v.setUint32(28, 44100, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true);
+      ws(36, 'data'); v.setUint32(40, samples * 2, true);
+      return new Uint8Array(buf); })();
+    const desktop = {
+      customVoices: () => Promise.resolve([]),
+      voices: () => Promise.resolve([]),
+      readaloudCacheGet: key => Promise.resolve(window.__piperCache.get(key) ?? null),
+      readaloudCachePut: (key, audio) => { window.__piperCache.set(key, audio); return Promise.resolve(); },
+      readaloudCacheDelete: key => { window.__piperCache.delete(key); return Promise.resolve(); },
+      readaloudCacheKeys: () => Promise.resolve([...window.__piperCache.entries()].map(([key, audio]) => ({key, bytes: audio.length, mtimeMs: Date.now()}))),
+      stopSpeech() {},
+    };
+    if (impl !== 'absent') desktop.piperSynthesize = (text, voiceId) => { window.__piperCalls.push({text, voiceId}); return impl === 'reject' ? Promise.reject(new Error('The free Piper voice is not installed yet. Download Piper and the voice files, then put them in the Piper folder.')) : Promise.resolve(wav); };
+    window.ThingsBookDesktop = desktop;
+  }, mode);
+  // The pipeline chunks for one passage, computed with the same modules the reader uses.
+  const pipelineChunks = i => page.evaluate((index) => {
+    const text = document.querySelectorAll('#reader-content .reader-passage')[index].textContent;
+    const cleaned = ThingsReadAloudCleaner.cleanText(text).text;
+    const sentences = ReaderCore.sentenceSplit(cleaned);
+    const offsets = []; let from = 0;
+    for (const s of sentences) { const at = cleaned.indexOf(s.slice(0, 40), from); offsets.push(at >= 0 ? at : from); from = (at >= 0 ? at : from) + Math.max(1, s.length - 2); }
+    return ThingsReadAloudChunker.groupSentences(sentences.map((t, j) => ({text: t, offset: offsets[j]}))).map(c => c.text);
+  }, i);
+  // Start the free voice on the first long paragraph, from a clean saved place.
+  // jump() is the reader's own navigation: it puts the passage on screen in the
+  // paged layout, where a raw scrollIntoView does not reliably reach it.
+  const startPiper = async () => {
+    await page.evaluate(() => { const ctx = ThingsReader.context(); ctx.progress.listening = null; ctx.progress.voice = 'piper:en_US-lessac-medium'; });
+    await page.evaluate(() => ThingsReader.jump(0, 1));
+    await page.click('#narrator-play');
+  };
+
+  // The free voice reads through the pipeline: the first chunk played is the first
+  // pipeline chunk, the scheduler prepares the next chunks ahead, and the audio is cached.
+  await installPiperDesktop('ok');
+  await open(epub);
+  await page.evaluate(() => ThingsReader.context().location === 0 ? null : ThingsReader.jump(0, 0));
+  const expectedChunks = await pipelineChunks(1);
+  assert(expectedChunks.length >= 3, `the first long paragraph groups into several chunks (${expectedChunks.length})`);
+  await startPiper();
+  await until(page, () => window.__piperCalls.length >= 3, null, 15000);
+  assert.equal(await page.evaluate(() => $('narrator-voice').value), 'piper:en_US-lessac-medium', 'the free voice is selected');
+  assert.equal(await page.evaluate(() => window.__piperCalls[0].text), expectedChunks[0], 'the first chunk played is the first pipeline chunk');
+  assert.equal(await page.evaluate(() => window.__piperCalls[0].voiceId), 'en_US-lessac-medium', 'the voice id reaches the bridge');
+  assert.match(await page.evaluate(() => $('reader-message').textContent), /free offline voice/, 'the message names the free voice');
+  await until(page, () => window.__piperCache.size >= 2, null, 15000);
+  await until(page, () => ThingsReader.context().narrationChunk >= 1, null, 15000);
+  assert.equal(await page.evaluate(() => ThingsReader.isSpeaking()), true, 'reading carries on past the first chunk');
+  report.push('the free offline voice reads through the pipeline with lookahead and a disk cache');
+  await page.evaluate(() => ThingsReader.stop());
+
+  // A missing Piper install fails visibly with install instructions, never silently:
+  // first when the bridge rejects, then when the bridge method is missing entirely.
+  await installPiperDesktop('reject');
+  await startPiper();
+  await until(page, () => /not installed yet/.test($('reader-message').textContent), null, 15000);
+  assert.equal(await page.evaluate(() => ThingsReader.isSpeaking()), false, 'the failed voice is stopped, not left half-reading');
+  report.push('a missing Piper install says so with install instructions instead of sitting silent');
+  await installPiperDesktop('absent');
+  await startPiper();
+  await until(page, () => /not connected yet/.test($('reader-message').textContent), null, 15000);
+  assert.equal(await page.evaluate(() => ThingsReader.isSpeaking()), false, 'the unconnected voice is stopped, not left half-reading');
+  report.push('a missing Piper bridge method says the voice is not connected instead of sitting silent');
+  await page.evaluate(() => { delete window.ThingsBookDesktop; });
+  await page.evaluate(() => closeReader());
+
+  // A saved Piper position resumes at the saved chunk, and a stale checkpoint restarts at the top.
+  await page.reload();
+  await page.waitForFunction(() => typeof db !== 'undefined' && !!db, null, {timeout:20000});
+  await page.evaluate(() => { $('password').value = $('confirm-password').value = 'Narration test password 1'; return unlock({preventDefault(){}}); });
+  await page.waitForFunction(() => !!key);
+  await until(page, () => books.length === 2);
+  await installPiperDesktop('ok');
+  await open(epub);
+  await page.evaluate(() => ThingsReader.context().location === 0 ? null : ThingsReader.jump(0, 0));
+  const resumeChunks = await pipelineChunks(1);
+  assert(resumeChunks.length >= 3, `the first long paragraph groups into several chunks (${resumeChunks.length})`);
+  const fingerprint = await page.evaluate(() => { const text = document.querySelectorAll('#reader-content .reader-passage')[1].textContent; return window.ListeningCore.fingerprint(ThingsReadAloudCleaner.cleanText(text).text); });
+  await page.evaluate(() => closeReader());
+  await page.evaluate(([id, print]) => updateBook(id, book => ({progress: {...book.progress, location: 0, paragraph: 1, scroll: 0, voice: 'piper:en_US-lessac-medium', listening: {version: 1, location: 0, paragraph: 1, chunk: 1, character: 0, fingerprint: print}}})), [epub, fingerprint]);
+  await open(epub);
+  await page.evaluate(() => ThingsReader.jump(0, 1));
+  await page.click('#narrator-play');
+  await until(page, () => window.__piperCalls.length >= 1, null, 15000);
+  assert.equal(await page.evaluate(() => window.__piperCalls[0].text), resumeChunks[1], 'reading resumes at the saved chunk, not the top');
+  assert.equal(await page.evaluate(() => ThingsReader.isSpeaking()), true, 'resumed reading is playing');
+  report.push('a saved Piper position resumes at the saved chunk');
+  await page.evaluate(() => ThingsReader.stop());
+  // A stale checkpoint (the text changed, so the fingerprint no longer matches)
+  // restarts at the top instead of the middle of the wrong passage.
+  await page.evaluate(() => { window.__piperCalls = []; window.__piperCache.clear(); });
+  await page.evaluate(() => closeReader());
+  await page.evaluate(([id]) => updateBook(id, book => ({progress: {...book.progress, location: 0, paragraph: 1, scroll: 0, voice: 'piper:en_US-lessac-medium', listening: {version: 1, location: 0, paragraph: 1, chunk: 1, character: 0, fingerprint: '0:deadbeef'}}})), [epub]);
+  await open(epub);
+  await page.evaluate(() => ThingsReader.jump(0, 1));
+  await page.click('#narrator-play');
+  await until(page, () => window.__piperCalls.length >= 1, null, 15000);
+  assert.equal(await page.evaluate(() => window.__piperCalls[0].text), resumeChunks[0], 'a stale checkpoint restarts at the top');
+  report.push('a stale Piper checkpoint restarts at the top');
   await page.evaluate(() => { ThingsReader.stop(); delete window.ThingsBookDesktop; });
   await page.evaluate(() => closeReader());
 

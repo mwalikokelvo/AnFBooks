@@ -151,6 +151,18 @@ const ThingsReader = (() => {
   // A desktop voice list that never answers must not stall the click (3 s, then read with
   // the voices already known), and a device voice that never starts must say so (5 s).
   const DESKTOP_VOICE_TIMEOUT_MS=3000, DEVICE_VOICE_START_TIMEOUT_MS=5000;
+  // The free offline Piper voice (read-aloud rebuild, round 1). Offered whenever the
+  // desktop bridge exists; a missing Piper install fails visibly on first use, with
+  // install instructions, never silently.
+  const PIPER_VOICE_ID='piper:en_US-lessac-medium';
+  const PIPER_VOICE={id:PIPER_VOICE_ID,label:'Piper — free offline voice (en_US-lessac-medium)'};
+  const withPiperVoice=list=>!window.ThingsBookDesktop||list.some(v=>v.id===PIPER_VOICE_ID)?list:[...list,PIPER_VOICE];
+  // The live Piper pipeline for the passage being read: scheduler, cache, engine and
+  // the position store around the saved listening checkpoint. Rebuilt when the passage,
+  // voice or book changes; its scheduler is cancelled (not dropped) by clearSpeech,
+  // and the whole pipeline is dropped by stop().
+  let piperSession=null;
+  function piperActive(){return spokenVoice().startsWith('piper:')&&!!piperSession&&piperSession.session===session&&piperSession.location===session.location&&piperSession.paragraph===session.paragraph;}
   let voiceStartWatchdog=null;
   // An optional action (for example "Recognize this page") is offered right beside the message.
   const say = (text, action) => { const host=q('reader-message');host.textContent = text; if(action&&typeof document.createElement==='function'&&host.append)for(const item of [].concat(action)){const button=document.createElement('button');button.type='button';button.className='text-button reader-message-action';button.textContent=item.label;button.onclick=()=>item.run();host.append(' ',button);} };
@@ -166,10 +178,10 @@ const ThingsReader = (() => {
   function releaseAudioUrl(url){if(!url)return;if(url.startsWith('thingsbook:')||url.startsWith('/personal-audio?'))personalBridge()?.releaseCustomStream?.(url);else URL.revokeObjectURL(url);}
   function discardSlot(slot){if(slot){slot.cancelled=true;releaseAudioUrl(slot.url);}}
   function discardPrepared(){preparationEpoch++;for(const slot of preparedQueue)discardSlot(slot);preparedQueue=[];preparedNarration=null;}
-  function captureListening(){if(!session||selectionNarration||!playing)return;const text=passages()[session.paragraph]?.textContent||'';const saved=window.ListeningCore?.checkpoint({location:session.location,paragraph:session.paragraph,chunk:session.narrationChunk||0,character:session.narrationChar||0},text);if(saved){saved.chunkLimit=speechLimit(text);if(audio&&Number.isFinite(audio.currentTime))saved.audioSeconds=Math.max(0,audio.currentTime);session.progress.listening=saved;}}
+  function captureListening(){if(!session||selectionNarration||!playing)return;if(piperActive()){piperSession.positionStore.save({location:session.location,paragraph:session.paragraph,chunk:piperSession.index,character:0},piperSession.cleanText);return;}const text=passages()[session.paragraph]?.textContent||'';const saved=window.ListeningCore?.checkpoint({location:session.location,paragraph:session.paragraph,chunk:session.narrationChunk||0,character:session.narrationChar||0},text);if(saved){saved.chunkLimit=speechLimit(text);if(audio&&Number.isFinite(audio.currentTime))saved.audioSeconds=Math.max(0,audio.currentTime);session.progress.listening=saved;}}
   function resumeListening(){if(!session)return {chunk:0,character:0};const text=passages()[session.paragraph]?.textContent||'',at={location:session.location,paragraph:session.paragraph};let saved=session.progress.listening;const chunks=narrationChunks(text);if(q('narrator-voice').value.startsWith('custom:')&&saved&&saved.chunkLimit!==100&&window.ListeningCore?.rechunk){const oldChunks=ReaderCore.speechChunks(text,saved.chunkLimit===220?220:600);const mapped=window.ListeningCore.rechunk(saved,at,text,oldChunks,chunks);if(mapped!==saved){saved={...mapped,chunkLimit:100};session.progress.listening=saved;}}const position=window.ListeningCore?.resume(saved,at,text,chunks)||{chunk:0,character:0};return {...position,audioSeconds:position.valid&&position.chunk===saved?.chunk&&saved?.location===session.location&&saved?.paragraph===session.paragraph&&Number.isFinite(saved?.audioSeconds)?Math.max(0,saved.audioSeconds):0};}
   function volumeChanged(){if(audio)audio.volume=listeningLevel()*fadeLevel;if(utterance)utterance.volume=listeningLevel()*fadeLevel;if(window.ThingsBookAndroid?.setSpeechVolume)window.ThingsBookAndroid.setSpeechVolume(listeningLevel()*fadeLevel);scheduleSave();}
-  function observeAudio(expected,resumeSeconds=0,node,text){const player=audio;const active=()=>player===audio&&expected===speechEpoch&&playing&&!paused;player.onwaiting=player.onstalled=()=>{if(active()){window.ThingsSanctuary?.narrationStopped();say('Preparing the next words in your voice… Reading continues automatically.');q('reader-dialog').dataset.narration='buffering';}};player.onplaying=()=>{if(active()){window.ThingsSanctuary?.narrating(node,text);say(q('narrator-voice').value.startsWith('custom:')?'Reading in your personal voice.':'Reading with your offline Windows voice.');q('reader-dialog').dataset.narration='playing';}};player.volume=listeningLevel()*fadeLevel;player.onloadedmetadata=()=>{if(player!==audio||expected!==speechEpoch)return;if(resumeSeconds&&Number.isFinite(player.duration))player.currentTime=Math.min(resumeSeconds,Math.max(0,player.duration-.05));window.ThingsListening?.stateChanged();};player.ondurationchange=()=>{if(player===audio&&expected===speechEpoch)window.ThingsListening?.stateChanged();};player.ontimeupdate=()=>{if(player===audio&&expected===speechEpoch)captureListening();};window.ThingsListening?.stateChanged();}
+  function observeAudio(expected,resumeSeconds=0,node,text){const player=audio;const active=()=>player===audio&&expected===speechEpoch&&playing&&!paused;player.onwaiting=player.onstalled=()=>{if(active()){window.ThingsSanctuary?.narrationStopped();say('Preparing the next words in your voice… Reading continues automatically.');q('reader-dialog').dataset.narration='buffering';}};player.onplaying=()=>{if(active()){window.ThingsSanctuary?.narrating(node,text);say(q('narrator-voice').value.startsWith('custom:')?'Reading in your personal voice.':q('narrator-voice').value.startsWith('piper:')?'Reading with the free offline voice.':'Reading with your offline Windows voice.');q('reader-dialog').dataset.narration='playing';}};player.volume=listeningLevel()*fadeLevel;player.onloadedmetadata=()=>{if(player!==audio||expected!==speechEpoch)return;if(resumeSeconds&&Number.isFinite(player.duration))player.currentTime=Math.min(resumeSeconds,Math.max(0,player.duration-.05));window.ThingsListening?.stateChanged();};player.ondurationchange=()=>{if(player===audio&&expected===speechEpoch)window.ThingsListening?.stateChanged();};player.ontimeupdate=()=>{if(player===audio&&expected===speechEpoch)captureListening();};window.ThingsListening?.stateChanged();}
   function seekSeconds(seconds){if(!audio||!Number.isFinite(audio.duration)){say('Time seeking is available while generated audio is playing. Use passage controls with device voices.');return false;}audio.currentTime=Math.max(0,Math.min(audio.duration-.05,audio.currentTime+seconds));captureListening();scheduleSave();return true;}
   async function restartListening(){captureListening();const next=resumeListening();await speakCurrent(next.chunk,next.character,next.audioSeconds);}
   function progress() {
@@ -385,10 +397,10 @@ const ThingsReader = (() => {
         const personal=recorded.map(v=>({id:'custom:'+v.id,label:v.name}));
         if(owner&&!owner.progress.personalVoiceReady){if(!selected?.startsWith('custom:'))selected=personal.find(v=>v.id==='custom:always-forever')?.id||personal[0].id;owner.progress.voice=selected;owner.progress.personalVoiceReady=true;}
         const saved=selected?.startsWith('windows:')?{id:selected,label:'Saved Windows voice'}:null;
-        voiceOptions=saved?[...personal,saved]:personal;populate(selected);if(selected?.startsWith('custom:'))window.ThingsBookDesktop.warmCustom?.(selected.slice(7)).catch(()=>{});
+        voiceOptions=withPiperVoice(saved?[...personal,saved]:personal);populate(selected);if(selected?.startsWith('custom:'))window.ThingsBookDesktop.warmCustom?.(selected.slice(7)).catch(()=>{});
         // System enumeration can stall for 90 seconds. Personal voices are usable
         // immediately; late system results cannot change an active selection.
-        window.ThingsBookDesktop.voices().then(voices=>{if(!fresh())return;const chosen=q('narrator-voice').value;const system=voices.map(v=>({id:'windows:'+v.id,label:v.name}));if(saved&&!system.some(v=>v.id===saved.id))system.unshift(saved);voiceOptions=[...personal,...system];populate(chosen);}).catch(()=>{});
+        window.ThingsBookDesktop.voices().then(voices=>{if(!fresh())return;const chosen=q('narrator-voice').value;const system=voices.map(v=>({id:'windows:'+v.id,label:v.name}));if(saved&&!system.some(v=>v.id===saved.id))system.unshift(saved);voiceOptions=withPiperVoice([...personal,...system]);populate(chosen);}).catch(()=>{});
         return;
       }
       // System enumeration can stall for 90 seconds. When no usable voice is known yet,
@@ -396,8 +408,8 @@ const ThingsReader = (() => {
       // when voices are already known, let the fresh list arrive behind the click, keeping
       // the voice chosen when the refresh started if the current one is not in it.
       if(!voiceOptions.some(v=>v.id!=='unavailable')){
-        const voices=await withTimeout(window.ThingsBookDesktop.voices(),DESKTOP_VOICE_TIMEOUT_MS,[]);if(!fresh())return;voiceOptions=voices.map(v=>({id:'windows:'+v.id,label:v.name}));
-      }else window.ThingsBookDesktop.voices().then(voices=>{if(!fresh())return;const system=voices.map(v=>({id:'windows:'+v.id,label:v.name}));const chosen=q('narrator-voice').value;voiceOptions=system;populate(system.some(v=>v.id===chosen)?chosen:(system.some(v=>v.id===selected)?selected:chosen));}).catch(()=>{});
+        const voices=await withTimeout(window.ThingsBookDesktop.voices(),DESKTOP_VOICE_TIMEOUT_MS,[]);if(!fresh())return;voiceOptions=withPiperVoice(voices.map(v=>({id:'windows:'+v.id,label:v.name})));
+      }else window.ThingsBookDesktop.voices().then(voices=>{if(!fresh())return;const system=voices.map(v=>({id:'windows:'+v.id,label:v.name}));const chosen=q('narrator-voice').value;voiceOptions=withPiperVoice(system);populate(system.some(v=>v.id===chosen)?chosen:(system.some(v=>v.id===selected)?selected:chosen));}).catch(()=>{});
     }else if(window.ThingsAndroidNeural){
       const recorded=await window.ThingsAndroidNeural.customVoices();if(!fresh())return;
       const personal=recorded.map(v=>({id:'custom:'+v.id,label:v.name}));
@@ -437,13 +449,15 @@ const ThingsReader = (() => {
       slot.url=result.url;if(slot.cancelled||session!==owner||!playing||(!slot.claimed&&!preparedQueue.includes(slot))){releaseAudioUrl(result.url);return null;}return result;
     }).catch(()=>null);submitted=slot.result;}
   }
-  function clearSpeech(cancelGeneration=true) { clearVoiceStartWatchdog();captureListening();speechEpoch++; speechController?.abort();speechController=null;window.speechSynthesis?.cancel();window.ThingsBookAndroid?.stopSpeech?.();if(cancelGeneration){discardPrepared();personalBridge()?.stopSpeech(!!session?.disposing);}if(audio){audio.onended=null;audio.onerror=null;audio.ontimeupdate=null;audio.onloadedmetadata=null;audio.ondurationchange=null;audio.onplaying=null;audio.onwaiting=null;audio.onstalled=null;audio.pause();audio.removeAttribute('src');audio.load();audio=null;}releaseAudioUrl(audioUrl);audioUrl=null;utterance=null; }
-  function stop() { if(playing&&session&&!session.disposing)say('Narration stopped. Your place is saved.');q('reader-dialog').dataset.narration='stopped';window.ThingsSanctuary?.narrationStopped();selectionNarration=null;window.ThingsOCR?.cancel();clearSpeech();playing=false;paused=false;clearTimeout(sleepTimer);if(typeof clearInterval==='function')clearInterval(fadeTimer);sleepDeadline=0;fadeLevel=1;window.ThingsSanctuary?.fadeAmbient?.(1);window.ThingsListening?.stateChanged();q('narrator-play').textContent='▶ Read aloud';passages().forEach(n=>n.classList.remove('speaking'));if(session)scheduleSave(); }
+  function clearSpeech(cancelGeneration=true) { clearVoiceStartWatchdog();captureListening();if(piperSession)piperSession.scheduler.cancel();speechEpoch++; speechController?.abort();speechController=null;window.speechSynthesis?.cancel();window.ThingsBookAndroid?.stopSpeech?.();if(cancelGeneration){discardPrepared();personalBridge()?.stopSpeech(!!session?.disposing);}if(audio){audio.onended=null;audio.onerror=null;audio.ontimeupdate=null;audio.onloadedmetadata=null;audio.ondurationchange=null;audio.onplaying=null;audio.onwaiting=null;audio.onstalled=null;audio.pause();audio.removeAttribute('src');audio.load();audio=null;}releaseAudioUrl(audioUrl);audioUrl=null;utterance=null; }
+  function stop() { if(playing&&session&&!session.disposing)say('Narration stopped. Your place is saved.');q('reader-dialog').dataset.narration='stopped';window.ThingsSanctuary?.narrationStopped();selectionNarration=null;window.ThingsOCR?.cancel();clearSpeech();piperSession=null;playing=false;paused=false;clearTimeout(sleepTimer);if(typeof clearInterval==='function')clearInterval(fadeTimer);sleepDeadline=0;fadeLevel=1;window.ThingsSanctuary?.fadeAmbient?.(1);window.ThingsListening?.stateChanged();q('narrator-play').textContent='▶ Read aloud';passages().forEach(n=>n.classList.remove('speaking'));if(session)scheduleSave(); }
   async function nextPassage(expected) {
     if(sleepDeadline&&Date.now()>=sleepDeadline&&playing){stop();window.ThingsSanctuary?.sleepFinished?.();say('Sleep timer finished. Your place is saved.');return;}
     if(!session||!playing||paused||expected!==speechEpoch||completedSpeechEpoch===expected)return;completedSpeechEpoch=expected;
     const chunks=narrationChunks(selectionNarration||passages()[session.paragraph]?.textContent||'');
-    if((session.narrationChunk||0)+1<chunks.length){await speakCurrent((session.narrationChunk||0)+1);return;}
+    // The free voice reads its own pipeline chunks, not the narration chunks above.
+    const total=piperActive()?piperSession.chunks.length:chunks.length;
+    if((session.narrationChunk||0)+1<total){await speakCurrent((session.narrationChunk||0)+1);return;}
     if(selectionNarration){stop();say('Selected text finished.');return;}
     const count=passages().length;if(session.paragraph+1<count){clearSpeech(false);session.paragraph++;await speakCurrent();return;}
     if(q('narrator-scope').value==='chapter'){stop();say('This chapter is finished. Choose Whole book to continue automatically.');return;}
@@ -475,6 +489,73 @@ const ThingsReader = (() => {
         const response=await fetch('/speech/generate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({voice:selected.slice(7),text:spokenText(text)}),signal:speechController.signal});
         if(!response.ok)throw new Error('The local custom voice engine is unavailable. Choose an installed device voice or start the voice pack.');
         blob=await response.blob();}if(myEpoch!==speechEpoch||!playing||paused){releaseAudioUrl(sourceUrl);return;}audioUrl=sourceUrl||(blob?URL.createObjectURL(blob):null);audio=new Audio(audioUrl);audio.playbackRate=rate;observeAudio(myEpoch,resumeSeconds,node,text);audio.onended=()=>nextPassage(myEpoch).catch(e=>{stop();say(e.message);});audio.onerror=()=>{if(myEpoch===speechEpoch&&playing){stop();say('The generated audio could not be played.');}};await playAudio();if(myEpoch===speechEpoch&&playing){say('Reading in your personal voice.');prepareNextNarration(selected).catch(()=>{});}
+      }else if(selected.startsWith('piper:')){
+        // The free offline voice: clean the passage, split it into sentences with
+        // exact offsets, group them into synthesis chunks, and play them through
+        // the synthesise-ahead scheduler with a disk cache, resuming from the
+        // saved reading position. A missing Piper install fails visibly on first
+        // use (install instructions), never silently.
+        if(typeof ThingsReadAloudPiper==='undefined'||typeof ThingsReadAloudScheduler==='undefined'||typeof ThingsReadAloudCache==='undefined'||typeof ThingsReadAloudChunker==='undefined'||typeof ThingsReadAloudCleaner==='undefined'||typeof ThingsReadAloudPosition==='undefined')throw new Error('The free offline voice engine did not load. Install the latest AnF Books update.');
+        const passageText=selectionNarration||node.textContent;
+        const cleaned=ThingsReadAloudCleaner.cleanText(passageText);
+        const cleanText=cleaned.text;
+        if(!cleanText.trim()){await nextPassage(myEpoch);return;}
+        const sentences=ReaderCore.sentenceSplit(cleanText);
+        const sentenceOffsets=chunkOffsets(cleanText,sentences);
+        const pipelineChunks=ThingsReadAloudChunker.groupSentences(sentences.map((sentence,i)=>({text:sentence,offset:sentenceOffsets[i]})));
+        if(!pipelineChunks.length){await nextPassage(myEpoch);return;}
+        const engineId='piper:'+ThingsReadAloudPiper.DEFAULT_VOICE_ID;
+        // Rebuild the pipeline when the passage, voice or book changed; otherwise
+        // keep the scheduler, cache and engine so lookahead survives chunk turns.
+        const same=piperSession&&piperSession.session===session&&piperSession.location===session.location&&piperSession.paragraph===session.paragraph&&piperSession.voiceId===engineId&&piperSession.cleanText===cleanText;
+        if(!same){
+          const fileStore={get:key=>window.ThingsBookDesktop.readaloudCacheGet(key),put:(key,audio)=>window.ThingsBookDesktop.readaloudCachePut(key,audio),delete:key=>window.ThingsBookDesktop.readaloudCacheDelete(key),keys:()=>window.ThingsBookDesktop.readaloudCacheKeys()};
+          const cache=ThingsReadAloudCache.createCache(fileStore);
+          // The store writes the checkpoint into session.progress.listening; the
+          // reader's scheduleSave flow persists it. set() must not call
+          // scheduleSave() itself: scheduleSave runs progress(), which calls
+          // captureListening(), which would save again — unbounded recursion.
+          const positionStore=ThingsReadAloudPosition.createPositionStore({get:()=>session?.progress.listening??null,set:value=>{if(session)session.progress.listening=value;}},window.ListeningCore);
+          const engine=ThingsReadAloudPiper.createPiperEngine({bridge:window.ThingsBookDesktop,voiceId:ThingsReadAloudPiper.DEFAULT_VOICE_ID});
+          piperSession={session,location:session.location,paragraph:session.paragraph,voiceId:engine.id,cleanText,chunks:pipelineChunks,engine,cache,scheduler:ThingsReadAloudScheduler.createScheduler({engine,cache,lookahead:2,onError:e=>say(e.message),onReady:()=>{}}),positionStore,index:0};
+        }
+        let index;
+        if(same){
+          // A continuation asks for the chunk after the one playing; any other
+          // entry (speed change, voice re-select) restarts the chunk playing.
+          index=chunkIndex===piperSession.index+1?chunkIndex:piperSession.index;
+        }else{
+          const resumed=piperSession.positionStore.load({location:session.location,paragraph:session.paragraph},cleanText,pipelineChunks);
+          if(resumed.valid)index=resumed.chunk;
+          else if(chunkIndex>0&&!selectionNarration){
+            // Reading from the screen being looked at: map the narration chunk
+            // the caller asked for to the pipeline chunk holding its first
+            // words. The offsets are in cleaned-text coordinates, so this is
+            // exact when nothing was stripped and best-effort otherwise.
+            const at=offsets[chunkIndex];
+            let found=null;
+            if(typeof at==='number')for(let i=0;i<pipelineChunks.length;i++){const c=pipelineChunks[i];if(at>=c.charOffset&&at<c.charOffset+c.charLength){found=i;break;}}
+            index=found??0;
+          }else index=0;
+        }
+        index=Math.max(0,Math.min(index,pipelineChunks.length-1));
+        piperSession.index=index;
+        session.narrationChunk=index;session.narrationChar=0;
+        const chunkText=pipelineChunks[index].text;
+        setPassage(session.paragraph,pipelineChunks[index].charOffset);
+        const stripped=ThingsReadAloudCleaner.summarizeStripped(cleaned.stripped);
+        say(stripped?`Preparing the free offline voice… ${stripped}`:'Preparing the free offline voice…');
+        piperSession.scheduler.setChunks(pipelineChunks,piperSession.engine.id);
+        piperSession.scheduler.prepare(index);
+        const bytes=await piperSession.scheduler.get(index);
+        if(myEpoch!==speechEpoch||!playing)return;
+        audioUrl=URL.createObjectURL(new Blob([bytes],{type:'audio/wav'}));
+        audio=new Audio(audioUrl);audio.playbackRate=rate;
+        observeAudio(myEpoch,0,node,chunkText);
+        audio.onended=()=>nextPassage(myEpoch).catch(e=>{stop();say(e.message);});
+        audio.onerror=()=>{if(myEpoch===speechEpoch&&playing){stop();say('The generated narration could not play.');}};
+        await playAudio();
+        if(myEpoch===speechEpoch&&playing)say('Reading with the free offline voice.');
       }else if(selected.startsWith('android:')){
         volumeChanged();if(!window.ThingsBookAndroid.speak(text,selected.slice(8),rate,String(myEpoch)))throw new Error('Android narration is not ready. Install an offline voice in your device speech settings.');say('Reading aloud with your offline Android voice.');
       }else{
