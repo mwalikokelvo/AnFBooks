@@ -2347,6 +2347,29 @@ function readingTimeThisWeek(nowMs = Date.now()) {
 }
 window.readingTimeThisWeek = readingTimeThisWeek;
 
+// "How long have I read this month?" in one sentence: the banked time
+// for every day of the current local calendar month, plus the live
+// session's unbanked time. The month companion to readingTimeThisWeek,
+// on the same rule with the month boundary in place of the week boundary
+// (monthStart() is the month idiom pagesReadThisMonth uses — the 1st of
+// the current month, local midnight, so daylight-saving shifts cannot
+// move the boundary). A month with no banked time and no live session
+// says so honestly instead of reporting zero minutes.
+function readingTimeThisMonth(nowMs = Date.now()) {
+  const dayKey = ts => { const d = new Date(ts); return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`; };
+  const monthStart = () => { const d = new Date(nowMs); d.setDate(1); d.setHours(0, 0, 0, 0); return d.getTime(); };
+  const today = new Date(nowMs); today.setHours(0, 0, 0, 0);
+  let total = unbankedReadingMs(nowMs);
+  const cursor = new Date(monthStart());
+  while (cursor.getTime() <= today.getTime()) {
+    total += readingTimeByDay[dayKey(cursor.getTime())] || 0;
+    cursor.setDate(cursor.getDate() + 1);
+  }
+  if (!total) return 'You have not read yet this month.';
+  return `You have read for ${formatReadingTime(total)} this month.`;
+}
+window.readingTimeThisMonth = readingTimeThisMonth;
+
 // Mark a book as finished by voice. From Grok.
 function markAsFinished(query) {
   const q = String(query || '').trim();

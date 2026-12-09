@@ -1,15 +1,16 @@
-// Tests for window.readingTimeToday / window.readingTimeThisWeek ("how
-// long have I read today / this week?"): session time is banked into a
-// per-day log when a session segment ends (pause, end, or switching to
-// another book), persisted in the vault settings record and restored on
-// unlock; the live session's unbanked time counts toward the answers so
-// they are right mid-session. Node only.
+// Tests for window.readingTimeToday / window.readingTimeThisWeek /
+// window.readingTimeThisMonth ("how long have I read today / this week /
+// this month?"): session time is banked into a per-day log when a session
+// segment ends (pause, end, or switching to another book), persisted in
+// the vault settings record and restored on unlock; the live session's
+// unbanked time counts toward the answers so they are right mid-session.
+// Node only.
 'use strict';
 const fs = require('node:fs'), path = require('node:path'), vm = require('node:vm');
 const assert = require('node:assert/strict');
 
 const source = fs.readFileSync(path.join(__dirname, '../../outputs/ThingsBook/app.js'), 'utf8').replace(/\r\n/g, '\n');
-for (const name of ['readingTimeToday', 'readingTimeThisWeek']) {
+for (const name of ['readingTimeToday', 'readingTimeThisWeek', 'readingTimeThisMonth']) {
   assert(source.includes(`window.${name} = ${name};`), `${name} is exported to window`);
 }
 // Wiring: every way a session segment ends banks its time, and the log
@@ -62,6 +63,7 @@ const dayMs = 24 * 60 * min;
 let t = makeRunner(library());
 assert.equal(t.call(`readingTimeToday(${wedNoon})`), 'You have not read yet today.');
 assert.equal(t.call(`readingTimeThisWeek(${wedNoon})`), 'You have not read yet this week.');
+assert.equal(t.call(`readingTimeThisMonth(${wedNoon})`), 'You have not read yet this month.');
 assert.deepEqual(t.saved, []);
 
 // The live session counts toward today before anything is banked.
@@ -69,6 +71,7 @@ t = makeRunner(library());
 assert.equal(t.call(`startReadingSession("dune", ${wedNoon})`), 'Reading session started for Dune by Frank Herbert.');
 assert.equal(t.call(`readingTimeToday(${wedNoon + 25 * min})`), 'You have read for 25 minutes today.');
 assert.equal(t.call(`readingTimeThisWeek(${wedNoon + 25 * min})`), 'You have read for 25 minutes this week.');
+assert.equal(t.call(`readingTimeThisMonth(${wedNoon + 25 * min})`), 'You have read for 25 minutes this month.');
 assert.deepEqual(t.saved.filter(s => s.readingTimeByDay), [], 'no time is banked while the session is still running');
 
 // Pausing banks the segment; resuming and ending banks only the rest.
@@ -111,7 +114,20 @@ t.context.config = {readingTimeByDay: {
 }};
 t.call('restoreVoiceSettings()');
 assert.equal(t.call(`readingTimeThisWeek(${wedNoon})`), 'You have read for 1 hour 30 minutes this week.');
+assert.equal(t.call(`readingTimeThisMonth(${wedNoon})`), 'You have read for 1 hour 30 minutes this month.');
 assert.equal(t.call(`readingTimeToday(${wedNoon})`), 'You have not read yet today.');
+
+// This month sums the 1st–today from the log; last month is left out.
+t = makeRunner(library());
+const firstOfMonth = new Date(wedNoon); firstOfMonth.setDate(1); firstOfMonth.setHours(0, 0, 0, 0);
+t.context.config = {readingTimeByDay: {
+  [dayKey(firstOfMonth.getTime())]: 45 * min,
+  [dayKey(wedNoon)]: 20 * min,
+  [dayKey(firstOfMonth.getTime() - dayMs)]: 120 * min,
+}};
+t.call('restoreVoiceSettings()');
+assert.equal(t.call(`readingTimeThisMonth(${wedNoon})`), 'You have read for 1 hour 5 minutes this month.');
+assert.equal(t.call(`readingTimeThisWeek(${wedNoon})`), 'You have read for 20 minutes this week.');
 
 // Restore: a paused session's banked time is remembered, so its
 // already-counted minutes are not counted again; only the unbanked
@@ -142,5 +158,6 @@ t.context.config = {readingTimeByDay: {
 t.call('restoreVoiceSettings()');
 assert.equal(t.call(`readingTimeToday(${wedNoon})`), 'You have read for 10 minutes today.');
 assert.equal(t.call(`readingTimeThisWeek(${wedNoon})`), 'You have read for 10 minutes this week.');
+assert.equal(t.call(`readingTimeThisMonth(${wedNoon})`), 'You have read for 10 minutes this month.');
 
 console.log('library reading-time-today checks passed.');
