@@ -407,7 +407,12 @@ const ThingsReader = (() => {
       // wait for it briefly, so a fast click does not fail with a false "no voice" error;
       // when voices are already known, let the fresh list arrive behind the click, keeping
       // the voice chosen when the refresh started if the current one is not in it.
-      if(!voiceOptions.some(v=>v.id!=='unavailable')){
+      // Piper alone does not count as "known": a saved system voice that has not loaded
+      // yet must get its brief wait, or the click would start with Piper and persist
+      // the switch away from the saved voice.
+      const selectedKnown=!!selected&&selected!=='unavailable'&&voiceOptions.some(v=>v.id===selected);
+      const systemKnown=voiceOptions.some(v=>!v.id.startsWith('piper:')&&v.id!=='unavailable');
+      if(!selectedKnown&&!systemKnown){
         const voices=await withTimeout(window.ThingsBookDesktop.voices(),DESKTOP_VOICE_TIMEOUT_MS,[]);if(!fresh())return;voiceOptions=withPiperVoice(voices.map(v=>({id:'windows:'+v.id,label:v.name})));
       }else window.ThingsBookDesktop.voices().then(voices=>{if(!fresh())return;const system=voices.map(v=>({id:'windows:'+v.id,label:v.name}));const chosen=q('narrator-voice').value;voiceOptions=withPiperVoice(system);populate(system.some(v=>v.id===chosen)?chosen:(system.some(v=>v.id===selected)?selected:chosen));}).catch(()=>{});
     }else if(window.ThingsAndroidNeural){
@@ -509,6 +514,9 @@ const ThingsReader = (() => {
         // keep the scheduler, cache and engine so lookahead survives chunk turns.
         const same=piperSession&&piperSession.session===session&&piperSession.location===session.location&&piperSession.paragraph===session.paragraph&&piperSession.voiceId===engineId&&piperSession.cleanText===cleanText;
         if(!same){
+          // The cache IPC must be there, like the voice itself: a partial bridge
+          // must fail with a plain message, never a raw TypeError.
+          if(typeof window.ThingsBookDesktop.readaloudCacheGet!=='function'||typeof window.ThingsBookDesktop.readaloudCachePut!=='function'||typeof window.ThingsBookDesktop.readaloudCacheDelete!=='function'||typeof window.ThingsBookDesktop.readaloudCacheKeys!=='function')throw new Error('The free offline voice cache is not available. Install the latest AnF Books update.');
           const fileStore={get:key=>window.ThingsBookDesktop.readaloudCacheGet(key),put:(key,audio)=>window.ThingsBookDesktop.readaloudCachePut(key,audio),delete:key=>window.ThingsBookDesktop.readaloudCacheDelete(key),keys:()=>window.ThingsBookDesktop.readaloudCacheKeys()};
           const cache=ThingsReadAloudCache.createCache(fileStore);
           // The store writes the checkpoint into session.progress.listening; the

@@ -10,10 +10,13 @@
 //
 // The store is injected and synchronous — {get(), set(checkpoint|null)} —
 // because the reader already saves asynchronously: in the app the store
-// writes into session.progress.listening and calls scheduleSave(), which
-// persists it with the book. Tests use a plain object store. The reader
-// calls save() on every chunk boundary, on pause, and when the book closes;
-// that is what makes the position survive a crash or a restart.
+// writes into session.progress.listening and the reader's scheduleSave()
+// flow persists it with the book. set() must not call scheduleSave()
+// itself: scheduleSave runs progress(), which calls captureListening(),
+// which would save again — unbounded recursion. Tests use a plain object
+// store. The reader calls save() on every chunk boundary, on pause, and
+// when the book closes; that is what makes the position survive a crash
+// or a restart.
 //
 // A checkpoint is only trusted when its fingerprint still matches the
 // passage text: if the text changed (a new edition, a re-recognised page),
