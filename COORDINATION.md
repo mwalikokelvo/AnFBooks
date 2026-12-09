@@ -25,16 +25,10 @@ Repo: personal reading and listening app (Electron). The product inside it is
 ThingsBook. Personal use only — never prepare it for an app store. Reading stats
 are by tag; the app has no genre field.
 
-## Proposed — awaiting Kelvin's approval (not queued yet)
-
-- (Dot's first batch, proposed Dec 9, 2026) Let ThingsBook use locally supplied
-  Spanish and Kiswahili OCR language packs, starting on Windows. No automatic
-  downloads or bundled models. (OCRmyPDF language-pack approach.)
-
 ## Queued
 
-- Rebuild read-aloud the ElevenReader way (after the reliability fix below lands):
-  sentence-chunk synthesize-ahead with audio cached per text + voice; a durable
+- Rebuild read-aloud the ElevenReader way (reliability fix landed as #84; round 1
+  in flight as #85): sentence-chunk synthesize-ahead with audio cached per text + voice; a durable
   reading position that never gets lost; clean the text before synthesis and show
   what was stripped. Default engine free/offline (Piper or Kokoro); ElevenLabs
   voices only as an optional bring-your-own-key — they cost roughly $24–48 per
@@ -45,12 +39,12 @@ are by tag; the app has no genre field.
 
 ## In flight
 
-- Read-aloud reliability fix — diagnosed Dec 9: clicking read aloud dies inside
-  `refreshVoices()` (voice enumeration can stall up to 90 seconds; no try/catch,
-  so a failure means total silence, no message), and the first word waits on full
-  preparation. Fix scoped to `reader.js` + tests
-  (branch `kevo/read-aloud-fast-reliable`). Status: diagnosed; awaiting Kelvin's
-  go-ahead to build, test, and open the PR.
+- PR #83 — Recognize scanned Windows PDF pages with local Spanish or Kiswahili
+  models (branch `codex/offline-ocr-languages`, dot/Codex lane). The dot's first
+  batch, approved by Kelvin Dec 9, 2026. Open Dec 9, 2026.
+- PR #85 — Free read-aloud engine, round 1: pipeline core (chunker, cleaner,
+  cache, position, scheduler, Piper adapter)
+  (branch `kevo/free-readaloud-engine`). Open Dec 9, 2026.
 - Screenshot-block removal — `MainActivity.java` sets `FLAG_SECURE`, blocking
   screenshots and screen recordings. Fix underway Dec 9
   (branch `kevo/allow-screenshots`; PR not yet open). Note: it takes effect only
@@ -58,7 +52,8 @@ are by tag; the app has no genre field.
 
 ## Done recently
 
-- All 23 audit families landed (PRs through #81, Dec 9).
+- #84 merged Dec 9 — Read aloud: never fail silently when the voice list stalls.
+- All 23 audit families landed (PRs through #84, Dec 9).
 - v1.17.0 published Dec 7 — Android APK + Windows EXE.
 - Voice suite 99 passed / 0 failed.
 
