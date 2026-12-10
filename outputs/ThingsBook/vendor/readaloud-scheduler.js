@@ -12,6 +12,16 @@
 // (work/thingsbook-desktop/piper-engine.cjs, via the desktop bridge) is the
 // default; the reader's existing voices can be wrapped the same way later.
 //
+// A chunk may carry its own voiceId (character voices, round 4): the cache
+// is then keyed by that voice, and the engine comes from engineFor, a
+// function from voice id to engine — without it, a chunk naming another
+// voice is a plain error, never silently read in the wrong voice. An engine
+// may throw an error carrying fallbackVoiceId (a character voice whose model
+// file is not installed): the chunk is then synthesised with the fallback
+// voice and cached under the fallback voice, so the cache never holds one
+// voice's audio under another voice's key, and the onVoiceFallback callback
+// lets the reader say so once.
+//
 // Synthesis runs one chunk at a time, in order: Piper is CPU-bound, so
 // parallel synthesis would thrash and slow the chunk that is playing. A
 // chunk that fails is reported through onError with a plain message and
@@ -38,6 +48,8 @@ const ThingsReadAloudScheduler = (() => {
     const timeoutMs = Math.max(1000, (options && Number(options.synthesizeTimeoutMs)) || DEFAULT_TIMEOUT_MS);
     const onError = (options && options.onError) || (() => {});
     const onReady = (options && options.onReady) || (() => {});
+    const engineFor = (options && typeof options.engineFor === 'function') ? options.engineFor : null;
+    const onVoiceFallback = (options && typeof options.onVoiceFallback === 'function') ? options.onVoiceFallback : null;
     let chunks = [];
     let voiceId = engine.id;
     let cancelled = false;
@@ -60,26 +72,55 @@ const ThingsReadAloudScheduler = (() => {
       if (item.status === 'ready' || item.status === 'preparing') return item.promise;
       const chunk = chunks[index];
       if (!chunk) return Promise.reject(new Error('There is no passage chunk ' + index + ' to read.'));
+      const chunkVoiceId = (chunk && typeof chunk.voiceId === 'string' && chunk.voiceId) || voiceId;
+      const chunkEngine = (engineFor && engineFor(chunkVoiceId)) || engine;
+      if (chunkVoiceId !== voiceId && !engineFor) return Promise.reject(new Error('The narration scheduler needs a voice engine for ' + chunkVoiceId + '.'));
       item.status = 'preparing';
       item.promise = (async () => {
-        const cached = await cache.get(voiceId, chunk.text);
+        let effectiveVoiceId = chunkVoiceId;
+        let effectiveEngine = chunkEngine;
+        const cached = await cache.get(effectiveVoiceId, chunk.text);
         if (cancelled) throw new Error('Narration was stopped.');
         if (cached) { item.audio = cached; item.status = 'ready'; onReady(index); return cached; }
         let audio;
         try {
           item.attempts = (item.attempts || 0) + 1;
-          audio = await withTimeout(engine.synthesize(chunk.text), 'The free voice took too long on this passage. Try again, or choose another voice.');
+          audio = await withTimeout(effectiveEngine.synthesize(chunk.text), 'The free voice took too long on this passage. Try again, or choose another voice.');
         } catch (error) {
-          if (cancelled) throw new Error('Narration was stopped.');
-          item.status = 'failed';
-          item.error = error && error.message ? error.message : 'The free voice could not read this passage.';
-          onError({index, message: item.error});
-          throw new Error(item.error);
+          // A voice whose model file is not installed names its fallback:
+          // try that voice instead, cached under the fallback voice, and
+          // tell the reader once — the passage still reads, and the cache
+          // stays honest about whose audio it holds.
+          const fallbackVoiceId = error && typeof error.fallbackVoiceId === 'string' ? error.fallbackVoiceId : null;
+          if (fallbackVoiceId && fallbackVoiceId !== effectiveVoiceId) {
+            try { if (onVoiceFallback) onVoiceFallback({index, voiceId: effectiveVoiceId, fallbackVoiceId}); } catch { /* a reporting failure never stops playback */ }
+            const fallbackEngine = (engineFor && engineFor(fallbackVoiceId)) || engine;
+            const fallbackCached = await cache.get(fallbackVoiceId, chunk.text);
+            if (cancelled) throw new Error('Narration was stopped.');
+            if (fallbackCached) { item.audio = fallbackCached; item.status = 'ready'; onReady(index); return fallbackCached; }
+            try {
+              item.attempts = (item.attempts || 0) + 1;
+              audio = await withTimeout(fallbackEngine.synthesize(chunk.text), 'The free voice took too long on this passage. Try again, or choose another voice.');
+              effectiveVoiceId = fallbackVoiceId;
+            } catch (fallbackError) {
+              if (cancelled) throw new Error('Narration was stopped.');
+              item.status = 'failed';
+              item.error = fallbackError && fallbackError.message ? fallbackError.message : 'The free voice could not read this passage.';
+              onError({index, message: item.error});
+              throw new Error(item.error);
+            }
+          } else {
+            if (cancelled) throw new Error('Narration was stopped.');
+            item.status = 'failed';
+            item.error = error && error.message ? error.message : 'The free voice could not read this passage.';
+            onError({index, message: item.error});
+            throw new Error(item.error);
+          }
         }
         if (cancelled) throw new Error('Narration was stopped.');
         item.audio = audio;
         item.status = 'ready';
-        try { await cache.put(voiceId, chunk.text, audio); } catch { /* a cache failure never stops playback */ }
+        try { await cache.put(effectiveVoiceId, chunk.text, audio); } catch { /* a cache failure never stops playback */ }
         onReady(index);
         return audio;
       })();
