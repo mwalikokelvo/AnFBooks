@@ -4,7 +4,9 @@
 // read; stopping clears the "Reading…" status; a blank PDF page is called blank and whole-book
 // narration goes past it. A desktop voice list that never answers, or fails outright, never leaves
 // the click silent; a slow-but-finite list does not fail a fast click; a device voice that
-// never starts says so. Skips without Playwright.
+// never starts says so. Round 2: the free voice highlights the word being spoken,
+// speed runs 0.25x–4x without re-synthesis, the sleep timer arms, and a bookmark
+// made while reading keeps the spoken spot. Skips without Playwright.
 'use strict';
 let chromium; try { ({chromium} = require('playwright')); } catch { console.log('SKIP: Playwright is not installed.'); process.exit(0); }
 const fs = require('node:fs'), os = require('node:os'), path = require('node:path');
@@ -208,10 +210,10 @@ async function main() {
   // The free offline voice (Piper) reads through the pipeline: sentences are grouped
   // into chunks, the next chunks are prepared ahead into the disk cache, and the
   // reading position resumes from the saved checkpoint.
-  const installPiperDesktop = mode => page.evaluate((impl) => {
+  const installPiperDesktop = (mode, samples = 2205) => page.evaluate(([impl, samples]) => {
     window.__piperCalls = [];
     window.__piperCache = new Map();
-    const wav = (() => { const samples = 2205, buf = new ArrayBuffer(44 + samples * 2), v = new DataView(buf);
+    const wav = (() => { const buf = new ArrayBuffer(44 + samples * 2), v = new DataView(buf);
       const ws = (o, s) => { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
       ws(0, 'RIFF'); v.setUint32(4, 36 + samples * 2, true); ws(8, 'WAVE'); ws(12, 'fmt ');
       v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
@@ -229,7 +231,7 @@ async function main() {
     };
     if (impl !== 'absent') desktop.piperSynthesize = (text, voiceId) => { window.__piperCalls.push({text, voiceId}); return impl === 'reject' ? Promise.reject(new Error('The free Piper voice is not installed yet. Download Piper and the voice files, then put them in the Piper folder.')) : Promise.resolve(wav); };
     window.ThingsBookDesktop = desktop;
-  }, mode);
+  }, [mode, samples]);
   // The pipeline chunks for one passage, computed with the same modules the reader uses.
   const pipelineChunks = i => page.evaluate((index) => {
     const text = document.querySelectorAll('#reader-content .reader-passage')[index].textContent;
@@ -317,6 +319,72 @@ async function main() {
   await until(page, () => window.__piperCalls.length >= 1, null, 15000);
   assert.equal(await page.evaluate(() => window.__piperCalls[0].text), resumeChunks[0], 'a stale checkpoint restarts at the top');
   report.push('a stale Piper checkpoint restarts at the top');
+  await page.evaluate(() => { ThingsReader.stop(); delete window.ThingsBookDesktop; });
+  await page.evaluate(() => closeReader());
+
+  // Round 2 — the listening experience, on the same free voice: the word being
+  // spoken is highlighted and kept in view, speed runs 0.25x–4x, the sleep
+  // timer arms, and a bookmark made while reading keeps the spoken spot.
+  // A one-second fake clip, so the checks below can watch playback in progress
+  // instead of racing a 0.1-second one.
+  await page.reload();
+  await page.waitForFunction(() => typeof db !== 'undefined' && !!db, null, {timeout:20000});
+  await page.evaluate(() => { $('password').value = $('confirm-password').value = 'Narration test password 1'; return unlock({preventDefault(){}}); });
+  await page.waitForFunction(() => !!key);
+  await until(page, () => books.length === 2);
+  await installPiperDesktop('ok', 22050);
+  await open(epub);
+  await page.evaluate(() => ThingsReader.context().location === 0 ? null : ThingsReader.jump(0, 0));
+  const r2Chunks = await pipelineChunks(1);
+  assert(r2Chunks.length >= 3, `the first long paragraph groups into several chunks (${r2Chunks.length})`);
+  await startPiper();
+  await until(page, () => ThingsReader.isSpeaking(), null, 15000);
+  // The highlight box is visible, over the passage being read, and it hides on stop.
+  const box = await until(page, () => { const el = document.querySelector('#reader-word-highlight'); return el && getComputedStyle(el).display === 'block' ? el.getBoundingClientRect().toJSON() : null; }, null, 15000);
+  assert(box.width > 0 && box.height > 0, 'the word highlight has a size');
+  const speaking = await page.evaluate(() => document.querySelector('#reader-content .reader-passage.speaking').getBoundingClientRect().toJSON());
+  assert(box.left >= speaking.left - 2 && box.right <= speaking.right + 2 && box.top >= speaking.top - 2 && box.bottom <= speaking.bottom + 2, 'the word highlight sits inside the passage being read');
+  report.push('the free voice highlights the word being spoken, inside the passage being read');
+  await page.evaluate(() => ThingsReader.stop());
+  assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('#reader-word-highlight')).display), 'none', 'the word highlight hides on stop');
+  report.push('the word highlight hides when narration stops');
+  // Speed: the full 0.25x–4x range is offered, and changing it mid-reading
+  // keeps reading without re-synthesising a chunk that was already made.
+  await startPiper();
+  await until(page, () => ThingsReader.isSpeaking(), null, 15000);
+  const speeds = await page.evaluate(() => [...$('narrator-speed').options].map(o => o.value));
+  assert(speeds.includes('0.25') && speeds.includes('4'), 'the speed range runs 0.25x–4x');
+  await page.evaluate(() => { $('narrator-speed').value = '4'; $('narrator-speed').onchange(); });
+  await new Promise(r => setTimeout(r, 1500));
+  assert.equal(await page.evaluate(() => ThingsReader.isSpeaking()), true, 'reading carries on after a speed change');
+  const playedTexts = await page.evaluate(() => window.__piperCalls.map(c => c.text));
+  assert.equal(new Set(playedTexts).size, playedTexts.length, 'a speed change needs no re-synthesis');
+  report.push('playback speed runs 0.25x–4x and changes mid-reading without re-synthesis');
+  // Sleep: arming the timer sets a deadline about five minutes out, and Off clears it.
+  const now = Date.now();
+  await page.evaluate(() => { $('narrator-sleep').value = '5'; $('narrator-sleep').onchange(); });
+  const state = await page.evaluate(() => ThingsReader.narrationState());
+  assert(state.sleepDeadline > now + 4 * 60 * 1000 && state.sleepDeadline < now + 6 * 60 * 1000, 'the sleep timer arms about five minutes out');
+  await page.evaluate(() => { $('narrator-sleep').value = '0'; $('narrator-sleep').onchange(); });
+  assert.equal(await page.evaluate(() => ThingsReader.narrationState().sleepDeadline), 0, 'Off clears the sleep timer');
+  const sleeps = await page.evaluate(() => [...$('narrator-sleep').options].map(o => o.value));
+  assert(sleeps.includes('90') && sleeps.includes('120'), 'the sleep timer offers 90 and 120 minutes');
+  report.push('the sleep timer arms a deadline and Off clears it');
+  // Bookmarks: one made while reading keeps the spoken chunk, and jumping to
+  // it resumes from there instead of from where reading stopped.
+  await page.evaluate(() => $('reader-bookmark').click());
+  const mark = await page.evaluate(() => ThingsReader.context().bookmarks.at(-1));
+  assert.equal(typeof mark.chunk, 'number', 'a bookmark made while reading keeps its chunk');
+  assert.equal(typeof mark.character, 'number', 'a bookmark made while reading keeps its character');
+  await page.evaluate(() => ThingsReader.stop());
+  await page.evaluate(() => document.querySelector('.saved-note button.secondary').click());
+  await until(page, ([chunk]) => ThingsReader.context().progress.listening?.chunk === chunk, [mark.chunk], 15000);
+  const markChunks = await pipelineChunks(mark.paragraph);
+  await page.evaluate(() => { window.__piperCalls = []; window.__piperCache.clear(); });
+  await page.click('#narrator-play');
+  await until(page, () => window.__piperCalls.length >= 1, null, 15000);
+  assert.equal(await page.evaluate(() => window.__piperCalls[0].text), markChunks[mark.chunk], 'pressing play after a bookmark jump resumes at the bookmarked chunk');
+  report.push('a bookmark made while reading keeps the spoken spot, and jumping to it resumes there');
   await page.evaluate(() => { ThingsReader.stop(); delete window.ThingsBookDesktop; });
   await page.evaluate(() => closeReader());
 

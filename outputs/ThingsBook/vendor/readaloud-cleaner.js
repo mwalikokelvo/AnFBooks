@@ -36,6 +36,56 @@ const ThingsReadAloudCleaner = (() => {
   // chapter heading itself appears once — so it is still stripped.
   const HEADER_LIKE = line => line.length <= 60 && (/^[A-Z0-9][A-Z0-9\s'’.,:&-]{2,}$/.test(line) || (/^[A-Z][a-z]+(?:\s+[A-Z][a-z]+){1,5}$/.test(line) && !/[.!?]$/.test(line)));
 
+  // Map each character of a cleaned line back to the character it came from
+  // in the original line. Cleaning only deletes characters, so the cleaned
+  // line is a subsequence of the original: walk both together and every
+  // cleaned character meets the original character it came from. align[j] is
+  // the original index of cleaned character j; align[cleaned.length] is the
+  // position just past the last kept character.
+  function alignLine(originalLine, cleanedLine) {
+    const align = new Array(cleanedLine.length + 1);
+    let i = 0;
+    for (let j = 0; j < cleanedLine.length; j++) {
+      while (i < originalLine.length && originalLine[i] !== cleanedLine[j]) i++;
+      align[j] = i < originalLine.length ? i : originalLine.length;
+      i++;
+    }
+    align[cleanedLine.length] = cleanedLine.length ? align[cleanedLine.length - 1] + 1 : 0;
+    return align;
+  }
+
+  // The offset map for one cleaned passage: toOriginal turns a cleaned-text
+  // offset (a chunk or word the voice is reading) into the offset of the
+  // same character in the displayed passage text; toCleaned goes the other
+  // way. Both clamp to the text, and an offset inside text cleaning removed
+  // lands on the nearest kept character — never in the middle of nothing.
+  function makeOffsetMap(keptLines, cleanLength, origLength) {
+    const lines = keptLines;
+    function toOriginal(cleanOffset) {
+      const at = Math.max(0, Math.min(Number(cleanOffset) || 0, cleanLength));
+      let found = null;
+      for (const line of lines) { if (line.cleanStart <= at) found = line; else break; }
+      if (!found) return 0;
+      const within = Math.min(at - found.cleanStart, found.cleanLength);
+      return found.origStart + found.align[within];
+    }
+    function toCleaned(origOffset) {
+      const at = Math.max(0, Math.min(Number(origOffset) || 0, origLength));
+      for (const line of lines) {
+        if (at < line.origStart) return line.cleanStart;
+        const end = line.origStart + line.origLength;
+        if (at <= end) {
+          const o = at - line.origStart;
+          let p = 0;
+          while (p < line.cleanLength && line.align[p] < o) p++;
+          return line.cleanStart + p;
+        }
+      }
+      return cleanLength;
+    }
+    return Object.freeze({toOriginal, toCleaned});
+  }
+
   function cleanText(input) {
     const original = String(input ?? '');
     const stripped = [];
@@ -49,9 +99,18 @@ const ThingsReadAloudCleaner = (() => {
     // Count identical lines first: a running header is only visible in repetition.
     const counts = new Map();
     for (const line of lines) { const key = line.trim(); if (key) counts.set(key, (counts.get(key) || 0) + 1); }
+    // Where each line starts in the normalised original, so a cleaned offset
+    // can be mapped back to the displayed text it came from.
+    const starts = [0];
+    for (let i = 0; i < lines.length; i++) starts.push(starts[i] + lines[i].length + 1);
+    const normalizedLength = starts[lines.length] - 1;
     const kept = [];
+    const keptLines = [];
     let dropped = 0;
-    for (const raw of lines) {
+    let cleanCursor = 0;
+    for (let li = 0; li < lines.length; li++) {
+      const raw = lines[li];
+      const lead = raw.length - raw.trimStart().length;
       const line = raw.trim();
       if (!line) continue;
       if ((PAGE_NUMBER.test(line) && !BARE_YEAR.test(line)) || PAGE_OF_TOTAL.test(line) || DASHED_NUMBER.test(line)) { note('page-number', line); dropped++; continue; }
@@ -65,9 +124,11 @@ const ThingsReadAloudCleaner = (() => {
       if (citations) { for (const cite of citations) note('citation', cite); cleaned = cleaned.replace(CITATION, '').replace(/\s{2,}/g, ' ').trim(); }
       if (!cleaned) { dropped++; continue; }
       kept.push(cleaned);
+      keptLines.push({origStart: starts[li] + lead, cleanStart: cleanCursor, align: alignLine(line, cleaned), cleanLength: cleaned.length, origLength: line.length});
+      cleanCursor += cleaned.length + 1;
     }
     const text = kept.join('\n');
-    return {text, stripped, dropped, kept: kept.length};
+    return {text, stripped, dropped, kept: kept.length, map: makeOffsetMap(keptLines, text.length, normalizedLength)};
   }
 
   // One plain line for the reader to show, e.g. "Skipped 2 page numbers, 1 web address".
