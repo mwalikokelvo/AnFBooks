@@ -85,6 +85,14 @@ are by tag; the app has no genre field.
   not take it. 28 tests still skip here (Electron runtime, Windows, live network): UNVERIFIED
   on this box.
 
+## Needs attention (Grok Gap Recovery, Dec 9, 2026)
+
+- 87 `grok/*` branches here have commits that never reached main (library voice answers:
+  progress, stats, streaks, search, resume, suggestions, styles). This run rebuilt one AnF feature
+  instead, so these were NOT checked feature by feature. UNVERIFIED which are already covered by the
+  23 landed audit families; the in-flight audit (`AUDIT-REPORT.md`) should list any still missing.
+  Do not merge the old branches; rebuild a missing feature from main in a later Gap Recovery run.
+
 ## Human-only — never delegate
 
 Releases; merging to main (Kevo only); workflow files; secrets, keys, and accounts;
