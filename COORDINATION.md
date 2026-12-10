@@ -67,6 +67,9 @@ are by tag; the app has no genre field.
 
 ## In flight
 
+- Browser tests fail instead of skip when Playwright is present but its Chromium is not
+  (`shelves-browser.cjs`, `library-tag-row-browser.cjs`; see Needs attention, Test Writer Dec 9) —
+  Grok (Bug Fix), Dec 10, 2026, on `integration/grok-kevo`.
 - PR #83 — Recognize scanned Windows PDF pages with local Spanish or Kiswahili
   models (branch `codex/offline-ocr-languages`, dot/Codex lane). The dot's first
   batch, approved by Kelvin Dec 9, 2026. Open Dec 9, 2026.
