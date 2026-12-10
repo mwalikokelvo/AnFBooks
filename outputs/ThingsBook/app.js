@@ -6,7 +6,7 @@ const DB_NAME = 'thingsbook-encrypted-v1', DB_VERSION = 4;
 const MAX_FILE = 100 * 1024 * 1024, MAX_PDF = 500 * 1024 * 1024;
 const isPdfFile = async file => { try { return new TextDecoder().decode(new Uint8Array(await file.slice(0,1024).arrayBuffer())).includes('%PDF-'); } catch { return false; } };
 const encoder = new TextEncoder(), decoder = new TextDecoder();
-let db, config, key, books = [], shelves = [], filter = 'all', view = 'shelf',libraryPage=0,libraryQuery='';
+let db, config, key, books = [], shelves = [], filter = 'all', tagFilter = '', view = 'shelf',libraryPage=0,libraryQuery='';
 let pendingBackup = null, activeBook = null, readerUrl = null, busy = false, idleTimer;
 let metadataQueue = Promise.resolve(), pendingLock = null;
 let storagePreview=0;
@@ -267,7 +267,7 @@ async function unlock(event) {
     }
     hasDeviceAccess = true;
     restoreVoiceSettings();
-    $('password').value = ''; $('confirm-password').value = ''; filter = 'all'; $('gate').hidden = true; $('app').hidden = false; render(); resetIdle();
+    $('password').value = ''; $('confirm-password').value = ''; filter = 'all'; tagFilter = ''; $('gate').hidden = true; $('app').hidden = false; render(); resetIdle();
     if (navigator.storage?.persist) navigator.storage.persist().catch(() => {});
   } catch (e) { key = null; $('gate-error').textContent = e?.name==='QuotaExceededError'?'Not enough app storage to finish saving. Your existing library is unchanged. Free space, then retry or cancel this restore.':e?.message || storageError(e); }
   finally { busy = false; $('unlock-button').disabled = false; }
@@ -765,8 +765,10 @@ window.listBooksByTag = listBooksByTag;
 // first seen), and a book carrying the same tag twice counts once. The
 // 'favorite' tag counts like any other: markFavorite persists favorites
 // as that tag, so it is a real tag in the library.
-function listTags() {
-  if (!books.length) return 'Your library is empty.';
+// Every distinct tag with its book count, most-used first: tags differing only by case are one tag
+// (shown with the casing first seen) and a book carrying a tag twice counts once. Shared by listTags
+// and the tag shortcut row above the library.
+function tagCounts() {
   const byTag = new Map();
   for (const b of books) {
     const seen = new Set();
@@ -776,13 +778,17 @@ function listTags() {
       const key = raw.toLowerCase();
       if (seen.has(key)) continue;
       seen.add(key);
-      const entry = byTag.get(key) || { name: raw, count: 0 };
+      const entry = byTag.get(key) || { key, name: raw, count: 0 };
       entry.count += 1;
       byTag.set(key, entry);
     }
   }
-  if (!byTag.size) return 'You have no tags yet.';
-  const ranked = [...byTag.values()].sort((a, b) => b.count - a.count || a.name.toLowerCase().localeCompare(b.name.toLowerCase()));
+  return [...byTag.values()].sort((a, b) => b.count - a.count || a.name.toLowerCase().localeCompare(b.name.toLowerCase()));
+}
+function listTags() {
+  if (!books.length) return 'Your library is empty.';
+  const ranked = tagCounts();
+  if (!ranked.length) return 'You have no tags yet.';
   const list = ranked.slice(0, 5).map(t => `${t.name} (${plural(t.count, 'book')})`).join(', ');
   return `Your tags: ${list}${ranked.length > 5 ? `; and ${ranked.length - 5} more` : ''}.`;
 }
@@ -2990,16 +2996,32 @@ function compareBooks(sortBy, a, b, keys) {
     default: return 0;
   }
 }
+// Tag shortcuts across the top of the library: one tap shows only the books with that tag (within the
+// current shelf view and search); tapping it again, or "All tags", clears it. Hidden when no book has a tag.
+function renderTagRow(tags) {
+  const row = $('tag-row'); row.replaceChildren(); row.hidden = !tags.length;
+  if (!tags.length) return;
+  const chip = (label, key, count) => {
+    const btn = el('button', `tag-chip${tagFilter === key ? ' active' : ''}`);
+    btn.type = 'button'; btn.setAttribute('aria-pressed', String(tagFilter === key)); btn.dataset.tag = key;
+    btn.append(document.createTextNode(label)); if (count !== undefined) btn.append(el('b', '', String(count)));
+    btn.onclick = () => { tagFilter = tagFilter === key ? '' : key; render(); };
+    row.append(btn);
+  };
+  chip('All tags', '');
+  for (const t of tags) chip(t.name, t.key, t.count);
+}
 function render() {
   clearTimeout(searchTimer);searchTimer=null;libraryNeedsRender=false;
-  const query = $('search').value.trim().toLowerCase();const signature=filter+'|'+query;if(signature!==libraryQuery){libraryPage=0;libraryQuery=signature;}
-  const found = books.filter(b => (filter === 'all' || (filter === 'reading' ? b.status === 'reading' : b.shelfId === filter)) && `${b.title} ${b.author} ${b.filename} ${b.notes || ''} ${b.format} ${b.series||''} ${(b.tags||[]).join(' ')}`.toLowerCase().includes(query));
+  const query = $('search').value.trim().toLowerCase();const tags = tagCounts(); if (tagFilter && !tags.some(t => t.key === tagFilter)) tagFilter = ''; const tagName = tags.find(t => t.key === tagFilter)?.name || ''; const signature=filter+'|'+tagFilter+'|'+query;if(signature!==libraryQuery){libraryPage=0;libraryQuery=signature;}
+  const found = books.filter(b => (filter === 'all' || (filter === 'reading' ? b.status === 'reading' : b.shelfId === filter)) && (!tagFilter || (b.tags || []).some(t => String(t).trim().toLowerCase() === tagFilter)) && `${b.title} ${b.author} ${b.filename} ${b.notes || ''} ${b.format} ${b.series||''} ${(b.tags||[]).join(' ')}`.toLowerCase().includes(query));
   const sortBy = $('sort').value, sortKeys = libraryShuffle(sortBy, found); found.sort((a,b) => compareBooks(sortBy, a, b, sortKeys) || (b.added || 0) - (a.added || 0));
   libraryPage=Math.max(0,Math.min(libraryPage,Math.ceil(found.length/60)-1));const visibleBooks=found.slice(libraryPage*60,(libraryPage+1)*60);window.ThingsSanctuary?.pages(found.length,libraryPage,next=>{libraryPage=next;render();});
   $('nav-count').textContent = books.length; $('total-books').textContent = books.length; $('total-shelves').textContent = shelves.length; $('total-reading').textContent = books.filter(b => b.status === 'reading').length; $('total-storage').textContent = size(books.reduce((n,b) => n + b.size + 16,0));
   const resume = lastBookInProgress(); const resumeHost = $('continue-reading'); resumeHost.replaceChildren(); resumeHost.hidden = !resume;
   if (resume) { const text = el('div'); text.append(el('strong','',resume.title),el('p','',`${Math.round(resume.progress?.percent || 0)}% read${readingLeft(resume)} · your next chapter is waiting`)); const button = el('button','primary','Continue reading →'); button.onclick = () => readBook(resume.id); resumeHost.append(text,button); }
-  const current = shelves.find(s => s.id === filter); $('location').textContent = current?.name || (filter === 'reading' ? 'Currently reading' : 'All books'); $('library-heading').textContent = current?.name || (filter === 'reading' ? 'Currently reading' : 'Your bookshelf'); $('result-count').textContent = books.length ? `${found.length} ${found.length === 1 ? 'book' : 'books'} · a little world of your own` : 'A collection that grows with you';
+  const current = shelves.find(s => s.id === filter); $('location').textContent = current?.name || (filter === 'reading' ? 'Currently reading' : 'All books'); $('library-heading').textContent = current?.name || (filter === 'reading' ? 'Currently reading' : 'Your bookshelf'); $('result-count').textContent = books.length ? `${found.length} ${found.length === 1 ? 'book' : 'books'}${tagName ? ` tagged ${tagName}` : ''} · a little world of your own` : 'A collection that grows with you';
+  renderTagRow(tags);
   $('all-books').classList.toggle('active',filter === 'all'); $('reading-filter').classList.toggle('active',filter === 'reading');
   $('shelf-nav').replaceChildren(); for (const shelf of shelves) { const btn = el('button',`nav-item ${filter === shelf.id ? 'active' : ''}`); btn.append(el('span','','▱'),document.createTextNode(shelf.name),el('b','',String(books.filter(b => b.shelfId === shelf.id).length))); btn.onclick = () => { filter = shelf.id; render(); }; $('shelf-nav').append(btn); }
   $('shelves').replaceChildren(); const groups = filter === 'reading' ? [{id:'reading',name:'One chapter at a time'}] : shelves.filter(s => !current || s.id === current.id);
