@@ -45,6 +45,10 @@ are by tag; the app has no genre field.
 
 ## In flight
 
+- Weekly audit and cleanup pass (Grok, Audit and Cleanup, Dec 9, 2026): scanning for duplicate
+  features, dead code, unused files and unlanded `grok/*` branches; findings go to
+  `AUDIT-REPORT.md` on `integration/grok-kevo`. No branch is deleted.
+
 - PR #83 — Recognize scanned Windows PDF pages with local Spanish or Kiswahili
   models (branch `codex/offline-ocr-languages`, dot/Codex lane). The dot's first
   batch, approved by Kelvin Dec 9, 2026. Open Dec 9, 2026.
