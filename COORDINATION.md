@@ -64,12 +64,6 @@ are by tag; the app has no genre field.
 
 ## Queued
 
-- In-app feedback + tip jar (Kelvin, Dec 9): report an issue and suggest a feature from inside
-  the app — pre-filled GitHub issue (separate bug and suggestion templates) with an email
-  fallback for users without GitHub; plus a voluntary "Buy me a coffee" tip link. Tip
-  jar links to Kelvin's Ko-fi page: https://ko-fi.com/alwaysnforever1. Voluntary
-  donation only — apps stay free and ad-free, nothing locked behind it.
-
 - Rebuild read-aloud the ElevenReader way (reliability fix landed as #84; round 1
   in flight as #85): sentence-chunk synthesize-ahead with audio cached per text + voice; a durable
   reading position that never gets lost; clean the text before synthesis and show
@@ -79,9 +73,6 @@ are by tag; the app has no genre field.
 
 ## In flight
 
-- Grok (Gap Recovery) Dec 10 PM — the rest of the Queued feedback + tip jar item: separate "Report a
-  bug" and "Suggest a feature" links with matching issue templates, and the no-GitHub email note.
-  Branch `integration/grok-kevo`.
 - PR #83 — Recognize scanned Windows PDF pages with local Spanish or Kiswahili
   models (branch `codex/offline-ocr-languages`, dot/Codex lane). The dot's first
   batch, approved by Kelvin Dec 9, 2026. Open Dec 9, 2026.
@@ -94,6 +85,16 @@ are by tag; the app has no genre field.
   in the next installed build.
 
 ## Done recently
+
+- Grok (Gap Recovery) Dec 10 PM — Queued "In-app feedback + tip jar" finished on `integration/grok-kevo`
+  (343bd48, not merged; taken off Queued). The footer's one "Feedback" link is now "Report a bug" and
+  "Suggest a feature", each opening its own issue template (new `.github/ISSUE_TEMPLATE/bug_report.md`,
+  labelled bug, and `feature_request.md`, labelled enhancement), plus the note "No GitHub account? Email
+  the address on the Ko-fi page." (same wording as AnF). Ko-fi link unchanged, nothing locked.
+  `work/tests/library-feedback-links.cjs` now checks both links, that each template exists with its
+  label, and the note (fails before the change). `node work/run-tests.cjs` with playwright@1.63.0 +
+  Chromium: 137 passed, 0 failed, 28 skipped (same counts as before: an existing test was extended).
+  Footer looked right in headless Chromium at 1280 px and 390 px. No stranded `grok/*` feature here.
 
 - Grok (Test Writer) Dec 10 PM — tests for read-aloud round 4, Character Voices (#93, merged
   871a357; main merged into `integration/grok-kevo` without conflicts), two bugs fixed (3797505):
@@ -143,7 +144,17 @@ are by tag; the app has no genre field.
 - v1.17.0 published Dec 7 — Android APK + Windows EXE.
 - Voice suite 99 passed / 0 failed.
 
-## Needs attention (Grok Test Writer, Dec 10 PM, 2026)
+## Needs attention (Grok Gap Recovery, Dec 10 PM, 2026)
+
+- The feedback item is closed in Queued, but its links still open only in the web build: the
+  Windows and Android shells block external pages (Test Writer's Dec 10 bug below). Kevo/Kelvin
+  decide that fix; until then the installed apps show the links but they do nothing. UNVERIFIED on
+  a device.
+- UNVERIFIED: that the Ko-fi page (https://ko-fi.com/alwaysnforever1) shows an email address the
+  note can point to; if it does not, Kelvin should say which address or mailto to show. The issue
+  templates only appear in GitHub's chooser once they are on main.
+- No new `grok/*` branches since Dec 2; the Audit's "all superseded" finding still holds.
+
 
 - UNVERIFIED: Character Voices with a real Piper binary and audio, on Windows or Android. Tests use
   a fake desktop bridge; no voice was heard. Still to check by a person: each character really sounds
