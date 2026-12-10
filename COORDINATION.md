@@ -25,6 +25,15 @@ Repo: personal reading and listening app (Electron). The product inside it is
 ThingsBook. Personal use only — never prepare it for an app store. Reading stats
 are by tag; the app has no genre field.
 
+## Proposed
+
+- A row of tag shortcuts across the top of the library (one tap jumps to a tag, plus an
+  "all tags" page), and each tag tile shows a small collage of its book covers instead
+  of a blank card. Fits ThingsBook, which already sorts by tag rather than genre. Why:
+  Kindle's Dec 2026 rollout swapped collections for tags with exactly this jump row and
+  cover tiles. UNVERIFIED how much of this the library view already has.
+  (Grok Competitor Watch, Dec 9, 2026.)
+
 ## Queued
 
 - Rebuild read-aloud the ElevenReader way (reliability fix landed as #84; round 1
