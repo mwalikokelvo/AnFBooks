@@ -64,4 +64,43 @@ result = Cleaner.cleanText('The Garden Path\nThe garden was quiet.\nThe Garden P
 assert.equal(result.text, 'The garden was quiet.\nA blackbird sang.\nRain fell.');
 assert.equal(result.stripped[0].type, 'running-header');
 
+// Round 2: the offset map — cleaned-text offsets map back to the displayed
+// text, so the follow highlight and the spoken word never land on the wrong
+// words when cleaning stripped anything.
+result = Cleaner.cleanText('The garden was quiet.\nA blackbird sang.\n');
+assert.equal(result.map.toOriginal(0), 0);
+assert.equal(result.map.toOriginal(23), 23);
+assert.equal(result.map.toCleaned(0), 0);
+assert.equal(result.map.toCleaned(23), 23);
+
+// A dropped page number in the middle: the line after it shifts by 3 in the
+// original, and an offset inside the dropped line lands on the next kept line.
+result = Cleaner.cleanText('The garden was quiet.\n12\nA blackbird sang.\n');
+assert.equal(result.text, 'The garden was quiet.\nA blackbird sang.');
+assert.equal(result.map.toOriginal(22), 25);
+assert.equal(result.map.toOriginal(21), 21);
+assert.equal(result.map.toCleaned(25), 22);
+assert.equal(result.map.toCleaned(22), 22);
+assert.equal(result.map.toCleaned(24), 22);
+
+// An inline web address removed mid-line: the words after it map across.
+result = Cleaner.cleanText('See https://example.com now.\nRain fell.\n');
+assert.equal(result.text, 'See now.\nRain fell.');
+assert.equal(result.map.toOriginal(4), 24);
+assert.equal(result.map.toCleaned(24), 4);
+assert.equal(result.map.toCleaned(10), 4);
+
+// A dropped first line: the first kept word maps back past it.
+result = Cleaner.cleanText('12\nThe garden was quiet.\n');
+assert.equal(result.map.toOriginal(0), 3);
+assert.equal(result.map.toCleaned(0), 0);
+assert.equal(result.map.toCleaned(3), 0);
+
+// Empty text maps everything to 0, and the round trip is exact on a mixed sample.
+result = Cleaner.cleanText('');
+assert.equal(result.map.toOriginal(5), 0);
+assert.equal(result.map.toCleaned(5), 0);
+result = Cleaner.cleanText('Chapter One\n12\nSee https://example.com now.\nPage 13\nRain fell.\n');
+for (let c = 0; c <= result.text.length; c++) assert.equal(result.map.toCleaned(result.map.toOriginal(c)), c, `round trip at ${c}`);
+
 console.log('PASS: read-aloud cleaner strips page numbers, running headers, addresses, citations and image notes — and never mangles prose.');
