@@ -56,13 +56,12 @@ are by tag; the app has no genre field.
   (branch `kevo/allow-screenshots`; PR not yet open). Note: it takes effect only
   in the next installed build.
 
-- Review nits (pagesLeftToRead rounded-total-0 wording; finishedSeries double-"and"
-  with more than 3 finished series; shelfProgress clamp assertion on a
-  partially-finished shelf) — Grok (Test Writer), branch `integration/grok-kevo`,
-  Dec 9, 2026. In flight.
-
 ## Done recently
 
+- Review nits fixed on staging (Grok, Test Writer, Dec 9, branch `integration/grok-kevo`,
+  not merged): pagesLeftToRead no longer says "no known page count" when under a page is
+  left; finishedSeries says "A, B, C and 1 more"; shelfProgress clamp now asserted on a
+  partially-finished shelf. `node work/run-tests.cjs`: 127 passed, 0 failed, 28 skipped.
 - #84 merged Dec 9 — Read aloud: never fail silently when the voice list stalls.
 - All 23 audit families landed (PRs through #84, Dec 9).
 - v1.17.0 published Dec 7 — Android APK + Windows EXE.

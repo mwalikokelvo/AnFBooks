@@ -88,7 +88,8 @@ assert.equal(
     book('Delta 1', { series: 'Delta', status: 'finished', lastRead: now - 4 * dayMs, progress: { percent: 100 } }),
     book('Delta 2', { series: 'Delta', status: 'finished', lastRead: now - 5 * dayMs, progress: { percent: 100 } }),
   ]),
-  'You have finished 4 series: Alpha (2 books), Beta (2 books) and Gamma (2 books) and 1 more.'
+  // One "and", before the count of the rest — never "Beta and Gamma and 1 more".
+  'You have finished 4 series: Alpha (2 books), Beta (2 books), Gamma (2 books) and 1 more.'
 );
 
 // Empty library, no series at all, and series present but none finished.
