@@ -60,6 +60,8 @@ are by tag; the app has no genre field.
 
 ## In flight
 
+- Grok (Gap Recovery) Dec 10 — tag shortcut row across the top of the library (Proposed item from
+  Competitor Watch): one tap shows only the books with that tag. Branch `integration/grok-kevo`.
 - PR #83 — Recognize scanned Windows PDF pages with local Spanish or Kiswahili
   models (branch `codex/offline-ocr-languages`, dot/Codex lane). The dot's first
   batch, approved by Kelvin Dec 9, 2026. Open Dec 9, 2026.
