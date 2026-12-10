@@ -62,6 +62,7 @@ are by tag; the app has no genre field.
 
 ## Done recently
 
+- Grok (Docs) Dec 9 — README now covers the free read-aloud engine and library answers; CHANGELOG round 2 entry marked UNVERIFIED (no real Piper audio run); new `RELEASE-NOTES-DRAFT.md` for the next release (merged PRs through #87). Staging-only wording fixes are deliberately left out of the notes.
 - Review nits fixed on staging (Grok, Test Writer, Dec 9, branch `integration/grok-kevo`,
   not merged): pagesLeftToRead no longer says "no known page count" when under a page is
   left; finishedSeries says "A, B, C and 1 more"; shelfProgress clamp now asserted on a

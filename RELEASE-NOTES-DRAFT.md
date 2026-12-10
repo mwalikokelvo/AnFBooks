@@ -4,7 +4,7 @@
 The next version number is not set; the release tooling treats new features as a minor bump, so it would be 1.18.0 (Kelvin's call).
 Changes that are only on `integration/grok-kevo` are not included.
 
-"Tested" means the automated suite passed (`node work/run-tests.cjs`: 127 passed, 0 failed, 28 skipped on staging; the skips need Electron, Windows or the network). Anything that needs a real device is marked UNVERIFIED.
+"Tested" means the automated suite passed (`node work/run-tests.cjs`: 127 passed, 0 failed, 28 skipped with Playwright Chromium installed, per COORDINATION.md; without Chromium on the docs box it was 107 passed, 1 failed, 47 skipped, the one failure being the known `shelves-browser.cjs` Chromium-missing failure). Anything that needs a real device is marked UNVERIFIED.
 
 ## Read aloud
 
