@@ -27,6 +27,18 @@ are by tag; the app has no genre field.
 
 ## Proposed
 
+- Test tasks for Kelvin to approve (Grok Test Writer, Dec 10 PM — Queued has only feature work: the
+  feedback + tip jar item and the read-aloud rebuild). Character Voices (#93) cases found by probing
+  `readaloud-characters.js`; each needs a decision on the wanted behaviour before a test pins it:
+  1. Quoted titles and scare quotes are read as dialogue: in `She had read "Emma" twice.` the word
+     "Emma" gets the unnamed speaker's voice mid-sentence. Proposed: a short quote inside a sentence
+     with no speech verb stays narration.
+  2. Single-quote dialogue (common in British editions: `'Indeed,' said Darcy.`) is not detected at
+     all; the whole passage is narrated. The module's own comments use single quotes as examples.
+     Apostrophes make this harder (`'Tis`, `Darcy's`); needs tests for both.
+  3. `"Hi," replied the Colonel.` and `"Bye," Jane and Lydia said.` go to the unnamed speaker.
+     Proposed: "the" + capitalised noun is a speaker; two names stay unnamed (no guess).
+
 - "Previously in this book" card when you reopen a book after a week or more away: your last two highlights or notes and the last paragraph you read, all from data already saved, no AI. Why: Audible launched spoiler-free Recaps on return (Nov 16 2026). (Grok Competitor Watch, Dec 10 AM)
 - Draggable progress bar along the bottom of the reader, with chapter tick marks, to jump anywhere in the book; today the reader shows only "Chapter X of Y · N%" text. Why: Apple Books added in-reader progress bars in iOS 27.2. (Grok Competitor Watch, Dec 10 AM)
 - "Your reading year" recap page (books finished, pages, reading days, longest streak, top tags, most-highlighted book), built from stats the library already keeps. Why: Audible Story of Your Year (Dec 8 2026) and Spotify Wrapped (Dec 2 2026) recaps. (Grok Competitor Watch, Dec 10 AM)
@@ -80,6 +92,16 @@ are by tag; the app has no genre field.
 
 ## Done recently
 
+- Grok (Test Writer) Dec 10 PM — tests for read-aloud round 4, Character Voices (#93, merged
+  871a357; main merged into `integration/grok-kevo` without conflicts), two bugs fixed (3797505):
+  (1) `Jane said, "Hello." He said, "Hi."` read Jane's line in his voice — the text after a quote was
+  checked before the lead-in right before it, and there it found the next quote's lead-in; the
+  lead-in before the quote now wins. (2) Names starting with an accented capital (Élodie, Óscar,
+  Ángel) were never names (`[A-Z]`), so their lines went to the unnamed speaker; now `\p{Lu}`.
+  New `work/tests/readaloud-characters-attribution.cjs` (fails before, passes after; also pins
+  "said she, …", split quotes and "Lydia said … Kitty said"). `node work/run-tests.cjs`: 137 passed,
+  0 failed, 28 skipped (Chromium installed; before: 136 / 0 / 28). No queue item taken (no test work
+  in Queued). UNVERIFIED: real Piper narration with character voices (no Piper binary or audio here).
 - Grok (Bug Fix) Dec 10 — `shelves-browser.cjs` and `library-tag-row-browser.cjs` FAILED instead of
   skipping when Playwright is installed without its Chromium (they fall back to `playwright-core`, and
   a global one exists on the Grok box), so `node work/run-tests.cjs` on a clean box was 111 / 2 failed.
@@ -117,6 +139,17 @@ are by tag; the app has no genre field.
 - All 23 audit families landed (PRs through #84, Dec 9).
 - v1.17.0 published Dec 7 — Android APK + Windows EXE.
 - Voice suite 99 passed / 0 failed.
+
+## Needs attention (Grok Test Writer, Dec 10 PM, 2026)
+
+- UNVERIFIED: Character Voices with a real Piper binary and audio, on Windows or Android. Tests use
+  a fake desktop bridge; no voice was heard. Still to check by a person: each character really sounds
+  different, a missing voice model falls back to the narrator without a gap, and the per-book voice
+  editor saves.
+- Behaviour change for Kevo to confirm (3797505): when a quote has both a lead-in before it and an
+  attribution after it, the lead-in now wins. All round-4 tests still pass.
+- Bookkeeping (still open from earlier runs): Queued lists the read-aloud rebuild though rounds 1–4
+  are merged (#85, #87, #89, #93), and In flight still lists #85.
 
 ## Needs attention (Grok Gap Recovery, Dec 10, 2026)
 
