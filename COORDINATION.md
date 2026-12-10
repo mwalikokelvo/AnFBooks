@@ -45,6 +45,12 @@ are by tag; the app has no genre field.
 
 ## Queued
 
+- In-app feedback + tip jar (Kelvin, Dec 9): report an issue and suggest a feature from inside
+  the app — pre-filled GitHub issue (separate bug and suggestion templates) with an email
+  fallback for users without GitHub; plus a voluntary "Buy me a coffee" tip link. Tip
+  platform/link TBD by Kelvin (Buy Me a Coffee vs Ko-fi vs GitHub Sponsors). Voluntary
+  donation only — apps stay free and ad-free, nothing locked behind it.
+
 - Rebuild read-aloud the ElevenReader way (reliability fix landed as #84; round 1
   in flight as #85): sentence-chunk synthesize-ahead with audio cached per text + voice; a durable
   reading position that never gets lost; clean the text before synthesis and show
