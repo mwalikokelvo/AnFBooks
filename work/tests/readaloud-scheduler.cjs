@@ -131,5 +131,92 @@ const chunks = [
   assert.equal(failCalls, 2, 'the third get reports the stored failure without calling the voice');
   assert.equal(errors3.length, 2, 'onError fires once per attempt, not per get');
 
+  // Character voices (round 4): a chunk carrying its own voice id is
+  // synthesised by that voice's engine and cached under that voice — the
+  // same words in two voices are two cache entries, never one overwriting
+  // the other — and a chunk with no voice keeps the default engine.
+  const voiceCalls = [];
+  const narratorEngine = {id: 'piper:en_US-lessac-medium', async synthesize(text) { voiceCalls.push(['narrator', text]); return wav(11); }};
+  const amyEngine = {id: 'piper:en_US-amy-medium', async synthesize(text) { voiceCalls.push(['amy', text]); return wav(22); }};
+  const engines = {'piper:en_US-lessac-medium': narratorEngine, 'piper:en_US-amy-medium': amyEngine};
+  const store8 = memoryStore();
+  const cache8 = Cache.createCache(store8);
+  const scheduler8 = Scheduler.createScheduler({engine: narratorEngine, cache: cache8, engineFor: voiceId => engines[voiceId], lookahead: 0});
+  const voiced = [
+    {index: 0, text: 'The garden was quiet.', voiceId: 'piper:en_US-lessac-medium'},
+    {index: 1, text: '"It is a fine morning,"', voiceId: 'piper:en_US-amy-medium'},
+    {index: 2, text: 'The garden was quiet.', voiceId: 'piper:en_US-amy-medium'},
+    {index: 3, text: 'No voice on this chunk.'},
+  ];
+  scheduler8.setChunks(voiced, narratorEngine.id);
+  const firstVoiced = await scheduler8.get(1);
+  assert.equal(firstVoiced.length, 44 + 22, 'the dialogue chunk plays in the character voice');
+  assert.deepEqual(voiceCalls, [['amy', '"It is a fine morning,"']], 'only the character engine was called');
+  await scheduler8.get(0);
+  await scheduler8.get(2);
+  // Lookahead prepares the next chunks while the current one plays, so the
+  // call order is not the chunk order — the set is what matters.
+  assert.deepEqual([...voiceCalls].sort(), [['amy', '"It is a fine morning,"'], ['amy', 'The garden was quiet.'], ['narrator', 'The garden was quiet.']].sort(), 'the same words in two voices are synthesised twice, once per voice');
+  assert.equal((await store8.keys()).length, 3, 'each voice keeps its own cache entry');
+  await scheduler8.get(3);
+  assert.deepEqual(voiceCalls[3], ['narrator', 'No voice on this chunk.'], 'a chunk with no voice uses the default engine');
+  // A second scheduler over the same store replays every voice from the
+  // cache without calling any engine.
+  const scheduler8b = Scheduler.createScheduler({engine: narratorEngine, cache: Cache.createCache(store8), engineFor: voiceId => engines[voiceId], lookahead: 0});
+  scheduler8b.setChunks(voiced, narratorEngine.id);
+  voiceCalls.length = 0;
+  await scheduler8b.get(1);
+  await scheduler8b.get(2);
+  assert.equal(voiceCalls.length, 0, 'both voices replay from the cache');
+
+  // A chunk naming a voice with no engineFor is a plain error, never read
+  // in the wrong voice.
+  const scheduler9 = Scheduler.createScheduler({engine: narratorEngine, cache: Cache.createCache(memoryStore()), lookahead: 0});
+  scheduler9.setChunks(voiced, narratorEngine.id);
+  await assert.rejects(() => scheduler9.get(1), /needs a voice engine for piper:en_US-amy-medium/);
+
+  // A voice whose model file is not installed names its fallback: the chunk
+  // is read with the fallback voice, cached under the fallback voice, and
+  // the reader is told through onVoiceFallback (once per chunk that falls
+  // back — the reader dedupes the notice per voice).
+  const fallbacks = [];
+  const missingEngine = {
+    id: 'piper:en_US-amy-medium',
+    async synthesize() { const error = new Error('The free voice file is missing. Install it first.'); error.fallbackVoiceId = 'piper:en_US-lessac-medium'; throw error; },
+  };
+  const narratorCalls = [];
+  const countingNarrator = {id: 'piper:en_US-lessac-medium', async synthesize(text) { narratorCalls.push(text); return wav(11); }};
+  const engines2 = {'piper:en_US-lessac-medium': countingNarrator, 'piper:en_US-amy-medium': missingEngine};
+  const store10 = memoryStore();
+  const cache10 = Cache.createCache(store10);
+  const scheduler10 = Scheduler.createScheduler({engine: countingNarrator, cache: cache10, engineFor: voiceId => engines2[voiceId], onVoiceFallback: e => fallbacks.push(e), lookahead: 0});
+  scheduler10.setChunks(voiced, countingNarrator.id);
+  const fallbackAudio = await scheduler10.get(1);
+  assert.equal(fallbackAudio.length, 44 + 11, 'the missing character voice falls back to the narrator voice');
+  assert.deepEqual(fallbacks[0], {index: 1, voiceId: 'piper:en_US-amy-medium', fallbackVoiceId: 'piper:en_US-lessac-medium'}, 'the fallback is reported, with both voices');
+  assert.equal((await store10.keys()).length, 1, 'one cache entry so far: the fallback audio, under the narrator voice');
+  assert.ok((await store10.keys())[0].key.startsWith('piper:en_US-lessac-medium:'), 'the cache key names the voice that was actually heard');
+  // Lookahead prepares the next chunk the same way, so the whole passage
+  // ends up cached under the narrator voice, never under the missing one.
+  await sleep(50);
+  assert.equal((await store10.keys()).length, 2, 'the next chunk fell back too, and was cached under the narrator voice');
+  assert.ok((await store10.keys()).every(e => e.key.startsWith('piper:en_US-lessac-medium:')), 'no cache entry ever names the missing voice');
+  // A new scheduler over the same store replays the fallback from the cache
+  // without synthesising again — the missing voice is still reported (it
+  // genuinely fell back), but no engine is called.
+  const scheduler10b = Scheduler.createScheduler({engine: countingNarrator, cache: Cache.createCache(store10), engineFor: voiceId => engines2[voiceId], onVoiceFallback: e => fallbacks.push(e), lookahead: 0});
+  scheduler10b.setChunks(voiced, countingNarrator.id);
+  narratorCalls.length = 0;
+  const replayed = await scheduler10b.get(1);
+  assert.equal(replayed.length, 44 + 11, 'the fallback replays from the cache');
+  assert.equal(narratorCalls.length, 0, 'the narrator engine was not called again');
+  // When the fallback voice fails too, the chunk fails with the fallback's
+  // message, not the first voice's.
+  const brokenFallback = {id: 'piper:en_US-lessac-medium', async synthesize() { throw new Error('The free voice could not start.'); }};
+  const errors4 = [];
+  const scheduler11 = Scheduler.createScheduler({engine: brokenFallback, cache: Cache.createCache(memoryStore()), engineFor: voiceId => (voiceId === 'piper:en_US-lessac-medium' ? brokenFallback : missingEngine), onError: e => errors4.push(e), lookahead: 0});
+  scheduler11.setChunks([{index: 0, text: '"Hello."', voiceId: 'piper:en_US-amy-medium'}], brokenFallback.id);
+  await assert.rejects(() => scheduler11.get(0), /could not start/);
+
   console.log('PASS: read-aloud scheduler plays ahead from the cache, times out a hung voice, reports failures, and cancels cleanly.');
 })().catch(error => { console.error(error); process.exit(1); });

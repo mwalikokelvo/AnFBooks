@@ -52,14 +52,18 @@ const ThingsReadAloudDownload = (() => {
             const pipeline = await pipelineText(row.text || '');
             const spoken = (pipeline && pipeline.spokenText) || '';
             if (!spoken.trim()) continue;
-            const sentences = splitSentences(spoken);
-            const offsets = offsetsFor(spoken, sentences);
-            const chunks = groupSentences(sentences.map((text, i) => ({text, offset: offsets[i]})));
+            // The reader's pipeline may hand back its own chunks (round 4:
+            // one speaker per chunk, each with its voice id) — use them so
+            // the download caches exactly what live narration will play. A
+            // pipeline that only returns spoken text chunks the old way.
+            const chunks = (pipeline && Array.isArray(pipeline.chunks) && pipeline.chunks.length)
+              ? pipeline.chunks
+              : (() => { const sentences = splitSentences(spoken); const offsets = offsetsFor(spoken, sentences); return groupSentences(sentences.map((text, i) => ({text, offset: offsets[i]}))); })();
             scheduler.setChunks(chunks, voiceId);
             for (let i = 0; i < chunks.length; i++) {
               if (cancelled) break;
               state.totalChunks++;
-              if (await cache.has(voiceId, chunks[i].text)) { state.alreadyCached++; continue; }
+              if (await cache.has(chunks[i].voiceId || voiceId, chunks[i].text)) { state.alreadyCached++; continue; }
               // The scheduler retries a failed chunk once on demand; a
               // second failure is counted and the book carries on. A chunk
               // cancelled mid-synthesis is neither retried nor counted as

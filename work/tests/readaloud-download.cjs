@@ -112,6 +112,42 @@ const offsetsFor = (text, sentences) => { const offsets = []; let from = 0; for 
   assert(partial.totalChunks < 20, 'the job stopped before the whole book');
   assert.equal(partial.failed, 0, 'a chunk cancelled mid-synthesis is not counted as failed');
 
+  // Character voices (round 4): when the pipeline hands back its own
+  // chunks, the download caches them under each chunk's voice — dialogue
+  // under the character's voice, narration under the narrator's — and never
+  // re-makes what live narration already cached under that voice.
+  const voiceCalls = [];
+  const amyEngine = {id: 'piper:en_US-amy-medium', async synthesize(text) { voiceCalls.push(['amy', text]); return wav(); }};
+  const narratorEngine = {id: 'piper:en_US-lessac-medium', async synthesize(text) { voiceCalls.push(['narrator', text]); return wav(); }};
+  const engines = {'piper:en_US-lessac-medium': narratorEngine, 'piper:en_US-amy-medium': amyEngine};
+  const cache4 = Cache.createCache(memoryStore());
+  const scheduler4 = Scheduler.createScheduler({engine: narratorEngine, cache: cache4, engineFor: voiceId => engines[voiceId], lookahead: 0, onError: () => {}});
+  const dialogue = [
+    [{text: 'Elizabeth walked into the garden. "It is a fine morning," she said.', kind: 'prose'}],
+  ];
+  const voicedDownload = Download.createDownload({
+    engine: narratorEngine, cache: cache4, scheduler: scheduler4,
+    pipelineText: text => ({
+      spokenText: text,
+      chunks: [
+        {index: 0, text: 'Elizabeth walked into the garden.', charOffset: 0, charLength: 35, sentences: 1, speaker: null, voiceId: 'piper:en_US-lessac-medium'},
+        {index: 1, text: '"It is a fine morning,"', charOffset: 36, charLength: 23, sentences: 1, speaker: 'she', voiceId: 'piper:en_US-amy-medium'},
+        {index: 2, text: 'she said.', charOffset: 60, charLength: 9, sentences: 1, speaker: null, voiceId: 'piper:en_US-lessac-medium'},
+      ],
+    }),
+    splitSentences, groupSentences: sentences => Chunker.groupSentences(sentences),
+    offsetsFor, textAt: async location => dialogue[location] || [], count: dialogue.length,
+    voiceId: narratorEngine.id, onProgress: () => {},
+  });
+  const voicedDone = await voicedDownload.start();
+  assert.equal(voicedDone.complete, true);
+  assert.equal(voicedDone.totalChunks, 3, 'the pipeline’s own chunks are used, not re-chunked');
+  assert.equal(voicedDone.synthesized, 3);
+  assert.deepEqual(voiceCalls.map(([voice]) => voice).sort(), ['amy', 'narrator', 'narrator'], 'dialogue went to the character voice, narration to the narrator voice');
+  const voicedAgain = await voicedDownload.start();
+  assert.equal(voicedAgain.synthesized, 0, 'a second download finds every voice cached');
+  assert.equal(voicedAgain.alreadyCached, 3);
+
   // The job needs its pieces: a missing engine, cache, scheduler, pipeline
   // or text provider fails with a plain message, never a raw TypeError.
   assert.throws(() => Download.createDownload({}), /voice engine/);
