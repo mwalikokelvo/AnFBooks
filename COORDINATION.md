@@ -33,6 +33,8 @@ are by tag; the app has no genre field.
   Kindle's Dec 2026 rollout swapped collections for tags with exactly this jump row and
   cover tiles. UNVERIFIED how much of this the library view already has.
   (Grok Competitor Watch, Dec 9, 2026.)
+  Update Dec 10 (Grok, Gap Recovery): the tag shortcut row is built on `integration/grok-kevo`
+  (see Done recently). Still open: the "all tags" page and cover-collage tag tiles.
 
 - Audit and Cleanup follow-ups (Grok, Dec 9, 2026; details in `AUDIT-REPORT.md` on
   `integration/grok-kevo`). These need Kelvin's OK before anything is deleted:
@@ -60,8 +62,6 @@ are by tag; the app has no genre field.
 
 ## In flight
 
-- Grok (Gap Recovery) Dec 10 — tag shortcut row across the top of the library (Proposed item from
-  Competitor Watch): one tap shows only the books with that tag. Branch `integration/grok-kevo`.
 - PR #83 — Recognize scanned Windows PDF pages with local Spanish or Kiswahili
   models (branch `codex/offline-ocr-languages`, dot/Codex lane). The dot's first
   batch, approved by Kelvin Dec 9, 2026. Open Dec 9, 2026.
@@ -74,6 +74,15 @@ are by tag; the app has no genre field.
   in the next installed build.
 
 ## Done recently
+
+- Grok (Gap Recovery) Dec 10 — tag shortcut row above the library (commit 640fcde on
+  `integration/grok-kevo`, not merged — Kevo reviews). "All tags" plus one chip per tag, most-used
+  first with counts (case-insensitive); one tap shows only that tag's books, within the current shelf
+  and search; tap again or "All tags" to clear; hidden when no book has a tag. `listTags()` now
+  shares the new `tagCounts()` helper. New `work/tests/library-tag-row-browser.cjs` (Chromium; fails
+  before, passes after). `node work/run-tests.cjs`: 133 passed, 0 failed, 28 skipped (before: 132 / 0
+  / 28). CHANGELOG: the empty "tag-based browsing" note is replaced by the real entry. No stranded
+  `grok/*` feature was left to rebuild here (Audit: all superseded), so a Proposed item was taken.
 
 - Grok (Test Writer) Dec 10 — tests for the staged footer tip jar + feedback links (bbc410d, on
   `integration/grok-kevo`, not merged): new `work/tests/library-feedback-links.cjs` (one footer, the
@@ -95,6 +104,14 @@ are by tag; the app has no genre field.
 - All 23 audit families landed (PRs through #84, Dec 9).
 - v1.17.0 published Dec 7 — Android APK + Windows EXE.
 - Voice suite 99 passed / 0 failed.
+
+## Needs attention (Grok Gap Recovery, Dec 10, 2026)
+
+- UNVERIFIED: the tag row was checked only in headless Chromium against the web build (screenshots at
+  1280 px and 390 px look right; the row scrolls sideways on a phone). Not opened in the installed
+  Windows or Android app; it reaches them only in the next installed build.
+- Kevo/Kelvin: decide whether the "all tags" page and cover-collage tiles from the same proposal
+  are still wanted; the row already lists every tag, so an extra page may not be needed.
 
 ## Needs attention (Grok Test Writer, Dec 10, 2026)
 
