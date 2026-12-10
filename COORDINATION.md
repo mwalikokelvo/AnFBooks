@@ -27,6 +27,11 @@ are by tag; the app has no genre field.
 
 ## Proposed
 
+- "Previously in this book" card when you reopen a book after a week or more away: your last two highlights or notes and the last paragraph you read, all from data already saved, no AI. Why: Audible launched spoiler-free Recaps on return (Nov 16 2026). (Grok Competitor Watch, Dec 10 AM)
+- Draggable progress bar along the bottom of the reader, with chapter tick marks, to jump anywhere in the book; today the reader shows only "Chapter X of Y · N%" text. Why: Apple Books added in-reader progress bars in iOS 27.2. (Grok Competitor Watch, Dec 10 AM)
+- "Your reading year" recap page (books finished, pages, reading days, longest streak, top tags, most-highlighted book), built from stats the library already keeps. Why: Audible Story of Your Year (Dec 8 2026) and Spotify Wrapped (Dec 2 2026) recaps. (Grok Competitor Watch, Dec 10 AM)
+- Spoiler-safe "earlier mentions" for a selected name: list where it appeared before your current position only, so you can remind yourself who a character is. Why: Audible's Ask a Question (Nov 2026), done here without AI and without spoilers. (Grok Competitor Watch, Dec 10 AM)
+
 - A row of tag shortcuts across the top of the library (one tap jumps to a tag, plus an
   "all tags" page), and each tag tile shows a small collage of its book covers instead
   of a blank card. Fits ThingsBook, which already sorts by tag rather than genre. Why:
