@@ -227,3 +227,10 @@ deleting deployments, storage, or data; messages to other people.
 - Style feature: reading stats by tag with voice summary, building on existing tag stats.
 
 
+
+
+## Research notes by Grok Dec 10
+
+Researched book library features inspired by Kindle tags, voice search, resume reading. Existing whatWasIReading and tag row already present. Queued items partially done or hardware. Proposed remain: all tags page, cover collages. No new code as features already landed or not in queue for agent.
+
+
