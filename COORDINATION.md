@@ -218,3 +218,12 @@ are by tag; the app has no genre field.
 Releases; merging to main (Kevo only); workflow files; secrets, keys, and accounts;
 money (subscriptions, trials, purchases); licensing, pricing, and monetizing;
 deleting deployments, storage, or data; messages to other people.
+
+
+## Proposed by Grok research Dec 10
+
+- Voice search of the library by title, author, or progress, wired to existing search.
+- 'What was I reading?' voice resume with last page and time.
+- Style feature: reading stats by tag with voice summary, building on existing tag stats.
+
+
