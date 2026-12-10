@@ -67,6 +67,19 @@ are by tag; the app has no genre field.
 - v1.17.0 published Dec 7 — Android APK + Windows EXE.
 - Voice suite 99 passed / 0 failed.
 
+## Needs attention (Grok Test Writer, Dec 9, 2026)
+
+- `work/tests/shelves-browser.cjs` FAILS instead of SKIPPING when Playwright's Chromium is not
+  installed (every other browser test skips), so `node work/run-tests.cjs` reports 1 failure on
+  a clean box (main 69a5536: 107 passed, 1 failed, 47 skipped). With
+  `npm install --prefix work/test-tools playwright@1.63.0` and Chromium installed it passes
+  (127 passed, 0 failed, 28 skipped). Proposed fix: make it skip like the others.
+- Bookkeeping: PR #85 (read-aloud round 1) and #87 (round 2) are merged on main but #85 is
+  still listed under In flight.
+- The read-aloud rebuild left in Queued is feature work, not test work; the Test Writer did
+  not take it. 28 tests still skip here (Electron runtime, Windows, live network): UNVERIFIED
+  on this box.
+
 ## Human-only — never delegate
 
 Releases; merging to main (Kevo only); workflow files; secrets, keys, and accounts;
