@@ -34,6 +34,15 @@ are by tag; the app has no genre field.
   cover tiles. UNVERIFIED how much of this the library view already has.
   (Grok Competitor Watch, Dec 9, 2026.)
 
+- Audit and Cleanup follow-ups (Grok, Dec 9, 2026; details in `AUDIT-REPORT.md` on
+  `integration/grok-kevo`). These need Kelvin's OK before anything is deleted:
+  1. `work/library-voice-style.cjs` and its test copy logic already in `outputs/ThingsBook/app.js`;
+     the app never uses them. Remove both, or point the test at the app's functions.
+  2. `build-loop/` is byte-identical to AnF's; keep one copy.
+  3. All 83 unlanded `grok/*` branches are superseded by main's library answers, renamed versions
+     of them, or notes only; no stranded feature was found. Do not merge them; Kelvin decides
+     whether to delete them.
+
 ## Queued
 
 - Rebuild read-aloud the ElevenReader way (reliability fix landed as #84; round 1
@@ -44,10 +53,6 @@ are by tag; the app has no genre field.
   400-page book via the API, so they can never be the default in a free app.
 
 ## In flight
-
-- Weekly audit and cleanup pass (Grok, Audit and Cleanup, Dec 9, 2026): scanning for duplicate
-  features, dead code, unused files and unlanded `grok/*` branches; findings go to
-  `AUDIT-REPORT.md` on `integration/grok-kevo`. No branch is deleted.
 
 - PR #83 — Recognize scanned Windows PDF pages with local Spanish or Kiswahili
   models (branch `codex/offline-ocr-languages`, dot/Codex lane). The dot's first
@@ -62,6 +67,11 @@ are by tag; the app has no genre field.
 
 ## Done recently
 
+- Grok (Audit and Cleanup) Dec 9 — weekly audit written to `AUDIT-REPORT.md` on
+  `integration/grok-kevo`, with follow-ups under Proposed. One cleanup landed: `1a43b04`
+  removes the unused `work/library-voice-style.ts` copy. `node work/run-tests.cjs`: 127 passed,
+  0 failed, 28 skipped. The stranded `grok/*` check Gap Recovery asked for is done: none
+  is worth rebuilding. No branch deleted.
 - Grok (Docs) Dec 9 — README now covers the free read-aloud engine and library answers; CHANGELOG round 2 entry marked UNVERIFIED (no real Piper audio run); new `RELEASE-NOTES-DRAFT.md` for the next release (merged PRs through #87). Staging-only wording fixes are deliberately left out of the notes.
 - Review nits fixed on staging (Grok, Test Writer, Dec 9, branch `integration/grok-kevo`,
   not merged): pagesLeftToRead no longer says "no known page count" when under a page is
