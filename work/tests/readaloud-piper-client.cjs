@@ -51,5 +51,33 @@ function wav(bytes = 20) {
   await assert.rejects(() => guarded.synthesize('x'.repeat(4001)), /too long to read in one go/);
   assert.equal(touched, false, 'invalid text never reaches the bridge');
 
+  // A character voice (round 4): the model's id is passed to the bridge,
+  // and a missing model file is reported as a fallback to the narrator
+  // voice — not swallowed, and not retried as the same voice.
+  const characterBridge = {
+    async piperSynthesize(text, voiceId) { seen = {text, voiceId}; return wav(); },
+  };
+  const character = Piper.createCharacterEngine({bridge: characterBridge, voiceId: 'en_US-amy-medium', fallbackVoiceId: 'piper:en_US-lessac-medium'});
+  assert.equal(character.id, 'piper:en_US-amy-medium');
+  assert.equal(character.isAvailable(), true);
+  await character.synthesize('It is a fine morning.');
+  assert.deepEqual(seen, {text: 'It is a fine morning.', voiceId: 'en_US-amy-medium'}, 'the character model id reaches the bridge');
+  const missingBridge = {
+    async piperSynthesize() { throw new Error('The free voice file is missing. ' + 'Install it first.'); },
+  };
+  const missing = Piper.createCharacterEngine({bridge: missingBridge, voiceId: 'en_US-amy-medium', fallbackVoiceId: 'piper:en_US-lessac-medium'});
+  await assert.rejects(() => missing.synthesize('Hello.'), error => error.fallbackVoiceId === 'piper:en_US-lessac-medium' && /free voice file is missing/.test(error.message));
+  const missingInstallBridge = {
+    async piperSynthesize() { throw new Error('The free Piper voice is not installed yet. Download Piper first.'); },
+  };
+  const missingInstall = Piper.createCharacterEngine({bridge: missingInstallBridge, voiceId: 'en_US-amy-medium', fallbackVoiceId: 'piper:en_US-lessac-medium'});
+  await assert.rejects(() => missingInstall.synthesize('Hello.'), error => error.fallbackVoiceId === 'piper:en_US-lessac-medium', 'no model file at all also falls back');
+  // Any other failure surfaces as-is, with no fallback attached.
+  const brokenBridge = {
+    async piperSynthesize() { throw new Error('The free voice could not start.'); },
+  };
+  const broken = Piper.createCharacterEngine({bridge: brokenBridge, voiceId: 'en_US-amy-medium', fallbackVoiceId: 'piper:en_US-lessac-medium'});
+  await assert.rejects(() => broken.synthesize('Hello.'), error => error.fallbackVoiceId === undefined && /could not start/.test(error.message));
+
   console.log('PASS: Piper reader client uses the bridge when present and says plainly when it is not connected.');
 })().catch(error => { console.error(error); process.exit(1); });
