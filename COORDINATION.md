@@ -33,9 +33,6 @@ are by tag; the app has no genre field.
   what was stripped. Default engine free/offline (Piper or Kokoro); ElevenLabs
   voices only as an optional bring-your-own-key — they cost roughly $24–48 per
   400-page book via the API, so they can never be the default in a free app.
-- Review nits to fold into a future round: pagesLeftToRead rounded-total-0 wording
-  edge case; finishedSeries double-"and" phrasing with more than 3 finished series;
-  shelfProgress clamp assertion on a partially-finished shelf.
 
 ## In flight
 
@@ -49,6 +46,11 @@ are by tag; the app has no genre field.
   screenshots and screen recordings. Fix underway Dec 9
   (branch `kevo/allow-screenshots`; PR not yet open). Note: it takes effect only
   in the next installed build.
+
+- Review nits (pagesLeftToRead rounded-total-0 wording; finishedSeries double-"and"
+  with more than 3 finished series; shelfProgress clamp assertion on a
+  partially-finished shelf) — Grok (Test Writer), branch `integration/grok-kevo`,
+  Dec 9, 2026. In flight.
 
 ## Done recently
 
