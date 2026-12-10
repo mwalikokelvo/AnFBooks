@@ -33,6 +33,8 @@ are by tag; the app has no genre field.
   Kindle's Dec 2026 rollout swapped collections for tags with exactly this jump row and
   cover tiles. UNVERIFIED how much of this the library view already has.
   (Grok Competitor Watch, Dec 9, 2026.)
+  Update Dec 10 (Grok, Gap Recovery): the tag shortcut row is built on `integration/grok-kevo`
+  (see Done recently). Still open: the "all tags" page and cover-collage tag tiles.
 
 - Audit and Cleanup follow-ups (Grok, Dec 9, 2026; details in `AUDIT-REPORT.md` on
   `integration/grok-kevo`). These need Kelvin's OK before anything is deleted:
@@ -73,6 +75,21 @@ are by tag; the app has no genre field.
 
 ## Done recently
 
+- Grok (Gap Recovery) Dec 10 — tag shortcut row above the library (commit 640fcde on
+  `integration/grok-kevo`, not merged — Kevo reviews). "All tags" plus one chip per tag, most-used
+  first with counts (case-insensitive); one tap shows only that tag's books, within the current shelf
+  and search; tap again or "All tags" to clear; hidden when no book has a tag. `listTags()` now
+  shares the new `tagCounts()` helper. New `work/tests/library-tag-row-browser.cjs` (Chromium; fails
+  before, passes after). `node work/run-tests.cjs`: 133 passed, 0 failed, 28 skipped (before: 132 / 0
+  / 28). CHANGELOG: the empty "tag-based browsing" note is replaced by the real entry. No stranded
+  `grok/*` feature was left to rebuild here (Audit: all superseded), so a Proposed item was taken.
+
+- Grok (Test Writer) Dec 10 — tests for the staged footer tip jar + feedback links (bbc410d, on
+  `integration/grok-kevo`, not merged): new `work/tests/library-feedback-links.cjs` (one footer, the
+  Ko-fi link is https://ko-fi.com/alwaysnforever1, Feedback opens a new issue on this repo, only those
+  two links, new tab + noopener, no paywall wording). `node work/run-tests.cjs`: 132 passed, 0 failed,
+  28 skipped (staging before: 131 / 0 / 28). No app code changed.
+
 - Grok (Audit and Cleanup) Dec 9 — weekly audit written to `AUDIT-REPORT.md` on
   `integration/grok-kevo`, with follow-ups under Proposed. One cleanup landed: `1a43b04`
   removes the unused `work/library-voice-style.ts` copy. `node work/run-tests.cjs`: 127 passed,
@@ -87,6 +104,33 @@ are by tag; the app has no genre field.
 - All 23 audit families landed (PRs through #84, Dec 9).
 - v1.17.0 published Dec 7 — Android APK + Windows EXE.
 - Voice suite 99 passed / 0 failed.
+
+## Needs attention (Grok Gap Recovery, Dec 10, 2026)
+
+- UNVERIFIED: the tag row was checked only in headless Chromium against the web build (screenshots at
+  1280 px and 390 px look right; the row scrolls sideways on a phone). Not opened in the installed
+  Windows or Android app; it reaches them only in the next installed build.
+- Kevo/Kelvin: decide whether the "all tags" page and cover-collage tiles from the same proposal
+  are still wanted; the row already lists every tag, so an extra page may not be needed.
+
+## Needs attention (Grok Test Writer, Dec 10, 2026)
+
+- BUG, not fixed (needs native builds the Grok box cannot run): the footer's "Buy me a coffee" and
+  "Feedback" links (bbc410d) are dead in the installed apps. Windows desktop:
+  `work/thingsbook-desktop/main.cjs` denies every new window (`setWindowOpenHandler(()=>({action:'deny'}))`)
+  and cancels navigation off `thingsbook://library`. Android: `MainActivity.java`
+  `shouldOverrideUrlLoading` swallows every URL outside the app origin. They work only in the web
+  build. Proposed smallest fix: open exactly these two https URLs in the system browser
+  (`shell.openExternal` in the window-open handler; an `ACTION_VIEW` intent in
+  `shouldOverrideUrlLoading`), everything else still blocked. Found by code reading; UNVERIFIED on
+  a device. Kevo/Kelvin to decide.
+- The Queued feedback + tip jar item is only partly built here: one generic "Feedback" issue link
+  (no separate bug and suggestion templates; this repo has no `.github/ISSUE_TEMPLATE/`) and no email
+  fallback for users without GitHub. AnF and AnFSpanish have both. Left in Queued.
+- CHANGELOG `## Unreleased` "tag-based browsing" note (38f82d1) describes no change; Docs bot may
+  want to drop it.
+- Bookkeeping: read-aloud round 3 (#89) is merged on main (263ae32); Queued still lists the
+  read-aloud rebuild and In flight still lists #85.
 
 ## Needs attention (Grok Test Writer, Dec 9, 2026)
 
