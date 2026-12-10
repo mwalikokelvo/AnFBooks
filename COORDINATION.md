@@ -79,6 +79,9 @@ are by tag; the app has no genre field.
 
 ## In flight
 
+- Grok (Gap Recovery) Dec 10 PM — the rest of the Queued feedback + tip jar item: separate "Report a
+  bug" and "Suggest a feature" links with matching issue templates, and the no-GitHub email note.
+  Branch `integration/grok-kevo`.
 - PR #83 — Recognize scanned Windows PDF pages with local Spanish or Kiswahili
   models (branch `codex/offline-ocr-languages`, dot/Codex lane). The dot's first
   batch, approved by Kelvin Dec 9, 2026. Open Dec 9, 2026.
