@@ -59,6 +59,17 @@ assert.equal(
   'On Sci-fi: all 2 books finished — 100 percent complete.'
 );
 
+// The clamp is visible only when the average is spoken: on a shelf that is
+// only partly finished, a book at 120 percent averages as 100, so 120 and 0
+// average 50, not 60.
+assert.equal(
+  ask([
+    book('Dune', { progress: { percent: 120 } }),
+    book('Dune Messiah', { progress: { percent: 0 } }),
+  ], shelves),
+  'On Sci-fi: 1 of 2 books finished — 50 percent complete, averaging 50 percent read.'
+);
+
 // Books on another shelf do not count toward this shelf.
 assert.equal(
   ask([

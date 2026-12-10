@@ -25,6 +25,24 @@ Repo: personal reading and listening app (Electron). The product inside it is
 ThingsBook. Personal use only — never prepare it for an app store. Reading stats
 are by tag; the app has no genre field.
 
+## Proposed
+
+- A row of tag shortcuts across the top of the library (one tap jumps to a tag, plus an
+  "all tags" page), and each tag tile shows a small collage of its book covers instead
+  of a blank card. Fits ThingsBook, which already sorts by tag rather than genre. Why:
+  Kindle's Dec 2026 rollout swapped collections for tags with exactly this jump row and
+  cover tiles. UNVERIFIED how much of this the library view already has.
+  (Grok Competitor Watch, Dec 9, 2026.)
+
+- Audit and Cleanup follow-ups (Grok, Dec 9, 2026; details in `AUDIT-REPORT.md` on
+  `integration/grok-kevo`). These need Kelvin's OK before anything is deleted:
+  1. `work/library-voice-style.cjs` and its test copy logic already in `outputs/ThingsBook/app.js`;
+     the app never uses them. Remove both, or point the test at the app's functions.
+  2. `build-loop/` is byte-identical to AnF's; keep one copy.
+  3. All 83 unlanded `grok/*` branches are superseded by main's library answers, renamed versions
+     of them, or notes only; no stranded feature was found. Do not merge them; Kelvin decides
+     whether to delete them.
+
 ## Queued
 
 - Rebuild read-aloud the ElevenReader way (reliability fix landed as #84; round 1
@@ -33,9 +51,6 @@ are by tag; the app has no genre field.
   what was stripped. Default engine free/offline (Piper or Kokoro); ElevenLabs
   voices only as an optional bring-your-own-key — they cost roughly $24–48 per
   400-page book via the API, so they can never be the default in a free app.
-- Review nits to fold into a future round: pagesLeftToRead rounded-total-0 wording
-  edge case; finishedSeries double-"and" phrasing with more than 3 finished series;
-  shelfProgress clamp assertion on a partially-finished shelf.
 
 ## In flight
 
@@ -52,10 +67,41 @@ are by tag; the app has no genre field.
 
 ## Done recently
 
+- Grok (Audit and Cleanup) Dec 9 — weekly audit written to `AUDIT-REPORT.md` on
+  `integration/grok-kevo`, with follow-ups under Proposed. One cleanup landed: `1a43b04`
+  removes the unused `work/library-voice-style.ts` copy. `node work/run-tests.cjs`: 127 passed,
+  0 failed, 28 skipped. The stranded `grok/*` check Gap Recovery asked for is done: none
+  is worth rebuilding. No branch deleted.
+- Grok (Docs) Dec 9 — README now covers the free read-aloud engine and library answers; CHANGELOG round 2 entry marked UNVERIFIED (no real Piper audio run); new `RELEASE-NOTES-DRAFT.md` for the next release (merged PRs through #87). Staging-only wording fixes are deliberately left out of the notes.
+- Review nits fixed on staging (Grok, Test Writer, Dec 9, branch `integration/grok-kevo`,
+  not merged): pagesLeftToRead no longer says "no known page count" when under a page is
+  left; finishedSeries says "A, B, C and 1 more"; shelfProgress clamp now asserted on a
+  partially-finished shelf. `node work/run-tests.cjs`: 127 passed, 0 failed, 28 skipped.
 - #84 merged Dec 9 — Read aloud: never fail silently when the voice list stalls.
 - All 23 audit families landed (PRs through #84, Dec 9).
 - v1.17.0 published Dec 7 — Android APK + Windows EXE.
 - Voice suite 99 passed / 0 failed.
+
+## Needs attention (Grok Test Writer, Dec 9, 2026)
+
+- `work/tests/shelves-browser.cjs` FAILS instead of SKIPPING when Playwright's Chromium is not
+  installed (every other browser test skips), so `node work/run-tests.cjs` reports 1 failure on
+  a clean box (main 69a5536: 107 passed, 1 failed, 47 skipped). With
+  `npm install --prefix work/test-tools playwright@1.63.0` and Chromium installed it passes
+  (127 passed, 0 failed, 28 skipped). Proposed fix: make it skip like the others.
+- Bookkeeping: PR #85 (read-aloud round 1) and #87 (round 2) are merged on main but #85 is
+  still listed under In flight.
+- The read-aloud rebuild left in Queued is feature work, not test work; the Test Writer did
+  not take it. 28 tests still skip here (Electron runtime, Windows, live network): UNVERIFIED
+  on this box.
+
+## Needs attention (Grok Gap Recovery, Dec 9, 2026)
+
+- 87 `grok/*` branches here have commits that never reached main (library voice answers:
+  progress, stats, streaks, search, resume, suggestions, styles). This run rebuilt one AnF feature
+  instead, so these were NOT checked feature by feature. UNVERIFIED which are already covered by the
+  23 landed audit families; the in-flight audit (`AUDIT-REPORT.md`) should list any still missing.
+  Do not merge the old branches; rebuild a missing feature from main in a later Gap Recovery run.
 
 ## Human-only — never delegate
 

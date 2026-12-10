@@ -62,4 +62,16 @@ t = run([{id: 'b1', title: 'Odd', author: 'A', status: 'reading', pages: 101, pr
 assert.equal(t.call('pagesLeftToRead()'),
   'You have 51 pages left to read across 1 unfinished book — about 1 hour 17 minutes at about 1.5 minutes a page.');
 
+// Known page counts whose remaining pages round to 0 (a book 99.9 percent
+// read) must not be reported as having no known page count.
+t = run([{id: 'b1', title: 'Almost', author: 'A', status: 'reading', pages: 100, progress: {percent: 99.9}}]);
+assert.equal(t.call('pagesLeftToRead()'),
+  'You have less than a page left to read across 1 unfinished book.');
+t = run([
+  {id: 'b1', title: 'Almost', author: 'A', status: 'reading', pages: 100, progress: {percent: 99.9}},
+  {id: 'b2', title: 'NoPages', author: 'B', status: 'reading', progress: {percent: 10}},
+]);
+assert.equal(t.call('pagesLeftToRead()'),
+  'You have less than a page left to read across 2 unfinished books. 1 book has no known page count and was left out.');
+
 console.log('library pages-left-to-read checks passed.');

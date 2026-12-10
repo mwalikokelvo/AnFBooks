@@ -15,6 +15,10 @@ ThingsBook as before, and your library, backups and voice pack carry over.
   password. Encrypted backups move a library between devices, and older backups still restore.
 - **Reads aloud:** continuous narration with the system voices or your own private personal voices,
   and it keeps going with the screen off.
+  A free offline voice (Piper, installed separately; the app says how when it is missing) narrates
+  chunk by chunk with the next passages made ahead, the spoken word highlighted, speed from 0.25x to
+  4x, a sleep timer up to 120 minutes, and a reading place that survives restarts. Bookmarks resume
+  at the words they were made on. Not yet heard with real Piper audio.
 - **Organises the library your way:** shelves you can rename and delete, dozens of ways to sort
   (last opened, progress, time left, series, rating, publisher, file name and more), duplicate
   detection on import, and a tooltip on each book showing its progress, size, pages, publisher,
@@ -25,6 +29,7 @@ ThingsBook as before, and your library, backups and voice pack carry over.
   password is not stored.
 - **Helps you study:** bookmarks, highlights, notes, search across books (PDF text included),
   offline text recognition for scans, cross-book links, comparisons, flashcards and citations.
+- **Answers questions about your library** for a voice assistant or a script, in one sentence each: reading streaks and time, pages and books by day, week, month, year, tag, author or shelf, series progress, ratings, what to read next, and more. Everything is worked out on the device from your own library.
 - **Finds new books:** Project Gutenberg and OPDS catalogues.
 
 ## Install

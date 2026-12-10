@@ -544,9 +544,9 @@ function finishedSeries() {
     .sort((a, b) => Math.max(...b.map(finishDate)) - Math.max(...a.map(finishDate)));
   if (!done.length) return 'You have not finished any series yet.';
   const named = done.slice(0, 3).map(list => `${list[0].series} (${plural(list.length, 'book')})`);
-  const more = done.length > 3 ? ` and ${done.length - 3} more` : '';
+  if (done.length > 3) named.push(`${done.length - 3} more`);
   const list = named.length > 1 ? `${named.slice(0, -1).join(', ')} and ${named[named.length - 1]}` : named[0];
-  return `You have finished ${done.length} series: ${list}${more}.`;
+  return `You have finished ${done.length} series: ${list}.`;
 }
 window.finishedSeries = finishedSeries;
 
@@ -1532,11 +1532,12 @@ function pagesLeftToRead() {
     total += left;
   }
   const pages = Math.round(total);
-  if (!pages) return `I cannot tell how many pages you have left — none of your ${plural(unfinished.length, 'unfinished book')} has a known page count.`;
+  if (unknown === unfinished.length) return `I cannot tell how many pages you have left — none of your ${plural(unfinished.length, 'unfinished book')} has a known page count.`;
+  const note = unknown ? ` ${plural(unknown, 'book')} ${unknown === 1 ? 'has' : 'have'} no known page count and ${unknown === 1 ? 'was' : 'were'} left out.` : '';
+  if (!pages) return `You have less than a page left to read across ${plural(unfinished.length, 'unfinished book')}.${note}`;
   const minutes = Math.round(pages * 1.5);
   const hours = Math.floor(minutes / 60), rest = minutes % 60;
   const spoken = [hours && plural(hours, 'hour'), rest && plural(rest, 'minute')].filter(Boolean).join(' ');
-  const note = unknown ? ` ${plural(unknown, 'book')} ${unknown === 1 ? 'has' : 'have'} no known page count and ${unknown === 1 ? 'was' : 'were'} left out.` : '';
   return `You have ${plural(pages, 'page')} left to read across ${plural(unfinished.length, 'unfinished book')} — about ${spoken} at about 1.5 minutes a page.${note}`;
 }
 window.pagesLeftToRead = pagesLeftToRead;
