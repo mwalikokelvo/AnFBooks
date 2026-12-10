@@ -94,25 +94,40 @@ const ThingsReadAloudCleaner = (() => {
       if (found) found.count++;
       else stripped.push({type, text, count: 1});
     };
-    // Work line by line so a dropped line never eats its neighbours.
-    const lines = original.replace(/\r\n?/g, '\n').split('\n');
+    // Work line by line so a dropped line never eats its neighbours. Lines
+    // split on \r\n, \r or \n, and each line's start is kept in the
+    // displayed passage's raw coordinates: a Windows line ending is two
+    // characters in the passage, so a word after it must map back past
+    // both — normalising the endings first would put every later word one
+    // character out for each line ending before it.
+    const lines = original.split(/\r\n?|\n/);
+    const separators = original.match(/\r\n?|\n/g) || [];
     // Count identical lines first: a running header is only visible in repetition.
     const counts = new Map();
     for (const line of lines) { const key = line.trim(); if (key) counts.set(key, (counts.get(key) || 0) + 1); }
-    // Where each line starts in the normalised original, so a cleaned offset
+    // Where each line starts in the displayed original, so a cleaned offset
     // can be mapped back to the displayed text it came from.
     const starts = [0];
-    for (let i = 0; i < lines.length; i++) starts.push(starts[i] + lines[i].length + 1);
-    const normalizedLength = starts[lines.length] - 1;
+    for (let i = 0; i < lines.length; i++) starts.push(starts[i] + lines[i].length + (separators[i] ? separators[i].length : 0));
+    const normalizedLength = starts[lines.length];
     const kept = [];
     const keptLines = [];
     let dropped = 0;
     let cleanCursor = 0;
+    // Blank lines between kept lines are paragraph breaks, not noise: they
+    // are kept (with a map entry, so the offset round trip stays exact) so
+    // a cleaned text keeps the paragraph structure of the original — a
+    // plain-text book opened from it still has its paragraphs, and a
+    // Markdown file converted from it still has its blank-line breaks.
+    // Blank lines before the first kept line or after the last are dropped,
+    // and a dropped line never eats the blank lines around it.
+    let pendingBlankStarts = [];
+    let keptCount = 0;
     for (let li = 0; li < lines.length; li++) {
       const raw = lines[li];
       const lead = raw.length - raw.trimStart().length;
       const line = raw.trim();
-      if (!line) continue;
+      if (!line) { pendingBlankStarts.push(starts[li]); continue; }
       if ((PAGE_NUMBER.test(line) && !BARE_YEAR.test(line)) || PAGE_OF_TOTAL.test(line) || DASHED_NUMBER.test(line)) { note('page-number', line); dropped++; continue; }
       if (IMAGE_PLACEHOLDER.test(line)) { note('image', line); dropped++; continue; }
       if (counts.get(line) >= 3 && HEADER_LIKE(line)) { note('running-header', line); dropped++; continue; }
@@ -123,12 +138,19 @@ const ThingsReadAloudCleaner = (() => {
       const citations = cleaned.match(CITATION);
       if (citations) { for (const cite of citations) note('citation', cite); cleaned = cleaned.replace(CITATION, '').replace(/\s{2,}/g, ' ').trim(); }
       if (!cleaned) { dropped++; continue; }
+      // Consecutive blank lines — including ones split by a dropped line —
+      // are one paragraph break, not several: emit at most one, at the
+      // first blank line's place, so the cleaned text never gains blank
+      // lines the original did not mean as separate breaks.
+      if (kept.length && pendingBlankStarts.length) { kept.push(''); keptLines.push({origStart: pendingBlankStarts[0], cleanStart: cleanCursor, align: [0], cleanLength: 0, origLength: 0}); cleanCursor += 1; }
+      pendingBlankStarts = [];
       kept.push(cleaned);
       keptLines.push({origStart: starts[li] + lead, cleanStart: cleanCursor, align: alignLine(line, cleaned), cleanLength: cleaned.length, origLength: line.length});
+      keptCount++;
       cleanCursor += cleaned.length + 1;
     }
     const text = kept.join('\n');
-    return {text, stripped, dropped, kept: kept.length, map: makeOffsetMap(keptLines, text.length, normalizedLength)};
+    return {text, stripped, dropped, kept: keptCount, map: makeOffsetMap(keptLines, text.length, normalizedLength)};
   }
 
   // One plain line for the reader to show, e.g. "Skipped 2 page numbers, 1 web address".

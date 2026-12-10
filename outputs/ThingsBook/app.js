@@ -159,6 +159,14 @@ async function saveLibrarySettings(patch) {
   await transaction(['settings'], tx => tx.objectStore('settings').put(updated, 'vault'));
   config = updated;
 }
+// The pronunciation dictionary: profile-wide, stored in the vault settings
+// record via saveLibrarySettings, one plain field. The reader reads it
+// through this bridge and edits it from the reader; the page text itself
+// never changes, only what the voices say.
+window.ThingsPronunciation={
+  async load(){return config?.pronunciationDictionary||[];},
+  async save(entries){await saveLibrarySettings({pronunciationDictionary:entries});},
+};
 // Shelf lifecycle: renaming changes only the name, deleting moves the shelf's books to another shelf
 // and never deletes a book. Removing the last shelf creates the default shelf a new library starts with.
 const DEFAULT_SHELF_NAME = 'My collection';

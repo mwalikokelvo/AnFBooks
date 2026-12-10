@@ -144,6 +144,25 @@ async function main() {
   assert.equal(await page.evaluate(() => ThingsReader.isSpeaking()), false, 'the wedged voice is stopped, not left half-reading');
   report.push('a device voice that never starts says so instead of sitting silent');
   await page.evaluate(() => { window.__speakNever = false; });
+
+  // A pronunciation entry changes what a device voice says, and the
+  // Sanctuary highlight still follows the displayed words: the spoken form
+  // is not a substring of the passage, so the highlight must be given the
+  // displayed words, never the substituted spoken form. The entry is
+  // cleared again at the end of this section, so the later free-voice
+  // sections still hear the written words.
+  await page.evaluate(() => { $('narrator-voice').value = 'device:fake-voice'; $('narrator-pronunciation').value = 'harbour = HAR-ber'; $('narrator-pronunciation-save').click(); window.__spoken = []; window.__speakMs = 1000; });
+  await until(page, () => /1 pronunciation saved/.test($('narrator-pronunciation-status').textContent), null, 15000);
+  assert.equal(await page.evaluate(() => $('narrator-voice').value), 'device:fake-voice', 'the device voice is selected');
+  await page.evaluate(() => { const ctx = ThingsReader.context(); ctx.progress.listening = null; });
+  await page.evaluate(() => ThingsReader.jump(1, 1));
+  await page.click('#narrator-play');
+  await until(page, () => window.__spoken.some(t => t.includes('HAR-ber')) && !!CSS.highlights.get('narration'), null, 15000);
+  assert(!await page.evaluate(() => window.__spoken.some(t => t.includes('harbour'))), 'the device voice says the dictionary form, not the written word');
+  report.push('a pronunciation entry changes what a device voice says, and its highlight still follows the displayed words');
+  await page.evaluate(() => ThingsReader.stop());
+  await page.evaluate(() => { $('narrator-pronunciation').value = ''; $('narrator-pronunciation-save').click(); delete window.__speakMs; });
+  await until(page, () => /No pronunciations saved/.test($('narrator-pronunciation-status').textContent), null, 15000);
   await page.evaluate(() => closeReader());
 
   // A desktop voice list that fails outright must say so instead of sitting silent.
@@ -241,6 +260,25 @@ async function main() {
     for (const s of sentences) { const at = cleaned.indexOf(s.slice(0, 40), from); offsets.push(at >= 0 ? at : from); from = (at >= 0 ? at : from) + Math.max(1, s.length - 2); }
     return ThingsReadAloudChunker.groupSentences(sentences.map((t, j) => ({text: t, offset: offsets[j]}))).map(c => c.text);
   }, i);
+  // The pipeline chunk a bookmark's reader chunk resumes from: the reader
+  // chunk's first words, displayed to cleaned, into the pipeline chunk
+  // holding them. A bookmark stores a reader chunk (the same for every
+  // voice); the free voice resumes from a pipeline chunk, so the jump
+  // converts back the same way.
+  const pipelineChunkForReaderChunk = (paragraph, readerChunk) => page.evaluate(([p, rc]) => {
+    const text = document.querySelectorAll('#reader-content .reader-passage')[p].textContent;
+    const cleaned = ThingsReadAloudCleaner.cleanText(text);
+    const readerChunks = ReaderCore.speechChunks(text, 600);
+    const offsets = []; let from = 0;
+    for (const c of readerChunks) { const at = text.indexOf(c.slice(0, 40), from); offsets.push(at >= 0 ? at : from); from = (at >= 0 ? at : from) + Math.max(1, c.length - 2); }
+    const cleanAt = cleaned.map.toCleaned(offsets[Math.min(rc, offsets.length - 1)] || 0);
+    const sentences = ReaderCore.sentenceSplit(cleaned.text);
+    const sOffsets = []; let sFrom = 0;
+    for (const s of sentences) { const at = cleaned.text.indexOf(s.slice(0, 40), sFrom); sOffsets.push(at >= 0 ? at : sFrom); sFrom = (at >= 0 ? at : sFrom) + Math.max(1, s.length - 2); }
+    const chunks = ThingsReadAloudChunker.groupSentences(sentences.map((t, j) => ({text: t, offset: sOffsets[j]})));
+    for (let i = 0; i < chunks.length; i++) { const c = chunks[i]; if (cleanAt >= c.charOffset && cleanAt < c.charOffset + c.charLength) return i; }
+    return 0;
+  }, [paragraph, readerChunk]);
   // Start the free voice on the first long paragraph, from a clean saved place.
   // jump() is the reader's own navigation: it puts the passage on screen in the
   // paged layout, where a raw scrollIntoView does not reliably reach it.
@@ -378,12 +416,16 @@ async function main() {
   assert.equal(typeof mark.character, 'number', 'a bookmark made while reading keeps its character');
   await page.evaluate(() => ThingsReader.stop());
   await page.evaluate(() => document.querySelector('.saved-note button.secondary').click());
-  await until(page, ([chunk]) => ThingsReader.context().progress.listening?.chunk === chunk, [mark.chunk], 15000);
+  // The bookmark's chunk is a reader chunk; the free voice resumes from the
+  // pipeline chunk holding its first words, so the saved checkpoint carries
+  // the pipeline index, not the reader one.
+  const markPipeline = await pipelineChunkForReaderChunk(mark.paragraph, mark.chunk);
+  await until(page, ([chunk]) => ThingsReader.context().progress.listening?.chunk === chunk, [markPipeline], 15000);
   const markChunks = await pipelineChunks(mark.paragraph);
   await page.evaluate(() => { window.__piperCalls = []; window.__piperCache.clear(); });
   await page.click('#narrator-play');
   await until(page, () => window.__piperCalls.length >= 1, null, 15000);
-  assert.equal(await page.evaluate(() => window.__piperCalls[0].text), markChunks[mark.chunk], 'pressing play after a bookmark jump resumes at the bookmarked chunk');
+  assert.equal(await page.evaluate(() => window.__piperCalls[0].text), markChunks[markPipeline], 'pressing play after a bookmark jump resumes at the bookmarked chunk');
   report.push('a bookmark made while reading keeps the spoken spot, and jumping to it resumes there');
   await page.evaluate(() => { ThingsReader.stop(); delete window.ThingsBookDesktop; });
   await page.evaluate(() => closeReader());

@@ -103,4 +103,24 @@ assert.equal(result.map.toCleaned(5), 0);
 result = Cleaner.cleanText('Chapter One\n12\nSee https://example.com now.\nPage 13\nRain fell.\n');
 for (let c = 0; c <= result.text.length; c++) assert.equal(result.map.toCleaned(result.map.toOriginal(c)), c, `round trip at ${c}`);
 
+// Round 3: Windows line endings — the map is in the displayed passage's raw
+// coordinates, so a word after a \r\n maps back past both characters.
+result = Cleaner.cleanText('Line one.\r\nPage 12\r\nLine two.');
+assert.equal(result.text, 'Line one.\nLine two.');
+assert.equal(result.map.toOriginal(10), 20, 'the word after a Windows line ending maps past both characters');
+assert.equal(result.map.toOriginal(result.text.length), 'Line one.\r\nPage 12\r\nLine two.'.length);
+assert.equal(result.map.toCleaned(20), 10);
+for (let c = 0; c <= result.text.length; c++) assert.equal(result.map.toCleaned(result.map.toOriginal(c)), c, `round trip at ${c} with CRLF`);
+
+// Round 3: blank lines between kept lines are paragraph breaks, not noise —
+// they survive cleaning, so a cleaned text keeps the paragraph structure
+// of the original. A dropped line never eats the blank lines around it,
+// and blank lines at the start or end are dropped.
+result = Cleaner.cleanText('Chapter One\n\n12\n\nThe garden was quiet.\n\nA blackbird sang.\n');
+assert.equal(result.text, 'Chapter One\n\nThe garden was quiet.\n\nA blackbird sang.');
+assert.equal(result.kept, 3);
+assert.equal(result.dropped, 1);
+for (let c = 0; c <= result.text.length; c++) assert.equal(result.map.toCleaned(result.map.toOriginal(c)), c, `round trip at ${c} with blank lines`);
+assert.equal(result.map.toOriginal(result.text.indexOf('The garden')), 'Chapter One\n\n12\n\n'.length);
+
 console.log('PASS: read-aloud cleaner strips page numbers, running headers, addresses, citations and image notes — and never mangles prose.');
