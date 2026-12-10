@@ -23,8 +23,8 @@ licences, prices, paywalls and secrets were not touched.
 
 - **The library-voice family was built many times.** 83 unlanded `grok/*` branches add their own
   helper files for the same answers: what was I reading, time left, stats, search, streaks,
-  recommendations and styles. Examples: `library-voice-helpers.js` was added separately on 8
-  branches, and `voiceSearchLibrary`/`searchLibraryByVoice`/`voiceSearch` on about 12. `main` already has 111
+  recommendations and styles. Examples: `library-voice-helpers.js` was added separately on 9
+  branches, and a voice-search helper (`voiceSearchLibrary`, `searchLibraryByVoice`, `voiceSearch` and others) on about 14. `main` already has 111
   `window.*` library answers in `outputs/ThingsBook/app.js`; the "23 audit families" ported the
   canonical picks.
 - `work/library-voice-style.cjs` (with its test `work/tests/library-voice-style.cjs`) is itself a
@@ -55,7 +55,7 @@ licences, prices, paywalls and secrets were not touched.
 - 8 have landed (`git cherry` shows no unique patches);
 - **83 have commits not in main**, and none of them is on staging.
 Each branch's added functions were compared with main's identifiers:
-- 26 branches add nothing main lacks by name.
+- 26 branches (including the 4 notes-only ones) add nothing main lacks by name.
 - The other 57 add only renamed versions of answers main already has. Examples: `libraryCount` →
   `librarySummary`, `howMuchLeft` → `pagesLeftToRead`/`estimatedTimeLeft`, `voiceSearchLibrary` →
   `searchLibrary`, `readingStreakSummary` → `readingStreak`, `markFinishedByVoice` → `markAsFinished`,
