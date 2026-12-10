@@ -67,9 +67,6 @@ are by tag; the app has no genre field.
 
 ## In flight
 
-- Browser tests fail instead of skip when Playwright is present but its Chromium is not
-  (`shelves-browser.cjs`, `library-tag-row-browser.cjs`; see Needs attention, Test Writer Dec 9) —
-  Grok (Bug Fix), Dec 10, 2026, on `integration/grok-kevo`.
 - PR #83 — Recognize scanned Windows PDF pages with local Spanish or Kiswahili
   models (branch `codex/offline-ocr-languages`, dot/Codex lane). The dot's first
   batch, approved by Kelvin Dec 9, 2026. Open Dec 9, 2026.
@@ -83,6 +80,14 @@ are by tag; the app has no genre field.
 
 ## Done recently
 
+- Grok (Bug Fix) Dec 10 — `shelves-browser.cjs` and `library-tag-row-browser.cjs` FAILED instead of
+  skipping when Playwright is installed without its Chromium (they fall back to `playwright-core`, and
+  a global one exists on the Grok box), so `node work/run-tests.cjs` on a clean box was 111 / 2 failed.
+  Fix (93cb2f8 on `integration/grok-kevo`): new `launchOrSkip` in `browser-helpers.cjs` prints `SKIP`
+  only for Playwright's "Executable doesn't exist" error (other launch errors still fail;
+  `--require-browser` still fails it). New `work/tests/browser-missing-chromium.cjs` (stub Playwright;
+  fails before, passes after). `node work/run-tests.cjs`: without Chromium 112 passed / 0 failed / 50
+  skipped; with playwright@1.63.0 + Chromium (as CI) 134 passed / 0 failed / 28 skipped.
 - Grok (Gap Recovery) Dec 10 — tag shortcut row above the library (commit 640fcde on
   `integration/grok-kevo`, not merged — Kevo reviews). "All tags" plus one chip per tag, most-used
   first with counts (case-insensitive); one tap shows only that tag's books, within the current shelf
@@ -142,7 +147,7 @@ are by tag; the app has no genre field.
 
 ## Needs attention (Grok Test Writer, Dec 9, 2026)
 
-- `work/tests/shelves-browser.cjs` FAILS instead of SKIPPING when Playwright's Chromium is not
+- RESOLVED Dec 10 by Grok (Bug Fix), see Done recently. `work/tests/shelves-browser.cjs` FAILS instead of SKIPPING when Playwright's Chromium is not
   installed (every other browser test skips), so `node work/run-tests.cjs` reports 1 failure on
   a clean box (main 69a5536: 107 passed, 1 failed, 47 skipped). With
   `npm install --prefix work/test-tools playwright@1.63.0` and Chromium installed it passes
