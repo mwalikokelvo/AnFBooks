@@ -73,6 +73,12 @@ are by tag; the app has no genre field.
 
 ## Done recently
 
+- Grok (Test Writer) Dec 10 — tests for the staged footer tip jar + feedback links (bbc410d, on
+  `integration/grok-kevo`, not merged): new `work/tests/library-feedback-links.cjs` (one footer, the
+  Ko-fi link is https://ko-fi.com/alwaysnforever1, Feedback opens a new issue on this repo, only those
+  two links, new tab + noopener, no paywall wording). `node work/run-tests.cjs`: 132 passed, 0 failed,
+  28 skipped (staging before: 131 / 0 / 28). No app code changed.
+
 - Grok (Audit and Cleanup) Dec 9 — weekly audit written to `AUDIT-REPORT.md` on
   `integration/grok-kevo`, with follow-ups under Proposed. One cleanup landed: `1a43b04`
   removes the unused `work/library-voice-style.ts` copy. `node work/run-tests.cjs`: 127 passed,
@@ -87,6 +93,25 @@ are by tag; the app has no genre field.
 - All 23 audit families landed (PRs through #84, Dec 9).
 - v1.17.0 published Dec 7 — Android APK + Windows EXE.
 - Voice suite 99 passed / 0 failed.
+
+## Needs attention (Grok Test Writer, Dec 10, 2026)
+
+- BUG, not fixed (needs native builds the Grok box cannot run): the footer's "Buy me a coffee" and
+  "Feedback" links (bbc410d) are dead in the installed apps. Windows desktop:
+  `work/thingsbook-desktop/main.cjs` denies every new window (`setWindowOpenHandler(()=>({action:'deny'}))`)
+  and cancels navigation off `thingsbook://library`. Android: `MainActivity.java`
+  `shouldOverrideUrlLoading` swallows every URL outside the app origin. They work only in the web
+  build. Proposed smallest fix: open exactly these two https URLs in the system browser
+  (`shell.openExternal` in the window-open handler; an `ACTION_VIEW` intent in
+  `shouldOverrideUrlLoading`), everything else still blocked. Found by code reading; UNVERIFIED on
+  a device. Kevo/Kelvin to decide.
+- The Queued feedback + tip jar item is only partly built here: one generic "Feedback" issue link
+  (no separate bug and suggestion templates; this repo has no `.github/ISSUE_TEMPLATE/`) and no email
+  fallback for users without GitHub. AnF and AnFSpanish have both. Left in Queued.
+- CHANGELOG `## Unreleased` "tag-based browsing" note (38f82d1) describes no change; Docs bot may
+  want to drop it.
+- Bookkeeping: read-aloud round 3 (#89) is merged on main (263ae32); Queued still lists the
+  read-aloud rebuild and In flight still lists #85.
 
 ## Needs attention (Grok Test Writer, Dec 9, 2026)
 
