@@ -27,6 +27,9 @@ are by tag; the app has no genre field.
 
 
 ## Proposed
+- Voice search of the library by title or author (“find the book about Rome”). Why: fits book library, similar to Kindle voice search.
+- Read-aloud progress memory: “what was I reading” resumes last page. Builds on existing reader.
+- Simple highlight count per book or tag for reading stats. Original, no AI.
 
 - Show your own notes in the page: a passage with a note gets a dotted underline, a tap opens the note at the bottom, and the book menu lists every note (seen in Kindle Author Notes beta, Dec 7 2026). UNVERIFIED: how notes are marked in the reader today. (Competitor Watch, Dec 10 PM)
 - Spoken "up next" pitch when a book ends: read-aloud gives a 20-second intro of an unread book from your library (blurb, author, your tag) and "start it" opens it hands-free, building on the existing what-to-read-next answer (seen in Audible audio discovery, Nov 2026). (Competitor Watch, Dec 10 PM)
@@ -237,6 +240,9 @@ deleting deployments, storage, or data; messages to other people.
 
 
 ## Proposed by Grok research Dec 10
+- Voice search of the library by title or author (“find the book about Rome”). Why: fits book library, similar to Kindle voice search.
+- Read-aloud progress memory: “what was I reading” resumes last page. Builds on existing reader.
+- Simple highlight count per book or tag for reading stats. Original, no AI.
 
 - Voice search of the library by title, author, or progress, wired to existing search.
 - 'What was I reading?' voice resume with last page and time.
