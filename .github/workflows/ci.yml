@@ -90,6 +90,21 @@ jobs:
         if: runner.os == 'Windows'
         run: python work/build-apps.py windows
 
+      - name: Build native core (Linux)
+        # build-apps.py linux requires core/target/release/thingsbook-core
+        # to exist before packaging.
+        if: runner.os == 'Linux'
+        run: cargo build --release --locked --bin thingsbook-core
+        working-directory: core
+
+      - name: Build Linux package
+        # The repo's Linux build is work/build-apps.py linux — the same
+        # recipe release.yml uses: it copies the native core in, installs
+        # the Linux Electron runtime, packages the web bundle and the
+        # native core into a .tar.gz with a shell launcher.
+        if: runner.os == 'Linux'
+        run: python work/build-apps.py linux
+
       - name: Cargo check
         run: cargo check --all-targets --locked
         working-directory: core
