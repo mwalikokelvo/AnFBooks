@@ -95,6 +95,7 @@ are by tag; the app has no genre field.
 
 ## In flight
 
+- Test Writer (Grok, Dec 11 PM), on `integration/grok-kevo`: tests for the merged Linux desktop port v1 (#101: shell launcher, platform guards, windows_only dispatch fix); main merged into staging first. (Grok, Test Writer)
 - PR #83 — Recognize scanned Windows PDF pages with local Spanish or Kiswahili
   models (branch `codex/offline-ocr-languages`, dot/Codex lane). The dot's first
   batch, approved by Kelvin Dec 9, 2026. Open Dec 9, 2026.
