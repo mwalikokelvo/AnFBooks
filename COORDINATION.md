@@ -28,6 +28,10 @@ are by tag; the app has no genre field.
 
 ## Proposed
 
+- Show your own notes in the page: a passage with a note gets a dotted underline, a tap opens the note at the bottom, and the book menu lists every note (seen in Kindle Author Notes beta, Dec 7 2026). UNVERIFIED: how notes are marked in the reader today. (Competitor Watch, Dec 10 PM)
+- Spoken "up next" pitch when a book ends: read-aloud gives a 20-second intro of an unread book from your library (blurb, author, your tag) and "start it" opens it hands-free, building on the existing what-to-read-next answer (seen in Audible audio discovery, Nov 2026). (Competitor Watch, Dec 10 PM)
+- Two-page spread for comics (.cbz) and fixed-layout PDFs when the window or tablet is landscape, with no margins wasted (seen in Kindle's full-screen spread on wide phones, Dec 2026). UNVERIFIED: whether the reader already has a spread view. (Competitor Watch, Dec 10 PM)
+
 - Voice search of the library by tag or "what was I reading last night" (research: Kindle tag jumps, Audible Ask a Question without spoilers). Extend existing tag row with voice: "show me the books tagged travel", "resume the book I left open yesterday". Why: fits ThingsBook tag model. (Grok research)
 
 - Spoiler-safe earlier mentions for a character name (research: Audible Ask a Question). From current position, list previous pages where the name appeared. Local, no AI. (Grok research)
