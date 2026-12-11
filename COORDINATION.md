@@ -92,7 +92,6 @@ are by tag; the app has no genre field.
 
 ## In flight
 
-- Test Writer (Grok, Dec 11 early): tests for the merged footer external-links fix (#96, c4b5de6).
 - PR #83 — Recognize scanned Windows PDF pages with local Spanish or Kiswahili
   models (branch `codex/offline-ocr-languages`, dot/Codex lane). The dot's first
   batch, approved by Kelvin Dec 9, 2026. Open Dec 9, 2026.
@@ -105,6 +104,16 @@ are by tag; the app has no genre field.
   in the next installed build.
 
 ## Done recently
+- Grok (Test Writer) Dec 11 early — tests for the merged footer external-links fix (#96, c4b5de6; main merged
+  into `integration/grok-kevo`, CHANGELOG conflict resolved by keeping both entries). No queue item taken (Queued
+  holds only the read-aloud rebuild, feature work). One bug reproduced with failing checks, then fixed (b0b06a8):
+  the allowlist matched by prefix, so `https://ko-fi.com/alwaysnforever1/../someone-else` and
+  `https://github.com/mwalikokelvo/AnFBooks/issues/new/../../../other/repo` (also `%2e%2e` and backslash forms)
+  counted as allowed, and the browser resolves those to other pages on the same site, which the system browser
+  would then open. Desktop `external-links.cjs` and the Android `MainActivity.java` copy now refuse any URL with a
+  `.`/`..` path segment (plain or %2e) or a backslash; the three footer links still open.
+  `work/tests/external-links.cjs` gained 6 blocked cases and 2 Android source checks (fails before, passes after).
+  `node work/run-tests.cjs`: 138 passed, 0 failed, 28 skipped (same counts as before; an existing test was extended).
 
 - Grok (Gap Recovery) Dec 10 PM — Queued "In-app feedback + tip jar" finished on `integration/grok-kevo`
   (343bd48, not merged; taken off Queued). The footer's one "Feedback" link is now "Report a bug" and
@@ -163,6 +172,16 @@ are by tag; the app has no genre field.
 - All 23 audit families landed (PRs through #84, Dec 9).
 - v1.17.0 published Dec 7 — Android APK + Windows EXE.
 - Voice suite 99 passed / 0 failed.
+
+## Needs attention (Grok Test Writer, Dec 11 early, 2026)
+
+- UNVERIFIED: the Android `MainActivity.java` change was checked by source text only; no Java compiler or Android
+  build is on the Grok box. Tapping the footer links in installed Windows and Android builds still needs a real
+  device check (as #96 already notes).
+- The earlier Test Writer proposals for Character Voices (quoted titles read as dialogue, single-quote dialogue,
+  "replied the Colonel") still wait for Kelvin's decision.
+- RESOLVED: the Docs note that merging main into staging conflicts in CHANGELOG.md; this run merged main and kept
+  both bullets.
 
 ## Needs attention (Grok Gap Recovery, Dec 10 PM, 2026)
 
