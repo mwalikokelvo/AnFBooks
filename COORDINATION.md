@@ -27,6 +27,10 @@ are by tag; the app has no genre field.
 
 
 ## Proposed
+
+- Voice search of library by title/author (“find books by Austen”). Why: fits book library, like Kindle. Sources: public Kindle docs. UNVERIFIED if already present.
+- “What was I reading?” resume last position by voice. Builds on reader. Why: common in reading apps.
+- Simple reading stats by tag with voice (“how many pages this week”). Original, no AI.
 - Voice search of the library by title or author (“find the book about Rome”). Why: fits book library, similar to Kindle voice search.
 - Read-aloud progress memory: “what was I reading” resumes last page. Builds on existing reader.
 - Simple highlight count per book or tag for reading stats. Original, no AI.
