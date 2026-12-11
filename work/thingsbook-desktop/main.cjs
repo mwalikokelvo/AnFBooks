@@ -1,5 +1,5 @@
 'use strict';
-const {app,BrowserWindow,protocol,ipcMain,dialog,Menu,safeStorage,powerSaveBlocker}=require('electron');
+const {app,BrowserWindow,protocol,ipcMain,dialog,Menu,safeStorage,powerSaveBlocker,shell}=require('electron');
 const path=require('node:path'),fs=require('node:fs/promises'),fsSync=require('node:fs'),{spawn}=require('node:child_process');
 const {pathToFileURL}=require('node:url');
 const {randomUUID}=require('node:crypto');
@@ -8,6 +8,7 @@ const {NativeCore}=require('./native-core.cjs');
 const {voiceCatalog}=require('./voice-catalog.cjs');
 const kosync=require('./kosync.cjs');
 const {findPiper,findVoiceModel,synthesizeWithPiper}=require('./piper-engine.cjs');
+const {isExternalLink}=require('./external-links.cjs');
 const {createFileStore}=require('./readaloud-file-store.cjs');
 const nativeCore=new NativeCore(app.isPackaged?path.join(process.resourcesPath,'thingsbook-core.exe'):path.join(__dirname,'native/thingsbook-core.exe'));
 protocol.registerSchemesAsPrivileged([{scheme:'thingsbook',privileges:{standard:true,secure:true,supportFetchAPI:true,stream:true,corsEnabled:true}}]);
@@ -154,8 +155,8 @@ async function start(){
  ses.setPermissionRequestHandler((wc,permission,callback)=>callback(wc===window.webContents&&ownUrl(wc.getURL())&&['persistent-storage','fullscreen'].includes(permission)));
  ses.setPermissionCheckHandler((wc,permission)=>wc===window.webContents&&ownUrl(wc.getURL())&&['persistent-storage','fullscreen'].includes(permission));
  ses.webRequest.onBeforeRequest({urls:['<all_urls>']},(details,callback)=>callback({cancel:!(ownUrl(details.url)||details.url.startsWith('blob:'+ORIGIN+'/')||details.url.startsWith('data:image/'))}));
- window.webContents.setWindowOpenHandler(()=>({action:'deny'}));
- window.webContents.on('will-navigate',(event,url)=>{if(!ownUrl(url))event.preventDefault();});
+ window.webContents.setWindowOpenHandler(({url})=>{if(isExternalLink(url))shell.openExternal(url).catch(()=>{});return {action:'deny'};});
+ window.webContents.on('will-navigate',(event,url)=>{if(isExternalLink(url)){event.preventDefault();shell.openExternal(url).catch(()=>{});}else if(!ownUrl(url))event.preventDefault();});
  window.webContents.on('will-attach-webview',event=>event.preventDefault());
  ses.on('will-download',(_event,item)=>{const name=path.basename(item.getFilename()).replace(/[<>:"/\\|?*]/g,'_');item.setSaveDialogOptions({defaultPath:path.join(app.getPath('downloads'),name)});});
  window.on('close',event=>{if(!closeAfterSave&&!quitting){event.preventDefault();window.webContents.send('thingsbook:request-close');}});
