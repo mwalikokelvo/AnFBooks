@@ -25,7 +25,15 @@ Repo: personal reading and listening app (Electron). The product inside it is
 ThingsBook. Personal use only — never prepare it for an app store. Reading stats
 are by tag; the app has no genre field.
 
+
 ## Proposed
+
+- Voice search of the library by tag or "what was I reading last night" (research: Kindle tag jumps, Audible Ask a Question without spoilers). Extend existing tag row with voice: "show me the books tagged travel", "resume the book I left open yesterday". Why: fits ThingsBook tag model. (Grok research)
+
+- Spoiler-safe earlier mentions for a character name (research: Audible Ask a Question). From current position, list previous pages where the name appeared. Local, no AI. (Grok research)
+
+- Read-aloud "character voices" follow-up or clean-text preview (queued read-aloud rebuild is in flight). Show the cleaned text before speaking. (Grok research)
+
 
 - Test tasks for Kelvin to approve (Grok Test Writer, Dec 10 PM — Queued has only feature work: the
   feedback + tip jar item and the read-aloud rebuild). Character Voices (#93) cases found by probing
