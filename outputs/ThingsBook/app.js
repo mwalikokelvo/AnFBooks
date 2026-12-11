@@ -312,6 +312,23 @@ function whatWasThisBookAbout() {
 }
 window.whatWasThisBookAbout = whatWasThisBookAbout;
 
+// Save a short personal note on the last in-progress book (local only, stored on the book object).
+// Call updateBook if available; otherwise mutates the in-memory book for the session.
+function saveReadingNote(text) {
+  const book = lastBookInProgress();
+  if (!book) return "No book in progress to attach a note to.";
+  const note = String(text || "").trim().slice(0, 280);
+  if (!note) return "Note was empty; nothing saved.";
+  if (!book.notes) book.notes = [];
+  book.notes.push({ text: note, at: Date.now() });
+  if (typeof updateBook === "function") {
+    updateBook(book.id, { notes: book.notes }).catch(() => {});
+  }
+  return "Saved note on " + book.title + ": " + note;
+}
+window.saveReadingNote = saveReadingNote;
+
+
 
 // "Resume reading" — unlike whatWasIReading, which only names the book, this actually
 // opens it, via the real readBook path. From Grok (canonical pick:
