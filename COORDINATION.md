@@ -225,6 +225,10 @@ are by tag; the app has no genre field.
   23 landed audit families; the in-flight audit (`AUDIT-REPORT.md`) should list any still missing.
   Do not merge the old branches; rebuild a missing feature from main in a later Gap Recovery run.
 
+## Needs attention (Grok Docs, Dec 10 PM, 2026)
+
+- Merging `origin/main` into `integration/grok-kevo` conflicts in `CHANGELOG.md` (Unreleased): main's #95 entry (vendored UI UX Pro Max skill) and staging's Character Voices fixes entry were both added as the first bullet. Merge aborted, not resolved by the docs bot. Fix: keep both bullets when staging is next synced with main.
+
 ## Human-only — never delegate
 
 Releases; merging to main (Kevo only); workflow files; secrets, keys, and accounts;

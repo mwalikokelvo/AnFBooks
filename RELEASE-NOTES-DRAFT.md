@@ -1,6 +1,6 @@
 # AnF Books — release notes (DRAFT)
 
-**Status: draft, nothing published.** Covers changes merged to `main` since v1.17.0 (Dec 7, 2026), through PR #87.
+**Status: draft, nothing published.** Covers changes merged to `main` since v1.17.0 (Dec 7, 2026), through PR #95 (Dec 10, 2026).
 The next version number is not set; the release tooling treats new features as a minor bump, so it would be 1.18.0 (Kelvin's call).
 Changes that are only on `integration/grok-kevo` are not included.
 
@@ -11,6 +11,7 @@ Changes that are only on `integration/grok-kevo` are not included.
 - Read aloud no longer fails silently when the voice list stalls (#84).
 - A free offline voice (Piper) narrates ahead of playback, cleans page numbers, headers and web addresses from the text, caches audio, and keeps a reading place that survives restarts (#85).
 - Word highlighting, speed from 0.25x to 4x, sleep timer up to 120 minutes, and bookmarks that resume at the words they were made on (#87).
+- Round 3 (#89): a pronunciation dictionary, smart imports that strip page numbers, headers and web addresses from plain-text books (and say what was skipped), and whole-book offline narration downloads. Round 4 (#93): quoted speech is read in a different free Piper voice per character, with a per-book voice picker; voices are guessed from "said X" attribution, so the picker is the fix when it guesses wrong. UNVERIFIED: no real Piper audio has been run for rounds 3 and 4.
 - Piper is not bundled; the app shows install instructions when it is missing.
 - UNVERIFIED: narration with real Piper audio has not been run, and the highlighted word is an estimate from playback time. Takes effect only after the updated build is installed.
 
@@ -18,7 +19,13 @@ Changes that are only on `integration/grok-kevo` are not included.
 
 About 55 new one-sentence answers, all computed on the device from your own library (#37 to #81): reading streaks and longest streak, reading stats overall and by tag, resume reading, set progress, rate a book, add a note, jump to a chapter, annual reading goal and progress, shelf and series progress, books finished or added by week, month, year, tag, author or shelf, pages read and reading time by day, week, month and year, longest and shortest unread book, average pages, duplicates, largest series, highest rated tag, tag list, recommendations by mood, from a top author, similar books, short books, and stale-book nudges. Read-aloud controls and a sleep timer by voice (#41).
 
+## Library and support
+
+- Library footer has a voluntary Ko-fi tip link and a Feedback link to the GitHub issue page (#92). Nothing is locked; the app stays free. UNVERIFIED: by code reading, the links open only in the web build, not the Windows or Android shells.
+- Fixed wording in two library answers: pages left under a page, and the finished-series list (#88).
+
 ## Not in this draft
 
-- Staging-only wording fixes for `pagesLeftToRead`, `finishedSeries` and `shelfProgress` tests are not merged yet.
+- Developer tooling only (#95): the UI UX Pro Max design skill is vendored into `build-loop/`; no app change.
+- Still staging-only: the two-link feedback footer with pre-filled GitHub issue templates, Character Voices attribution fixes, and the tag shortcut row.
 - PR #83 (offline OCR for Spanish and Kiswahili) is still open; the screenshot-block removal has no PR yet.
