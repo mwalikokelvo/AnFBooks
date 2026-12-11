@@ -30,6 +30,10 @@ const ThingsDeviceAccess = Object.freeze({
   },
   async remember(secret, key, fingerprint) {
     if (window.ThingsBookDesktop) {
+      // Linux has no OS device protection in v1, so the non-exportable key
+      // lives in this profile only, like the browser build. Windows keeps
+      // the OS-protected path below.
+      if (window.ThingsBookDesktop.platform === 'linux') return {version:1,fingerprint,kind:'browser',key};
       if (!window.ThingsBookDesktop.protectAccess) throw new Error('Update the desktop app to enable password-free access.');
       const wrapped = await window.ThingsBookDesktop.protectAccess(secret);
       if (await window.ThingsBookDesktop.revealAccess(wrapped) !== secret) throw new Error('Windows could not verify device access. No library changes were saved.');
@@ -45,7 +49,8 @@ const ThingsDeviceAccess = Object.freeze({
   },
   async open(record, config) {
     if (!record || record.version !== 1 || record.fingerprint !== Array.from(config.check.iv).join(',')) throw new Error('Device access is unavailable.');
-    if (record.kind === 'browser' && !window.ThingsBookDesktop && !window.ThingsBookAndroid && record.key?.extractable === false) return record.key;
+    const linuxDesktop = window.ThingsBookDesktop?.platform === 'linux';
+    if (record.kind === 'browser' && record.key?.extractable === false && !window.ThingsBookAndroid && (!window.ThingsBookDesktop || linuxDesktop)) return record.key;
     let secret;
     if (record.kind === 'windows') secret = await window.ThingsBookDesktop?.revealAccess?.(record.wrapped);
     if (record.kind === 'android') secret = window.ThingsBookAndroid?.revealAccess?.(record.wrapped);

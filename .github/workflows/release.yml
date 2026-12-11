@@ -14,8 +14,11 @@
 #   ANDROID_KEYSTORE_PASSWORD the keystore password (key alias "thingsbook")
 # A private voice pack is never bundled here: the repository and its releases are public.
 #
-# The Windows EXE is built after the APK and does not hold the release back: if it fails, the release is
-# published without it and says so.
+# The release is built in three jobs (Android, Windows, Linux) and published
+# only when matrix-check has confirmed every expected artifact is present.
+# The Windows EXE used to be allowed to fail without holding the release
+# back; it is now required, like the other two, so a broken Windows build
+# blocks the release instead of shipping silently without it.
 name: Release
 
 on:
@@ -27,7 +30,7 @@ on:
         description: Version to release; main must already carry it (for example 1.13.0)
         required: true
       allow_without_apk:
-        description: Publish even if the Android signing secrets are missing (EXE only)
+        description: Publish even if the Android signing secrets are missing (EXE and Linux only)
         type: boolean
         default: false
       windows_only:
@@ -43,9 +46,11 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  release:
-    runs-on: windows-latest
-    timeout-minutes: 90
+  prepare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     env:
       VERSION: ${{ github.event.inputs.version || '' }}
       HAS_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' && secrets.ANDROID_KEYSTORE_PASSWORD != '' }}
@@ -62,41 +67,57 @@ jobs:
         with:
           python-version: '3.12'
       - name: Check the version
-        shell: pwsh
+        id: version
+        shell: bash
         run: |
-          trap { "::error title=Release check::$_"; exit 1 }
-          $version = (Get-Content work/thingsbook-desktop/package.json -Raw | ConvertFrom-Json).version
-          $wanted = if ($env:VERSION) { $env:VERSION } else { $env:GITHUB_REF_NAME -replace '^v', '' }
-          if ($version -ne $wanted) { throw "This commit carries version $version, not $wanted. Run work/set-version.py $wanted --release-notes and commit first." }
+          set -euo pipefail
+          version=$(node -e "console.log(require('./work/thingsbook-desktop/package.json').version)")
+          wanted="${VERSION:-${GITHUB_REF_NAME#v}}"
+          if [ "$version" != "$wanted" ]; then echo "::error title=Release check::This commit carries version $version, not $wanted. Run work/set-version.py $wanted --release-notes and commit first."; exit 1; fi
           python work/set-version.py --check
-          if ($LASTEXITCODE -ne 0) { throw 'Version numbers disagree (see above); run python work/set-version.py --sync and commit.' }
-          "VERSION=$version" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
-          if ($env:WINDOWS_ONLY -eq 'true') {
-            gh release view "v$wanted" --json tagName | Out-Null
-            if ($LASTEXITCODE -ne 0) { throw "windows_only adds the EXE to an existing release, but v$wanted has not been released." }
-            return
-          }
-          if ($env:GITHUB_REF_TYPE -ne 'tag' -and (git tag --list "v$wanted")) { throw "v$wanted is already released." }
-          if ($env:HAS_KEYSTORE -ne 'true') {
-            if ('${{ github.event.inputs.allow_without_apk }}' -ne 'true') { throw 'The ANDROID_KEYSTORE_BASE64 / ANDROID_KEYSTORE_PASSWORD secrets are not set, so the APK cannot be signed. Nothing was published. Add them, or rerun with allow_without_apk.' }
-            "::warning title=No Android signing key::The ANDROID_KEYSTORE_* secrets are not set; this release will have no APK."
-          }
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if [ "$WINDOWS_ONLY" = 'true' ]; then
+            gh release view "v$wanted" --json tagName >/dev/null || { echo "::error title=Release check::windows_only adds the EXE to an existing release, but v$wanted has not been released."; exit 1; }
+          fi
+          if [ "$WINDOWS_ONLY" != 'true' ] && [ "${GITHUB_REF_TYPE:-}" != 'tag' ] && git tag --list "v$wanted" | grep -q .; then echo "::error title=Release check::v$wanted is already released."; exit 1; fi
+          if [ "$HAS_KEYSTORE" != 'true' ] && [ "$WINDOWS_ONLY" != 'true' ] && [ "${{ github.event.inputs.allow_without_apk }}" != 'true' ]; then
+            echo "::error title=Release check::The ANDROID_KEYSTORE_* secrets are not set, so the APK cannot be signed. Nothing was published. Add them, or rerun with allow_without_apk."
+            exit 1
+          fi
+          if [ "$HAS_KEYSTORE" != 'true' ] && [ "$WINDOWS_ONLY" != 'true' ]; then
+            echo "::warning title=No Android signing key::The ANDROID_KEYSTORE_* secrets are not set; this release will have no APK."
+          fi
 
       - name: Browser test tools (Playwright and Chromium)
         run: |
           npm install --prefix work/test-tools --no-audit --no-fund playwright@1.63.0
           node work/test-tools/node_modules/playwright/cli.js install chromium
       - name: Previous release, for the upgrade test
-        shell: pwsh
         run: |
           # upgrade-browser.cjs covers upgrading from 1.12.5 (c740c89), the last release that stored whole files.
-          git worktree add --detach "$env:RUNNER_TEMP\previous" c740c89
-          "THINGSBOOK_RELEASED_DIR=$env:RUNNER_TEMP\previous\outputs\ThingsBook" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          git worktree add --detach "$RUNNER_TEMP/previous" c740c89
+          echo "THINGSBOOK_RELEASED_DIR=$RUNNER_TEMP/previous/outputs/ThingsBook" >> "$GITHUB_ENV"
       - name: Regression suite (Chromium tests must run)
         run: node work/run-tests.cjs --require-browser
 
+  build-android:
+    needs: prepare
+    if: github.event.inputs.windows_only != 'true'
+    runs-on: windows-latest
+    timeout-minutes: 90
+    env:
+      VERSION: ${{ needs.prepare.outputs.version }}
+      HAS_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' && secrets.ANDROID_KEYSTORE_PASSWORD != '' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
       - name: Android APK (signed with the original key)
-        if: env.HAS_KEYSTORE == 'true' && env.WINDOWS_ONLY != 'true'
+        if: env.HAS_KEYSTORE == 'true'
         shell: pwsh
         env:
           KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -117,11 +138,33 @@ jobs:
               throw "Android build failed ($LASTEXITCODE)."
             }
           } finally { Remove-Item -Recurse -Force $signing }
+      - name: Upload the Android APK
+        if: env.HAS_KEYSTORE == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: anf-books-android
+          path: outputs/AnF-Books-Android-${{ env.VERSION }}.apk
+          if-no-files-found: error
 
+  build-windows:
+    needs: prepare
+    runs-on: windows-latest
+    timeout-minutes: 90
+    env:
+      VERSION: ${{ needs.prepare.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+        with:
+          toolchain: stable
       - name: Windows EXE
         id: windows
-        # In a full release the EXE may fail without holding the APK back; in windows_only it is the point.
-        continue-on-error: ${{ github.event.inputs.windows_only != 'true' }}
         shell: pwsh
         run: |
           Push-Location work/thingsbook-desktop; npm ci; if ($LASTEXITCODE) { throw 'npm ci failed' }; Pop-Location
@@ -140,12 +183,121 @@ jobs:
             Remove-Item "outputs/AnF-Books-Independent-$env:VERSION.exe" -ErrorAction SilentlyContinue
             throw 'The packaged EXE did not start correctly; it is not published.'
           }
+      - name: Upload the Windows EXE
+        uses: actions/upload-artifact@v4
+        with:
+          name: anf-books-windows
+          path: outputs/AnF-Books-Independent-${{ env.VERSION }}.exe
+          if-no-files-found: error
 
+  build-linux:
+    needs: prepare
+    if: github.event.inputs.windows_only != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      VERSION: ${{ needs.prepare.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+        with:
+          toolchain: stable
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            core/target
+          key: cargo-${{ runner.os }}-${{ hashFiles('core/Cargo.lock') }}
+      - name: Install Linux GUI dev packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libglib2.0-dev libpulse-dev libssl-dev xvfb
+      - name: Build the native core (Linux)
+        run: cargo build --release --locked --bin thingsbook-core
+        working-directory: core
+        env:
+          CARGO_TERM_COLOR: never
+      - name: Build the Linux package
+        run: |
+          npm ci --no-audit --no-fund
+          cd "$GITHUB_WORKSPACE"
+          python work/build-apps.py linux
+        working-directory: work/thingsbook-desktop
+      - name: Smoke test the packaged Linux app
+        run: xvfb-run -a python work/tests/launch-packaged-linux.py
+      - name: Upload the Linux tarball
+        uses: actions/upload-artifact@v4
+        with:
+          name: anf-books-linux
+          path: outputs/AnF-Books-Linux-${{ env.VERSION }}.tar.gz
+          if-no-files-found: error
+
+  matrix-check:
+    needs: [prepare, build-android, build-windows, build-linux]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      VERSION: ${{ needs.prepare.outputs.version }}
+      WINDOWS_ONLY: ${{ github.event.inputs.windows_only == 'true' }}
+      HAS_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' && secrets.ANDROID_KEYSTORE_PASSWORD != '' }}
+    steps:
+      - name: Download all build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+      - name: Check every expected artifact is present
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -z "$VERSION" ]; then echo "::error title=Release matrix check::The prepare job did not produce a version; publishing is blocked."; exit 1; fi
+          missing=()
+          # Android APK: expected unless this is a Windows-only run, or the
+          # signing secrets are missing and allow_without_apk was given.
+          if [ "$WINDOWS_ONLY" != 'true' ]; then
+            if [ "$HAS_KEYSTORE" = 'true' ] || [ "${{ github.event.inputs.allow_without_apk }}" != 'true' ]; then
+              [ -f "artifacts/anf-books-android/AnF-Books-Android-$VERSION.apk" ] || missing+=("Android APK")
+            fi
+          fi
+          # Windows EXE: always expected.
+          [ -f "artifacts/anf-books-windows/AnF-Books-Independent-$VERSION.exe" ] || missing+=("Windows EXE")
+          # Linux tarball: expected unless Windows-only.
+          if [ "$WINDOWS_ONLY" != 'true' ]; then
+            [ -f "artifacts/anf-books-linux/AnF-Books-Linux-$VERSION.tar.gz" ] || missing+=("Linux tarball")
+          fi
+          if [ "${#missing[@]}" -gt 0 ]; then
+            echo "::error title=Release matrix check::Missing release artifacts: ${missing[*]}. Publishing is blocked."
+            exit 1
+          fi
+          echo "All expected release artifacts are present."
+
+  publish:
+    needs: [prepare, matrix-check]
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      VERSION: ${{ needs.prepare.outputs.version }}
+      WINDOWS_ONLY: ${{ github.event.inputs.windows_only == 'true' }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download all build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: outputs
+          merge-multiple: true
       - name: Checksums and release notes
         if: env.WINDOWS_ONLY != 'true'
         shell: pwsh
         run: |
-          $names = @("AnF-Books-Independent-$env:VERSION.exe", "AnF-Books-Android-$env:VERSION.apk")
+          $names = @("AnF-Books-Independent-$env:VERSION.exe", "AnF-Books-Android-$env:VERSION.apk", "AnF-Books-Linux-$env:VERSION.tar.gz")
           $files = Get-ChildItem outputs -File | Where-Object { $names -contains $_.Name }
           if (-not $files) { throw 'Nothing was built: no APK (signing secrets missing?) and no EXE.' }
           $files | ForEach-Object { "{0}  {1}" -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower(), $_.Name } |
@@ -153,15 +305,16 @@ jobs:
           $changelog = Get-Content CHANGELOG.md -Raw -Encoding utf8
           $section = [regex]::Match($changelog, "(?ms)^## $([regex]::Escape($env:VERSION)) — [^\n]*\n(.*?)(?=^## |\z)").Groups[1].Value.Trim()
           if (-not $section) { $section = 'See CHANGELOG.md.' }
-          $notes = $section + "`n`n**Installing:** install the Android APK over the existing AnF Books app; do not uninstall first, which deletes the private on-device library. Update every device before moving a library with a new backup. Personal voices stay installed across updates. The Kevo voice pack comes with the app; personal voice packs are never included in this public build."
+          $notes = $section + "`n`n**Installing:** install the Android APK over the existing AnF Books app; do not uninstall first, which deletes the private on-device library. On Linux, extract the tarball anywhere and run `./AnF-Books-Linux-$env:VERSION/anf-books`. Update every device before moving a library with a new backup. Personal voices stay installed across updates. The Kevo voice pack comes with the app; personal voice packs are never included in this public build."
           if (-not (Test-Path "outputs/AnF-Books-Android-$env:VERSION.apk")) { $notes += "`n`nThis release has no Android APK: the signing secrets are not set." }
           if (-not (Test-Path "outputs/AnF-Books-Independent-$env:VERSION.exe")) { $notes += "`n`nThis release has no Windows EXE: its build failed (see the workflow run). Build it with python work/release.py on Windows." }
+          if (-not (Test-Path "outputs/AnF-Books-Linux-$env:VERSION.tar.gz")) { $notes += "`n`nThis release has no Linux tarball: its build failed (see the workflow run)." }
           Set-Content "$env:RUNNER_TEMP/release-notes.md" $notes -Encoding utf8
       - name: Publish the GitHub release
         if: env.WINDOWS_ONLY != 'true'
         shell: pwsh
         run: |
-          $assets = @("AnF-Books-Independent-$env:VERSION.exe", "AnF-Books-Android-$env:VERSION.apk", "AnF-Books-$env:VERSION-SHA256SUMS.txt") |
+          $assets = @("AnF-Books-Independent-$env:VERSION.exe", "AnF-Books-Android-$env:VERSION.apk", "AnF-Books-Linux-$env:VERSION.tar.gz", "AnF-Books-$env:VERSION-SHA256SUMS.txt") |
             ForEach-Object { Join-Path outputs $_ } | Where-Object { Test-Path $_ }
           # A rolling Release Drafter draft may already hold this tag, and
           # `gh release create` fails when the tag is taken. Remove only a
