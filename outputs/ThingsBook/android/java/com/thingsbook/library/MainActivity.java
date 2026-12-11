@@ -36,6 +36,21 @@ public class MainActivity extends Activity {
   private boolean closing;
   private boolean pdfActive;
   private final String origin="https://appassets.androidplatform.net/";
+  // The only external pages the app may open in the system browser: the
+  // voluntary Ko-fi tip jar and the GitHub issue links from the library footer.
+  // Everything else outside the app origin stays blocked, exactly as before.
+  private static final String[] EXTERNAL_LINKS={
+    "https://ko-fi.com/alwaysnforever1",
+    "https://github.com/mwalikokelvo/AnFBooks/issues/new"};
+  private static boolean isExternalLink(String url){
+    if(url==null)return false;
+    for(String allowed:EXTERNAL_LINKS){
+      if(url.equals(allowed))return true;
+      if(url.startsWith(allowed)){String rest=url.substring(allowed.length);if(rest.startsWith("/")||rest.startsWith("?")||rest.startsWith("#"))return true;}
+    }
+    return false;
+  }
+  private void openExternal(String url){try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(url)));}catch(Exception ignored){}}
   private volatile EncryptedTransfer staged;
   private final LocalFiles localFiles = new LocalFiles();
   private boolean transfer;
@@ -62,10 +77,10 @@ public class MainActivity extends Activity {
     web.setOnApplyWindowInsetsListener((v,insets)->{v.setPadding(insets.getSystemWindowInsetLeft(),insets.getSystemWindowInsetTop(),insets.getSystemWindowInsetRight(),insets.getSystemWindowInsetBottom());return insets;});
     WebSettings s=web.getSettings();s.setJavaScriptEnabled(true);s.setDomStorageEnabled(true);
     s.setMediaPlaybackRequiresUserGesture(false); // Narration continues after the original Play tap expires.
-    s.setAllowFileAccess(false);s.setAllowContentAccess(true);s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+    s.setAllowFileAccess(false);s.setAllowContentAccess(true);s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);s.setSupportMultipleWindows(true);
     web.addJavascriptInterface(localFiles,"ThingsBookAndroid");
     web.setWebViewClient(new WebViewClient(){
-      @Override public boolean shouldOverrideUrlLoading(WebView w,WebResourceRequest r){return !r.getUrl().toString().startsWith(origin);}
+      @Override public boolean shouldOverrideUrlLoading(WebView w,WebResourceRequest r){String url=r.getUrl().toString();if(isExternalLink(url)){openExternal(url);return true;}return !url.startsWith(origin);}
       // If Android ends the page's renderer (for example to free memory during long background reading), the
       // app restarts its window instead of crashing; the library is locked and the reading place was saved.
       @Override public boolean onRenderProcessGone(WebView w,RenderProcessGoneDetail detail){if(w!=web)return true;stopService(new Intent(MainActivity.this,ListeningService.class));backgroundRunning=false;try{((android.view.ViewGroup)w.getParent()).removeView(w);}catch(Exception ignored){}w.destroy();finish();startActivity(new Intent(MainActivity.this,MainActivity.class));return true;}
@@ -80,6 +95,23 @@ public class MainActivity extends Activity {
       }
     });
     web.setWebChromeClient(new WebChromeClient(){
+      // Footer links use target=_blank, so they arrive here, not in
+      // shouldOverrideUrlLoading: route them through a throwaway window whose
+      // client opens allowed external links in the system browser and blocks
+      // everything else. Without this the tap does nothing at all.
+      @Override public boolean onCreateWindow(WebView w,boolean dialog,boolean userGesture,android.os.Message resultMsg){
+        WebView transport=new WebView(MainActivity.this);
+        transport.setWebViewClient(new WebViewClient(){
+          @Override public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest r){
+            String url=r.getUrl().toString();
+            if(isExternalLink(url))openExternal(url);
+            return true;
+          }
+        });
+        ((WebView.WebViewTransport)resultMsg.obj).setWebView(transport);
+        resultMsg.sendToTarget();
+        return true;
+      }
       @Override public boolean onShowFileChooser(WebView w,ValueCallback<Uri[]> cb,FileChooserParams params){
         if(picker!=null)picker.onReceiveValue(null);picker=cb;
         try{Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*");i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE,params.getMode()==FileChooserParams.MODE_OPEN_MULTIPLE);startActivityForResult(i,1);}
