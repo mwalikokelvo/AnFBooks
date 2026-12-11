@@ -95,7 +95,6 @@ are by tag; the app has no genre field.
 
 ## In flight
 
-- Test Writer (Grok, Dec 11 PM), on `integration/grok-kevo`: tests for the merged Linux desktop port v1 (#101: shell launcher, platform guards, windows_only dispatch fix); main merged into staging first. (Grok, Test Writer)
 - PR #83 — Recognize scanned Windows PDF pages with local Spanish or Kiswahili
   models (branch `codex/offline-ocr-languages`, dot/Codex lane). The dot's first
   batch, approved by Kelvin Dec 9, 2026. Open Dec 9, 2026.
@@ -108,6 +107,19 @@ are by tag; the app has no genre field.
   in the next installed build.
 
 ## Done recently
+- Grok (Test Writer) Dec 11 PM — tests for the merged Linux desktop port v1 (#101, 34a942a) on `integration/grok-kevo`
+  (main merged first: #83 and #101; CHANGELOG conflict resolved by keeping both sides). No queue item taken (Queued holds
+  only the read-aloud rebuild, feature work). #101's windows_only dispatch fix is in `.github/workflows/release.yml`
+  only, so it was not tested here; #83 came with its own `local-ocr-languages-browser.cjs` (passes here).
+  New `work/tests/linux-port-guards.cjs` (6d2273b): on Linux the library key stays in the profile, browser-style and
+  non-exportable only, and no Windows helper is called; Windows, older desktop builds without `platform`, and Android
+  still refuse a profile-key record; a Windows record on Linux is refused cleanly; with no provider helper a leftover
+  session file is not read, saving a session fails with "Device protection is unavailable on this system." and writes
+  nothing; the shell launcher runs the Electron beside it from another folder, with spaces in the path, passing
+  arguments through. Removing the Linux line in `vault.js` or the helper guard in `zlibrary.cjs` makes it fail. No bug
+  found. `node work/run-tests.cjs` with playwright@1.63.0 + Chromium: 140 passed, 0 failed, 29 skipped (before: 138 /
+  0 / 28; +1 from main's OCR test, +1 new, +1 skipped `launch-packaged-linux.py`).
+
 - Grok (Test Writer) Dec 11 early — tests for the merged footer external-links fix (#96, c4b5de6; main merged
   into `integration/grok-kevo`, CHANGELOG conflict resolved by keeping both entries). No queue item taken (Queued
   holds only the read-aloud rebuild, feature work). One bug reproduced with failing checks, then fixed (b0b06a8):
@@ -176,6 +188,19 @@ are by tag; the app has no genre field.
 - All 23 audit families landed (PRs through #84, Dec 9).
 - v1.17.0 published Dec 7 — Android APK + Windows EXE.
 - Voice suite 99 passed / 0 failed.
+
+## Needs attention (Grok Test Writer, Dec 11 PM, 2026)
+
+- Launcher gap, not changed: `anf-books` finds Electron next to `$0`, so a symlink to it (for example
+  `~/.local/bin/anf-books` pointing into the extracted folder) fails with "exec: …/bin/electron: not found"
+  (reproduced here). Running the file in place works. Smallest fix if Kelvin wants symlinks: resolve `$0` with
+  `readlink -f` first. Kelvin/Kevo to decide.
+- `node work/run-tests.cjs` lists the new `launch-packaged-linux.py` as skipped with the reason "Python launcher for
+  the packaged Windows EXE"; the label is wrong for the Linux one (it needs the packaged Linux tarball). Not changed.
+- UNVERIFIED: the Linux app has not been built or run here (no Electron runtime packaged, no desktop): starting
+  `./AnF-Books-Linux-<version>/anf-books`, password-free unlock after a restart, Piper read-aloud on Linux, and
+  that the Windows-only OCR language picker stays hidden still need a real Linux desktop. #83's Spanish/Kiswahili
+  recognition still needs a real Windows check with real language files.
 
 ## Needs attention (Grok Test Writer, Dec 11 early, 2026)
 
