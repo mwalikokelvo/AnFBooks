@@ -92,6 +92,7 @@ are by tag; the app has no genre field.
 
 ## In flight
 
+- Test Writer (Grok, Dec 11 early): tests for the merged footer external-links fix (#96, c4b5de6).
 - PR #83 — Recognize scanned Windows PDF pages with local Spanish or Kiswahili
   models (branch `codex/offline-ocr-languages`, dot/Codex lane). The dot's first
   batch, approved by Kelvin Dec 9, 2026. Open Dec 9, 2026.
