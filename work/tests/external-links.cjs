@@ -1,0 +1,69 @@
+'use strict';
+// Footer links open in the system browser in the installed shells (Kelvin Dec 10:
+// fix for the next update). The Ko-fi tip jar and the GitHub issue links are the only
+// external pages allowed out; every other navigation stays blocked exactly as before.
+// Node only: the desktop allowlist is pure, and the Android handler is asserted on
+// source (no JVM test harness in this repo).
+const fs = require('node:fs'), path = require('node:path');
+const assert = require('node:assert/strict');
+const { isExternalLink, EXTERNAL_LINKS } = require('../thingsbook-desktop/external-links.cjs');
+
+// The allowlist is exactly the two footer destinations.
+assert.deepEqual(EXTERNAL_LINKS, [
+  'https://ko-fi.com/alwaysnforever1',
+  'https://github.com/mwalikokelvo/AnFBooks/issues/new',
+]);
+
+// Opens: the two footer links on main, and the bug/suggestion template links
+// from staging PR #94 (same destination, ?template= query).
+for (const url of [
+  'https://ko-fi.com/alwaysnforever1',
+  'https://ko-fi.com/alwaysnforever1/',
+  'https://github.com/mwalikokelvo/AnFBooks/issues/new',
+  'https://github.com/mwalikokelvo/AnFBooks/issues/new?template=bug_report.md',
+  'https://github.com/mwalikokelvo/AnFBooks/issues/new?template=feature_request.md',
+]) assert.equal(isExternalLink(url), true, `${url} opens externally`);
+
+// Stays blocked: anything else, including lookalikes on the same hosts.
+for (const url of [
+  'https://ko-fi.com/someone-else',
+  'https://ko-fi.com/alwaysnforever1x',
+  'https://github.com/mwalikokelvo/AnFBooks/issues/newcomer',
+  'https://github.com/mwalikokelvo/AnFBooks/issues/123',
+  'https://github.com/mwalikokelvo/AnFBooks',
+  'https://github.com/other/AnFBooks/issues/new',
+  'http://ko-fi.com/alwaysnforever1',
+  'https://evil.example.com/',
+  'thingsbook://library/',
+  '',
+  null,
+  undefined,
+  42,
+]) assert.equal(isExternalLink(url), false, `${url} stays blocked`);
+
+// Every footer link on main is an allowed destination.
+const html = fs.readFileSync(path.join(__dirname, '../../outputs/ThingsBook/index.html'), 'utf8');
+const footer = (html.match(/<footer>[\s\S]*?<\/footer>/) || [])[0] || '';
+const hrefs = [...footer.matchAll(/href="([^"]*)"/g)].map((m) => m[1]);
+assert(hrefs.length > 0, 'footer has links');
+for (const href of hrefs) assert.equal(isExternalLink(href), true, `footer link ${href} opens externally`);
+
+// Desktop shell wires the allowlist into both navigation paths, and denies
+// everything else.
+const main = fs.readFileSync(path.join(__dirname, '../thingsbook-desktop/main.cjs'), 'utf8');
+assert.match(main, /\{[^}]*\bshell\b[^}]*\}=require\(/, 'main.cjs imports shell from electron');
+assert.match(main, /require\('\.\/external-links\.cjs'\)/, 'main.cjs uses the shared allowlist');
+assert.match(main, /setWindowOpenHandler\(\(\{url\}\)=>\{if\(isExternalLink\(url\)\)shell\.openExternal\(url\)\.catch\(\(\)=>\{\}\);return \{action:'deny'\};\}\)/, 'new windows open allowed links externally and deny the rest');
+assert.match(main, /will-navigate',\(event,url\)=>\{if\(isExternalLink\(url\)\)\{event\.preventDefault\(\);shell\.openExternal\(url\)/, 'same-window navigation opens allowed links externally');
+assert.match(main, /else if\(!ownUrl\(url\)\)event\.preventDefault\(\);\}\);/, 'same-window navigation still blocks everything else');
+
+// Android shell carries the same allowlist, with multiple-windows support so
+// target=_blank taps reach onCreateWindow at all.
+const java = fs.readFileSync(path.join(__dirname, '../../outputs/ThingsBook/android/java/com/thingsbook/library/MainActivity.java'), 'utf8');
+for (const url of EXTERNAL_LINKS) assert(java.includes(`"${url}"`), `MainActivity allowlists ${url}`);
+assert(java.includes('s.setSupportMultipleWindows(true);'), 'multiple windows enabled for target=_blank links');
+assert.match(java, /onCreateWindow\(WebView w,boolean dialog,boolean userGesture,android\.os\.Message resultMsg\)/, 'onCreateWindow handles new windows');
+assert(java.includes('Intent.ACTION_VIEW'), 'external links open with an ACTION_VIEW intent');
+assert(java.includes('      @Override public boolean shouldOverrideUrlLoading(WebView w,WebResourceRequest r){String url=r.getUrl().toString();if(isExternalLink(url)){openExternal(url);return true;}return !url.startsWith(origin);}'), 'same-window navigation opens allowed links externally and still blocks the rest');
+
+console.log('external-links: all checks passed');
