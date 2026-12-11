@@ -55,6 +55,32 @@ def windows():
         DESKTOP / 'native/IndependentLauncher.cs')
     print('Windows build complete.', flush=True)
 
+def linux():
+    # Linux v1: the Electron app plus the native core, packaged as a .tar.gz
+    # with a shell launcher. No system-voice helper (SpeechBridge.exe is
+    # Windows-only; Linux uses the free Piper voice) and no device-protection
+    # helper (ProviderProtection.exe is Windows-only); the reader falls back
+    # to the profile key on Linux.
+    native = ROOT / 'core/target/release/thingsbook-core'
+    if not native.is_file():
+        raise RuntimeError('Build the verified native core before packaging Linux (cargo build --release --locked --bin thingsbook-core in core/).')
+    shutil.copy2(native, DESKTOP / 'native/thingsbook-core')
+    # Electron 44+ no longer downloads its runtime during `npm ci`; its install.js does, checked against the
+    # package's pinned checksums. It exits at once when dist/ already holds this version for Linux x64.
+    electron = DESKTOP / 'node_modules/electron'
+    if not (electron / 'install.js').is_file():
+        raise RuntimeError('Run `npm ci` in work/thingsbook-desktop first (Electron is not installed).')
+    node = shutil.which('node')
+    if not node:
+        raise RuntimeError('Node.js is needed to fetch the Electron runtime.')
+    subprocess.run([node, str(electron / 'install.js')], cwd=DESKTOP, check=True,
+                   env={**os.environ, 'ELECTRON_INSTALL_PLATFORM':'linux', 'ELECTRON_INSTALL_ARCH':'x64'})
+    if not (electron / 'dist/electron').is_file():
+        raise RuntimeError('The Electron runtime did not install (node_modules/electron/dist/electron is missing).')
+    run(sys.executable, ROOT / 'work/prepare-independent.py')
+    run(sys.executable, ROOT / 'work/package-linux.py')
+    print('Linux build complete.', flush=True)
+
 TEST_PACKAGE = 'com.thingsbook.library.test'
 
 def test_manifest(build):
@@ -154,7 +180,7 @@ def android(tools, jdk_home=None, sdk_root=None, signing=None, test=False, voice
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
-    parser.add_argument('platform', choices=['windows', 'android'])
+    parser.add_argument('platform', choices=['windows', 'android', 'linux'])
     parser.add_argument('--android-tools', type=Path, default=ROOT.parent.parent / '2026-10-03/https-github-com-louis-cfm-coucou/work/android-tools')
     parser.add_argument('--jdk', help='JDK home to use instead of the tools folder (for example JAVA_HOME)')
     parser.add_argument('--sdk', help='Android SDK root to use instead of the tools folder (for example ANDROID_HOME)')
@@ -164,5 +190,7 @@ if __name__ == '__main__':
     args = parser.parse_args()
     if args.platform == 'windows':
         windows()
+    elif args.platform == 'linux':
+        linux()
     else:
         android(args.android_tools.resolve(), args.jdk, args.sdk, args.signing, args.test, args.voice_pack)
