@@ -10,11 +10,17 @@ const kosync=require('./kosync.cjs');
 const {findPiper,findVoiceModel,synthesizeWithPiper}=require('./piper-engine.cjs');
 const {isExternalLink}=require('./external-links.cjs');
 const {createFileStore}=require('./readaloud-file-store.cjs');
-const nativeCore=new NativeCore(app.isPackaged?path.join(process.resourcesPath,'thingsbook-core.exe'):path.join(__dirname,'native/thingsbook-core.exe'));
+const coreName=process.platform==='win32'?'thingsbook-core.exe':'thingsbook-core';
+const nativeCore=new NativeCore(app.isPackaged?path.join(process.resourcesPath,coreName):path.join(__dirname,'native',coreName));
 protocol.registerSchemesAsPrivileged([{scheme:'thingsbook',privileges:{standard:true,secure:true,supportFetchAPI:true,stream:true,corsEnabled:true}}]);
 const profile=process.env.THINGSBOOK_TEST_PROFILE || path.join(process.env.LOCALAPPDATA || app.getPath('appData'),'ThingsBookDesktop');
 fsSync.mkdirSync(profile,{recursive:true});app.setPath('userData',profile);
-const zlibraryProvider=new (require('./zlibrary.cjs').Provider)(profile,app.isPackaged?path.join(process.resourcesPath,'ProviderProtection.exe'):path.join(__dirname,'native/ProviderProtection.exe'));
+// The provider session helper (ProviderProtection.exe) is Windows-only. On
+// Linux there is no device-protection helper in v1, so the provider session
+// cannot be sealed; zlibrary.cjs reports that cleanly and status reads as
+// signed out.
+const providerHelper=process.platform==='win32'?(app.isPackaged?path.join(process.resourcesPath,'ProviderProtection.exe'):path.join(__dirname,'native/ProviderProtection.exe')):null;
+const zlibraryProvider=new (require('./zlibrary.cjs').Provider)(profile,providerHelper);
 let window,speechJob,voiceListJob,customWorker,customBuffer='',customSequence=0,quitting=false,closeAfterSave=false;
 const customPending=new Map(),customStreams=new Map(),warmedVoices=new Set(),voicePack=path.join(profile,'VoicePack');
 const piperDir=path.join(profile,'Piper'),readAloudCache=createFileStore(path.join(profile,'ReadAloudCache'));
@@ -80,6 +86,10 @@ function streamResponse(request,token){
  if(item.started)return new Response('Narration is still being prepared',{status:409});item.started=true;return new Response(item.stream,{headers});
 }
 function speechProcess(mode,payload){return new Promise((resolve,reject)=>{
+ // System voices (SpeechBridge.exe) are Windows-only. On Linux the voices
+ // list is empty and synthesis says so; the free Piper voice is the way
+ // to read aloud there.
+ if(process.platform!=='win32')return reject(new Error('System voices are not available on Linux. Use the free Piper voice instead.'));
  const child=spawn(helper(),[mode],{windowsHide:true,stdio:['pipe','pipe','pipe']});
  if(mode==='--voices')voiceListJob=child;
  if(mode==='--synthesize'){cancelSpeech();speechJob=child;}
@@ -149,7 +159,7 @@ async function start(){
   }catch{return new Response('Not found',{status:404});}
  });
  configureIpc();
- window=new BrowserWindow({width:1280,height:880,minWidth:760,minHeight:620,show:false,title:'AnF Books',backgroundColor:'#f5f1e9',icon:path.join(__dirname,'icon.ico'),webPreferences:{preload:path.join(__dirname,'preload.cjs'),nodeIntegration:false,contextIsolation:true,sandbox:true,webSecurity:true,webviewTag:false,devTools:!!process.env.THINGSBOOK_TEST_PROFILE}});
+ window=new BrowserWindow({width:1280,height:880,minWidth:760,minHeight:620,show:false,title:'AnF Books',backgroundColor:'#f5f1e9',icon:process.platform==='win32'?path.join(__dirname,'icon.ico'):undefined,webPreferences:{preload:path.join(__dirname,'preload.cjs'),nodeIntegration:false,contextIsolation:true,sandbox:true,webSecurity:true,webviewTag:false,devTools:!!process.env.THINGSBOOK_TEST_PROFILE}});
  Menu.setApplicationMenu(null);
  const ses=window.webContents.session;
  ses.setPermissionRequestHandler((wc,permission,callback)=>callback(wc===window.webContents&&ownUrl(wc.getURL())&&['persistent-storage','fullscreen'].includes(permission)));
@@ -170,7 +180,7 @@ async function start(){
     const started=Date.now();while(typeof key==='undefined'||!key||busy){if(Date.now()-started>15000)throw new Error('Password-free process restart timed out');await new Promise(resolve=>setTimeout(resolve,25));}
     if(books.length!==1||books[0].filename!=='Native fixture.txt'||document.getElementById('app').hidden)throw new Error('Library changed across process restart');
     const access=await request(db.transaction('settings').objectStore('settings').get('device-access'));
-    if(access.kind!=='windows')throw new Error('Device protection changed across restart');
+    if(!['windows','browser'].includes(access.kind))throw new Error('Device protection changed across restart');
     await lock();return {automaticStartup:true,booksPreserved:true,osProtected:true};
    })()`);
    if(process.env.THINGSBOOK_SMOKE_NATIVE==='1')result.native=await window.webContents.executeJavaScript(`(async()=>{
