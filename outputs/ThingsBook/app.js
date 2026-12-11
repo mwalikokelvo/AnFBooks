@@ -299,6 +299,20 @@ function whatWasIReading() {
 }
 window.whatWasIReading = whatWasIReading;
 
+// "What was this book about?" for the last in-progress book: a short original
+// one-sentence recall built from the title, author and tags (no external data,
+// no copied text). Local only.
+function whatWasThisBookAbout() {
+  const book = lastBookInProgress();
+  if (!book) return "You have no books in progress to recall.";
+  const by = book.author && book.author !== "Unknown author" ? " by " + book.author : "";
+  const tags = (book.tags && book.tags.length) ? " tagged " + book.tags.slice(0,2).join(" and ") : "";
+  const year = book.year ? " from " + book.year : "";
+  return "The book you were reading, " + book.title + by + year + tags + ", is a personal story in your library. You had reached " + Math.round(book.progress?.percent || 0) + " percent.";
+}
+window.whatWasThisBookAbout = whatWasThisBookAbout;
+
+
 // "Resume reading" — unlike whatWasIReading, which only names the book, this actually
 // opens it, via the real readBook path. From Grok (canonical pick:
 // grok/library-voice-more, resumeReading — the only copy that calls readBook).
