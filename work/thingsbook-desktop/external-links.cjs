@@ -11,8 +11,17 @@ const EXTERNAL_LINKS = [
 // fragment — so the bug/suggestion issue templates (?template=bug_report.md)
 // open too. Anything else, including other pages on the same hosts, is not
 // an external link.
+// A dot segment ("..", ".", or their %2e spellings) or a backslash lets the
+// browser climb out of the allowed page (ko-fi.com/alwaysnforever1/../x is
+// ko-fi.com/x), so such a URL is never an allowed external link.
+function climbsOut(url) {
+  if (url.includes('\\')) return true;
+  const path = url.split(/[?#]/)[0];
+  return path.split('/').some((seg) => ['.', '..'].includes(seg.replace(/%2e/gi, '.')));
+}
 function isExternalLink(url) {
   if (typeof url !== 'string') return false;
+  if (climbsOut(url)) return false;
   return EXTERNAL_LINKS.some((allowed) => {
     if (url === allowed) return true;
     if (!url.startsWith(allowed)) return false;
