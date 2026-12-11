@@ -180,6 +180,7 @@ async function start(){
     const started=Date.now();while(typeof key==='undefined'||!key||busy){if(Date.now()-started>15000)throw new Error('Password-free process restart timed out');await new Promise(resolve=>setTimeout(resolve,25));}
     if(books.length!==1||books[0].filename!=='Native fixture.txt'||document.getElementById('app').hidden)throw new Error('Library changed across process restart');
     const access=await request(db.transaction('settings').objectStore('settings').get('device-access'));
+    // 'browser' is the Linux smoke-test kind (profile-key fallback, no OS helper); 'windows' is DPAPI on Windows.
     if(!['windows','browser'].includes(access.kind))throw new Error('Device protection changed across restart');
     await lock();return {automaticStartup:true,booksPreserved:true,osProtected:true};
    })()`);
