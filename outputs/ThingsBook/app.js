@@ -328,6 +328,17 @@ function saveReadingNote(text) {
 }
 window.saveReadingNote = saveReadingNote;
 
+// List the personal notes saved on the last in-progress book (most recent first, up to three).
+function recallReadingNotes() {
+  const book = lastBookInProgress();
+  if (!book || !book.notes || !book.notes.length) return "No notes saved on your current book.";
+  const list = book.notes.slice().reverse().slice(0, 3).map(n => n.text).join("; ");
+  const more = book.notes.length > 3 ? " and " + (book.notes.length - 3) + " more" : "";
+  return "Notes on " + book.title + ": " + list + more + ".";
+}
+window.recallReadingNotes = recallReadingNotes;
+
+
 
 
 // "Resume reading" — unlike whatWasIReading, which only names the book, this actually
