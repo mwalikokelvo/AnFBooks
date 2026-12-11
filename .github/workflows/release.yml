@@ -79,7 +79,7 @@ jobs:
           if [ "$WINDOWS_ONLY" = 'true' ]; then
             gh release view "v$wanted" --json tagName >/dev/null || { echo "::error title=Release check::windows_only adds the EXE to an existing release, but v$wanted has not been released."; exit 1; }
           fi
-          if [ "${GITHUB_REF_TYPE:-}" != 'tag' ] && git tag --list "v$wanted" | grep -q .; then echo "::error title=Release check::v$wanted is already released."; exit 1; fi
+          if [ "$WINDOWS_ONLY" != 'true' ] && [ "${GITHUB_REF_TYPE:-}" != 'tag' ] && git tag --list "v$wanted" | grep -q .; then echo "::error title=Release check::v$wanted is already released."; exit 1; fi
           if [ "$HAS_KEYSTORE" != 'true' ] && [ "$WINDOWS_ONLY" != 'true' ] && [ "${{ github.event.inputs.allow_without_apk }}" != 'true' ]; then
             echo "::error title=Release check::The ANDROID_KEYSTORE_* secrets are not set, so the APK cannot be signed. Nothing was published. Add them, or rerun with allow_without_apk."
             exit 1
@@ -305,7 +305,7 @@ jobs:
           $changelog = Get-Content CHANGELOG.md -Raw -Encoding utf8
           $section = [regex]::Match($changelog, "(?ms)^## $([regex]::Escape($env:VERSION)) — [^\n]*\n(.*?)(?=^## |\z)").Groups[1].Value.Trim()
           if (-not $section) { $section = 'See CHANGELOG.md.' }
-          $notes = $section + "`n`n**Installing:** install the Android APK over the existing AnF Books app; do not uninstall first, which deletes the private on-device library. On Linux, extract the tarball anywhere and run `anf-books`. Update every device before moving a library with a new backup. Personal voices stay installed across updates. The Kevo voice pack comes with the app; personal voice packs are never included in this public build."
+          $notes = $section + "`n`n**Installing:** install the Android APK over the existing AnF Books app; do not uninstall first, which deletes the private on-device library. On Linux, extract the tarball anywhere and run `./AnF-Books-Linux-$env:VERSION/anf-books`. Update every device before moving a library with a new backup. Personal voices stay installed across updates. The Kevo voice pack comes with the app; personal voice packs are never included in this public build."
           if (-not (Test-Path "outputs/AnF-Books-Android-$env:VERSION.apk")) { $notes += "`n`nThis release has no Android APK: the signing secrets are not set." }
           if (-not (Test-Path "outputs/AnF-Books-Independent-$env:VERSION.exe")) { $notes += "`n`nThis release has no Windows EXE: its build failed (see the workflow run). Build it with python work/release.py on Windows." }
           if (-not (Test-Path "outputs/AnF-Books-Linux-$env:VERSION.tar.gz")) { $notes += "`n`nThis release has no Linux tarball: its build failed (see the workflow run)." }
