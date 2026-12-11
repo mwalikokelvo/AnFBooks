@@ -27,6 +27,9 @@ are by tag; the app has no genre field.
 
 
 ## Proposed
+- Words you looked up: every word opened with Define in the reader is kept with the sentence it came from, and a list lets you review them later; Define shows the definition today but saves nothing (Kindle's Vocabulary Builder keeps looked-up words the same way). (Competitor Watch, Dec 11 AM)
+- Quote card: turn a highlight into a simple image with the book title and author, saved on the device for sharing. UNVERIFIED: how the Android and Windows shells save or share a generated image. (Competitor Watch, Dec 11 AM)
+- Unread and Finished shortcuts beside "All books" and "Currently reading" in the library sidebar, so those states are one tap away (Kindle's Dec 2026 library view keeps Downloaded, In progress and Unread filters always visible). (Competitor Watch, Dec 11 AM)
 
 - Voice search of library by title/author (“find books by Austen”). Why: fits book library, like Kindle. Sources: public Kindle docs. UNVERIFIED if already present.
 - “What was I reading?” resume last position by voice. Builds on reader. Why: common in reading apps.
