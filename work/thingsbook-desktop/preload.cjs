@@ -2,6 +2,7 @@
 const {contextBridge,ipcRenderer}=require('electron');
 contextBridge.exposeInMainWorld('ThingsBookDesktop',{
  version:'1.17.0',
+ platform:process.platform,
  localOcrLanguages:process.platform==='win32',
  providerRequest:value=>ipcRenderer.invoke('thingsbook:provider',value),
  kosync:value=>ipcRenderer.invoke('thingsbook:kosync',value),
