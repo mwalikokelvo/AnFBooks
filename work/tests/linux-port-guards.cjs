@@ -89,7 +89,10 @@ function launcherChecks() {
     fs.chmodSync(path.join(dir, 'electron'), 0o755);
     const run = spawnSync(launcher, ['--open', 'My Book.epub'], { cwd: os.tmpdir(), encoding: 'utf8' });
     assert.equal(run.status, 0, run.stderr);
-    assert.deepEqual(run.stdout.trimEnd().split('\n'), [path.join(fs.realpathSync(dir), 'resources/app'), '--open', 'My Book.epub']);
+    // No chrome-sandbox helper next to the launcher (a user-extracted tarball
+    // never has a root-owned 4755 one), so it must fall back to --no-sandbox
+    // instead of Electron aborting before opening.
+    assert.deepEqual(run.stdout.trimEnd().split('\n'), ['--no-sandbox', path.join(fs.realpathSync(dir), 'resources/app'), '--open', 'My Book.epub']);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

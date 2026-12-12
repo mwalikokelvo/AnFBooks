@@ -94,6 +94,48 @@ are by tag; the app has no genre field.
 - Feed the brain from your books (Ultron/Darwin video study, Dec 11, 2026) — save a note or
   highlight into Kevo's memory from the reader, searchable later.
 
+- PDF annotation toolkit (Orion Store second sweep, Morphe report §4 #4): fillable
+  forms, smart annotations, redaction, sign and convert, so the reader becomes a
+  study tool, not just a page-turner. (Xodo, CamScanner Morphe.)
+- Rich personal statistics (Orion Store second sweep, Morphe report §4 #7): history
+  graphs and advanced analytics of your own reading and listening data, drawn
+  locally — the stats layer all three apps need. Shared with AnF and AnFSpanish.
+  (Hevy, Calistree, Strava, Trakt Morphe.)
+- Offline-first everything as the default (Orion Store second sweep, Morphe report
+  §4 #10): offline dictionary, lessons and downloads with no "offline mode"
+  toggle — the free/local promise made concrete. Shared with AnF and AnFSpanish.
+  (Avocards, Geocaching, Komoot Morphe.)
+
+- Scanned-PDF OCR read-aloud remainder — word highlighting and screen-off
+  listening (Orion Store: TomeVoice). OCR recognition itself landed in #83 and
+  offline-download recognition is PR #98; highlighting/screen-off remain.
+
+- Export generated audio to MP3 (Orion Store: OpenAudioBookify) — the audio you
+  generated is a file you own, playable anywhere. The WAV first slice is PR #100;
+  MP3 encoding is the remainder.
+
+- Local voice cloning from seconds of audio + global-hotkey dictation (Orion Store: Voicebox) —
+  shared with AnF; clone once, speak anywhere. Voice cloning is heavy, so this is longer-term.
+
+- In-reader LLM translation — tap a hard sentence, get it translated in place (Orion Store:
+  MiruTime) — shared with AnFSpanish; uses the family's local LLM, so it is free.
+
+
+- Podcast subscriptions in the reader (99-projects list: podcast-platform
+  shape, Dec 11, 2026): subscribe by RSS feed URL, episode list, download
+  for offline, playback speed/chapters/sleep timer, position never lost —
+  same durable-position rules as books. No account, no cloud sync, feeds
+  fetched only on user refresh; original code, no clone branding.
+- Quiz/flashcard builder from your reading (99-projects list: quiz-app
+  shape, Dec 11, 2026): turn highlights, notes or a chapter into a local
+  quiz/flashcard set (manual cards first, local-LLM draft cards only as
+  editable suggestions), spaced review, export as a file. Study tool for
+  the books already in the library, not a course platform.
+- Local next-book recommendations (99-projects list: recommendation-system
+  shape, Dec 11, 2026): suggest what to read/listen next from the user's
+  own library and history, on-device, reason shown ("because you finished
+  X"), never a storefront — no prices, no buy links, no cloud profiling.
+
 ## In flight
 
 - Screenshot-block removal — `MainActivity.java` sets `FLAG_SECURE`, blocking

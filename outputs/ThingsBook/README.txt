@@ -33,7 +33,7 @@ Table rows include format, storage size, date added and annotation counts.
 PRIVACY AND SHORTCUTS
 Controls fade after 2.5s; tap, Tab, or approach an edge to reveal them.
 F toggles focus; Ctrl+/ (Command+/) toggles chapter reflections.
-Esc in a reader or double Shift triggers panic locking and stops audio.
+Esc in a reader or Ctrl+Shift+L triggers panic locking and stops audio.
 Windows minimizes; Android sends the app to the background. A tray is not included.
 Decrypted typed EPUB buffers and visible canvas frames are cleared on close.
 JavaScript strings and third-party engine/OS memory cannot be guaranteed zeroed.

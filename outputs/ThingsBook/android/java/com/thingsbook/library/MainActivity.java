@@ -6,7 +6,6 @@ import android.os.Bundle;
 import android.content.Intent;
 import android.net.Uri;
 import android.util.Base64;
-import android.view.WindowManager;
 import android.webkit.*;
 import android.speech.tts.TextToSpeech;
 import android.speech.tts.Voice;
@@ -51,7 +50,7 @@ public class MainActivity extends Activity {
     for(String seg:path.split("/",-1)){String d=seg.replace("%2e",".").replace("%2E",".");if(d.equals(".")||d.equals(".."))return false;}
     for(String allowed:EXTERNAL_LINKS){
       if(url.equals(allowed))return true;
-      if(url.startsWith(allowed)){String rest=url.substring(allowed.length);if(rest.startsWith("/")||rest.startsWith("?")||rest.startsWith("#"))return true;}
+      if(url.startsWith(allowed)){String rest=url.substring(allowed.length());if(rest.startsWith("/")||rest.startsWith("?")||rest.startsWith("#"))return true;}
     }
     return false;
   }
@@ -71,7 +70,7 @@ public class MainActivity extends Activity {
 
   @Override public void onCreate(Bundle state) {
     super.onCreate(state);current=new java.lang.ref.WeakReference<>(this);
-    getWindow().setFlags(WindowManager.LayoutParams.FLAG_SECURE,WindowManager.LayoutParams.FLAG_SECURE);
+    // Screenshots and screen recording stay allowed: Kelvin needs them for visual bug reports (#108).
     // Remove interrupted staging files; new transfers contain only ciphertext.
     File[] old=getCacheDir().listFiles();
     if(old!=null)for(File f:old)if(f.getName().startsWith("thingsbook-"))f.delete();
