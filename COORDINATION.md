@@ -141,6 +141,9 @@ are by tag; the app has no genre field.
 
 ## In flight
 
+- Test Writer (Grok, Dec 12 AM), on `integration/grok-kevo`: edge tests for the staged Unread and Finished sidebar
+  shortcuts (9fc9ec7). In flight.
+
 - Screenshot-block removal — `MainActivity.java` sets `FLAG_SECURE`, blocking
   screenshots and screen recordings. Fix underway Dec 9
   (branch `kevo/allow-screenshots`; PR not yet open). Note: it takes effect only
