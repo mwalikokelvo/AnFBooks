@@ -8,9 +8,12 @@ const cite=core.cite({id:'b1',title:'A title',author:'A writer',year:2020},'BibT
 // The Cite dialog passes the current PDF page; EPUB/text chapters have no page.
 assert.equal(core.citePage({pdf:true,location:11}),12);assert.equal(core.citePage({pdf:true,location:0}),1);
 assert.equal(core.citePage({pdf:false,location:3}),null);assert.equal(core.citePage(null),null);assert.equal(core.citePage({pdf:true}),null);
-assert(core.cite({id:'b1',title:'A title',author:'A writer',year:2020},'BibTeX',core.citePage({pdf:true,location:11})).includes('pages = {12}'));
+assert(core.cite({id:'b1',title:'A title',author:'A writer',year:2020},'BibTeX',core.citePage({pdf:true,location:11})).includes('note = {Cited page 12}'));
+const full={id:'b2',title:'Full Title',author:'A writer',year:2021,publisher:'Fixture Press',edition:'2nd',series:'Fixture Series',isbn:'978-1-4028-9462-6'};
+for(const style of ['APA','MLA','Chicago','BibTeX'])assert(core.cite(full,style).includes('Fixture Press'),style+' keeps publisher');
+assert(core.cite(full,'BibTeX').includes('isbn = {978-1-4028-9462-6}'));assert(core.cite(full,'MLA')!==core.cite(full,'Chicago'));
 assert(core.cite({id:'b1',title:'A title',author:'A writer',year:2020},'APA',12).endsWith('(p. 12).'));
-assert(!core.cite({id:'b1',title:'A title',author:'A writer',year:2020},'BibTeX',core.citePage({pdf:false,location:3})).includes('pages ='));
+assert(!core.cite({id:'b1',title:'A title',author:'A writer',year:2020},'BibTeX',core.citePage({pdf:false,location:3})).includes('note ='));
 const researchSrc=fs.readFileSync('outputs/ThingsBook/vendor/research.js','utf8');
 assert(researchSrc.includes('ResearchCore.cite(book,choices.value,ResearchCore.citePage(current))'),'the Cite dialog passes the current page');
 const scheduler=require('../../outputs/ThingsBook/vendor/fsrs.js');const now=new Date('2026-10-06T12:00:00Z');
