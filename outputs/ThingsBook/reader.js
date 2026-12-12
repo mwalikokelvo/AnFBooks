@@ -619,12 +619,51 @@ const ThingsReader = (() => {
     populate(selected);
   }
   // Two bounded segments ahead prevent a short paragraph tail from delaying the
-  // next page. Read inert text only; do not render or run OCR ahead.
-  async function narrationTextAt(owner,location){
+  // next page. Read inert text only; do not render or run OCR ahead — unless
+  // the caller asks for it (options.recognizeScans), which only the offline
+  // narration download does: a scanned page must be recognised before its
+  // audio can be cached, and live narration never synthesises past it.
+  // The one-line note a download status carries about its scanned pages.
+  function downloadScanNote(scans){
+    if(!scans||(!scans.recognized&&!scans.skipped))return '';
+    return ` ${scans.recognized} scanned page${scans.recognized===1?'':'s'} recognised${scans.skipped?`, ${scans.skipped} could not be read`:''}.`;
+  }
+  // Offline download only: recognise one scanned PDF page ahead of time, so
+  // its audio is cached like any other page. The page is rendered off screen
+  // at the same scale the reader uses; a page that is (almost) all one light
+  // colour is blank, not a scan, and is left alone. Returns the recognised
+  // text, '' for a blank page, or null when the page could not be read — a
+  // page the engine cannot read is skipped, never failing the book. The
+  // recognised text is saved with the book, exactly as recognising the page
+  // on screen does, so the page reads aloud and searches afterwards too.
+  async function recognizeScannedPage(owner,location,page,cancelled){
+    if(!window.ThingsOCR||cancelled?.())return null;
+    try{
+      const base=page.getViewport({scale:1}),scale=Math.min(2,1300/base.width,Math.sqrt(4500000/(base.width*base.height))),viewport=page.getViewport({scale}),canvas=document.createElement('canvas');
+      canvas.width=Math.ceil(viewport.width);canvas.height=Math.ceil(viewport.height);
+      await page.render({canvasContext:canvas.getContext('2d'),viewport,intent:'print'}).promise;
+      if(cancelled?.())return null;
+      if(blankCanvas(canvas))return '';
+      const result=await window.ThingsOCR.recognize(canvas);
+      if(cancelled?.())return null;
+      if(!result.text||result.text.length>40000)return null;
+      owner.ocrPages ||= new Map();
+      owner.ocrPages.set(location,{text:result.text,confidence:result.confidence});
+      if(typeof saveRecognizedPage==='function')saveRecognizedPage(owner.id,location,{text:result.text,confidence:result.confidence}).catch(()=>{});
+      return result.text;
+    }catch(error){
+      // A page that cannot be rendered or recognised — a timeout, or a
+      // Spanish/Kiswahili language chosen with no local .traineddata file —
+      // is skipped, never failing the download. Cancellation still stops it.
+      if(cancelled?.()||/cancelled/i.test(error?.message||''))throw error;
+      return null;
+    }
+  }
+  async function narrationTextAt(owner,location,options){
     if(location===owner.location)return passages().map(node=>({text:node.textContent,kind:/^H[1-6]$/.test(node.tagName)?'heading':'prose'}));
     if(owner.textChapters)return (owner.textChapters[location]||[]).map(text=>({text,kind:'prose'}));
     if(owner.epub?.chapters){const urls=[];try{return paragraphize(ReaderCore.safeChapter(owner.epub.chapters[location],owner.epub.files,urls)).map(node=>({text:node.textContent,kind:/^H[1-6]$/.test(node.tagName)?'heading':'prose'}));}finally{for(const url of urls)URL.revokeObjectURL(url);}}
-    if(owner.pdf?.getPage){let text=owner.ocrPages?.get(location)?.text;if(!text){const page=await owner.pdf.getPage(location+1),content=await page.getTextContent();page.cleanup?.();text=ReaderCore.pdfText(content.items);}return ReaderCore.paragraphs(text).map(text=>({text,kind:'prose'}));}
+    if(owner.pdf?.getPage){let text=owner.ocrPages?.get(location)?.text;if(!text){const page=await owner.pdf.getPage(location+1);try{const content=await page.getTextContent();text=ReaderCore.pdfText(content.items);if(!text.trim()&&options?.recognizeScans){owner.downloadScans ||= {recognized:0,skipped:0};const recognised=await recognizeScannedPage(owner,location,page,options.cancelled);if(recognised){text=recognised;owner.downloadScans.recognized++;}else if(recognised===null)owner.downloadScans.skipped++;}}finally{page.cleanup?.();}}return ReaderCore.paragraphs(text).map(text=>({text,kind:'prose'}));}
     return [];
   }
   async function prepareNextNarration(selected){
@@ -665,6 +704,7 @@ const ThingsReader = (() => {
     if(!spokenVoice().startsWith('piper:')){say('Choose the free offline voice first — downloads are the free voice’s narration, saved for offline listening.');return;}
     if(typeof ThingsReadAloudDownload==='undefined'||typeof ThingsReadAloudChunker==='undefined'){say('The offline download engine did not load. Install the latest AnF Books update.');return;}
     const owner=session;
+    owner.downloadScans={recognized:0,skipped:0};
     let engine,cache;
     try{({engine,cache}=piperEngineAndCache());}catch(e){say(e.message);return;}
     // The download speaks with the same voices live narration uses: a
@@ -678,15 +718,15 @@ const ThingsReader = (() => {
       splitSentences:text=>ReaderCore.sentenceSplit(text),
       groupSentences:sentences=>ThingsReadAloudChunker.groupSentences(sentences),
       offsetsFor:(text,sentences)=>chunkOffsets(text,sentences),
-      textAt:location=>narrationTextAt(owner,location),
+      textAt:location=>narrationTextAt(owner,location,{recognizeScans:true,cancelled:()=>!narrationDownload||session!==owner}),
       count:owner.count,voiceId:engine.id,
       onProgress:state=>{
         if(session!==owner)return;
-        const done=state.done,ready=state.synthesized+state.alreadyCached;
-        session.progress.narrationDownload={voiceId:engine.id,total:state.totalChunks,ready,failed:state.failed,state:done?(state.complete?'complete':'partial'):'downloading',updatedAt:Date.now()};
+        const done=state.done,ready=state.synthesized+state.alreadyCached,scans=owner.downloadScans||{recognized:0,skipped:0},scanNote=downloadScanNote(scans);
+        session.progress.narrationDownload={voiceId:engine.id,total:state.totalChunks,ready,failed:state.failed,recognized:scans.recognized,skipped:scans.skipped,state:done?(state.complete?'complete':'partial'):'downloading',updatedAt:Date.now()};
         q('narrator-download-status').textContent=done
-          ?(state.complete?`Offline narration ready: ${ready} of ${state.totalChunks} passages cached${state.failed?`, ${state.failed} could not be read`:''}.${downloadFellBack?' Some lines were read with the narrator voice because a character voice is not installed.':''}`:`Download stopped: ${ready} of ${state.totalChunks} passages cached.`)
-          :`Downloading narration… ${ready} of ${state.totalChunks} passages ready.`;
+          ?(state.complete?`Offline narration ready: ${ready} of ${state.totalChunks} passages cached${state.failed?`, ${state.failed} could not be read`:''}.${scanNote}${downloadFellBack?' Some lines were read with the narrator voice because a character voice is not installed.':''}`:`Download stopped: ${ready} of ${state.totalChunks} passages cached.${scanNote}`)
+          :`Downloading narration… ${ready} of ${state.totalChunks} passages ready.${scanNote}`;
         if(done){narrationDownload=null;q('narrator-download').textContent='Download narration for offline use';say(q('narrator-download-status').textContent);}
         scheduleSave();
       }});
@@ -1034,7 +1074,7 @@ const ThingsReader = (() => {
     missingCharacterVoices=new Set();announcedMissingCharacterVoices=new Set();
     renderCharacterVoices();
     const downloadState=current.progress.narrationDownload;
-    q('narrator-download-status').textContent=downloadState?(downloadState.state==='complete'?`Offline narration ready: ${downloadState.ready} of ${downloadState.total} passages cached${downloadState.failed?`, ${downloadState.failed} could not be read`:''}.`:downloadState.state==='partial'?`Download stopped: ${downloadState.ready} of ${downloadState.total} passages cached.`:'Downloading narration…'):'';
+    q('narrator-download-status').textContent=downloadState?(downloadState.state==='complete'?`Offline narration ready: ${downloadState.ready} of ${downloadState.total} passages cached${downloadState.failed?`, ${downloadState.failed} could not be read`:''}.${downloadScanNote(downloadState)}`:downloadState.state==='partial'?`Download stopped: ${downloadState.ready} of ${downloadState.total} passages cached.${downloadScanNote(downloadState)}`:'Downloading narration…'):'';
     q('narrator-download').textContent='Download narration for offline use';
     q('narrator-export-status').textContent='';
     loadPronunciationEntries().then(entries=>{if(session!==current)return;q('narrator-pronunciation').value=entries.map(e=>`${e.word} = ${e.say}`).join('\n');if(entries.length)q('narrator-pronunciation-status').textContent=`${entries.length} pronunciation${entries.length===1?'':'s'} saved. They apply the next time a passage is read.`;}).catch(()=>{});
