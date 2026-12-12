@@ -13,7 +13,11 @@ with zipfile.ZipFile(archive,'w',zipfile.ZIP_DEFLATED,compresslevel=6,strict_tim
   bundle.write(p,relative)
  for p in sorted((desktop/'web').rglob('*')):
   if p.is_file():bundle.write(p,'resources/app/web/'+p.relative_to(desktop/'web').as_posix())
- for name in ('main.cjs','catalog.cjs','zlibrary.cjs','native-core.cjs','voice-catalog.cjs','kosync.cjs','preload.cjs','custom-voice.py','narration_text.py','package.json','icon.ico'):bundle.write(desktop/name,'resources/app/'+name)
+ # Every desktop .cjs module ships: main.cjs requires several of them, and a
+ # hand-kept list silently dropped piper-engine/external-links/readaloud-file-store,
+ # so the packaged app crashed on startup in the 1.18.0 release run.
+ for p in sorted(desktop.glob('*.cjs')):bundle.write(p,'resources/app/'+p.name)
+ for name in ('custom-voice.py','narration_text.py','package.json','icon.ico'):bundle.write(desktop/name,'resources/app/'+name)
  bundle.write(desktop/'native/ProviderProtection.exe','resources/ProviderProtection.exe')
  bundle.write(desktop/'native/SpeechBridge.exe','resources/SpeechBridge.exe')
  bundle.write(desktop/'native/thingsbook-core.exe','resources/thingsbook-core.exe')
@@ -23,6 +27,8 @@ with zipfile.ZipFile(archive) as bundle:
  assert bundle.testzip() is None
  assert 'ThingsBook.exe' in bundle.namelist()
  assert 'resources/app/main.cjs' in bundle.namelist()
+ import re
+ for req in re.findall(r"require\('\.\/([\w-]+\.cjs)'\)",(desktop/'main.cjs').read_text(encoding='utf-8')):assert 'resources/app/'+req in bundle.namelist(),req+' required by main.cjs is missing from the package'
  assert all('..' not in name.split('/') and not name.startswith('/') for name in bundle.namelist())
  for p in (desktop/'web').rglob('*'):
   if p.is_file():assert bundle.read('resources/app/web/'+p.relative_to(desktop/'web').as_posix())==p.read_bytes()
