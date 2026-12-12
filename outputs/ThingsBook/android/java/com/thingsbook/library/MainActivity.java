@@ -51,7 +51,7 @@ public class MainActivity extends Activity {
     for(String seg:path.split("/",-1)){String d=seg.replace("%2e",".").replace("%2E",".");if(d.equals(".")||d.equals(".."))return false;}
     for(String allowed:EXTERNAL_LINKS){
       if(url.equals(allowed))return true;
-      if(url.startsWith(allowed)){String rest=url.substring(allowed.length);if(rest.startsWith("/")||rest.startsWith("?")||rest.startsWith("#"))return true;}
+      if(url.startsWith(allowed)){String rest=url.substring(allowed.length());if(rest.startsWith("/")||rest.startsWith("?")||rest.startsWith("#"))return true;}
     }
     return false;
   }
