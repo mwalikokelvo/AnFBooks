@@ -6,6 +6,7 @@ const DB_NAME = 'thingsbook-encrypted-v1', DB_VERSION = 4;
 const MAX_FILE = 100 * 1024 * 1024, MAX_PDF = 500 * 1024 * 1024;
 const isPdfFile = async file => { try { return new TextDecoder().decode(new Uint8Array(await file.slice(0,1024).arrayBuffer())).includes('%PDF-'); } catch { return false; } };
 const encoder = new TextEncoder(), decoder = new TextDecoder();
+const STATUS_VIEWS = {reading:{name:'Currently reading',group:'One chapter at a time',empty:'Open a book to begin your next chapter.'},unread:{name:'Unread',group:'Waiting on your shelf',empty:'Every book here has been opened. Add a new one to read.'},finished:{name:'Finished',group:'Read and remembered',empty:'Books you finish will gather here.'}};
 let db, config, key, books = [], shelves = [], filter = 'all', tagFilter = '', view = 'shelf',libraryPage=0,libraryQuery='';
 let pendingBackup = null, activeBook = null, readerUrl = null, busy = false, idleTimer;
 let metadataQueue = Promise.resolve(), pendingLock = null;
@@ -3045,25 +3046,25 @@ function renderTagRow(tags) {
 function render() {
   clearTimeout(searchTimer);searchTimer=null;libraryNeedsRender=false;
   const query = $('search').value.trim().toLowerCase();const tags = tagCounts(); if (tagFilter && !tags.some(t => t.key === tagFilter)) tagFilter = ''; const tagName = tags.find(t => t.key === tagFilter)?.name || ''; const signature=filter+'|'+tagFilter+'|'+query;if(signature!==libraryQuery){libraryPage=0;libraryQuery=signature;}
-  const found = books.filter(b => (filter === 'all' || (filter === 'reading' ? b.status === 'reading' : b.shelfId === filter)) && (!tagFilter || (b.tags || []).some(t => String(t).trim().toLowerCase() === tagFilter)) && `${b.title} ${b.author} ${b.filename} ${b.notes || ''} ${b.format} ${b.series||''} ${(b.tags||[]).join(' ')}`.toLowerCase().includes(query));
+  const found = books.filter(b => (filter === 'all' || (STATUS_VIEWS[filter] ? b.status === filter : b.shelfId === filter)) && (!tagFilter || (b.tags || []).some(t => String(t).trim().toLowerCase() === tagFilter)) && `${b.title} ${b.author} ${b.filename} ${b.notes || ''} ${b.format} ${b.series||''} ${(b.tags||[]).join(' ')}`.toLowerCase().includes(query));
   const sortBy = $('sort').value, sortKeys = libraryShuffle(sortBy, found); found.sort((a,b) => compareBooks(sortBy, a, b, sortKeys) || (b.added || 0) - (a.added || 0));
   libraryPage=Math.max(0,Math.min(libraryPage,Math.ceil(found.length/60)-1));const visibleBooks=found.slice(libraryPage*60,(libraryPage+1)*60);window.ThingsSanctuary?.pages(found.length,libraryPage,next=>{libraryPage=next;render();});
   $('nav-count').textContent = books.length; $('total-books').textContent = books.length; $('total-shelves').textContent = shelves.length; $('total-reading').textContent = books.filter(b => b.status === 'reading').length; $('total-storage').textContent = size(books.reduce((n,b) => n + b.size + 16,0));
   const resume = lastBookInProgress(); const resumeHost = $('continue-reading'); resumeHost.replaceChildren(); resumeHost.hidden = !resume;
   if (resume) { const text = el('div'); text.append(el('strong','',resume.title),el('p','',`${Math.round(resume.progress?.percent || 0)}% read${readingLeft(resume)} · your next chapter is waiting`)); const button = el('button','primary','Continue reading →'); button.onclick = () => readBook(resume.id); resumeHost.append(text,button); }
-  const current = shelves.find(s => s.id === filter); $('location').textContent = current?.name || (filter === 'reading' ? 'Currently reading' : 'All books'); $('library-heading').textContent = current?.name || (filter === 'reading' ? 'Currently reading' : 'Your bookshelf'); $('result-count').textContent = books.length ? `${found.length} ${found.length === 1 ? 'book' : 'books'}${tagName ? ` tagged ${tagName}` : ''} · a little world of your own` : 'A collection that grows with you';
+  const current = shelves.find(s => s.id === filter), statusView = STATUS_VIEWS[filter]; $('location').textContent = current?.name || statusView?.name || 'All books'; $('library-heading').textContent = current?.name || statusView?.name || 'Your bookshelf'; $('result-count').textContent = books.length ? `${found.length} ${found.length === 1 ? 'book' : 'books'}${tagName ? ` tagged ${tagName}` : ''} · a little world of your own` : 'A collection that grows with you';
   renderTagRow(tags);
-  $('all-books').classList.toggle('active',filter === 'all'); $('reading-filter').classList.toggle('active',filter === 'reading');
+  $('all-books').classList.toggle('active',filter === 'all'); for (const status of Object.keys(STATUS_VIEWS)) $(`${status}-filter`).classList.toggle('active',filter === status);
   $('shelf-nav').replaceChildren(); for (const shelf of shelves) { const btn = el('button',`nav-item ${filter === shelf.id ? 'active' : ''}`); btn.append(el('span','','▱'),document.createTextNode(shelf.name),el('b','',String(books.filter(b => b.shelfId === shelf.id).length))); btn.onclick = () => { filter = shelf.id; render(); }; $('shelf-nav').append(btn); }
-  $('shelves').replaceChildren(); const groups = filter === 'reading' ? [{id:'reading',name:'One chapter at a time'}] : shelves.filter(s => !current || s.id === current.id);
-  const ordered=[];for(let offset=0;offset<found.length;offset+=60){const page=found.slice(offset,offset+60);ordered.push(...(filter==='reading'?page:groups.flatMap(shelf=>page.filter(book=>book.shelfId===shelf.id))));}window.ThingsSanctuary?.selectionChanged(ordered.map(book=>book.id),signature+'|'+$('sort').value+'|'+view);
+  $('shelves').replaceChildren(); const groups = statusView ? [{id:filter,name:statusView.group}] : shelves.filter(s => !current || s.id === current.id);
+  const ordered=[];for(let offset=0;offset<found.length;offset+=60){const page=found.slice(offset,offset+60);ordered.push(...(statusView?page:groups.flatMap(shelf=>page.filter(book=>book.shelfId===shelf.id))));}window.ThingsSanctuary?.selectionChanged(ordered.map(book=>book.id),signature+'|'+$('sort').value+'|'+view);
   let shown = 0;
   for (const shelf of groups) {
-    const items = filter === 'reading' ? visibleBooks : visibleBooks.filter(b => b.shelfId === shelf.id);
+    const items = statusView ? visibleBooks : visibleBooks.filter(b => b.shelfId === shelf.id);
     if ((query||found.length) && !items.length) continue;
     const wrap = el('section','shelf-group'), heading = el('div','shelf-heading'); heading.append(el('strong','',shelf.name),el('span','',`${items.length} ${items.length === 1 ? 'book' : 'books'}`)); wrap.append(heading);
     const row = el('div',view === 'shelf' ? 'shelf-row' : 'grid-row'); items.forEach((book,i) => row.append(bookButton(book,i,view === 'grid')));
-    if (!items.length) row.append(el('p','shelf-empty',filter === 'reading' ? 'Open a book to begin your next chapter.' : 'Your next favorite belongs here. Add your first book.'));
+    if (!items.length) row.append(el('p','shelf-empty',statusView ? statusView.empty : 'Your next favorite belongs here. Add your first book.'));
     wrap.append(row); if (view === 'shelf') wrap.append(el('div','shelf-floor')); $('shelves').append(wrap); shown++;
   }
   if (!shown) $('shelves').append(el('p','no-results','No books match your search.'));window.ThingsSanctuary?.render();
@@ -3355,7 +3356,7 @@ async function init() {
   $('backup-export').onclick = () => { if ($('backup-ack').checked) backup(); };
   $('recovery-download').onclick = downloadRecovery;
   $('backup-dialog').addEventListener('close',() => { if (!$('backup-dialog').open) { $('backup-recovery').value = ''; $('backup-ack').checked = false; $('recovery-details').open = false; } });
-  $('all-books').onclick = () => { filter = 'all'; render(); }; $('reading-filter').onclick = () => { filter = 'reading'; render(); };
+  $('all-books').onclick = () => { filter = 'all'; render(); }; for (const status of Object.keys(STATUS_VIEWS)) $(`${status}-filter`).onclick = () => { filter = status; render(); };
   $('search').oninput = scheduleLibrarySearch;
   $('search').addEventListener('keydown', e => { if (e.key === 'Escape' && $('search').value) { e.preventDefault(); $('search').value = ''; scheduleLibrarySearch(); } });
   new MutationObserver(()=>{if(!key){libraryNeedsRender=false;return;}if(libraryNeedsRender&&!$('reader-dialog').open)render();}).observe($('reader-dialog'),{attributes:true,attributeFilter:['open']}); $('sort').onchange = render;
