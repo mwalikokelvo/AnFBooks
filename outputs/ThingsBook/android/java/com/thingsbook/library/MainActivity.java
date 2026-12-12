@@ -40,7 +40,8 @@ public class MainActivity extends Activity {
   // Everything else outside the app origin stays blocked, exactly as before.
   private static final String[] EXTERNAL_LINKS={
     "https://ko-fi.com/alwaysnforever1",
-    "https://github.com/mwalikokelvo/AnFBooks/issues/new"};
+    "https://github.com/mwalikokelvo/AnFBooks/issues/new",
+    "mailto:alwaysnforeverapps@gmail.com"};
   private static boolean isExternalLink(String url){
     if(url==null)return false;
     // Same rule as the desktop allowlist: a dot segment ("..", ".", %2e spellings)

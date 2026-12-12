@@ -1,7 +1,7 @@
 // Tests for the library footer's tip jar and feedback links (staging bbc410d, Queued "In-app
 // feedback + tip jar", Kelvin Dec 9): a voluntary Ko-fi link and separate bug and suggestion
-// issue templates for this repo. No email fallback is claimed: whether an email address is
-// shown on the Ko-fi page is UNVERIFIED, so the footer must not point people at one.
+// issue templates for this repo, plus the dedicated apps email fallback
+// (alwaysnforeverapps@gmail.com, created Dec 12, 2026) for people without GitHub.
 // Node only.
 'use strict';
 const fs = require('node:fs'), path = require('node:path');
@@ -38,10 +38,12 @@ const issueLinks = [['bug', /report a bug/i, 'bug'], ['suggestion', /suggest a f
 });
 assert.notEqual(issueLinks[0], issueLinks[1], 'bug and suggestion use different templates');
 
-// No unverified email claim in the footer.
-assert.doesNotMatch(footers[0].replace(/<[^>]+>/g, ' '), /e-?mail/i, 'footer makes no email claim');
+// Dedicated apps email fallback, never a personal address.
+const mail = links.find(l => /^mailto:/.test(l.href || ''));
+assert(mail, 'footer has an email fallback link');
+assert.equal(mail.href, 'mailto:alwaysnforeverapps@gmail.com?subject=AnF%20Books%20feedback');
 
-assert.equal(links.length, 3, 'only the tip jar, bug and suggestion links');
+assert.equal(links.length, 4, 'only the tip jar, bug, suggestion and email links');
 for (const l of links) {
   assert.match(l.attrs, /target="_blank"/, `${l.text} opens in a new tab on the web build`);
   assert.match(l.attrs, /rel="noopener"/, `${l.text} has rel="noopener"`);
