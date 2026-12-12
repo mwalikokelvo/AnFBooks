@@ -1,6 +1,6 @@
 # AnF Books
 
-AnF Books is a private reading and listening app for Windows and Android. Your books, notes and
+AnF Books is a private reading and listening app for Windows and Android, with a Linux desktop build (v1, not yet tried on a real Linux machine). Your books, notes and
 reading positions stay on your own device, encrypted. Nothing is sent anywhere unless you choose to.
 
 AnF Books was called ThingsBook up to version 1.15.1. It is the same app: install it over
@@ -60,6 +60,7 @@ tools installed:
 ```powershell
 python work\build-apps.py windows
 python work\build-apps.py android
+python work/build-apps.py linux   # on Linux: writes AnF-Books-Linux-<version>.tar.gz
 ```
 
 A release is one command, which sets the version everywhere, runs the tests, builds both apps and

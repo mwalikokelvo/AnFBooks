@@ -1,6 +1,6 @@
 # AnF Books — release notes (DRAFT)
 
-**Status: draft, nothing published.** Covers changes merged to `main` since v1.17.0 (Dec 7, 2026), through PR #95 (Dec 10, 2026).
+**Status: draft, nothing published.** Covers changes merged to `main` since v1.17.0 (Dec 7, 2026), through PR #103 (Dec 11, 2026).
 The next version number is not set; the release tooling treats new features as a minor bump, so it would be 1.18.0 (Kelvin's call).
 Changes that are only on `integration/grok-kevo` are not included.
 
@@ -21,8 +21,13 @@ About 55 new one-sentence answers, all computed on the device from your own libr
 
 ## Library and support
 
-- Library footer has a voluntary Ko-fi tip link and a Feedback link to the GitHub issue page (#92). Nothing is locked; the app stays free. UNVERIFIED: by code reading, the links open only in the web build, not the Windows or Android shells.
+- Library footer has a voluntary Ko-fi tip link and a Feedback link to the GitHub issue page (#92). Nothing is locked; the app stays free. The links now open in the system browser in the Windows and Android apps too (#96), through a strict allowlist of the footer destinations. UNVERIFIED: tapping them in an installed Windows or Android build has not been checked on a device; it takes effect only in a newly installed build.
 - Fixed wording in two library answers: pages left under a page, and the finished-series list (#88).
+
+## Linux desktop app
+
+- The desktop reader now builds and runs on Linux (#101): \`python work/build-apps.py linux\` produces \`AnF-Books-Linux-<version>.tar.gz\` with an \`anf-books\` launcher (extract and run, no install step). System voices are unavailable on Linux, so the free Piper voice is the way to read aloud, and the provider stays signed out there. The release workflow builds Android, Windows and Linux and blocks publishing if an expected file is missing.
+- UNVERIFIED: the package builds and the smoke test runs in CI, but nobody has installed the tarball and read a book on a real Linux desktop yet.
 
 ## Not in this draft
 
