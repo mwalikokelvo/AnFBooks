@@ -120,6 +120,22 @@ are by tag; the app has no genre field.
 - In-reader LLM translation — tap a hard sentence, get it translated in place (Orion Store:
   MiruTime) — shared with AnFSpanish; uses the family's local LLM, so it is free.
 
+
+- Podcast subscriptions in the reader (99-projects list: podcast-platform
+  shape, Dec 11, 2026): subscribe by RSS feed URL, episode list, download
+  for offline, playback speed/chapters/sleep timer, position never lost —
+  same durable-position rules as books. No account, no cloud sync, feeds
+  fetched only on user refresh; original code, no clone branding.
+- Quiz/flashcard builder from your reading (99-projects list: quiz-app
+  shape, Dec 11, 2026): turn highlights, notes or a chapter into a local
+  quiz/flashcard set (manual cards first, local-LLM draft cards only as
+  editable suggestions), spaced review, export as a file. Study tool for
+  the books already in the library, not a course platform.
+- Local next-book recommendations (99-projects list: recommendation-system
+  shape, Dec 11, 2026): suggest what to read/listen next from the user's
+  own library and history, on-device, reason shown ("because you finished
+  X"), never a storefront — no prices, no buy links, no cloud profiling.
+
 ## In flight
 
 - Screenshot-block removal — `MainActivity.java` sets `FLAG_SECURE`, blocking
