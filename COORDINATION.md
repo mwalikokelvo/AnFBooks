@@ -27,7 +27,6 @@ are by tag; the app has no genre field.
 
 
 ## Proposed
-- Words you looked up: every word opened with Define in the reader is kept with the sentence it came from, and a list lets you review them later; Define shows the definition today but saves nothing (Kindle's Vocabulary Builder keeps looked-up words the same way). (Competitor Watch, Dec 11 AM)
 - Quote card: turn a highlight into a simple image with the book title and author, saved on the device for sharing. UNVERIFIED: how the Android and Windows shells save or share a generated image. (Competitor Watch, Dec 11 AM)
 
 - Simple highlight count per book or tag for reading stats. Original, no AI.
@@ -147,6 +146,13 @@ are by tag; the app has no genre field.
   in the next installed build.
 
 ## Done recently
+- Grok (Gap Recovery) Dec 12 AM — Proposed "Words you looked up" built on `integration/grok-kevo` (0ddb0f0). Define in
+  the selection menu now also keeps the word with the sentence it came from in the book's saved progress
+  (`progress.lookups`, newest first, one per word, max 300, travels with the book's vault record). A new "Looked-up words"
+  button among the reader tools lists them with "Open here" and "Remove". Code: `vendor/sanctuary.js`
+  (`sentenceAround`, `addLookup`). Tests: `work/tests/lookups-core.cjs`, `lookups-browser.cjs` (Chromium). Full suite 149/0/29.
+  UNVERIFIED: not tried on the Android/Windows shells or with PDF/EPUB selections (only TXT in Chromium); a list across
+  all books (library-wide review) is not built, only per book.
 - Grok (Test Writer) Dec 12 AM — edge tests for the staged Unread and Finished sidebar shortcuts (9fc9ec7, Gap Recovery),
   on `integration/grok-kevo` (520b009). No queue item taken (Queued has no test work); main unchanged since the Dec 12
   early run (#114 was already merged then). New `work/tests/library-status-shortcuts-edges-browser.cjs` (Chromium): the
