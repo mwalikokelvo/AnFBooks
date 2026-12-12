@@ -16,9 +16,9 @@ window.ThingsCitation=(()=>{
   const end=v=>/[.!?]$/.test(v)?v:v+'.';
   const editionNote=edition?' '+end(edition.endsWith('ed.')||/edition/i.test(edition)?edition:edition+' edition'):'';
   let text;
-  if(kind==='mla')text=author+'. '+end(title)+(editionNote?' '+editionNote.trim():'')+(publisher?' '+publisher+',':'')+' '+end(year)+(isbn?' ISBN '+isbn+'.':'');
-  else if(kind==='chicago')text=author+'. '+end(title)+(editionNote?' '+editionNote.trim():'')+(series?' '+end(series):'')+(publisher?' '+publisher+',':'')+' '+end(year)+(isbn?' ISBN '+isbn+'.':'');
-  else text=author+'. ('+year+'). '+end(title+(edition?' ('+(edition.endsWith('ed.')||/edition/i.test(edition)?edition:edition+' ed.')+')':''))+(publisher?' '+end(publisher):'')+(url?' '+(url.startsWith('http')?url:'https://doi.org/'+url):'');
+  if(kind==='mla')text=end(author)+' '+end(title)+(editionNote?' '+editionNote.trim():'')+(publisher?' '+publisher+',':'')+' '+end(year)+(isbn?' ISBN '+isbn+'.':'');
+  else if(kind==='chicago')text=end(author)+' '+end(title)+(editionNote?' '+editionNote.trim():'')+(series?' '+end(series):'')+(publisher?' '+publisher+',':'')+' '+end(year)+(isbn?' ISBN '+isbn+'.':'');
+  else text=end(author)+' ('+year+'). '+end(title+(edition?' ('+(edition.endsWith('ed.')||/edition/i.test(edition)?edition:edition+' ed.')+')':''))+(publisher?' '+end(publisher):'')+(url?' '+(url.startsWith('http')?url:'https://doi.org/'+url):'');
   if(hasPage)text+=' '+(kind==='mla'?'Page '+clean(page)+'.':kind==='chicago'?clean(page)+'.':'(p. '+clean(page)+').');
   return text;
  }

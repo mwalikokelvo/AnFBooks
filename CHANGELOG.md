@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Imported genre tags keep non-Latin scripts: a book whose embedded genre is «Фантастика», «推理小説» or «हिन्दी साहित्य» now gets that tag instead of none (only a–z and 0–9 survived before); accents still fold (ficción → ficcion). Citations no longer double the full stop after an author ending in an initial ("Tolkien, J. R. R.. (1937)" → "Tolkien, J. R. R. (1937)") in APA, MLA and Chicago. Covered by `work/tests/import-citation-107-108.cjs`. (Grok, Test Writer)
+
 - Release-build fixes (1.18.0 first dispatch failed cleanly, nothing published): Android external-link allowlist used `allowed.length` instead of `allowed.length()` so the APK did not compile; the Windows and Linux packagers hand-listed desktop `.cjs` modules and silently dropped `piper-engine.cjs`, `external-links.cjs` and `readaloud-file-store.cjs`, which `main.cjs` requires, so both packaged apps crashed on startup — packagers now ship every desktop `.cjs` module and assert every module `main.cjs` requires is in the package; the Linux launcher now falls back to `--no-sandbox` when Chromium's SUID sandbox helper is not root-owned mode 4755 (a tarball extracted by a normal user never is), instead of aborting before opening. CI now smoke-tests the packaged Windows and Linux apps and compiles the Android Java sources on every PR, so these are caught before a release run.
 
 ## 1.18.0 — 2026-12-11
