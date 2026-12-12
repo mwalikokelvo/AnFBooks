@@ -1,5 +1,6 @@
-// Set OCR_FIXTURE_DIR to a directory containing spa.traineddata and swa.traineddata
-// to exercise both real models. The test never downloads fixtures.
+// English, Spanish and Kiswahili models are bundled with the app, so this
+// exercises all three real models out of the box. Nothing is downloaded and
+// no language file is picked by hand.
 'use strict';
 const assert = require('node:assert/strict');
 const path = require('node:path');
@@ -34,7 +35,7 @@ async function run() {
     await page.evaluate(async () => {
       $('password').value = $('confirm-password').value = 'Offline scan fixture password';
       await unlock({preventDefault(){}});
-      window.ThingsBookDesktop = {localOcrLanguages:true, voices:async()=>[], stopSpeech(){}};
+      window.ThingsBookDesktop = {voices:async()=>[], stopSpeech(){}};
     });
     await page.setInputFiles('#book-files', {name:'Scan.pdf', mimeType:'application/pdf', buffer:pdf});
     await page.evaluate(() => upload({preventDefault(){}}));
@@ -42,7 +43,7 @@ async function run() {
     await page.getByRole('button', {name:'Show reader tools'}).click();
     await page.getByRole('button', {name:'Pages', exact:true}).click();
     const button = page.locator('#reader-ocr'), status = page.locator('#reader-message');
-    const language = page.locator('#ocr-language'), pack = page.locator('#ocr-pack');
+    const language = page.locator('#ocr-language');
     const idleWorkers = page.workers().length;
     async function recognize(pattern) {
       await button.click();
@@ -54,17 +55,11 @@ async function run() {
     assert.equal(await language.inputValue(), 'eng');
     await recognize(/recognized privately/i);
     assert.match(await page.locator('#reader-content .reading-article').textContent(), /Notes from the library/);
-    await language.selectOption('spa');
-    await recognize(/Choose the local spa.traineddata/);
-    await pack.setInputFiles({name:'spa.traineddata', mimeType:'application/octet-stream', buffer:Buffer.from('broken model')});
-    await recognize(/compatible Tesseract LSTM/);
-    if (process.env.OCR_FIXTURE_DIR) {
-      for (const [code, expected] of [['spa', /Mañana, María leerá una página/], ['swa', /Watoto wanasoma vitabu shuleni/]]) {
-        await language.selectOption(code);
-        await pack.setInputFiles(path.join(process.env.OCR_FIXTURE_DIR, code+'.traineddata'));
-        await recognize(/recognized privately/i);
-        assert.match(await page.locator('#reader-content .reading-article').textContent(), expected);
-      }
+    assert.equal(await page.locator('#ocr-pack').count(), 0, 'no hand-picked language file');
+    for (const [code, expected] of [['spa', /Mañana, María leerá una página/], ['swa', /Watoto wanasoma vitabu shuleni/]]) {
+      await language.selectOption(code);
+      await recognize(/recognized privately/i);
+      assert.match(await page.locator('#reader-content .reading-article').textContent(), expected);
     }
     await language.selectOption('eng');
     await button.click();
@@ -75,10 +70,8 @@ async function run() {
     await language.selectOption('swa');
     await page.evaluate(() => closeReader());
     await page.waitForFunction(() => document.querySelector('#ocr-language').value === 'eng');
-    assert.equal(await pack.inputValue(), '');
     assert.deepEqual(external, []);
-    console.log('PASS English, missing and invalid models, reader reset and zero external requests');
-    console.log(process.env.OCR_FIXTURE_DIR ? 'PASS Spanish and Kiswahili local model recognition' : 'Optional language fixtures absent');
+    console.log('PASS bundled English, Spanish and Kiswahili recognition, reader reset and zero external requests');
   } finally { await browser.close(); await server.stop(); }
 }
 run().catch(error => {console.error(error); process.exitCode = 1;});
