@@ -897,7 +897,8 @@ const ThingsReader = (() => {
         const stripped=ThingsReadAloudCleaner.summarizeStripped(pipeline.stripped);
         say(stripped?`Preparing the free offline voice… ${stripped}`:'Preparing the free offline voice…');
         piperSession.scheduler.setChunks(pipelineChunks,piperSession.engine.id);
-        piperSession.scheduler.prepare(index);
+        // No prepare(index) here: get() queues lookahead after returning this
+        // chunk, so first audio waits for one synthesis, not three.
         const bytes=await withDeadline(piperSession.scheduler.get(index),60000,'Preparing the free offline voice…');
         if(myEpoch!==speechEpoch||!playing)return;
         audioUrl=URL.createObjectURL(new Blob([bytes],{type:'audio/wav'}));
