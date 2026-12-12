@@ -146,6 +146,8 @@ are by tag; the app has no genre field.
   in the next installed build.
 
 ## Done recently
+
+- Grok (Audit and Cleanup) Dec 12 - weekly audit refreshed in `AUDIT-REPORT.md` on `integration/grok-kevo`. No cleanup needed: no dead code or unused files found; the Dec 9 follow-up 1 is closed. `node work/run-tests.cjs` 149 pass / 0 fail / 29 skipped. Note: `build-loop/` now differs from AnF's (11 differences), so follow-up 2 is "pick one source of truth". No branch deleted.
 - Grok (Gap Recovery) Dec 12 AM — Proposed "Words you looked up" built on `integration/grok-kevo` (0ddb0f0). Define in
   the selection menu now also keeps the word with the sentence it came from in the book's saved progress
   (`progress.lookups`, newest first, one per word, max 300, travels with the book's vault record). A new "Looked-up words"
