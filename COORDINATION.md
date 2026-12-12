@@ -97,6 +97,12 @@ are by tag; the app has no genre field.
   voices only as an optional bring-your-own-key — they cost roughly $24–48 per
   400-page book via the API, so they can never be the default in a free app.
 
+- Kevo remembers what you read (Ultron/Darwin video study, Dec 11, 2026) — per-book reading
+  memory: resume where you left off and recall what a book was about. Local only, no cloud.
+
+- Feed the brain from your books (Ultron/Darwin video study, Dec 11, 2026) — save a note or
+  highlight into Kevo's memory from the reader, searchable later.
+
 ## In flight
 
 - PR #83 — Recognize scanned Windows PDF pages with local Spanish or Kiswahili
