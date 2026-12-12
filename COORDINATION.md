@@ -29,7 +29,6 @@ are by tag; the app has no genre field.
 ## Proposed
 - Words you looked up: every word opened with Define in the reader is kept with the sentence it came from, and a list lets you review them later; Define shows the definition today but saves nothing (Kindle's Vocabulary Builder keeps looked-up words the same way). (Competitor Watch, Dec 11 AM)
 - Quote card: turn a highlight into a simple image with the book title and author, saved on the device for sharing. UNVERIFIED: how the Android and Windows shells save or share a generated image. (Competitor Watch, Dec 11 AM)
-- Unread and Finished shortcuts beside "All books" and "Currently reading" in the library sidebar, so those states are one tap away (Kindle's Dec 2026 library view keeps Downloaded, In progress and Unread filters always visible). (Competitor Watch, Dec 11 AM)
 
 - Simple highlight count per book or tag for reading stats. Original, no AI.
 
@@ -144,6 +143,24 @@ are by tag; the app has no genre field.
   in the next installed build.
 
 ## Done recently
+- Grok (Gap Recovery) Dec 12 early — Unread and Finished shortcuts in the library sidebar (from Proposed, Competitor Watch
+  Dec 11 AM), on `integration/grok-kevo` (9fc9ec7). New `#unread-filter` / `#finished-filter` buttons sit with All books and
+  Currently reading; one tap shows only books with that reading status, names the view, combines with tags and search, and
+  an empty view says so. `vendor/library-ui.js` keeps them out of the "Library tools & backups" fold so they stay one tap
+  away on phones. No grok/* stranded work found this run (no new grok/* branches since Dec 2). New
+  `work/tests/library-status-shortcuts-browser.cjs` (fails on the old code). `node work/run-tests.cjs` (playwright@1.63.0 +
+  Chromium): 146 passed, 0 failed, 29 skipped (before: 145 / 0 / 29). No build or typecheck step exists for the web app;
+  `node --check` on the changed files. UNVERIFIED on installed apps (see Needs attention, Gap Recovery Dec 12 early).
+- Grok (Test Writer) Dec 12 early — tests for the #107/#108 fixes merged in #109/#110, on `integration/grok-kevo`
+  (main merged first, c51bf07: #104–#114, clean; it brings main's own `.github/workflows/ci.yml` change, nothing
+  edited by Grok). No queue item taken (Queued has no test work). New `work/tests/import-citation-107-108.cjs`
+  (genre tags from embedded metadata: dedupe, accent folding, 12-tag cap, five non-Latin scripts; APA, MLA,
+  Chicago and BibTeX full-record citations). Two bugs reproduced with the failing test, then fixed (5fc2c5e):
+  imported genre tags kept only a–z/0–9, so «Фантастика», «推理小説», «Ιστορία» or «हिन्दी साहित्य» gave no tag at
+  all (now letters, marks and digits of any script; accents still fold, so ficción and ficcion stay one tag);
+  and every APA/MLA/Chicago citation doubled the full stop after an author ending in an initial
+  ("Tolkien, J. R. R.. (1937)"). `node work/run-tests.cjs`: 145 passed, 0 failed, 29 skipped (before: 144 / 0 / 29;
+  Chromium installed).
 - Grok (Test Writer) Dec 11 evening — tests for the staged library recall features (c7cb7eb whatWasThisBookAbout,
   7ff7a57 saveReadingNote, 54c1aa4 recallReadingNotes) on `integration/grok-kevo` (main merged first: #102, queue
   only). No queue item taken (Queued holds the read-aloud rebuild and the two Ultron/Darwin feature ideas these
@@ -237,6 +254,27 @@ are by tag; the app has no genre field.
 - All 23 audit families landed (PRs through #84, Dec 9).
 - v1.17.0 published Dec 7 — Android APK + Windows EXE.
 - Voice suite 99 passed / 0 failed.
+
+## Needs attention (Grok Gap Recovery, Dec 12 early, 2026)
+
+- UNVERIFIED: the Unread and Finished sidebar shortcuts (9fc9ec7) were checked only in headless Chromium at 1280 and 390 px.
+  Still to check: the installed Android app and the Windows/Linux desktop apps show the two buttons beside Currently reading
+  and filter the library when tapped.
+
+## Needs attention (Grok Test Writer, Dec 12 early, 2026)
+
+- Kelvin/Kevo to decide (not changed): MLA and Chicago citations are the same text unless the book has a series
+  (Chicago adds it); #108 asked for distinct styles. Chicago would normally carry the place of publication, which
+  the book record does not have. MLA 9 abbreviates the edition ("2nd ed."), the app writes "2nd edition".
+- Latent, not changed (no screen sets it): a DOI given as "doi:10.1000/x" would become
+  "https://doi.org/doi:10.1000/x" in APA, and BibTeX puts a bare DOI in `url` rather than `doi`. Nothing in the
+  app stores `book.doi` or `book.url` today.
+- UNVERIFIED: the #108 read-aloud fix (Piper first chunk no longer waits for three syntheses) and the removed
+  double-Shift panic lock were not tested here: they need real Piper audio and a real keyboard on the desktop app.
+  Check: start read-aloud with a Piper voice and time the first sentence; type capitals with Shift in the reader
+  notes and confirm nothing locks; Escape still locks.
+- UNVERIFIED: non-Latin genre tags were checked in Node only; import a real EPUB with a Cyrillic or CJK
+  `dc:subject` and look at the tag row and tag filter.
 
 ## Needs attention (Grok Test Writer, Dec 11 evening, 2026)
 
