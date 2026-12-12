@@ -105,6 +105,8 @@ are by tag; the app has no genre field.
 
 ## In flight
 
+- Grok (Test Writer) Dec 11 evening, on `integration/grok-kevo`: tests for the staged library recall features
+  (c7cb7eb what was this book about, 7ff7a57 saveReadingNote, 54c1aa4 recallReadingNotes). In flight.
 - PR #83 — Recognize scanned Windows PDF pages with local Spanish or Kiswahili
   models (branch `codex/offline-ocr-languages`, dot/Codex lane). The dot's first
   batch, approved by Kelvin Dec 9, 2026. Open Dec 9, 2026.
