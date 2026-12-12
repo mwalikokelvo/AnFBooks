@@ -80,9 +80,12 @@ window.ThingsImport = (() => {
       const property = (name, legacy) => meta.find(n => n.getAttribute('property') === name) || meta.find(n => n.getAttribute('name') === legacy);
       const field = node => clean(node?.getAttribute('content') || node?.textContent);
       const date = values('date')[0] || '', year = date.match(/^(\d{4})(?:-|$)/)?.[1];
+      const isbn = (values('identifier').map(v => v.replace(/^urn:isbn:/i, '').replace(/^isbn[:\s]*/i, '').trim()).find(v => /^[0-9][0-9-]*[0-9xX]$/.test(v) && v.replace(/-/g, '').length >= 10) || '');
       const result = {title: values('title')[0] || '', author: clean(values('creator').join(', ')),
         series: field(property('belongs-to-collection', 'calibre:series')),
         seriesNumber: field(property('group-position', 'calibre:series_index')),
+        publisher: values('publisher')[0] || '', subjects: values('subject'), isbn,
+        description: values('description')[0] || '',
         year: year ? Number(year) : null, language: values('language')[0] || '', cover: null, warnings: []};
       const legacyCover = meta.find(n => n.getAttribute('name') === 'cover')?.getAttribute('content');
       const cover = nodes.find(n => n.localName === 'item' && n.getAttribute('properties')?.split(/\s+/).includes('cover-image')) ||
@@ -99,7 +102,7 @@ window.ThingsImport = (() => {
   }
   // source: {size, read(begin,end)} reads a PDF by byte range instead of from data held in memory.
   async function pdf(data,{timeoutMs=10000,source=null}={}) {
-    const result={title:'',author:'',year:null,language:'',pages:null,cover:null,warnings:[]};
+    const result={title:'',author:'',year:null,language:'',pages:null,publisher:'',subjects:[],isbn:'',cover:null,warnings:[]};
     const controller=new AbortController();let doc,render,canvas,timer;
     const destroy=()=>{try{if(doc)Promise.resolve(doc.destroy()).catch(()=>{});}catch{}};
     const expired=new Promise((_,reject)=>{timer=setTimeout(()=>{controller.abort();try{render?.cancel();}catch{}destroy();reject(Object.assign(new Error('PDF details took too long'),{name:'TimeoutError'}));},Math.max(1,Math.min(10000,timeoutMs)));});
@@ -110,7 +113,10 @@ window.ThingsImport = (() => {
         result.title=clean(typeof value('dc:title')==='string'?value('dc:title'):info.Title);
         result.author=clean(Array.isArray(value('dc:creator'))?value('dc:creator').filter(v=>typeof v==='string').join(', '):info.Author);
         result.language=clean(typeof value('dc:language')==='string'?value('dc:language'):info.Language,40);
-        const date=clean(value('xmp:CreateDate')||info.CreationDate,40),year=date.match(/^(?:D:)?(\d{4})/);result.year=year?Number(year[1]):null;
+        const subjects=[...(Array.isArray(value('dc:subject'))?value('dc:subject'):[]),info.Subject||'',info.Keywords||''].flatMap(v=>String(v).split(/[;,]/)).map(v=>clean(v)).filter(Boolean);
+        result.subjects=[...new Set(subjects)];
+        result.publisher=clean(Array.isArray(value('dc:publisher'))?value('dc:publisher')[0]:value('dc:publisher')||info.Publisher);
+        const date=clean(value('prism:publicationDate')||value('dc:date')||value('xmp:CreateDate')||info.CreationDate,40),year=date.match(/^(?:D:)?(\d{4})/);result.year=year?Number(year[1]):null;
       }catch{if(!controller.signal.aborted)result.warnings.push('Embedded PDF details were unavailable.');}
       if(controller.signal.aborted)return;
       try{const page=await doc.getPage(1);if(controller.signal.aborted)return;const base=page.getViewport({scale:1});if(!Number.isFinite(base.width)||!Number.isFinite(base.height)||base.width<=0||base.height<=0)throw new Error('Invalid PDF dimensions');
