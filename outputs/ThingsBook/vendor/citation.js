@@ -11,8 +11,7 @@ window.ThingsCitation=(()=>{
   const hasPage=page!==null&&page!==undefined&&clean(page);
   if(kind==='bibtex'){const safe=v=>String(v).replace(/[{}\\]/g,'').replace(/[&%#_$]/g,c=>'\\'+c);
     const fields=[['title',title],['author',author],['year',year],['publisher',publisher],['edition',edition],['series',series],['isbn',isbn],['url',url]].filter(([,v])=>v).map(([k,v])=>'  '+k+' = {'+safe(v)+'}');
-    // The current reading page is not the book's page range; record it as a note.
-    if(hasPage)fields.push('  note = {Cited page '+safe(clean(page))+'}');
+    if(hasPage)fields.push('  pages = {'+safe(clean(page).replace(/\s*[-–—]+\s*/g,'--'))+'}');
     return '@book{'+bibKey(book)+',\n'+fields.join(',\n')+'\n}';}
   const end=v=>/[.!?]$/.test(v)?v:v+'.';
   const editionNote=edition?' '+end(edition.endsWith('ed.')||/edition/i.test(edition)?edition:edition+' edition'):'';
