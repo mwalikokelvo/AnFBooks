@@ -11,18 +11,19 @@ const fnEnd = source.indexOf('\nwindow.saveReadingNote = saveReadingNote;');
 const code = source.slice(lastStart, fnEnd);
 
 function run(books, text) {
-  const context = {books, window: {}, Date: {now: () => 1234567890}, updateBook: () => Promise.resolve()};
+  const patches = [];
+  const context = {books, window: {}, Date: {now: () => 1234567890}, updateBook: (id, patch) => { patches.push(patch); return Promise.resolve(); }};
   vm.createContext(context);
   vm.runInContext(code, context);
-  return {result: context.saveReadingNote(text), books};
+  return {result: context.saveReadingNote(text), patches};
 }
 
-const books = [{ id: '1', title: 'Dune', status: 'reading', progress: { percent: 10 }, lastRead: 200 }];
-const {result, books: after} = run(books, 'Loved the spice.');
+const books = [{ id: '1', title: 'Dune', status: 'reading', progress: { percent: 10 }, lastRead: 200, notes: '' }];
+const {result, patches} = run(books, 'Loved the spice.');
 assert(result.includes('Saved note on Dune'));
 assert(result.includes('Loved the spice.'));
-assert(after[0].notes && after[0].notes.length === 1);
-assert(after[0].notes[0].text === 'Loved the spice.');
+// Saved through updateBook onto the book's reading note string (see library-reading-note-field.cjs).
+assert(patches.length === 1 && patches[0].notes === 'Loved the spice.');
 
 const empty = run(books, '   ');
 assert(empty.result.includes('empty'));

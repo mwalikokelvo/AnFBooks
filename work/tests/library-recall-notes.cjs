@@ -17,7 +17,7 @@ function run(books) {
   return context.recallReadingNotes();
 }
 
-const books = [{ id: '1', title: 'Dune', status: 'reading', progress: { percent: 10 }, lastRead: 200, notes: [{text:'First'}, {text:'Second'}, {text:'Third'}, {text:'Fourth'}] }];
+const books = [{ id: '1', title: 'Dune', status: 'reading', progress: { percent: 10 }, lastRead: 200, notes: 'First\nSecond\nThird\nFourth' }];
 const out = run(books);
 assert(out.includes('Notes on Dune'));
 assert(out.includes('Fourth'));

@@ -312,28 +312,29 @@ function whatWasThisBookAbout() {
 }
 window.whatWasThisBookAbout = whatWasThisBookAbout;
 
-// Save a short personal note on the last in-progress book (local only, stored on the book object).
-// Call updateBook if available; otherwise mutates the in-memory book for the session.
+// Save a short personal note on the last in-progress book (local only). It is
+// appended as a new line to the book's reading note (book.notes, the string
+// edited in Book details and read by searchNotes), like addBookNote.
 function saveReadingNote(text) {
   const book = lastBookInProgress();
   if (!book) return "No book in progress to attach a note to.";
   const note = String(text || "").trim().slice(0, 280);
   if (!note) return "Note was empty; nothing saved.";
-  if (!book.notes) book.notes = [];
-  book.notes.push({ text: note, at: Date.now() });
+  const notes = (book.notes || "").trim() ? book.notes.trim() + "\n" + note : note;
   if (typeof updateBook === "function") {
-    updateBook(book.id, { notes: book.notes }).catch(() => {});
+    updateBook(book.id, { notes }).catch(() => {});
   }
   return "Saved note on " + book.title + ": " + note;
 }
 window.saveReadingNote = saveReadingNote;
 
-// List the personal notes saved on the last in-progress book (most recent first, up to three).
+// List the lines of the last in-progress book's reading note (most recent first, up to three).
 function recallReadingNotes() {
   const book = lastBookInProgress();
-  if (!book || !book.notes || !book.notes.length) return "No notes saved on your current book.";
-  const list = book.notes.slice().reverse().slice(0, 3).map(n => n.text).join("; ");
-  const more = book.notes.length > 3 ? " and " + (book.notes.length - 3) + " more" : "";
+  const lines = book ? (book.notes || "").split("\n").map(l => l.trim()).filter(Boolean) : [];
+  if (!lines.length) return "No notes saved on your current book.";
+  const list = lines.slice().reverse().slice(0, 3).join("; ");
+  const more = lines.length > 3 ? " and " + (lines.length - 3) + " more" : "";
   return "Notes on " + book.title + ": " + list + more + ".";
 }
 window.recallReadingNotes = recallReadingNotes;

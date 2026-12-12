@@ -5,6 +5,7 @@
 - "What was this book about?": a short original one-sentence recall of the last in-progress book, built from its title, author, year and tags (no external data). Exposed as window.whatWasThisBookAbout. Covered by work/tests/library-book-about.cjs.
 
 - Save a personal reading note on the last in-progress book (window.saveReadingNote): short text stored locally on the book. Covered by work/tests/library-reading-note.cjs.
+  Fix (Grok, Test Writer): the note is now added as a new line to the book's reading note (the "Reading note / bookmark" text in Book details), through updateBook. Before, saving on a book that already had a reading note failed with "book.notes.push is not a function", and on a book without one it turned the note into a list, which made "find my note" (searchNotes) and the highlights search fail and showed "[object Object]" in Book details. recallReadingNotes reads the last three lines of that note. Covered by work/tests/library-reading-note-field.cjs.
 
 - Recall personal notes on the last in-progress book (window.recallReadingNotes): lists up to three most recent notes. Covered by work/tests/library-recall-notes.cjs.
 
