@@ -78,6 +78,10 @@ are by tag; the app has no genre field.
 - Translate a selected passage: select text in the reader and see it in your own language under the passage, the way Kindle, Apple Books and Google Play Books do; the reader has Define but no translate. UNVERIFIED: an offline route that works out of the box on all builds. (Grok Competitor Watch, Dec 11 PM)
 - Highlight of the day: the library home shows one of your own saved highlights each day with its book and a tap to open that page, so old highlights come back to mind (Readwise daily review; Audible's Story of Your Year, Dec 8 2026, also leans on looking back). (Grok Competitor Watch, Dec 11 PM)
 
+- Read-aloud stays quiet on footnote markers: superscript note numbers are skipped so a sentence is not broken by a spoken "twelve" (seen in Readwise Reader's Dec 4, 2026 fix). UNVERIFIED: whether ThingsBook's read-aloud speaks them today; check with an EPUB that has footnotes. (Grok Competitor Watch, Dec 12 AM)
+- Sleep timer "end of chapter": besides minutes, read-aloud can stop when the current chapter ends (seen in Readwise Reader's Nov 2026 sleep timer and in Audible). (Grok Competitor Watch, Dec 12 AM)
+- Export your reading log as a Goodreads-format CSV (title, author, date finished, shelf, rating) that StoryGraph and Goodreads both import; nothing leaves the device until you save the file (seen alongside Kobo's StoryGraph sync, Dec 2026). UNVERIFIED: which of these fields the library keeps today. (Grok Competitor Watch, Dec 12 AM)
+
 ## Queued
 
 - Rebuild read-aloud the ElevenReader way (reliability fix landed as #84; round 1
