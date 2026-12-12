@@ -20,7 +20,7 @@ window.ThingsCitation=(()=>{
   if(kind==='mla')text=author+'. '+end(title)+(editionNote?' '+editionNote.trim():'')+(publisher?' '+publisher+',':'')+' '+end(year)+(isbn?' ISBN '+isbn+'.':'');
   else if(kind==='chicago')text=author+'. '+end(title)+(editionNote?' '+editionNote.trim():'')+(series?' '+end(series):'')+(publisher?' '+publisher+',':'')+' '+end(year)+(isbn?' ISBN '+isbn+'.':'');
   else text=author+'. ('+year+'). '+end(title+(edition?' ('+edition+')':''))+(publisher?' '+end(publisher):'')+(url?' '+url:'');
-  if(hasPage)text+=' '+(kind==='mla'?'p. '+clean(page)+'.':kind==='chicago'?clean(page)+'.':'(p. '+clean(page)+').');
+  if(hasPage)text+=' '+(kind==='mla'?'Page '+clean(page)+'.':kind==='chicago'?clean(page)+'.':'(p. '+clean(page)+').');
   return text;
  }
  return {format};
