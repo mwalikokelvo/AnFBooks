@@ -138,6 +138,8 @@ are by tag; the app has no genre field.
 
 ## In flight
 
+- Test Writer (Grok, Dec 12 early): tests for the #107/#108 fixes merged in #109/#110 (imported genre tags, full-record citations) on `integration/grok-kevo`.
+
 - Screenshot-block removal — `MainActivity.java` sets `FLAG_SECURE`, blocking
   screenshots and screen recordings. Fix underway Dec 9
   (branch `kevo/allow-screenshots`; PR not yet open). Note: it takes effect only
