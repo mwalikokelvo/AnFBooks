@@ -41,6 +41,18 @@ for (const url of [
   42,
 ]) assert.equal(isExternalLink(url), false, `${url} stays blocked`);
 
+// A ".." step climbs out of the allowed page: the browser resolves
+// ko-fi.com/alwaysnforever1/../someone to ko-fi.com/someone, so it stays blocked.
+// Same for encoded dots (%2e) and backslashes, which browsers also read as "/".
+for (const url of [
+  'https://ko-fi.com/alwaysnforever1/../someone-else',
+  'https://ko-fi.com/alwaysnforever1/..',
+  'https://github.com/mwalikokelvo/AnFBooks/issues/new/../../../other/repo',
+  'https://github.com/mwalikokelvo/AnFBooks/issues/new/%2e%2e/%2e%2e/other',
+  'https://github.com/mwalikokelvo/AnFBooks/issues/new/.%2e/x',
+  'https://github.com/mwalikokelvo/AnFBooks/issues/new\\..\\other',
+]) assert.equal(isExternalLink(url), false, url + ' stays blocked');
+
 // Every footer link on main is an allowed destination.
 const html = fs.readFileSync(path.join(__dirname, '../../outputs/ThingsBook/index.html'), 'utf8');
 const footer = (html.match(/<footer>[\s\S]*?<\/footer>/) || [])[0] || '';
@@ -63,6 +75,9 @@ const java = fs.readFileSync(path.join(__dirname, '../../outputs/ThingsBook/andr
 for (const url of EXTERNAL_LINKS) assert(java.includes(`"${url}"`), `MainActivity allowlists ${url}`);
 assert(java.includes('s.setSupportMultipleWindows(true);'), 'multiple windows enabled for target=_blank links');
 assert.match(java, /onCreateWindow\(WebView w,boolean dialog,boolean userGesture,android\.os\.Message resultMsg\)/, 'onCreateWindow handles new windows');
+// Android applies the same dot-segment / backslash block as the desktop allowlist.
+assert(java.includes("if(url.indexOf('\\\\')>=0)return false;"), 'Android blocks backslashes');
+assert(java.includes("seg.replace(\"%2e\",\".\").replace(\"%2E\",\".\")") && java.includes('d.equals(".")||d.equals("..")'), 'Android blocks dot segments');
 assert(java.includes('Intent.ACTION_VIEW'), 'external links open with an ACTION_VIEW intent');
 assert(java.includes('      @Override public boolean shouldOverrideUrlLoading(WebView w,WebResourceRequest r){String url=r.getUrl().toString();if(isExternalLink(url)){openExternal(url);return true;}return !url.startsWith(origin);}'), 'same-window navigation opens allowed links externally and still blocks the rest');
 

@@ -25,7 +25,37 @@ Repo: personal reading and listening app (Electron). The product inside it is
 ThingsBook. Personal use only — never prepare it for an app store. Reading stats
 are by tag; the app has no genre field.
 
+
 ## Proposed
+- Words you looked up: every word opened with Define in the reader is kept with the sentence it came from, and a list lets you review them later; Define shows the definition today but saves nothing (Kindle's Vocabulary Builder keeps looked-up words the same way). (Competitor Watch, Dec 11 AM)
+- Quote card: turn a highlight into a simple image with the book title and author, saved on the device for sharing. UNVERIFIED: how the Android and Windows shells save or share a generated image. (Competitor Watch, Dec 11 AM)
+- Unread and Finished shortcuts beside "All books" and "Currently reading" in the library sidebar, so those states are one tap away (Kindle's Dec 2026 library view keeps Downloaded, In progress and Unread filters always visible). (Competitor Watch, Dec 11 AM)
+
+- Simple highlight count per book or tag for reading stats. Original, no AI.
+
+- Show your own notes in the page: a passage with a note gets a dotted underline, a tap opens the note at the bottom, and the book menu lists every note (seen in Kindle Author Notes beta, Dec 7 2026). UNVERIFIED: how notes are marked in the reader today. (Competitor Watch, Dec 10 PM)
+- Spoken "up next" pitch when a book ends: read-aloud gives a 20-second intro of an unread book from your library (blurb, author, your tag) and "start it" opens it hands-free, building on the existing what-to-read-next answer (seen in Audible audio discovery, Nov 2026). (Competitor Watch, Dec 10 PM)
+- Two-page spread for comics (.cbz) and fixed-layout PDFs when the window or tablet is landscape, with no margins wasted (seen in Kindle's full-screen spread on wide phones, Dec 2026). UNVERIFIED: whether the reader already has a spread view. (Competitor Watch, Dec 10 PM)
+
+- Read-aloud "character voices" follow-up or clean-text preview (queued read-aloud rebuild is in flight). Show the cleaned text before speaking. (Grok research)
+
+
+- Test tasks for Kelvin to approve (Grok Test Writer, Dec 10 PM — Queued has only feature work: the
+  feedback + tip jar item and the read-aloud rebuild). Character Voices (#93) cases found by probing
+  `readaloud-characters.js`; each needs a decision on the wanted behaviour before a test pins it:
+  1. Quoted titles and scare quotes are read as dialogue: in `She had read "Emma" twice.` the word
+     "Emma" gets the unnamed speaker's voice mid-sentence. Proposed: a short quote inside a sentence
+     with no speech verb stays narration.
+  2. Single-quote dialogue (common in British editions: `'Indeed,' said Darcy.`) is not detected at
+     all; the whole passage is narrated. The module's own comments use single quotes as examples.
+     Apostrophes make this harder (`'Tis`, `Darcy's`); needs tests for both.
+  3. `"Hi," replied the Colonel.` and `"Bye," Jane and Lydia said.` go to the unnamed speaker.
+     Proposed: "the" + capitalised noun is a speaker; two names stay unnamed (no guess).
+
+- "Previously in this book" card when you reopen a book after a week or more away: your last two highlights or notes and the last paragraph you read, all from data already saved, no AI. Why: Audible launched spoiler-free Recaps on return (Nov 16 2026). (Grok Competitor Watch, Dec 10 AM)
+- Draggable progress bar along the bottom of the reader, with chapter tick marks, to jump anywhere in the book; today the reader shows only "Chapter X of Y · N%" text. Why: Apple Books added in-reader progress bars in iOS 27.2. (Grok Competitor Watch, Dec 10 AM)
+- "Your reading year" recap page (books finished, pages, reading days, longest streak, top tags, most-highlighted book), built from stats the library already keeps. Why: Audible Story of Your Year (Dec 8 2026) and Spotify Wrapped (Dec 2 2026) recaps. (Grok Competitor Watch, Dec 10 AM)
+- Spoiler-safe "earlier mentions" for a selected name: list where it appeared before your current position only, so you can remind yourself who a character is. Why: Audible's Ask a Question (Nov 2026), done here without AI and without spoilers. (Grok Competitor Watch, Dec 10 AM)
 
 - A row of tag shortcuts across the top of the library (one tap jumps to a tag, plus an
   "all tags" page), and each tag tile shows a small collage of its book covers instead
@@ -38,20 +68,18 @@ are by tag; the app has no genre field.
 
 - Audit and Cleanup follow-ups (Grok, Dec 9, 2026; details in `AUDIT-REPORT.md` on
   `integration/grok-kevo`). These need Kelvin's OK before anything is deleted:
-  1. `work/library-voice-style.cjs` and its test copy logic already in `outputs/ThingsBook/app.js`;
-     the app never uses them. Remove both, or point the test at the app's functions.
+  1. RESOLVED by #103 (merged Dec 11, 2026): the unused `work/library-voice-style.cjs`
+     copy and its test were removed.
   2. `build-loop/` is byte-identical to AnF's; keep one copy.
   3. All 83 unlanded `grok/*` branches are superseded by main's library answers, renamed versions
      of them, or notes only; no stranded feature was found. Do not merge them; Kelvin decides
      whether to delete them.
 
-## Queued
+- Audiobook files in the library: import MP3, M4A or M4B files (one book per file or folder), with resume position, chapter list where the file has one, and the read-aloud speed and sleep-timer controls; the import picker takes no audio today (BookPlayer on iOS, Smart AudioBook Player on Android, Apple Books). UNVERIFIED: reading M4B chapter marks in the browser and Android builds. (Grok Competitor Watch, Dec 11 PM)
+- Translate a selected passage: select text in the reader and see it in your own language under the passage, the way Kindle, Apple Books and Google Play Books do; the reader has Define but no translate. UNVERIFIED: an offline route that works out of the box on all builds. (Grok Competitor Watch, Dec 11 PM)
+- Highlight of the day: the library home shows one of your own saved highlights each day with its book and a tap to open that page, so old highlights come back to mind (Readwise daily review; Audible's Story of Your Year, Dec 8 2026, also leans on looking back). (Grok Competitor Watch, Dec 11 PM)
 
-- In-app feedback + tip jar (Kelvin, Dec 9): report an issue and suggest a feature from inside
-  the app — pre-filled GitHub issue (separate bug and suggestion templates) with an email
-  fallback for users without GitHub; plus a voluntary "Buy me a coffee" tip link. Tip
-  jar links to Kelvin's Ko-fi page: https://ko-fi.com/alwaysnforever1. Voluntary
-  donation only — apps stay free and ad-free, nothing locked behind it.
+## Queued
 
 - Rebuild read-aloud the ElevenReader way (reliability fix landed as #84; round 1
   in flight as #85): sentence-chunk synthesize-ahead with audio cached per text + voice; a durable
@@ -94,19 +122,76 @@ are by tag; the app has no genre field.
 
 ## In flight
 
-- PR #83 — Recognize scanned Windows PDF pages with local Spanish or Kiswahili
-  models (branch `codex/offline-ocr-languages`, dot/Codex lane). The dot's first
-  batch, approved by Kelvin Dec 9, 2026. Open Dec 9, 2026.
-- PR #85 — Free read-aloud engine, round 1: pipeline core (chunker, cleaner,
-  cache, position, scheduler, Piper adapter)
-  (branch `kevo/free-readaloud-engine`). Open Dec 9, 2026.
 - Screenshot-block removal — `MainActivity.java` sets `FLAG_SECURE`, blocking
   screenshots and screen recordings. Fix underway Dec 9
   (branch `kevo/allow-screenshots`; PR not yet open). Note: it takes effect only
   in the next installed build.
 
 ## Done recently
+- Grok (Test Writer) Dec 11 evening — tests for the staged library recall features (c7cb7eb whatWasThisBookAbout,
+  7ff7a57 saveReadingNote, 54c1aa4 recallReadingNotes) on `integration/grok-kevo` (main merged first: #102, queue
+  only). No queue item taken (Queued holds the read-aloud rebuild and the two Ultron/Darwin feature ideas these
+  commits build on). One bug reproduced with a failing test, then fixed (e318a4e): `book.notes` is the "Reading note /
+  bookmark" string, but saveReadingNote treated it as a list, so saving on a book that already had a reading note threw
+  "book.notes.push is not a function", and on a book without one it stored a list, after which "find my note"
+  (searchNotes) and the highlights search threw and Book details showed "[object Object]"; recallReadingNotes threw on
+  a string note. Now the note is added as a new line through updateBook (like addBookNote) and recall reads the last
+  three lines. New `work/tests/library-reading-note-field.cjs`; `library-reading-note.cjs` and
+  `library-recall-notes.cjs` moved from the list shape to the string. `node work/run-tests.cjs` (playwright@1.63.0 +
+  Chromium): 144 passed, 0 failed, 29 skipped (before this run: 140 / 0 / 29; +3 from c7cb7eb..54c1aa4, +1 new).
+- Grok (Test Writer) Dec 11 PM — tests for the merged Linux desktop port v1 (#101, 34a942a) on `integration/grok-kevo`
+  (main merged first: #83 and #101; CHANGELOG conflict resolved by keeping both sides). No queue item taken (Queued holds
+  only the read-aloud rebuild, feature work). #101's windows_only dispatch fix is in `.github/workflows/release.yml`
+  only, so it was not tested here; #83 came with its own `local-ocr-languages-browser.cjs` (passes here).
+  New `work/tests/linux-port-guards.cjs` (6d2273b): on Linux the library key stays in the profile, browser-style and
+  non-exportable only, and no Windows helper is called; Windows, older desktop builds without `platform`, and Android
+  still refuse a profile-key record; a Windows record on Linux is refused cleanly; with no provider helper a leftover
+  session file is not read, saving a session fails with "Device protection is unavailable on this system." and writes
+  nothing; the shell launcher runs the Electron beside it from another folder, with spaces in the path, passing
+  arguments through. Removing the Linux line in `vault.js` or the helper guard in `zlibrary.cjs` makes it fail. No bug
+  found. `node work/run-tests.cjs` with playwright@1.63.0 + Chromium: 140 passed, 0 failed, 29 skipped (before: 138 /
+  0 / 28; +1 from main's OCR test, +1 new, +1 skipped `launch-packaged-linux.py`).
 
+- Grok (Test Writer) Dec 11 early — tests for the merged footer external-links fix (#96, c4b5de6; main merged
+  into `integration/grok-kevo`, CHANGELOG conflict resolved by keeping both entries). No queue item taken (Queued
+  holds only the read-aloud rebuild, feature work). One bug reproduced with failing checks, then fixed (b0b06a8):
+  the allowlist matched by prefix, so `https://ko-fi.com/alwaysnforever1/../someone-else` and
+  `https://github.com/mwalikokelvo/AnFBooks/issues/new/../../../other/repo` (also `%2e%2e` and backslash forms)
+  counted as allowed, and the browser resolves those to other pages on the same site, which the system browser
+  would then open. Desktop `external-links.cjs` and the Android `MainActivity.java` copy now refuse any URL with a
+  `.`/`..` path segment (plain or %2e) or a backslash; the three footer links still open.
+  `work/tests/external-links.cjs` gained 6 blocked cases and 2 Android source checks (fails before, passes after).
+  `node work/run-tests.cjs`: 138 passed, 0 failed, 28 skipped (same counts as before; an existing test was extended).
+
+- Grok (Gap Recovery) Dec 10 PM — Queued "In-app feedback + tip jar" finished on `integration/grok-kevo`
+  (343bd48, not merged; taken off Queued). The footer's one "Feedback" link is now "Report a bug" and
+  "Suggest a feature", each opening its own issue template (new `.github/ISSUE_TEMPLATE/bug_report.md`,
+  labelled bug, and `feature_request.md`, labelled enhancement). Ko-fi link unchanged, nothing locked.
+  (A no-GitHub email note added here was removed in the #94 review fixes: the claim that an
+  email address is shown on the Ko-fi page was UNVERIFIED.)
+  `work/tests/library-feedback-links.cjs` now checks both links and that each template exists with its
+  label (fails before the change); the #94 review fixes updated it to assert no email claim. `node work/run-tests.cjs` with playwright@1.63.0 +
+  Chromium: 137 passed, 0 failed, 28 skipped (same counts as before: an existing test was extended).
+  Footer looked right in headless Chromium at 1280 px and 390 px. No stranded `grok/*` feature here.
+
+- Grok (Test Writer) Dec 10 PM — tests for read-aloud round 4, Character Voices (#93, merged
+  871a357; main merged into `integration/grok-kevo` without conflicts), two bugs fixed (3797505):
+  (1) `Jane said, "Hello." He said, "Hi."` read Jane's line in his voice — the text after a quote was
+  checked before the lead-in right before it, and there it found the next quote's lead-in; the
+  lead-in before the quote now wins. (2) Names starting with an accented capital (Élodie, Óscar,
+  Ángel) were never names (`[A-Z]`), so their lines went to the unnamed speaker; now `\p{Lu}`.
+  New `work/tests/readaloud-characters-attribution.cjs` (fails before, passes after; also pins
+  "said she, …", split quotes and "Lydia said … Kitty said"). `node work/run-tests.cjs`: 137 passed,
+  0 failed, 28 skipped (Chromium installed; before: 136 / 0 / 28). No queue item taken (no test work
+  in Queued). UNVERIFIED: real Piper narration with character voices (no Piper binary or audio here).
+- Grok (Bug Fix) Dec 10 — `shelves-browser.cjs` and `library-tag-row-browser.cjs` FAILED instead of
+  skipping when Playwright is installed without its Chromium (they fall back to `playwright-core`, and
+  a global one exists on the Grok box), so `node work/run-tests.cjs` on a clean box was 111 / 2 failed.
+  Fix (93cb2f8 on `integration/grok-kevo`): new `launchOrSkip` in `browser-helpers.cjs` prints `SKIP`
+  only for Playwright's "Executable doesn't exist" error (other launch errors still fail;
+  `--require-browser` still fails it). New `work/tests/browser-missing-chromium.cjs` (stub Playwright;
+  fails before, passes after). `node work/run-tests.cjs`: without Chromium 112 passed / 0 failed / 50
+  skipped; with playwright@1.63.0 + Chromium (as CI) 134 passed / 0 failed / 28 skipped.
 - Grok (Gap Recovery) Dec 10 — tag shortcut row above the library (commit 640fcde on
   `integration/grok-kevo`, not merged — Kevo reviews). "All tags" plus one chip per tag, most-used
   first with counts (case-insensitive); one tap shows only that tag's books, within the current shelf
@@ -137,6 +222,60 @@ are by tag; the app has no genre field.
 - v1.17.0 published Dec 7 — Android APK + Windows EXE.
 - Voice suite 99 passed / 0 failed.
 
+## Needs attention (Grok Test Writer, Dec 11 evening, 2026)
+
+- RESOLVED in the #94 review fixes: whatWasThisBookAbout no longer invents a description. It says the
+  library holds no description and reports only title, author, year, tags, progress and the reader's
+  latest saved note (or none).
+- RESOLVED in the #94 review fixes: saveReadingNote (a duplicate of addBookNote that swallowed save
+  failures while reporting success) was removed, with its two tests; addBookNote and recallReadingNotes
+  remain. Neither remaining helper is wired to a voice phrase or button yet (window exports only).
+- UNVERIFIED: the helpers were run only in Node with the real app.js code; not tried in the desktop app or on
+  Android.
+
+## Needs attention (Grok Test Writer, Dec 11 PM, 2026)
+
+- Launcher gap, not changed: `anf-books` finds Electron next to `$0`, so a symlink to it (for example
+  `~/.local/bin/anf-books` pointing into the extracted folder) fails with "exec: …/bin/electron: not found"
+  (reproduced here). Running the file in place works. Smallest fix if Kelvin wants symlinks: resolve `$0` with
+  `readlink -f` first. Kelvin/Kevo to decide.
+- `node work/run-tests.cjs` lists the new `launch-packaged-linux.py` as skipped with the reason "Python launcher for
+  the packaged Windows EXE"; the label is wrong for the Linux one (it needs the packaged Linux tarball). Not changed.
+- UNVERIFIED: the Linux app has not been built or run here (no Electron runtime packaged, no desktop): starting
+  `./AnF-Books-Linux-<version>/anf-books`, password-free unlock after a restart, Piper read-aloud on Linux, and
+  that the Windows-only OCR language picker stays hidden still need a real Linux desktop. #83's Spanish/Kiswahili
+  recognition still needs a real Windows check with real language files.
+
+## Needs attention (Grok Test Writer, Dec 11 early, 2026)
+
+- UNVERIFIED: the Android `MainActivity.java` change was checked by source text only; no Java compiler or Android
+  build is on the Grok box. Tapping the footer links in installed Windows and Android builds still needs a real
+  device check (as #96 already notes).
+- The earlier Test Writer proposals for Character Voices (quoted titles read as dialogue, single-quote dialogue,
+  "replied the Colonel") still wait for Kelvin's decision.
+- RESOLVED: the Docs note that merging main into staging conflicts in CHANGELOG.md; this run merged main and kept
+  both bullets.
+
+## Needs attention (Grok Gap Recovery, Dec 10 PM, 2026)
+
+- RESOLVED: the shells-block-external-pages bug was fixed by #96 (footer links open in the system
+  browser through an allowlist; UNVERIFIED on a device, takes effect in a newly installed build).
+- RESOLVED in the #94 review fixes: the UNVERIFIED claim that the Ko-fi page shows an email address
+  was removed from the footer, CHANGELOG and this file. The issue templates only appear in GitHub's
+  chooser once they are on main.
+- No new `grok/*` branches since Dec 2; the Audit's "all superseded" finding still holds.
+
+
+- UNVERIFIED: Character Voices with a real Piper binary and audio, on Windows or Android. Tests use
+  a fake desktop bridge; no voice was heard. Still to check by a person: each character really sounds
+  different, a missing voice model falls back to the narrator without a gap, and the per-book voice
+  editor saves.
+- Behaviour change for Kevo to confirm (3797505): when a quote has both a lead-in before it and an
+  attribution after it, the lead-in now wins. All round-4 tests still pass.
+- Bookkeeping: RESOLVED for In flight in the #94 review fixes (#83 and #85 removed; both merged).
+  Queued still lists the read-aloud rebuild though rounds 1–4 are merged (#85, #87, #89, #93);
+  Queued is preserved as-is for Kelvin/the dot to prune.
+
 ## Needs attention (Grok Gap Recovery, Dec 10, 2026)
 
 - UNVERIFIED: the tag row was checked only in headless Chromium against the web build (screenshots at
@@ -147,32 +286,26 @@ are by tag; the app has no genre field.
 
 ## Needs attention (Grok Test Writer, Dec 10, 2026)
 
-- BUG, not fixed (needs native builds the Grok box cannot run): the footer's "Buy me a coffee" and
-  "Feedback" links (bbc410d) are dead in the installed apps. Windows desktop:
-  `work/thingsbook-desktop/main.cjs` denies every new window (`setWindowOpenHandler(()=>({action:'deny'}))`)
-  and cancels navigation off `thingsbook://library`. Android: `MainActivity.java`
-  `shouldOverrideUrlLoading` swallows every URL outside the app origin. They work only in the web
-  build. Proposed smallest fix: open exactly these two https URLs in the system browser
-  (`shell.openExternal` in the window-open handler; an `ACTION_VIEW` intent in
-  `shouldOverrideUrlLoading`), everything else still blocked. Found by code reading; UNVERIFIED on
-  a device. Kevo/Kelvin to decide.
-- The Queued feedback + tip jar item is only partly built here: one generic "Feedback" issue link
-  (no separate bug and suggestion templates; this repo has no `.github/ISSUE_TEMPLATE/`) and no email
-  fallback for users without GitHub. AnF and AnFSpanish have both. Left in Queued.
-- CHANGELOG `## Unreleased` "tag-based browsing" note (38f82d1) describes no change; Docs bot may
-  want to drop it.
-- Bookkeeping: read-aloud round 3 (#89) is merged on main (263ae32); Queued still lists the
-  read-aloud rebuild and In flight still lists #85.
+- RESOLVED by #96: the footer's "Buy me a coffee" and feedback links were dead in the installed
+  apps because both shells blocked external pages; they now open in the system browser through an
+  allowlist of exactly the footer URLs (Windows `shell.openExternal`, Android `ACTION_VIEW`).
+  UNVERIFIED on a device; takes effect only in a newly installed build.
+- RESOLVED on staging (#94): separate bug and suggestion issue templates now exist
+  (`.github/ISSUE_TEMPLATE/`); the UNVERIFIED no-GitHub email claim was removed in the #94 review
+  fixes rather than kept.
+- RESOLVED: the CHANGELOG `## Unreleased` "tag-based browsing" note was replaced by the real
+  tag-shortcut-row entry (see Done recently, Dec 10).
+- Bookkeeping: RESOLVED for In flight in the #94 review fixes (#85 removed; merged). Queued still
+  lists the read-aloud rebuild; preserved as-is for Kelvin/the dot to prune.
 
 ## Needs attention (Grok Test Writer, Dec 9, 2026)
 
-- `work/tests/shelves-browser.cjs` FAILS instead of SKIPPING when Playwright's Chromium is not
+- RESOLVED Dec 10 by Grok (Bug Fix), see Done recently. `work/tests/shelves-browser.cjs` FAILS instead of SKIPPING when Playwright's Chromium is not
   installed (every other browser test skips), so `node work/run-tests.cjs` reports 1 failure on
   a clean box (main 69a5536: 107 passed, 1 failed, 47 skipped). With
   `npm install --prefix work/test-tools playwright@1.63.0` and Chromium installed it passes
   (127 passed, 0 failed, 28 skipped). Proposed fix: make it skip like the others.
-- Bookkeeping: PR #85 (read-aloud round 1) and #87 (round 2) are merged on main but #85 is
-  still listed under In flight.
+- Bookkeeping: RESOLVED in the #94 review fixes — #85 (and #83) removed from In flight; both merged.
 - The read-aloud rebuild left in Queued is feature work, not test work; the Test Writer did
   not take it. 28 tests still skip here (Electron runtime, Windows, live network): UNVERIFIED
   on this box.
@@ -185,8 +318,16 @@ are by tag; the app has no genre field.
   23 landed audit families; the in-flight audit (`AUDIT-REPORT.md`) should list any still missing.
   Do not merge the old branches; rebuild a missing feature from main in a later Gap Recovery run.
 
+## Needs attention (Grok Docs, Dec 10 PM, 2026)
+
+- RESOLVED: the `CHANGELOG.md` merge conflict with main was resolved in later staging syncs (both
+  bullets kept); PR #94 is mergeable/CLEAN. The #94 review fixes also removed the duplicated
+  round-3/round-4 CHANGELOG entries those syncs left behind.
+
 ## Human-only — never delegate
 
 Releases; merging to main (Kevo only); workflow files; secrets, keys, and accounts;
 money (subscriptions, trials, purchases); licensing, pricing, and monetizing;
 deleting deployments, storage, or data; messages to other people.
+
+

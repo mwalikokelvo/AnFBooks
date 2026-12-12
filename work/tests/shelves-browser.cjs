@@ -6,7 +6,7 @@
 let chromium; try { ({chromium} = require('playwright')); } catch { try { ({chromium} = require('playwright-core')); } catch { console.log('SKIP: Playwright is not installed.'); process.exit(0); } }
 const fs = require('node:fs'), os = require('node:os'), path = require('node:path');
 const assert = require('node:assert/strict');
-const {serve, cleanup} = require('./browser-helpers.cjs');
+const {serve, cleanup, launchOrSkip} = require('./browser-helpers.cjs');
 const app = path.resolve(process.argv[2] || path.join(__dirname, '../../outputs/ThingsBook'));
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'tb-shelves-'));
 const wait = (page, fn, arg, timeout = 20000) => page.waitForFunction(fn, arg, {timeout});
@@ -33,7 +33,7 @@ async function openManager(page, control) {
 
 async function main() {
   await serve(app);
-  const context = await chromium.launchPersistentContext(profile, {headless:true, viewport:{width:1280, height:900}});
+  const context = await launchOrSkip(chromium, profile, {headless:true, viewport:{width:1280, height:900}});
   const page = context.pages()[0] || await context.newPage();
   page.on('dialog', dialog => dialog.accept());
   const problems = []; page.on('pageerror', error => problems.push(error.message));

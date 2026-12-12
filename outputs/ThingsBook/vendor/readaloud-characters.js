@@ -68,10 +68,10 @@ const ThingsReadAloudCharacters = (() => {
   const NON_NAMES = new Set(['The', 'A', 'An', 'In', 'On', 'At', 'But', 'And', 'Then', 'When', 'After', 'Before', 'As', 'While', 'For', 'With', 'From', 'To', 'Of', 'By', 'It', 'This', 'That', 'There', 'Here']);
   const WORD = '[\\p{L}’\'\\-]*';
   const TITLE_PATTERN = '(?:(?:' + TITLES.join('|') + ')\\.?\\s+)?';
-  const NAME_PATTERN = TITLE_PATTERN + '[A-Z]' + WORD + '(?:\\s+[A-Z]' + WORD + ')?';
-  // Case-sensitive throughout, so [A-Z] really means a capital letter: the
+  const NAME_PATTERN = TITLE_PATTERN + '\\p{Lu}' + WORD + '(?:\\s+\\p{Lu}' + WORD + ')?'; // \p{Lu}: accented capitals too (Élodie)
+  // Case-sensitive throughout, so \p{Lu} really means a capital letter: the
   // verb and pronoun alternatives carry both cases instead of an "i" flag,
-  // which would make [A-Z] match lowercase too.
+  // which would make it match lowercase too.
   const capitalised = word => word.charAt(0).toUpperCase() + word.slice(1);
   const eitherCase = words => words.map(w => w + '|' + capitalised(w)).join('|');
   const VERB_PATTERN = '(?:' + eitherCase(VERBS) + ')';
@@ -106,9 +106,11 @@ const ThingsReadAloudCharacters = (() => {
   function speakerFromAttribution(afterText, beforeText) {
     const after = String(afterText || '');
     const before = String(beforeText || '');
-    let hit = AFTER_VERB_FIRST.exec(after) || AFTER_NAME_FIRST.exec(after);
+    // A lead-in right before the quote ("Jane said, "…"") wins: text after
+    // the quote may be the next quote's lead-in ("… He said, "Hi."").
+    let hit = BEFORE.exec(before);
     if (hit) return cleanName(hit[1]);
-    hit = BEFORE.exec(before);
+    hit = AFTER_VERB_FIRST.exec(after) || AFTER_NAME_FIRST.exec(after);
     if (hit) return cleanName(hit[1]);
     // Last resort only: a character doing something right before the quote
     // ("Darcy frowned. 'Indeed.'"). The name may be a pronoun ("He

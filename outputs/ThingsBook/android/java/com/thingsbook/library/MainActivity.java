@@ -44,6 +44,11 @@ public class MainActivity extends Activity {
     "https://github.com/mwalikokelvo/AnFBooks/issues/new"};
   private static boolean isExternalLink(String url){
     if(url==null)return false;
+    // Same rule as the desktop allowlist: a dot segment ("..", ".", %2e spellings)
+    // or a backslash lets the browser climb out of the allowed page, so block it.
+    if(url.indexOf('\\')>=0)return false;
+    String path=url.split("[?#]",2)[0];
+    for(String seg:path.split("/",-1)){String d=seg.replace("%2e",".").replace("%2E",".");if(d.equals(".")||d.equals(".."))return false;}
     for(String allowed:EXTERNAL_LINKS){
       if(url.equals(allowed))return true;
       if(url.startsWith(allowed)){String rest=url.substring(allowed.length);if(rest.startsWith("/")||rest.startsWith("?")||rest.startsWith("#"))return true;}

@@ -57,4 +57,14 @@ function cleanup(dir) {
   catch (error) { console.error(`(left temporary folder ${dir}: ${error.code || error.message})`); }
 }
 
-module.exports = {serve, stopAll, syntheticPdf, cleanup};
+// Playwright can be installed without its Chromium (e.g. a global playwright-core): skip, don't fail.
+async function launchOrSkip(chromium, profile, options) {
+  try { return await chromium.launchPersistentContext(profile, options); }
+  catch (error) {
+    if (!/Executable doesn't exist/.test(String(error && error.message))) throw error;
+    console.log("SKIP: Playwright's Chromium is not installed.");
+    cleanup(profile); process.exit(0);
+  }
+}
+
+module.exports = {serve, stopAll, syntheticPdf, cleanup, launchOrSkip};

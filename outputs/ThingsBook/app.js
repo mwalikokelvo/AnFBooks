@@ -299,6 +299,37 @@ function whatWasIReading() {
 }
 window.whatWasIReading = whatWasIReading;
 
+// "What was this book about?" for the last in-progress book. The library
+// holds no description of a book, so this says so and reports only what it
+// actually knows: title, author, year, tags, progress, and the reader's
+// latest saved note. It never invents what the book is about. Local only.
+function whatWasThisBookAbout() {
+  const book = lastBookInProgress();
+  if (!book) return "You have no books in progress to recall.";
+  const by = book.author && book.author !== "Unknown author" ? " by " + book.author : "";
+  const tags = (book.tags && book.tags.length) ? ", tagged " + book.tags.join(", ") : "";
+  const year = book.year ? " from " + book.year : "";
+  const notes = (book.notes || "").split("\n").map(l => l.trim()).filter(Boolean);
+  const latest = notes.length ? notes[notes.length - 1] : "";
+  const note = latest ? " Your latest saved note: " + latest + (/[.!?…]$/.test(latest) ? "" : ".") : " You have no saved note on it.";
+  return "Your library holds no description of " + book.title + by + year + tags + ". You had reached " + Math.round(book.progress?.percent || 0) + " percent." + note;
+}
+window.whatWasThisBookAbout = whatWasThisBookAbout;
+
+// List the lines of the last in-progress book's reading note (most recent first, up to three).
+function recallReadingNotes() {
+  const book = lastBookInProgress();
+  const lines = book ? (book.notes || "").split("\n").map(l => l.trim()).filter(Boolean) : [];
+  if (!lines.length) return "No notes saved on your current book.";
+  const list = lines.slice().reverse().slice(0, 3).join("; ");
+  const more = lines.length > 3 ? " and " + (lines.length - 3) + " more" : "";
+  return "Notes on " + book.title + ": " + list + more + ".";
+}
+window.recallReadingNotes = recallReadingNotes;
+
+
+
+
 // "Resume reading" — unlike whatWasIReading, which only names the book, this actually
 // opens it, via the real readBook path. From Grok (canonical pick:
 // grok/library-voice-more, resumeReading — the only copy that calls readBook).
