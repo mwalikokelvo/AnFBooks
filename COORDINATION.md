@@ -31,20 +31,11 @@ are by tag; the app has no genre field.
 - Quote card: turn a highlight into a simple image with the book title and author, saved on the device for sharing. UNVERIFIED: how the Android and Windows shells save or share a generated image. (Competitor Watch, Dec 11 AM)
 - Unread and Finished shortcuts beside "All books" and "Currently reading" in the library sidebar, so those states are one tap away (Kindle's Dec 2026 library view keeps Downloaded, In progress and Unread filters always visible). (Competitor Watch, Dec 11 AM)
 
-- Voice search of library by title/author (“find books by Austen”). Why: fits book library, like Kindle. Sources: public Kindle docs. UNVERIFIED if already present.
-- “What was I reading?” resume last position by voice. Builds on reader. Why: common in reading apps.
-- Simple reading stats by tag with voice (“how many pages this week”). Original, no AI.
-- Voice search of the library by title or author (“find the book about Rome”). Why: fits book library, similar to Kindle voice search.
-- Read-aloud progress memory: “what was I reading” resumes last page. Builds on existing reader.
 - Simple highlight count per book or tag for reading stats. Original, no AI.
 
 - Show your own notes in the page: a passage with a note gets a dotted underline, a tap opens the note at the bottom, and the book menu lists every note (seen in Kindle Author Notes beta, Dec 7 2026). UNVERIFIED: how notes are marked in the reader today. (Competitor Watch, Dec 10 PM)
 - Spoken "up next" pitch when a book ends: read-aloud gives a 20-second intro of an unread book from your library (blurb, author, your tag) and "start it" opens it hands-free, building on the existing what-to-read-next answer (seen in Audible audio discovery, Nov 2026). (Competitor Watch, Dec 10 PM)
 - Two-page spread for comics (.cbz) and fixed-layout PDFs when the window or tablet is landscape, with no margins wasted (seen in Kindle's full-screen spread on wide phones, Dec 2026). UNVERIFIED: whether the reader already has a spread view. (Competitor Watch, Dec 10 PM)
-
-- Voice search of the library by tag or "what was I reading last night" (research: Kindle tag jumps, Audible Ask a Question without spoilers). Extend existing tag row with voice: "show me the books tagged travel", "resume the book I left open yesterday". Why: fits ThingsBook tag model. (Grok research)
-
-- Spoiler-safe earlier mentions for a character name (research: Audible Ask a Question). From current position, list previous pages where the name appeared. Local, no AI. (Grok research)
 
 - Read-aloud "character voices" follow-up or clean-text preview (queued read-aloud rebuild is in flight). Show the cleaned text before speaking. (Grok research)
 
@@ -77,8 +68,8 @@ are by tag; the app has no genre field.
 
 - Audit and Cleanup follow-ups (Grok, Dec 9, 2026; details in `AUDIT-REPORT.md` on
   `integration/grok-kevo`). These need Kelvin's OK before anything is deleted:
-  1. `work/library-voice-style.cjs` and its test copy logic already in `outputs/ThingsBook/app.js`;
-     the app never uses them. Remove both, or point the test at the app's functions.
+  1. RESOLVED by #103 (merged Dec 11, 2026): the unused `work/library-voice-style.cjs`
+     copy and its test were removed.
   2. `build-loop/` is byte-identical to AnF's; keep one copy.
   3. All 83 unlanded `grok/*` branches are superseded by main's library answers, renamed versions
      of them, or notes only; no stranded feature was found. Do not merge them; Kelvin decides
@@ -105,12 +96,6 @@ are by tag; the app has no genre field.
 
 ## In flight
 
-- PR #83 — Recognize scanned Windows PDF pages with local Spanish or Kiswahili
-  models (branch `codex/offline-ocr-languages`, dot/Codex lane). The dot's first
-  batch, approved by Kelvin Dec 9, 2026. Open Dec 9, 2026.
-- PR #85 — Free read-aloud engine, round 1: pipeline core (chunker, cleaner,
-  cache, position, scheduler, Piper adapter)
-  (branch `kevo/free-readaloud-engine`). Open Dec 9, 2026.
 - Screenshot-block removal — `MainActivity.java` sets `FLAG_SECURE`, blocking
   screenshots and screen recordings. Fix underway Dec 9
   (branch `kevo/allow-screenshots`; PR not yet open). Note: it takes effect only
@@ -155,10 +140,11 @@ are by tag; the app has no genre field.
 - Grok (Gap Recovery) Dec 10 PM — Queued "In-app feedback + tip jar" finished on `integration/grok-kevo`
   (343bd48, not merged; taken off Queued). The footer's one "Feedback" link is now "Report a bug" and
   "Suggest a feature", each opening its own issue template (new `.github/ISSUE_TEMPLATE/bug_report.md`,
-  labelled bug, and `feature_request.md`, labelled enhancement), plus the note "No GitHub account? Email
-  the address on the Ko-fi page." (same wording as AnF). Ko-fi link unchanged, nothing locked.
-  `work/tests/library-feedback-links.cjs` now checks both links, that each template exists with its
-  label, and the note (fails before the change). `node work/run-tests.cjs` with playwright@1.63.0 +
+  labelled bug, and `feature_request.md`, labelled enhancement). Ko-fi link unchanged, nothing locked.
+  (A no-GitHub email note added here was removed in the #94 review fixes: the claim that an
+  email address is shown on the Ko-fi page was UNVERIFIED.)
+  `work/tests/library-feedback-links.cjs` now checks both links and that each template exists with its
+  label (fails before the change); the #94 review fixes updated it to assert no email claim. `node work/run-tests.cjs` with playwright@1.63.0 +
   Chromium: 137 passed, 0 failed, 28 skipped (same counts as before: an existing test was extended).
   Footer looked right in headless Chromium at 1280 px and 390 px. No stranded `grok/*` feature here.
 
@@ -212,14 +198,13 @@ are by tag; the app has no genre field.
 
 ## Needs attention (Grok Test Writer, Dec 11 evening, 2026)
 
-- Kelvin/Kevo to decide (not changed): whatWasThisBookAbout says every book "is a personal story in your library",
-  which is wrong for a textbook or a novel; it knows only title, author, year and tags, so it cannot say what a book is
-  about. It repeats whatWasIReading plus year and tags. Suggest rewording to "... is in your library" or folding it
-  into whatWasIReading.
-- Duplicate: saveReadingNote is addBookNote for the current book (both now append to `book.notes`), and
-  recallReadingNotes overlaps searchNotes. None of the three new functions is wired to a voice phrase or button yet
-  (window exports only).
-- UNVERIFIED: the three helpers were run only in Node with the real app.js code; not tried in the desktop app or on
+- RESOLVED in the #94 review fixes: whatWasThisBookAbout no longer invents a description. It says the
+  library holds no description and reports only title, author, year, tags, progress and the reader's
+  latest saved note (or none).
+- RESOLVED in the #94 review fixes: saveReadingNote (a duplicate of addBookNote that swallowed save
+  failures while reporting success) was removed, with its two tests; addBookNote and recallReadingNotes
+  remain. Neither remaining helper is wired to a voice phrase or button yet (window exports only).
+- UNVERIFIED: the helpers were run only in Node with the real app.js code; not tried in the desktop app or on
   Android.
 
 ## Needs attention (Grok Test Writer, Dec 11 PM, 2026)
@@ -247,13 +232,11 @@ are by tag; the app has no genre field.
 
 ## Needs attention (Grok Gap Recovery, Dec 10 PM, 2026)
 
-- The feedback item is closed in Queued, but its links still open only in the web build: the
-  Windows and Android shells block external pages (Test Writer's Dec 10 bug below). Kevo/Kelvin
-  decide that fix; until then the installed apps show the links but they do nothing. UNVERIFIED on
-  a device.
-- UNVERIFIED: that the Ko-fi page (https://ko-fi.com/alwaysnforever1) shows an email address the
-  note can point to; if it does not, Kelvin should say which address or mailto to show. The issue
-  templates only appear in GitHub's chooser once they are on main.
+- RESOLVED: the shells-block-external-pages bug was fixed by #96 (footer links open in the system
+  browser through an allowlist; UNVERIFIED on a device, takes effect in a newly installed build).
+- RESOLVED in the #94 review fixes: the UNVERIFIED claim that the Ko-fi page shows an email address
+  was removed from the footer, CHANGELOG and this file. The issue templates only appear in GitHub's
+  chooser once they are on main.
 - No new `grok/*` branches since Dec 2; the Audit's "all superseded" finding still holds.
 
 
@@ -263,8 +246,9 @@ are by tag; the app has no genre field.
   editor saves.
 - Behaviour change for Kevo to confirm (3797505): when a quote has both a lead-in before it and an
   attribution after it, the lead-in now wins. All round-4 tests still pass.
-- Bookkeeping (still open from earlier runs): Queued lists the read-aloud rebuild though rounds 1–4
-  are merged (#85, #87, #89, #93), and In flight still lists #85.
+- Bookkeeping: RESOLVED for In flight in the #94 review fixes (#83 and #85 removed; both merged).
+  Queued still lists the read-aloud rebuild though rounds 1–4 are merged (#85, #87, #89, #93);
+  Queued is preserved as-is for Kelvin/the dot to prune.
 
 ## Needs attention (Grok Gap Recovery, Dec 10, 2026)
 
@@ -276,22 +260,17 @@ are by tag; the app has no genre field.
 
 ## Needs attention (Grok Test Writer, Dec 10, 2026)
 
-- BUG, not fixed (needs native builds the Grok box cannot run): the footer's "Buy me a coffee" and
-  "Feedback" links (bbc410d) are dead in the installed apps. Windows desktop:
-  `work/thingsbook-desktop/main.cjs` denies every new window (`setWindowOpenHandler(()=>({action:'deny'}))`)
-  and cancels navigation off `thingsbook://library`. Android: `MainActivity.java`
-  `shouldOverrideUrlLoading` swallows every URL outside the app origin. They work only in the web
-  build. Proposed smallest fix: open exactly these two https URLs in the system browser
-  (`shell.openExternal` in the window-open handler; an `ACTION_VIEW` intent in
-  `shouldOverrideUrlLoading`), everything else still blocked. Found by code reading; UNVERIFIED on
-  a device. Kevo/Kelvin to decide.
-- The Queued feedback + tip jar item is only partly built here: one generic "Feedback" issue link
-  (no separate bug and suggestion templates; this repo has no `.github/ISSUE_TEMPLATE/`) and no email
-  fallback for users without GitHub. AnF and AnFSpanish have both. Left in Queued.
-- CHANGELOG `## Unreleased` "tag-based browsing" note (38f82d1) describes no change; Docs bot may
-  want to drop it.
-- Bookkeeping: read-aloud round 3 (#89) is merged on main (263ae32); Queued still lists the
-  read-aloud rebuild and In flight still lists #85.
+- RESOLVED by #96: the footer's "Buy me a coffee" and feedback links were dead in the installed
+  apps because both shells blocked external pages; they now open in the system browser through an
+  allowlist of exactly the footer URLs (Windows `shell.openExternal`, Android `ACTION_VIEW`).
+  UNVERIFIED on a device; takes effect only in a newly installed build.
+- RESOLVED on staging (#94): separate bug and suggestion issue templates now exist
+  (`.github/ISSUE_TEMPLATE/`); the UNVERIFIED no-GitHub email claim was removed in the #94 review
+  fixes rather than kept.
+- RESOLVED: the CHANGELOG `## Unreleased` "tag-based browsing" note was replaced by the real
+  tag-shortcut-row entry (see Done recently, Dec 10).
+- Bookkeeping: RESOLVED for In flight in the #94 review fixes (#85 removed; merged). Queued still
+  lists the read-aloud rebuild; preserved as-is for Kelvin/the dot to prune.
 
 ## Needs attention (Grok Test Writer, Dec 9, 2026)
 
@@ -300,8 +279,7 @@ are by tag; the app has no genre field.
   a clean box (main 69a5536: 107 passed, 1 failed, 47 skipped). With
   `npm install --prefix work/test-tools playwright@1.63.0` and Chromium installed it passes
   (127 passed, 0 failed, 28 skipped). Proposed fix: make it skip like the others.
-- Bookkeeping: PR #85 (read-aloud round 1) and #87 (round 2) are merged on main but #85 is
-  still listed under In flight.
+- Bookkeeping: RESOLVED in the #94 review fixes — #85 (and #83) removed from In flight; both merged.
 - The read-aloud rebuild left in Queued is feature work, not test work; the Test Writer did
   not take it. 28 tests still skip here (Electron runtime, Windows, live network): UNVERIFIED
   on this box.
@@ -316,29 +294,14 @@ are by tag; the app has no genre field.
 
 ## Needs attention (Grok Docs, Dec 10 PM, 2026)
 
-- Merging `origin/main` into `integration/grok-kevo` conflicts in `CHANGELOG.md` (Unreleased): main's #95 entry (vendored UI UX Pro Max skill) and staging's Character Voices fixes entry were both added as the first bullet. Merge aborted, not resolved by the docs bot. Fix: keep both bullets when staging is next synced with main.
+- RESOLVED: the `CHANGELOG.md` merge conflict with main was resolved in later staging syncs (both
+  bullets kept); PR #94 is mergeable/CLEAN. The #94 review fixes also removed the duplicated
+  round-3/round-4 CHANGELOG entries those syncs left behind.
 
 ## Human-only — never delegate
 
 Releases; merging to main (Kevo only); workflow files; secrets, keys, and accounts;
 money (subscriptions, trials, purchases); licensing, pricing, and monetizing;
 deleting deployments, storage, or data; messages to other people.
-
-
-## Proposed by Grok research Dec 10
-- Voice search of the library by title or author (“find the book about Rome”). Why: fits book library, similar to Kindle voice search.
-- Read-aloud progress memory: “what was I reading” resumes last page. Builds on existing reader.
-- Simple highlight count per book or tag for reading stats. Original, no AI.
-
-- Voice search of the library by title, author, or progress, wired to existing search.
-- 'What was I reading?' voice resume with last page and time.
-- Style feature: reading stats by tag with voice summary, building on existing tag stats.
-
-
-
-
-## Research notes by Grok Dec 10
-
-Researched book library features inspired by Kindle tags, voice search, resume reading. Existing whatWasIReading and tag row already present. Queued items partially done or hardware. Proposed remain: all tags page, cover collages. No new code as features already landed or not in queue for agent.
 
 

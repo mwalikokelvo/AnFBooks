@@ -1,8 +1,8 @@
 // Tests for the library footer's tip jar and feedback links (staging bbc410d, Queued "In-app
-// feedback + tip jar", Kelvin Dec 9): a voluntary Ko-fi link, separate bug and suggestion issue
-// templates for this repo, and a note for users without GitHub.
-// Node only. These links open from the web build; the desktop and Android shells block external
-// pages (see COORDINATION.md, Needs attention, Grok Test Writer Dec 10).
+// feedback + tip jar", Kelvin Dec 9): a voluntary Ko-fi link and separate bug and suggestion
+// issue templates for this repo. No email fallback is claimed: whether an email address is
+// shown on the Ko-fi page is UNVERIFIED, so the footer must not point people at one.
+// Node only.
 'use strict';
 const fs = require('node:fs'), path = require('node:path');
 const assert = require('node:assert/strict');
@@ -38,8 +38,8 @@ const issueLinks = [['bug', /report a bug/i, 'bug'], ['suggestion', /suggest a f
 });
 assert.notEqual(issueLinks[0], issueLinks[1], 'bug and suggestion use different templates');
 
-// Users without GitHub get an email fallback note.
-assert.match(footers[0].replace(/<[^>]+>/g, ' '), /No GitHub account\? Email the address on the Ko-fi page\./, 'no-GitHub email note');
+// No unverified email claim in the footer.
+assert.doesNotMatch(footers[0].replace(/<[^>]+>/g, ' '), /e-?mail/i, 'footer makes no email claim');
 
 assert.equal(links.length, 3, 'only the tip jar, bug and suggestion links');
 for (const l of links) {

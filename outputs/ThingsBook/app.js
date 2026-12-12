@@ -299,34 +299,22 @@ function whatWasIReading() {
 }
 window.whatWasIReading = whatWasIReading;
 
-// "What was this book about?" for the last in-progress book: a short original
-// one-sentence recall built from the title, author and tags (no external data,
-// no copied text). Local only.
+// "What was this book about?" for the last in-progress book. The library
+// holds no description of a book, so this says so and reports only what it
+// actually knows: title, author, year, tags, progress, and the reader's
+// latest saved note. It never invents what the book is about. Local only.
 function whatWasThisBookAbout() {
   const book = lastBookInProgress();
   if (!book) return "You have no books in progress to recall.";
   const by = book.author && book.author !== "Unknown author" ? " by " + book.author : "";
-  const tags = (book.tags && book.tags.length) ? " tagged " + book.tags.slice(0,2).join(" and ") : "";
+  const tags = (book.tags && book.tags.length) ? ", tagged " + book.tags.join(", ") : "";
   const year = book.year ? " from " + book.year : "";
-  return "The book you were reading, " + book.title + by + year + tags + ", is a personal story in your library. You had reached " + Math.round(book.progress?.percent || 0) + " percent.";
+  const notes = (book.notes || "").split("\n").map(l => l.trim()).filter(Boolean);
+  const latest = notes.length ? notes[notes.length - 1] : "";
+  const note = latest ? " Your latest saved note: " + latest + (/[.!?…]$/.test(latest) ? "" : ".") : " You have no saved note on it.";
+  return "Your library holds no description of " + book.title + by + year + tags + ". You had reached " + Math.round(book.progress?.percent || 0) + " percent." + note;
 }
 window.whatWasThisBookAbout = whatWasThisBookAbout;
-
-// Save a short personal note on the last in-progress book (local only). It is
-// appended as a new line to the book's reading note (book.notes, the string
-// edited in Book details and read by searchNotes), like addBookNote.
-function saveReadingNote(text) {
-  const book = lastBookInProgress();
-  if (!book) return "No book in progress to attach a note to.";
-  const note = String(text || "").trim().slice(0, 280);
-  if (!note) return "Note was empty; nothing saved.";
-  const notes = (book.notes || "").trim() ? book.notes.trim() + "\n" + note : note;
-  if (typeof updateBook === "function") {
-    updateBook(book.id, { notes }).catch(() => {});
-  }
-  return "Saved note on " + book.title + ": " + note;
-}
-window.saveReadingNote = saveReadingNote;
 
 // List the lines of the last in-progress book's reading note (most recent first, up to three).
 function recallReadingNotes() {

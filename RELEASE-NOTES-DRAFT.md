@@ -13,6 +13,7 @@ Changes that are only on `integration/grok-kevo` are not included.
 - Word highlighting, speed from 0.25x to 4x, sleep timer up to 120 minutes, and bookmarks that resume at the words they were made on (#87).
 - Round 3 (#89): a pronunciation dictionary, smart imports that strip page numbers, headers and web addresses from plain-text books (and say what was skipped), and whole-book offline narration downloads. Round 4 (#93): quoted speech is read in a different free Piper voice per character, with a per-book voice picker; voices are guessed from "said X" attribution, so the picker is the fix when it guesses wrong. UNVERIFIED: no real Piper audio has been run for rounds 3 and 4.
 - Piper is not bundled; the app shows install instructions when it is missing.
+- Windows PDF page recognition can use a local Spanish or Kiswahili Tesseract language file for the open book (#83, merged Dec 11, 2026); English remains bundled and selected by default. UNVERIFIED with real language files.
 - UNVERIFIED: narration with real Piper audio has not been run, and the highlighted word is an estimate from playback time. Takes effect only after the updated build is installed.
 
 ## Library answers for a voice assistant or script
@@ -33,4 +34,4 @@ About 55 new one-sentence answers, all computed on the device from your own libr
 
 - Developer tooling only (#95): the UI UX Pro Max design skill is vendored into `build-loop/`; no app change.
 - Still staging-only: the two-link feedback footer with pre-filled GitHub issue templates, Character Voices attribution fixes, and the tag shortcut row.
-- PR #83 (offline OCR for Spanish and Kiswahili) is still open; the screenshot-block removal has no PR yet.
+- The screenshot-block removal has no PR yet.

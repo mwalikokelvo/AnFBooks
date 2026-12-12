@@ -5,6 +5,10 @@ const assert = require('node:assert/strict');
 
 const source = fs.readFileSync(path.join(__dirname, '../../outputs/ThingsBook/app.js'), 'utf8').replace(/\r\n/g, '\n');
 assert(source.includes('window.recallReadingNotes = recallReadingNotes;'));
+// saveReadingNote was removed in the #94 review fixes: it duplicated addBookNote
+// and swallowed save failures while reporting success. addBookNote stays.
+assert(!source.includes('saveReadingNote'), 'saveReadingNote is gone');
+assert(source.includes('window.addBookNote = addBookNote;'), 'addBookNote remains');
 
 const lastStart = source.indexOf('\nfunction lastBookInProgress()');
 const fnEnd = source.indexOf('\nwindow.recallReadingNotes = recallReadingNotes;');
