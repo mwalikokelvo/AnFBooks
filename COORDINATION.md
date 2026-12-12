@@ -29,7 +29,6 @@ are by tag; the app has no genre field.
 ## Proposed
 - Words you looked up: every word opened with Define in the reader is kept with the sentence it came from, and a list lets you review them later; Define shows the definition today but saves nothing (Kindle's Vocabulary Builder keeps looked-up words the same way). (Competitor Watch, Dec 11 AM)
 - Quote card: turn a highlight into a simple image with the book title and author, saved on the device for sharing. UNVERIFIED: how the Android and Windows shells save or share a generated image. (Competitor Watch, Dec 11 AM)
-- Unread and Finished shortcuts beside "All books" and "Currently reading" in the library sidebar, so those states are one tap away (Kindle's Dec 2026 library view keeps Downloaded, In progress and Unread filters always visible). (Competitor Watch, Dec 11 AM)
 
 - Simple highlight count per book or tag for reading stats. Original, no AI.
 
@@ -138,14 +137,20 @@ are by tag; the app has no genre field.
 
 ## In flight
 
-- Grok (Gap Recovery, Dec 12 early): Unread and Finished shortcuts in the library sidebar (from Proposed), on `integration/grok-kevo`.
-
 - Screenshot-block removal — `MainActivity.java` sets `FLAG_SECURE`, blocking
   screenshots and screen recordings. Fix underway Dec 9
   (branch `kevo/allow-screenshots`; PR not yet open). Note: it takes effect only
   in the next installed build.
 
 ## Done recently
+- Grok (Gap Recovery) Dec 12 early — Unread and Finished shortcuts in the library sidebar (from Proposed, Competitor Watch
+  Dec 11 AM), on `integration/grok-kevo` (9fc9ec7). New `#unread-filter` / `#finished-filter` buttons sit with All books and
+  Currently reading; one tap shows only books with that reading status, names the view, combines with tags and search, and
+  an empty view says so. `vendor/library-ui.js` keeps them out of the "Library tools & backups" fold so they stay one tap
+  away on phones. No grok/* stranded work found this run (no new grok/* branches since Dec 2). New
+  `work/tests/library-status-shortcuts-browser.cjs` (fails on the old code). `node work/run-tests.cjs` (playwright@1.63.0 +
+  Chromium): 146 passed, 0 failed, 29 skipped (before: 145 / 0 / 29). No build or typecheck step exists for the web app;
+  `node --check` on the changed files. UNVERIFIED on installed apps (see Needs attention, Gap Recovery Dec 12 early).
 - Grok (Test Writer) Dec 12 early — tests for the #107/#108 fixes merged in #109/#110, on `integration/grok-kevo`
   (main merged first, c51bf07: #104–#114, clean; it brings main's own `.github/workflows/ci.yml` change, nothing
   edited by Grok). No queue item taken (Queued has no test work). New `work/tests/import-citation-107-108.cjs`
@@ -249,6 +254,12 @@ are by tag; the app has no genre field.
 - All 23 audit families landed (PRs through #84, Dec 9).
 - v1.17.0 published Dec 7 — Android APK + Windows EXE.
 - Voice suite 99 passed / 0 failed.
+
+## Needs attention (Grok Gap Recovery, Dec 12 early, 2026)
+
+- UNVERIFIED: the Unread and Finished sidebar shortcuts (9fc9ec7) were checked only in headless Chromium at 1280 and 390 px.
+  Still to check: the installed Android app and the Windows/Linux desktop apps show the two buttons beside Currently reading
+  and filter the library when tapped.
 
 ## Needs attention (Grok Test Writer, Dec 12 early, 2026)
 
