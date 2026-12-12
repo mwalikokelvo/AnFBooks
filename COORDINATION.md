@@ -66,6 +66,18 @@ are by tag; the app has no genre field.
 - Feed the brain from your books (Ultron/Darwin video study, Dec 11, 2026) — save a note or
   highlight into Kevo's memory from the reader, searchable later.
 
+- PDF annotation toolkit (Orion Store second sweep, Morphe report §4 #4): fillable
+  forms, smart annotations, redaction, sign and convert, so the reader becomes a
+  study tool, not just a page-turner. (Xodo, CamScanner Morphe.)
+- Rich personal statistics (Orion Store second sweep, Morphe report §4 #7): history
+  graphs and advanced analytics of your own reading and listening data, drawn
+  locally — the stats layer all three apps need. Shared with AnF and AnFSpanish.
+  (Hevy, Calistree, Strava, Trakt Morphe.)
+- Offline-first everything as the default (Orion Store second sweep, Morphe report
+  §4 #10): offline dictionary, lessons and downloads with no "offline mode"
+  toggle — the free/local promise made concrete. Shared with AnF and AnFSpanish.
+  (Avocards, Geocaching, Komoot Morphe.)
+
 ## In flight
 
 - PR #83 — Recognize scanned Windows PDF pages with local Spanish or Kiswahili
