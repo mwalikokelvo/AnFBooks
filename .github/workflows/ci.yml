@@ -105,6 +105,18 @@ jobs:
         if: runner.os == 'Linux'
         run: python work/build-apps.py linux
 
+      - name: Smoke test the packaged Linux app
+        # Same packaged smoke release.yml runs; the 1.18.0 release failed
+        # here (and on Windows) because packaging dropped .cjs modules
+        # main.cjs requires, which building alone never caught.
+        if: runner.os == 'Linux'
+        run: xvfb-run -a python work/tests/launch-packaged-linux.py
+
+      - name: Smoke test the packaged Windows app
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: python work/tests/launch-packaged-1125.py
+
       - name: Cargo check
         run: cargo check --all-targets --locked
         working-directory: core
@@ -116,3 +128,27 @@ jobs:
       - name: Cargo test
         run: cargo test --locked
         working-directory: core
+
+  android-compile:
+    # The Android Java sources were never compiled in PR CI, so a
+    # String.length field-vs-method typo reached the 1.18.0 release run.
+    # Compile-only (no signing, no APK): javac against android.jar.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install Android platform 35 if missing
+        run: |
+          if [ ! -f "$ANDROID_HOME/platforms/android-35/android.jar" ]; then
+            yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-35' >/dev/null
+          fi
+      - name: Compile Android Java sources
+        run: |
+          mkdir -p /tmp/android-classes
+          javac -encoding UTF-8 --release 8 \
+            -classpath "$ANDROID_HOME/platforms/android-35/android.jar" \
+            -d /tmp/android-classes \
+            outputs/ThingsBook/android/java/com/thingsbook/library/*.java
