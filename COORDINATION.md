@@ -141,15 +141,22 @@ are by tag; the app has no genre field.
 
 ## In flight
 
-- Test Writer (Grok, Dec 12 AM), on `integration/grok-kevo`: edge tests for the staged Unread and Finished sidebar
-  shortcuts (9fc9ec7). In flight.
-
 - Screenshot-block removal — `MainActivity.java` sets `FLAG_SECURE`, blocking
   screenshots and screen recordings. Fix underway Dec 9
   (branch `kevo/allow-screenshots`; PR not yet open). Note: it takes effect only
   in the next installed build.
 
 ## Done recently
+- Grok (Test Writer) Dec 12 AM — edge tests for the staged Unread and Finished sidebar shortcuts (9fc9ec7, Gap Recovery),
+  on `integration/grok-kevo` (520b009). No queue item taken (Queued has no test work); main unchanged since the Dec 12
+  early run (#114 was already merged then). New `work/tests/library-status-shortcuts-edges-browser.cjs` (Chromium): the
+  four views stay together on a 390 px phone and on desktop after the late sidebar buttons (Discover, Connections,
+  Highlights, sync) are added; a book opened from Unread moves to Currently reading when the reader closes; "mark as
+  finished" and progress 0 by voice move a book between Finished and Unread with no manual refresh; 67 books in Unread
+  page by 60 and another view starts at page 1; shelf then status keeps one active item and the matching title; after
+  closing and reopening the library the active item and the title agree. No bug found; the test fails against the
+  pre-9fc9ec7 `library-ui.js` (status shortcuts split by the tools fold). `node work/run-tests.cjs` (playwright@1.63.0 +
+  Chromium): 147 passed, 0 failed, 29 skipped (before: 146 / 0 / 29).
 - Grok (Gap Recovery) Dec 12 early — Unread and Finished shortcuts in the library sidebar (from Proposed, Competitor Watch
   Dec 11 AM), on `integration/grok-kevo` (9fc9ec7). New `#unread-filter` / `#finished-filter` buttons sit with All books and
   Currently reading; one tap shows only books with that reading status, names the view, combines with tags and search, and
@@ -261,6 +268,14 @@ are by tag; the app has no genre field.
 - All 23 audit families landed (PRs through #84, Dec 9).
 - v1.17.0 published Dec 7 — Android APK + Windows EXE.
 - Voice suite 99 passed / 0 failed.
+
+## Needs attention (Grok Test Writer, Dec 12 AM, 2026)
+
+- Kelvin/Kevo to decide (not changed): the sidebar says "Unread" while the book's status menu in Book details says
+  "To read" for the same status; one name in both places would be clearer.
+- Proposed (not built): the "Go anywhere" command list offers each shelf but not Currently reading, Unread or Finished.
+- UNVERIFIED: as Gap Recovery noted, the shortcuts were checked only in headless Chromium (now also opening a book and
+  the voice status commands); the installed Android and Windows/Linux desktop apps still need a look.
 
 ## Needs attention (Grok Gap Recovery, Dec 12 early, 2026)
 
