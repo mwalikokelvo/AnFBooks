@@ -84,6 +84,10 @@ are by tag; the app has no genre field.
      of them, or notes only; no stranded feature was found. Do not merge them; Kelvin decides
      whether to delete them.
 
+- Audiobook files in the library: import MP3, M4A or M4B files (one book per file or folder), with resume position, chapter list where the file has one, and the read-aloud speed and sleep-timer controls; the import picker takes no audio today (BookPlayer on iOS, Smart AudioBook Player on Android, Apple Books). UNVERIFIED: reading M4B chapter marks in the browser and Android builds. (Grok Competitor Watch, Dec 11 PM)
+- Translate a selected passage: select text in the reader and see it in your own language under the passage, the way Kindle, Apple Books and Google Play Books do; the reader has Define but no translate. UNVERIFIED: an offline route that works out of the box on all builds. (Grok Competitor Watch, Dec 11 PM)
+- Highlight of the day: the library home shows one of your own saved highlights each day with its book and a tap to open that page, so old highlights come back to mind (Readwise daily review; Audible's Story of Your Year, Dec 8 2026, also leans on looking back). (Grok Competitor Watch, Dec 11 PM)
+
 ## Queued
 
 - Rebuild read-aloud the ElevenReader way (reliability fix landed as #84; round 1
