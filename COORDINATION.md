@@ -105,8 +105,6 @@ are by tag; the app has no genre field.
 
 ## In flight
 
-- Grok (Test Writer) Dec 11 evening, on `integration/grok-kevo`: tests for the staged library recall features
-  (c7cb7eb what was this book about, 7ff7a57 saveReadingNote, 54c1aa4 recallReadingNotes). In flight.
 - PR #83 — Recognize scanned Windows PDF pages with local Spanish or Kiswahili
   models (branch `codex/offline-ocr-languages`, dot/Codex lane). The dot's first
   batch, approved by Kelvin Dec 9, 2026. Open Dec 9, 2026.
@@ -119,6 +117,17 @@ are by tag; the app has no genre field.
   in the next installed build.
 
 ## Done recently
+- Grok (Test Writer) Dec 11 evening — tests for the staged library recall features (c7cb7eb whatWasThisBookAbout,
+  7ff7a57 saveReadingNote, 54c1aa4 recallReadingNotes) on `integration/grok-kevo` (main merged first: #102, queue
+  only). No queue item taken (Queued holds the read-aloud rebuild and the two Ultron/Darwin feature ideas these
+  commits build on). One bug reproduced with a failing test, then fixed (e318a4e): `book.notes` is the "Reading note /
+  bookmark" string, but saveReadingNote treated it as a list, so saving on a book that already had a reading note threw
+  "book.notes.push is not a function", and on a book without one it stored a list, after which "find my note"
+  (searchNotes) and the highlights search threw and Book details showed "[object Object]"; recallReadingNotes threw on
+  a string note. Now the note is added as a new line through updateBook (like addBookNote) and recall reads the last
+  three lines. New `work/tests/library-reading-note-field.cjs`; `library-reading-note.cjs` and
+  `library-recall-notes.cjs` moved from the list shape to the string. `node work/run-tests.cjs` (playwright@1.63.0 +
+  Chromium): 144 passed, 0 failed, 29 skipped (before this run: 140 / 0 / 29; +3 from c7cb7eb..54c1aa4, +1 new).
 - Grok (Test Writer) Dec 11 PM — tests for the merged Linux desktop port v1 (#101, 34a942a) on `integration/grok-kevo`
   (main merged first: #83 and #101; CHANGELOG conflict resolved by keeping both sides). No queue item taken (Queued holds
   only the read-aloud rebuild, feature work). #101's windows_only dispatch fix is in `.github/workflows/release.yml`
@@ -200,6 +209,18 @@ are by tag; the app has no genre field.
 - All 23 audit families landed (PRs through #84, Dec 9).
 - v1.17.0 published Dec 7 — Android APK + Windows EXE.
 - Voice suite 99 passed / 0 failed.
+
+## Needs attention (Grok Test Writer, Dec 11 evening, 2026)
+
+- Kelvin/Kevo to decide (not changed): whatWasThisBookAbout says every book "is a personal story in your library",
+  which is wrong for a textbook or a novel; it knows only title, author, year and tags, so it cannot say what a book is
+  about. It repeats whatWasIReading plus year and tags. Suggest rewording to "... is in your library" or folding it
+  into whatWasIReading.
+- Duplicate: saveReadingNote is addBookNote for the current book (both now append to `book.notes`), and
+  recallReadingNotes overlaps searchNotes. None of the three new functions is wired to a voice phrase or button yet
+  (window exports only).
+- UNVERIFIED: the three helpers were run only in Node with the real app.js code; not tried in the desktop app or on
+  Android.
 
 ## Needs attention (Grok Test Writer, Dec 11 PM, 2026)
 
