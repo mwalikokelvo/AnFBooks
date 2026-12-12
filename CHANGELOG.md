@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 1.18.0 — 2026-12-11
+
 - "What was this book about?" (`window.whatWasThisBookAbout`): an honest recall of the last in-progress book. The library holds no description of the book, so it says so and reports only the title, author, year, tags and progress it actually knows, plus your latest saved note on the book (or that you have none). Covered by `work/tests/library-book-about.cjs`.
 
 - Recall personal notes on the last in-progress book (window.recallReadingNotes): lists up to three most recent notes. Covered by work/tests/library-recall-notes.cjs.
