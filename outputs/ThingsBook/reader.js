@@ -439,7 +439,7 @@ const ThingsReader = (() => {
   }
   async function showLocation(location, restore = false) {
     const current = session; if (!current || current.disposing) return;
-    window.ThingsOCR?.cancel();current.pdfCanvas=null;current.pdfTranscript=null;q('ocr-language-controls').hidden=!current.pdf||!window.ThingsBookDesktop?.localOcrLanguages;q('reader-ocr').hidden=!current.pdf;q('narrator-ocr-label').hidden=!current.pdf;q('reader-ocr').disabled=true;q('reader-ocr-cancel').hidden=true;
+    window.ThingsOCR?.cancel();current.pdfCanvas=null;current.pdfTranscript=null;q('ocr-language-controls').hidden=!current.pdf;q('reader-ocr').hidden=!current.pdf;q('narrator-ocr-label').hidden=!current.pdf;q('reader-ocr').disabled=true;q('reader-ocr-cancel').hidden=true;
     const requestEpoch = ++epoch; current.loading=true;current.completed=restore && current.progress.percent===100;current.location = Math.max(0,Math.min(location,current.count-1));
     let savedParagraph = restore ? current.progress.paragraph || 0 : 0;const savedScroll = restore ? current.progress.scroll || 0 : 0;
     current.paragraph = savedParagraph; q('reader-location').value = current.location;
