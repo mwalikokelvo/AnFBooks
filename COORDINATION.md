@@ -78,6 +78,20 @@ are by tag; the app has no genre field.
   toggle — the free/local promise made concrete. Shared with AnF and AnFSpanish.
   (Avocards, Geocaching, Komoot Morphe.)
 
+- Scanned-PDF OCR read-aloud remainder — word highlighting and screen-off
+  listening (Orion Store: TomeVoice). OCR recognition itself landed in #83 and
+  offline-download recognition is PR #98; highlighting/screen-off remain.
+
+- Export generated audio to MP3 (Orion Store: OpenAudioBookify) — the audio you
+  generated is a file you own, playable anywhere. The WAV first slice is PR #100;
+  MP3 encoding is the remainder.
+
+- Local voice cloning from seconds of audio + global-hotkey dictation (Orion Store: Voicebox) —
+  shared with AnF; clone once, speak anywhere. Voice cloning is heavy, so this is longer-term.
+
+- In-reader LLM translation — tap a hard sentence, get it translated in place (Orion Store:
+  MiruTime) — shared with AnFSpanish; uses the family's local LLM, so it is free.
+
 ## In flight
 
 - PR #83 — Recognize scanned Windows PDF pages with local Spanish or Kiswahili
