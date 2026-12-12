@@ -7,11 +7,20 @@ window.ThingsCitation=(()=>{
  const bibKey=book=>{const id=String(book.id??''),base=id.replace(/[^a-z0-9]/gi,'');return 'thingsbook_'+(base||(id?'x'+hash(id):'book'));};
  function format(book,style='APA',page=null){
   if(!book)return 'Missing book metadata';
-  const author=clean(book.author,'Unknown author'),title=clean(book.title,'Untitled'),year=clean(book.year,'n.d.'),publisher=clean(book.publisher),kind=String(style).toLowerCase();
-  if(kind==='bibtex'){const safe=v=>String(v).replace(/[{}\\]/g,'').replace(/[&%#_$]/g,c=>'\\'+c);const hasPage=page!==null&&page!==undefined&&clean(page);return '@book{'+bibKey(book)+',\n  title = {'+safe(title)+'},\n  author = {'+safe(author)+'},\n  year = {'+safe(year)+'}'+(publisher?',\n  publisher = {'+safe(publisher)+'}':'')+(hasPage?',\n  pages = {'+safe(clean(page).replace(/\s*[-–—]+\s*/g,'--'))+'}':'')+'\n}';}
+  const author=clean(book.author,'Unknown author'),title=clean(book.title,'Untitled'),year=clean(book.year,'n.d.'),publisher=clean(book.publisher),edition=clean(book.edition),series=clean(book.series),isbn=clean(book.isbn),url=clean(book.url||book.doi),kind=String(style).toLowerCase();
+  const hasPage=page!==null&&page!==undefined&&clean(page);
+  if(kind==='bibtex'){const safe=v=>String(v).replace(/[{}\\]/g,'').replace(/[&%#_$]/g,c=>'\\'+c);
+    const fields=[['title',title],['author',author],['year',year],['publisher',publisher],['edition',edition],['series',series],['isbn',isbn],['url',url]].filter(([,v])=>v).map(([k,v])=>'  '+k+' = {'+safe(v)+'}');
+    // The current reading page is not the book's page range; record it as a note.
+    if(hasPage)fields.push('  note = {Cited page '+safe(clean(page))+'}');
+    return '@book{'+bibKey(book)+',\n'+fields.join(',\n')+'\n}';}
   const end=v=>/[.!?]$/.test(v)?v:v+'.';
-  let text=kind==='mla'||kind==='chicago'?author+'. '+end(title)+' '+(publisher?publisher+', ':'')+end(year):author+'. ('+year+'). '+end(title)+(publisher?' '+end(publisher):'');
-  if(page!==null&&page!==undefined&&String(page).trim())text+=' '+(kind==='mla'?'Page '+clean(page)+'.':'(p. '+clean(page)+').');
+  const editionNote=edition?' '+end(edition.endsWith('ed.')||/edition/i.test(edition)?edition:edition+' edition'):'';
+  let text;
+  if(kind==='mla')text=author+'. '+end(title)+(editionNote?' '+editionNote.trim():'')+(publisher?' '+publisher+',':'')+' '+end(year)+(isbn?' ISBN '+isbn+'.':'');
+  else if(kind==='chicago')text=author+'. '+end(title)+(editionNote?' '+editionNote.trim():'')+(series?' '+end(series):'')+(publisher?' '+publisher+',':'')+' '+end(year)+(isbn?' ISBN '+isbn+'.':'');
+  else text=author+'. ('+year+'). '+end(title+(edition?' ('+edition+')':''))+(publisher?' '+end(publisher):'')+(url?' '+url:'');
+  if(hasPage)text+=' '+(kind==='mla'?'p. '+clean(page)+'.':kind==='chicago'?clean(page)+'.':'(p. '+clean(page)+').');
   return text;
  }
  return {format};
