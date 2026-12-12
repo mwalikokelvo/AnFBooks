@@ -2,9 +2,13 @@
 
 ## Unreleased
 
-- Release-build fixes (1.18.0 first dispatch failed cleanly, nothing published): Android external-link allowlist used `allowed.length` instead of `allowed.length()` so the APK did not compile; the Windows and Linux packagers hand-listed desktop `.cjs` modules and silently dropped `piper-engine.cjs`, `external-links.cjs` and `readaloud-file-store.cjs`, which `main.cjs` requires, so both packaged apps crashed on startup — packagers now ship every desktop `.cjs` module and assert every module `main.cjs` requires is in the package; the Linux launcher now falls back to `--no-sandbox` when Chromium's SUID sandbox helper is not root-owned mode 4755 (a tarball extracted by a normal user never is), instead of aborting before opening. CI now smoke-tests the packaged Windows and Linux apps and compiles the Android Java sources on every PR, so these are caught before a release run.
+## 1.18.1 — 2026-12-12
+
+- Bug fixes from the in-app "Report a bug" reports (#107, #108): read-aloud now starts reliably — preparation waits are bounded, show progress, and time out in about a minute with a plain message instead of hanging; the voice you select sticks (a saved voice is kept until the voice list catches up, and Piper's first chunk no longer waits for three syntheses). Importing an EPUB/PDF now keeps the book's genre, publisher and ISBN from its embedded metadata, and citations use the full record (distinct MLA/Chicago forms, cited page as a note). Typing capital letters no longer crashes/locks the app — the hidden double-Shift panic-lock was removed (panic lock is Esc or Ctrl+Shift+L). Android no longer blocks screenshots and screen recording.
 
 ## 1.18.0 — 2026-12-11
+
+- Release-build fixes (1.18.0 first dispatch failed cleanly, nothing published): Android external-link allowlist used `allowed.length` instead of `allowed.length()` so the APK did not compile; the Windows and Linux packagers hand-listed desktop `.cjs` modules and silently dropped `piper-engine.cjs`, `external-links.cjs` and `readaloud-file-store.cjs`, which `main.cjs` requires, so both packaged apps crashed on startup — packagers now ship every desktop `.cjs` module and assert every module `main.cjs` requires is in the package; the Linux launcher now falls back to `--no-sandbox` when Chromium's SUID sandbox helper is not root-owned mode 4755 (a tarball extracted by a normal user never is), instead of aborting before opening. CI now smoke-tests the packaged Windows and Linux apps and compiles the Android Java sources on every PR, so these are caught before a release run.
 
 - "What was this book about?" (`window.whatWasThisBookAbout`): an honest recall of the last in-progress book. The library holds no description of the book, so it says so and reports only the title, author, year, tags and progress it actually knows, plus your latest saved note on the book (or that you have none). Covered by `work/tests/library-book-about.cjs`.
 
