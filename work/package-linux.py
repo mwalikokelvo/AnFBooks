@@ -35,7 +35,11 @@ for p in sorted((desktop / 'web').rglob('*')):
         dest = pkg / 'resources/app/web' / p.relative_to(desktop / 'web').as_posix()
         dest.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(p, dest)
-for name in ('main.cjs', 'catalog.cjs', 'zlibrary.cjs', 'native-core.cjs', 'voice-catalog.cjs', 'kosync.cjs', 'preload.cjs', 'custom-voice.py', 'narration_text.py', 'package.json', 'icon.ico'):
+# Every desktop .cjs module ships (see package-independent.py: a hand-kept
+# list dropped modules main.cjs requires and the packaged app crashed).
+for p in sorted(desktop.glob('*.cjs')):
+    shutil.copy2(p, pkg / 'resources/app' / p.name)
+for name in ('custom-voice.py', 'narration_text.py', 'package.json', 'icon.ico'):
     shutil.copy2(desktop / name, pkg / 'resources/app' / name)
 shutil.copy2(desktop / 'native/thingsbook-core', pkg / 'resources/thingsbook-core')
 for p in (desktop / 'native-licenses').rglob('*'):
@@ -54,6 +58,9 @@ with tarfile.open(archive, 'w:gz', format=tarfile.PAX_FORMAT) as bundle:
     bundle.add(pkg, arcname=top, recursive=True)
 with tarfile.open(archive, 'r:gz') as bundle:
     names = bundle.getnames()
+    import re
+    for req in re.findall(r"require\('\.\/([\w-]+\.cjs)'\)", (desktop / 'main.cjs').read_text(encoding='utf-8')):
+        assert f'{top}/resources/app/{req}' in names, req + ' required by main.cjs is missing from the Linux package'
     for required in (f'{top}/anf-books', f'{top}/electron', f'{top}/resources/app/main.cjs', f'{top}/resources/thingsbook-core'):
         assert required in names, f'{required} missing from the Linux package'
     assert all(not name.startswith('/') and '..' not in name.split('/') for name in names)
