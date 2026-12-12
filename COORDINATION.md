@@ -81,6 +81,10 @@ are by tag; the app has no genre field.
 
 ## Queued
 
+- Dedicated apps email wired Dec 12, 2026: footer "Email us" mailto fallback
+  is alwaysnforeverapps@gmail.com (Always&Forever), allowlisted in desktop + Android
+  shells; Ko-fi link unchanged; never Kelvin's personal Gmail in the app.
+
 - Rebuild read-aloud the ElevenReader way (reliability fix landed as #84; round 1
   in flight as #85): sentence-chunk synthesize-ahead with audio cached per text + voice; a durable
   reading position that never gets lost; clean the text before synthesis and show

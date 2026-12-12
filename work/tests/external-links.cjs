@@ -12,6 +12,7 @@ const { isExternalLink, EXTERNAL_LINKS } = require('../thingsbook-desktop/extern
 assert.deepEqual(EXTERNAL_LINKS, [
   'https://ko-fi.com/alwaysnforever1',
   'https://github.com/mwalikokelvo/AnFBooks/issues/new',
+  'mailto:alwaysnforeverapps@gmail.com',
 ]);
 
 // Opens: the two footer links on main, and the bug/suggestion template links
@@ -22,6 +23,8 @@ for (const url of [
   'https://github.com/mwalikokelvo/AnFBooks/issues/new',
   'https://github.com/mwalikokelvo/AnFBooks/issues/new?template=bug_report.md',
   'https://github.com/mwalikokelvo/AnFBooks/issues/new?template=feature_request.md',
+  'mailto:alwaysnforeverapps@gmail.com',
+  'mailto:alwaysnforeverapps@gmail.com?subject=AnF%20Books%20feedback',
 ]) assert.equal(isExternalLink(url), true, `${url} opens externally`);
 
 // Stays blocked: anything else, including lookalikes on the same hosts.
@@ -33,6 +36,8 @@ for (const url of [
   'https://github.com/mwalikokelvo/AnFBooks',
   'https://github.com/other/AnFBooks/issues/new',
   'http://ko-fi.com/alwaysnforever1',
+  'mailto:someone-else@example.com',
+  'mailto:alwaysnforeverapps@gmail.comx',
   'https://evil.example.com/',
   'thingsbook://library/',
   '',
