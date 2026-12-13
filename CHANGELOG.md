@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- `window.pagesReadOnBook(query)` answers "how many pages have I read in Dune?": pages read from the real `book.pages` and `progress.percent`, or that the page count is missing. Read-only. Covered by `work/tests/library-pages-read.cjs`.
+
 - `window.highlightCounts(tag)` answers "how many highlights have I made?" and "how many highlights in my fantasy books?": the total number of highlights, library-wide or for one tag, and the books with the most (up to three, then "and N more"), from the real `book.highlights[]` store. A highlight counts when it has passage text or a note, as in `bookHighlights`; the tag matches as in `readingStatsByTag`. Read-only, no AI.
 
 - Free book catalogs: when a download is refused because a book is still being saved, the message now says "Finish the current save first." (or "Another save started; please try the download again.") instead of a generic "Something went wrong with this catalog". Covered by `work/tests/legal-catalogs-edges.cjs`, which also pins the catalog proxy's redirect, error and size rules with no live network. (Grok, Test Writer)

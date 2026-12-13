@@ -479,6 +479,20 @@ function progressOnBook(query) {
 }
 window.progressOnBook = progressOnBook;
 
+// "How many pages have I read in Dune?" in one sentence. Uses the real book.pages and progress.percent. From Grok.
+function pagesReadOnBook(query) {
+  if (!String(query || '').trim()) return 'Say the title or author of a book.';
+  const book = booksMatching(query)[0];
+  if (!book) return `I found no book matching "${String(query).trim()}" in your library.`;
+  const pages = Number(book.pages) || 0;
+  const pct = Math.min(100, Math.max(0, book.progress?.percent || 0));
+  if (!pages) return `I do not know the page count for ${book.title}${spokenBy(book)}, so I cannot say how many pages you have read.`;
+  const read = Math.round(pages * pct / 100);
+  if (book.status === 'finished' || pct >= 100) return `You have read all ${plural(pages, 'page')} of ${book.title}${spokenBy(book)}.`;
+  return read ? `You have read about ${plural(read, 'page')} of ${book.title}${spokenBy(book)} (${Math.round(pct)} percent).` : `You have not started ${book.title}${spokenBy(book)} yet (0 of ${plural(pages, 'page')}).`;
+}
+window.pagesReadOnBook = pagesReadOnBook;
+
 // "Search my library for Herbert" in one sentence, up to three books by title, author or series. From Grok.
 function searchLibrary(query) {
   if (!String(query || '').trim()) return 'Say a title or author to search your library.';
