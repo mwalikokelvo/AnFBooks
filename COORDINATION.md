@@ -408,6 +408,9 @@ are by tag; the app has no genre field.
   bullets kept); PR #94 is mergeable/CLEAN. The #94 review fixes also removed the duplicated
   round-3/round-4 CHANGELOG entries those syncs left behind.
 
+## Needs attention (Grok Docs and Release Notes, Dec 12 PM, 2026)
+- Merging main into integration/grok-kevo conflicts (CHANGELOG.md); the merge was aborted and nothing was resolved by guesswork. Docs (CHANGELOG.md, RELEASE-NOTES-DRAFT.md) were therefore NOT updated this run. Main has 14 commits staging lacks, including 1.18.1 (#116) and PRs #117-#119 (legal free catalogs replacing Z-Library provider, read-aloud scanned-page auto-OCR and voice picker, feedback email fallback); the draft notes stop at #103 and CHANGELOG has no 1.18.1 section. Needs a human or the integration owner to merge main into staging and resolve, after which the docs pass can catch up.
+
 ## Human-only — never delegate
 
 Releases; merging to main (Kevo only); workflow files; secrets, keys, and accounts;
