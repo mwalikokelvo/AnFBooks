@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Free book catalogs: when a download is refused because a book is still being saved, the message now says "Finish the current save first." (or "Another save started; please try the download again.") instead of a generic "Something went wrong with this catalog". Covered by `work/tests/legal-catalogs-edges.cjs`, which also pins the catalog proxy's redirect, error and size rules with no live network. (Grok, Test Writer)
+
 - Prompt Pyramid forever gate (`PROMPTING.md`, wired into `AGENTS.md`, `COORDINATION.md`, and the PR template): every task/PR states outcome and pass/fail first — Kelvin's ears decide read-aloud voice via A/B variants — with research evidence, interview when unclear, and real examples; massive/ALL-CAPS briefs are not substitutes.
 
 - Unread and Finished shortcuts in the library sidebar, beside All books and Currently reading: one tap shows only the books with that reading status (combines with tags and search), and on phones they stay in the top bar with the other views rather than in Library tools. Covered by `work/tests/library-status-shortcuts-browser.cjs`. UNVERIFIED on the installed Android and Windows/Linux desktop apps (checked in headless Chromium at 1280 and 390 px wide). (Grok, Gap Recovery)
