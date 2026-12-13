@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 1.18.2 — 2026-12-12
+
 - Read aloud on a scanned PDF page now recognizes the page first (with progress), then narrates — no separate Recognize step or checkbox needed (#107, #108). Voice picker is grouped and searchable: Kevo voice pack first, then personal/offline voices, book-language device voices, then the rest; the default voice is the Kevo pack instead of the first system voice (Assamese on Kelvin's phone). Covered by `work/tests/kevo-voice-pack.cjs` and `work/tests/scanned-runtime-1125.cjs`. UNVERIFIED on Kelvin's device until he retests.
 
 ## 1.18.1 — 2026-12-12
