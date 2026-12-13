@@ -10,7 +10,6 @@ const only = process.argv.slice(3);
 const SCRIPTS = [
   ['excerpt-export-browser-1125.js', 'testExcerptExport()'],
   ['import-recovery-browser-1125.js', 'testImportRecovery(false)'],
-  ['provider-browser-1125.js', 'testProviderUi()'],
   ['storage-preflight-browser-1125.js', 'testStoragePreflight()'],
   ['ui-efficiency-browser-1125.js', 'testUiEfficiency(false)'],
   ['discovery-browser-1125.js', 'testDiscovery()'],

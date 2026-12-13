@@ -84,7 +84,7 @@ jobs:
       - name: Build Windows package
         # The repo's Windows build is work/build-apps.py windows — the same
         # recipe release.yml uses: it copies the native core in, compiles
-        # SpeechBridge.exe and ProviderProtection.exe, packages the web
+        # SpeechBridge.exe, packages the web
         # bundle and compiles the launcher. electron-builder (npm run build)
         # is not the repo's Windows build and fails in CI, so it is not used.
         if: runner.os == 'Windows'
