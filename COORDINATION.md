@@ -21,6 +21,14 @@ price, or a paywall. Learn ideas across platforms; adapt in original code, never
 Before building anything: pull latest main, search the repo, read this file. If the
 feature already exists or is already in flight, pick something else.
 
+Prompt Pyramid forever gate (Kelvin, Dec 13, 2026; full text `PROMPTING.md`):
+every queued item and PR states its outcome and pass/fail before building —
+for read-aloud voice/narration, Kelvin's ears decide, via A/B variants, and
+it stays UNVERIFIED until he has listened. Research first with cited
+evidence, interview Kelvin when unclear, show real examples/taste. Massive
+detailed prompts and ALL CAPS / "IMPORTANT" / "think hard" / "keep going,
+don't be lazy" pressure are rejected as substitutes for the gate.
+
 Repo: personal reading and listening app (Electron). The product inside it is
 ThingsBook. Personal use only — never prepare it for an app store. Reading stats
 are by tag; the app has no genre field.
