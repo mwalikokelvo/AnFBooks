@@ -2910,6 +2910,24 @@ function highlightCounts(tag) {
 }
 window.highlightCounts = highlightCounts;
 
+// Highlight of the day: the library home shows one of your own saved
+// passages, a different one each day and the same one all day, so old
+// highlights come back to mind (Proposed, Competitor Watch Dec 11 PM).
+// Picks from passages with text in the real highlights store
+// (book.highlights[]), in a stable order (book id, then highlight id,
+// location, paragraph), stepping one per local calendar day. Returns
+// {book, highlight} or null when there is nothing to show. Read-only, no AI.
+function highlightOfTheDay(list, date = new Date()) {
+  const pool = [];
+  for (const book of list || []) for (const h of (book && book.highlights) || []) if (h && String(h.text || '').trim()) pool.push({book, highlight: h});
+  if (!pool.length) return null;
+  const key = x => [x.book.id, x.highlight.id, x.highlight.location, x.highlight.paragraph].map(v => String(v ?? '')).join('\u0000');
+  pool.sort((a, b) => { const ka = key(a), kb = key(b); return ka < kb ? -1 : ka > kb ? 1 : 0; });
+  const day = Math.floor(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / 86400000);
+  return pool[((day % pool.length) + pool.length) % pool.length];
+}
+window.highlightOfTheDay = highlightOfTheDay;
+
 // List books on a named shelf. From Grok.
 function booksOnShelf(shelfName) {
   const q = String(shelfName || '').trim();
@@ -3125,6 +3143,8 @@ function render() {
   $('nav-count').textContent = books.length; $('total-books').textContent = books.length; $('total-shelves').textContent = shelves.length; $('total-reading').textContent = books.filter(b => b.status === 'reading').length; $('total-storage').textContent = size(books.reduce((n,b) => n + b.size + 16,0));
   const resume = lastBookInProgress(); const resumeHost = $('continue-reading'); resumeHost.replaceChildren(); resumeHost.hidden = !resume;
   if (resume) { const text = el('div'); text.append(el('strong','',resume.title),el('p','',`${Math.round(resume.progress?.percent || 0)}% read${readingLeft(resume)} · your next chapter is waiting`)); const button = el('button','primary','Continue reading →'); button.onclick = () => readBook(resume.id); resumeHost.append(text,button); }
+  const daily = highlightOfTheDay(books), dailyHost = $('highlight-of-day'); dailyHost.replaceChildren(); dailyHost.hidden = !daily;
+  if (daily) { const passage = String(daily.highlight.text).trim(), open = el('button','secondary','Open this page →'); open.onclick = async () => { await readBook(daily.book.id); if (Number.isFinite(daily.highlight.location)) await ThingsReader.jump(daily.highlight.location, daily.highlight.paragraph || 0); }; dailyHost.append(el('p','eyebrow','HIGHLIGHT OF THE DAY'), el('blockquote','', passage.length > 280 ? passage.slice(0, 280).trimEnd() + '…' : passage), el('p','', `${daily.book.title || 'Untitled'}${daily.book.author ? ' · ' + daily.book.author : ''}`), open); }
   const current = shelves.find(s => s.id === filter), statusView = STATUS_VIEWS[filter]; $('location').textContent = current?.name || statusView?.name || 'All books'; $('library-heading').textContent = current?.name || statusView?.name || 'Your bookshelf'; $('result-count').textContent = books.length ? `${found.length} ${found.length === 1 ? 'book' : 'books'}${tagName ? ` tagged ${tagName}` : ''} · a little world of your own` : 'A collection that grows with you';
   renderTagRow(tags);
   $('all-books').classList.toggle('active',filter === 'all'); for (const status of Object.keys(STATUS_VIEWS)) $(`${status}-filter`).classList.toggle('active',filter === status);
