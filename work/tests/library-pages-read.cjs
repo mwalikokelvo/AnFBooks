@@ -11,6 +11,7 @@ const fnStart = source.indexOf('\nfunction pagesReadOnBook(');
 const fnEnd = source.indexOf('\nwindow.pagesReadOnBook = pagesReadOnBook;');
 assert(fnStart > 0 && fnEnd > fnStart, 'pagesReadOnBook is in app.js');
 const fnCode = source.slice(fnStart, fnEnd);
+const unfinishedPercentLine = source.split('\n').find(l => l.startsWith('const unfinishedPercent = ')).replace('const ', 'var ');
 
 function run(books) {
   const context = {
@@ -25,6 +26,7 @@ function run(books) {
     plural: (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`
   };
   vm.createContext(context);
+  vm.runInContext(unfinishedPercentLine, context); // the real helper, so an unfinished book is never spoken as 100 percent
   vm.runInContext(fnCode, context);
   return expr => vm.runInContext(expr, context);
 }

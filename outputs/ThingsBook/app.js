@@ -487,9 +487,9 @@ function pagesReadOnBook(query) {
   const pages = Number(book.pages) || 0;
   const pct = Math.min(100, Math.max(0, book.progress?.percent || 0));
   if (!pages) return `I do not know the page count for ${book.title}${spokenBy(book)}, so I cannot say how many pages you have read.`;
-  const read = Math.round(pages * pct / 100);
+  const read = pct > 0 ? Math.max(1, Math.round(pages * pct / 100)) : 0;
   if (book.status === 'finished' || pct >= 100) return `You have read all ${plural(pages, 'page')} of ${book.title}${spokenBy(book)}.`;
-  return read ? `You have read about ${plural(read, 'page')} of ${book.title}${spokenBy(book)} (${Math.round(pct)} percent).` : `You have not started ${book.title}${spokenBy(book)} yet (0 of ${plural(pages, 'page')}).`;
+  return read ? `You have read about ${plural(read, 'page')} of ${book.title}${spokenBy(book)} (${unfinishedPercent(book) || 'under 1'} percent).` : `You have not started ${book.title}${spokenBy(book)} yet (0 of ${plural(pages, 'page')}).`;
 }
 window.pagesReadOnBook = pagesReadOnBook;
 
@@ -501,8 +501,12 @@ function searchNoteLines(query) {
   for (const book of books) {
     const lines = (book.notes || '').split('\n').map(l => l.trim()).filter(Boolean);
     for (const line of lines) {
-      if (line.toLowerCase().includes(q)) {
-        hits.push({title: book.title, author: book.author, snippet: line.length > 80 ? line.slice(0, 77) + '…' : line});
+      const at = line.toLowerCase().indexOf(q);
+      if (at >= 0) {
+        // A long line is cut around the match, so the matched words are still spoken.
+        const from = at + q.length <= 77 ? 0 : Math.max(0, Math.min(at - 20, line.length - 76));
+        const snippet = line.length <= 80 ? line : from ? `…${line.slice(from, from + 76)}${from + 76 < line.length ? '…' : ''}` : line.slice(0, 77) + '…';
+        hits.push({title: book.title, author: book.author, snippet});
         if (hits.length >= 3) break;
       }
     }
@@ -518,11 +522,12 @@ window.searchNoteLines = searchNoteLines;
 function readingMemory() {
   const book = lastBookInProgress();
   if (!book) return 'You have no books in progress.';
-  const pct = Math.round(book.progress?.percent || 0);
+  const pct = unfinishedPercent(book);
   const pages = Number(book.pages) || 0;
   const pagesNote = pages ? ` (${Math.round(pages * pct / 100)} of ${pages} pages)` : '';
   const notes = (book.notes || '').split('\n').map(l => l.trim()).filter(Boolean);
-  const note = notes.length ? ` Latest note: "${notes[notes.length - 1].slice(0, 60)}${notes[notes.length - 1].length > 60 ? '…' : ''}".` : '';
+  const last = Array.from(notes[notes.length - 1] || ''); // by character, so an emoji is never cut in half
+  const note = notes.length ? ` Latest note: "${last.slice(0, 60).join('')}${last.length > 60 ? '…' : ''}".` : '';
   return `You were reading ${book.title}${spokenBy(book)}, ${pct} percent read${pagesNote}.${note}`;
 }
 window.readingMemory = readingMemory;

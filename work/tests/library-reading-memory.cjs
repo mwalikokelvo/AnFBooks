@@ -11,6 +11,7 @@ const fnStart = source.indexOf('\nfunction readingMemory(');
 const fnEnd = source.indexOf('\nwindow.readingMemory = readingMemory;');
 assert(fnStart > 0 && fnEnd > fnStart, 'readingMemory is in app.js');
 const fnCode = source.slice(fnStart, fnEnd);
+const unfinishedPercentLine = source.split('\n').find(l => l.startsWith('const unfinishedPercent = ')).replace('const ', 'var ');
 
 function run(books, lastBook) {
   const context = {
@@ -19,6 +20,7 @@ function run(books, lastBook) {
     spokenBy: book => book.author && book.author !== 'Unknown author' ? ` by ${book.author}` : ''
   };
   vm.createContext(context);
+  vm.runInContext(unfinishedPercentLine, context); // the real helper, so an unfinished book is never spoken as 100 percent
   vm.runInContext(fnCode, context);
   return expr => vm.runInContext(expr, context);
 }
