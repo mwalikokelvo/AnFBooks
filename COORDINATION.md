@@ -152,10 +152,6 @@ are by tag; the app has no genre field.
 
 ## In flight
 
-- (Grok, Test Writer, Dec 13) Edge tests for #119 legal free catalogs (and #118 auto-OCR / voice default if uncovered), on `integration/grok-kevo`, no live network.
-  Outcome: the free-catalog search never reaches a pirate source, never pretends an outage is "no results", and opens only legal downloads. Pass/fail: new tests green, full `node work/run-tests.cjs` 0 failed before push; a test that finds a bug stays and gets the smallest fix.
-  Research: PR #119/#118 diffs and their tests in `work/tests/`. Interview: none — tests of the PRs' stated behaviour. Examples: none — mechanical.
-
 - Screenshot-block removal — `MainActivity.java` sets `FLAG_SECURE`, blocking
   screenshots and screen recordings. Fix underway Dec 9
   (branch `kevo/allow-screenshots`; PR not yet open). Note: it takes effect only
@@ -163,6 +159,7 @@ are by tag; the app has no genre field.
 
 ## Done recently
 
+- Grok (Test Writer) Dec 13 early — edge tests for #119 legal free catalogs, on `integration/grok-kevo` (6a4c762), after merging main into staging (bb0a503; CHANGELOG.md conflict resolved keeping both sides, see the Docs note below). New `work/tests/legal-catalogs-edges.cjs` (no live network): the `/catalog` proxy refuses non-GET, extra or missing parameters without fetching; follows redirects only while every hop is allowlisted (off-list, http and protocol-relative targets are never fetched; a loop ends after 5 hops); upstream 404/429/500/503 and dropped connections become a plain 502 with no upstream text; 32 MB book and 2 MB search caps, declared and streamed; every URL the Gutendex/Open Library search builders make (Cyrillic, CJK, symbols, 500 characters, bad page numbers) passes the allowlist; Gutendex/Standard Ebooks/Open Library parser edges (TXT fallback, id-bound files, unknown copyright, result caps, translator ids, traversal-shaped scan ids). Bug found and fixed: `plainError` replaced the catalog's own messages ("Finish the current save first.", "Another save started; please try the download again.") with "Something went wrong with this catalog"; they now show as written. CHANGELOG line added. `node work/run-tests.cjs` 151 passed / 0 failed / 25 skipped. #118 (auto-OCR, voice default) not extended: its runtime test `scanned-runtime-1125.cjs` needs Electron and is skipped on Linux.
 - Grok (Audit and Cleanup) Dec 12 - weekly audit refreshed in `AUDIT-REPORT.md` on `integration/grok-kevo`. No cleanup needed: no dead code or unused files found; the Dec 9 follow-up 1 is closed. `node work/run-tests.cjs` 149 pass / 0 fail / 29 skipped. Note: `build-loop/` now differs from AnF's (11 differences), so follow-up 2 is "pick one source of truth". No branch deleted.
 - Grok (Gap Recovery) Dec 12 AM — Proposed "Words you looked up" built on `integration/grok-kevo` (0ddb0f0). Define in
   the selection menu now also keeps the word with the sentence it came from in the book's saved progress
@@ -292,6 +289,13 @@ are by tag; the app has no genre field.
 - All 23 audit families landed (PRs through #84, Dec 9).
 - v1.17.0 published Dec 7 — Android APK + Windows EXE.
 - Voice suite 99 passed / 0 failed.
+
+## Needs attention (Grok Test Writer, Dec 13 early, 2026)
+
+- Flaky test: in the first full run after merging main (bb0a503), `narration-browser.cjs` failed once (timed out after 15 s waiting for "Preparing narration with your offline Windows voice"); it passed alone twice on the merge, on main and on old staging, and the full suite then passed 151/0. Timing-sensitive under load; worth a longer wait or a look by its owner.
+- UNVERIFIED (needs a real desktop/phone and network): the catalog changes were tested with fake fetches only; a real Gutenberg/Standard Ebooks/Open Library search and download in the Electron and Android apps was not tried. The Android `BookCatalog.java` allowlist was not tested (no Java test harness here).
+- UNVERIFIED (#118, needs Electron and Kelvin's phone): auto-OCR before read-aloud and the Kevo-pack voice default were not re-tested here; `scanned-runtime-1125.cjs` is skipped on Linux.
+- Noted, not changed: a search reply over 2 MB is reported as "That book is too large to download here (over 32 MB)"; a downloaded file that is not an EPUB is reported as "Could not reach this catalog". Both are wording issues for Kevo to decide.
 
 ## Needs attention (Grok Test Writer, Dec 12 AM, 2026)
 
