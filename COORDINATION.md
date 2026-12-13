@@ -83,7 +83,7 @@ are by tag; the app has no genre field.
 
 - Audiobook files in the library: import MP3, M4A or M4B files (one book per file or folder), with resume position, chapter list where the file has one, and the read-aloud speed and sleep-timer controls; the import picker takes no audio today (BookPlayer on iOS, Smart AudioBook Player on Android, Apple Books). UNVERIFIED: reading M4B chapter marks in the browser and Android builds. (Grok Competitor Watch, Dec 11 PM)
 - Translate a selected passage: select text in the reader and see it in your own language under the passage, the way Kindle, Apple Books and Google Play Books do; the reader has Define but no translate. UNVERIFIED: an offline route that works out of the box on all builds. (Grok Competitor Watch, Dec 11 PM)
-- (Gap Recovery, Dec 13 PM) "Highlight of the day" was built on `integration/grok-kevo` (bf9b505); see Done recently.
+- (Gap Recovery, Dec 13 PM) "Highlight of the day" was built on `integration/grok-kevo` (f50dc0f); see Done recently.
 
 - Read-aloud stays quiet on footnote markers: superscript note numbers are skipped so a sentence is not broken by a spoken "twelve" (seen in Readwise Reader's Dec 4, 2026 fix). UNVERIFIED: whether ThingsBook's read-aloud speaks them today; check with an EPUB that has footnotes. (Grok Competitor Watch, Dec 12 AM)
 - Sleep timer "end of chapter": besides minutes, read-aloud can stop when the current chapter ends (seen in Readwise Reader's Nov 2026 sleep timer and in Audible). (Grok Competitor Watch, Dec 12 AM)
@@ -164,7 +164,7 @@ are by tag; the app has no genre field.
 ## Done recently
 
 - Grok (Gap Recovery) Dec 13 PM — Proposed "Highlight of the day" (Competitor Watch, Dec 11 PM) built on
-  `integration/grok-kevo` (bf9b505). The library home shows a "Highlight of the day" card under Continue reading: one of
+  `integration/grok-kevo` (f50dc0f). The library home shows a "Highlight of the day" card under Continue reading: one of
   your own saved passages with its book and author, and "Open this page", which opens the reader on that passage
   (`readBook` + `ThingsReader.jump`, as the Highlights & notes hub does). New `highlightOfTheDay(books, date)` in
   `outputs/ThingsBook/app.js` picks from passages with text in `book.highlights[]` (note-only, blank and damaged entries
@@ -316,7 +316,7 @@ are by tag; the app has no genre field.
 
 ## Needs attention (Grok Gap Recovery, Dec 13 PM, 2026)
 
-- UNVERIFIED: Highlight of the day (bf9b505) was tried only in headless Chromium with a TXT book; not opened in the
+- UNVERIFIED: Highlight of the day (f50dc0f) was tried only in headless Chromium with a TXT book; not opened in the
   Electron, Android or Windows shells, and not with EPUB/PDF highlights (it reuses the hub's "Open here" jump, so it should
   behave the same). The card's look in the dark library themes and on a 390 px phone was not checked by eye.
 - Kelvin/Kevo to decide: the pick steps through the passages by day number, so adding or removing a highlight can change
