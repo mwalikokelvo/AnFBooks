@@ -165,10 +165,10 @@ are by tag; the app has no genre field.
   only, so it was not tested here; #83 came with its own `local-ocr-languages-browser.cjs` (passes here).
   New `work/tests/linux-port-guards.cjs` (6d2273b): on Linux the library key stays in the profile, browser-style and
   non-exportable only, and no Windows helper is called; Windows, older desktop builds without `platform`, and Android
-  still refuse a profile-key record; a Windows record on Linux is refused cleanly; with no provider helper a leftover
-  session file is not read, saving a session fails with "Device protection is unavailable on this system." and writes
-  nothing; the shell launcher runs the Electron beside it from another folder, with spaces in the path, passing
-  arguments through. Removing the Linux line in `vault.js` or the helper guard in `zlibrary.cjs` makes it fail. No bug
+  still refuse a profile-key record; a Windows record on Linux is refused cleanly; the shell launcher runs the
+  Electron beside it from another folder, with spaces in the path, passing arguments through. Removing the
+  Linux line in `vault.js` makes it fail. (The account-provider session guard described here originally was
+  removed with the provider in the legal-catalogs change.) No bug
   found. `node work/run-tests.cjs` with playwright@1.63.0 + Chromium: 140 passed, 0 failed, 29 skipped (before: 138 /
   0 / 28; +1 from main's OCR test, +1 new, +1 skipped `launch-packaged-linux.py`).
 

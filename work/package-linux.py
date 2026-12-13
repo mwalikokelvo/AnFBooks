@@ -2,9 +2,9 @@
 
 Mirrors work/package-independent.py (Windows): the official Electron Linux
 runtime plus the final ThingsBook reader and the native core, laid out so
-the launcher can run it with no install step. No SpeechBridge.exe and no
-ProviderProtection.exe — both are Windows-only; Linux uses the free Piper
-voice and the profile key instead (see main.cjs and vendor/vault.js).
+the launcher can run it with no install step. No SpeechBridge.exe — it is
+Windows-only; Linux uses the free Piper voice and the profile key instead
+(see main.cjs and vendor/vault.js).
 """
 from pathlib import Path
 import shutil, tarfile, json

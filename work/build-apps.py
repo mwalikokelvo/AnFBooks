@@ -44,7 +44,6 @@ def windows():
     speech = next((Path(os.environ['WINDIR']) / 'Microsoft.NET/assembly/GAC_MSIL/System.Speech').rglob('System.Speech.dll'))
     run(framework, '/nologo', '/target:exe', '/optimize+', '/reference:System.Web.Extensions.dll',
         '/reference:' + str(speech), '/out:' + str(DESKTOP / 'native/SpeechBridge.exe'), DESKTOP / 'native/SpeechBridge.cs')
-    run(framework, '/nologo', '/target:exe', '/optimize+', '/reference:System.Security.dll', '/reference:System.Web.Extensions.dll', '/out:' + str(DESKTOP / 'native/ProviderProtection.exe'), DESKTOP / 'native/ProviderProtection.cs')
     run(sys.executable, ROOT / 'work/package-independent.py')
     run(framework, '/nologo', '/target:winexe', '/platform:anycpu', '/optimize+',
         '/reference:System.Windows.Forms.dll', '/reference:System.Drawing.dll',
@@ -58,9 +57,7 @@ def windows():
 def linux():
     # Linux v1: the Electron app plus the native core, packaged as a .tar.gz
     # with a shell launcher. No system-voice helper (SpeechBridge.exe is
-    # Windows-only; Linux uses the free Piper voice) and no device-protection
-    # helper (ProviderProtection.exe is Windows-only); the reader falls back
-    # to the profile key on Linux.
+    # Windows-only; Linux uses the free Piper voice and the profile key).
     native = ROOT / 'core/target/release/thingsbook-core'
     if not native.is_file():
         raise RuntimeError('Build the verified native core before packaging Linux (cargo build --release --locked --bin thingsbook-core in core/).')

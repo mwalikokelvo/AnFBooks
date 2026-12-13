@@ -34,10 +34,6 @@ const requirements = {
     ok: () => fs.existsSync(path.join(desktopDir, 'node_modules', '.package-lock.json')),
     reason: 'needs `npm ci` in work/thingsbook-desktop (node_modules missing)'
   },
-  'provider-1125.cjs': {
-    ok: () => process.platform === 'win32' && fs.existsSync(path.join(desktopDir, 'native', 'ProviderProtection.exe')),
-    reason: 'needs Windows and native/ProviderProtection.exe (built by `work/build-apps.py windows`)'
-  }
 };
 
 function classify(file) {

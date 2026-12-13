@@ -2,9 +2,7 @@
 // Linux desktop port v1 (#101): the platform guards that run without a desktop.
 // (1) Device access: on Linux the library key stays in the profile like the browser build
 //     (no OS protection in v1); Windows still needs its OS-protected record.
-// (2) The provider session helper is Windows-only: with no helper, no session is read,
-//     saving one fails with a clear message, and nothing is written or spawned.
-// (3) The shell launcher runs the Electron next to it from any folder, spaces included,
+// (2) The shell launcher runs the Electron next to it from any folder, spaces included,
 //     and passes arguments through.
 // (Grok, Test Writer, Dec 11 PM)
 const fs = require('node:fs'), os = require('node:os'), path = require('node:path'), vm = require('node:vm');
@@ -58,25 +56,6 @@ async function deviceAccessChecks() {
   await assert.rejects(android.open(record, config), /Device access is unavailable/);
 }
 
-async function providerChecks() {
-  const { Provider, device } = require('../thingsbook-desktop/zlibrary.cjs');
-  const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'anf-linux-provider-'));
-  try {
-    await assert.rejects(device(null, 'seal', Buffer.from('x')), /Device protection is unavailable on this system/);
-    const provider = new Provider(profile, null, async () => { throw new Error('no network in this test'); });
-    // A session file left by a Windows profile is not read without the helper.
-    fs.mkdirSync(path.join(profile, 'Providers'), { recursive: true });
-    fs.writeFileSync(path.join(profile, 'Providers/zlibrary-session.dpapi'), 'sealed elsewhere');
-    assert.equal(await provider.session(), null);
-    fs.rmSync(path.join(profile, 'Providers'), { recursive: true });
-    const session = { version: 1, domain: 'https://z-lib.gd', cookies: { remix_userid: '12', remix_userkey: 'abc' } };
-    await assert.rejects(provider.save(session, provider.epoch), /Device protection is unavailable on this system/);
-    assert.equal(fs.existsSync(path.join(profile, 'Providers')), false, 'nothing written when the session cannot be sealed');
-  } finally {
-    fs.rmSync(profile, { recursive: true, force: true });
-  }
-}
-
 function launcherChecks() {
   if (process.platform === 'win32') { console.log('SKIP launcher check: needs a POSIX shell'); return; }
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'anf books linux '));
@@ -100,7 +79,6 @@ function launcherChecks() {
 
 (async () => {
   await deviceAccessChecks();
-  await providerChecks();
   launcherChecks();
   console.log('linux-port-guards: ok');
 })().catch(error => { console.error(error); process.exit(1); });
