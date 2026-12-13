@@ -83,7 +83,7 @@ are by tag; the app has no genre field.
 
 - Audiobook files in the library: import MP3, M4A or M4B files (one book per file or folder), with resume position, chapter list where the file has one, and the read-aloud speed and sleep-timer controls; the import picker takes no audio today (BookPlayer on iOS, Smart AudioBook Player on Android, Apple Books). UNVERIFIED: reading M4B chapter marks in the browser and Android builds. (Grok Competitor Watch, Dec 11 PM)
 - Translate a selected passage: select text in the reader and see it in your own language under the passage, the way Kindle, Apple Books and Google Play Books do; the reader has Define but no translate. UNVERIFIED: an offline route that works out of the box on all builds. (Grok Competitor Watch, Dec 11 PM)
-- Highlight of the day: the library home shows one of your own saved highlights each day with its book and a tap to open that page, so old highlights come back to mind (Readwise daily review; Audible's Story of Your Year, Dec 8 2026, also leans on looking back). (Grok Competitor Watch, Dec 11 PM)
+- (Gap Recovery, Dec 13 PM) "Highlight of the day" was built on `integration/grok-kevo` (bf9b505); see Done recently.
 
 - Read-aloud stays quiet on footnote markers: superscript note numbers are skipped so a sentence is not broken by a spoken "twelve" (seen in Readwise Reader's Dec 4, 2026 fix). UNVERIFIED: whether ThingsBook's read-aloud speaks them today; check with an EPUB that has footnotes. (Grok Competitor Watch, Dec 12 AM)
 - Sleep timer "end of chapter": besides minutes, read-aloud can stop when the current chapter ends (seen in Readwise Reader's Nov 2026 sleep timer and in Audible). (Grok Competitor Watch, Dec 12 AM)
@@ -155,7 +155,6 @@ are by tag; the app has no genre field.
 
 ## In flight
 
-- Grok (Gap Recovery) Dec 13 PM — Proposed "Highlight of the day" on the library home, on `integration/grok-kevo`.
 - Test Writer (Grok, Dec 13 PM, started 12:50 PM PT), on `integration/grok-kevo`: edge tests for the Dec 13 library answers — `highlightCounts` (5f264bf) and `pagesReadOnBook` / `searchNoteLines` / `readingMemory` (e8ee77f, c93130c, 35366fc), against the real app.js helpers.
 - Screenshot-block removal — `MainActivity.java` sets `FLAG_SECURE`, blocking
   screenshots and screen recordings. Fix underway Dec 9
@@ -164,6 +163,18 @@ are by tag; the app has no genre field.
 
 ## Done recently
 
+- Grok (Gap Recovery) Dec 13 PM — Proposed "Highlight of the day" (Competitor Watch, Dec 11 PM) built on
+  `integration/grok-kevo` (bf9b505). The library home shows a "Highlight of the day" card under Continue reading: one of
+  your own saved passages with its book and author, and "Open this page", which opens the reader on that passage
+  (`readBook` + `ThingsReader.jump`, as the Highlights & notes hub does). New `highlightOfTheDay(books, date)` in
+  `outputs/ThingsBook/app.js` picks from passages with text in `book.highlights[]` (note-only, blank and damaged entries
+  never shown), in a stable order (book id, highlight id), one per local calendar day: the same one all day, the next one
+  tomorrow, cycling through all of them. The card is hidden when there is nothing to show. Markup `#highlight-of-day` in
+  `index.html`, style in `reader.css`. No AI, read-only, nothing leaves the device. Tests: `work/tests/library-highlight-of-day.cjs`
+  (node) and `library-highlight-of-day-browser.cjs` (Chromium). `node work/run-tests.cjs` (playwright@1.63.0 + Chromium):
+  157 passed, 0 failed, 25 skipped (155 before: 152 + the three voice-answer tests pushed earlier today). No build or
+  typecheck step exists for the web app; `node --check` on app.js. Stranded `grok/*` check: no new `grok/*` branches since
+  Dec 2 in AnF (104) or AnFBooks (91); AnFSpanish has none. UNVERIFIED items: see Needs attention, Gap Recovery Dec 13 PM.
 - Grok (Gap Recovery) Dec 13 — Proposed "Simple highlight count per book or tag for reading stats" built on
   `integration/grok-kevo` (5f264bf). New `window.highlightCounts(tag)` in `outputs/ThingsBook/app.js`: total highlights,
   library-wide or for one tag (case-insensitive exact match, as `readingStatsByTag`), with the books that have the most
@@ -302,6 +313,16 @@ are by tag; the app has no genre field.
 - All 23 audit families landed (PRs through #84, Dec 9).
 - v1.17.0 published Dec 7 — Android APK + Windows EXE.
 - Voice suite 99 passed / 0 failed.
+
+## Needs attention (Grok Gap Recovery, Dec 13 PM, 2026)
+
+- UNVERIFIED: Highlight of the day (bf9b505) was tried only in headless Chromium with a TXT book; not opened in the
+  Electron, Android or Windows shells, and not with EPUB/PDF highlights (it reuses the hub's "Open here" jump, so it should
+  behave the same). The card's look in the dark library themes and on a 390 px phone was not checked by eye.
+- Kelvin/Kevo to decide: the pick steps through the passages by day number, so adding or removing a highlight can change
+  that day's pick; the card is always shown when a passage exists (no dismiss button, by design: no on/off switch).
+- Still open from Dec 13 AM: `window.highlightCounts` (5f264bf) has no on-screen surface and its voice routing was not
+  checked; the new card does not show counts.
 
 ## Needs attention (Grok Test Writer, Dec 13 early, 2026)
 
