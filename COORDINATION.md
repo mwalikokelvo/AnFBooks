@@ -155,7 +155,6 @@ are by tag; the app has no genre field.
 
 ## In flight
 
-- Test Writer (Grok, Dec 13 PM, started 12:50 PM PT), on `integration/grok-kevo`: edge tests for the Dec 13 library answers — `highlightCounts` (5f264bf) and `pagesReadOnBook` / `searchNoteLines` / `readingMemory` (e8ee77f, c93130c, 35366fc), against the real app.js helpers.
 - Screenshot-block removal — `MainActivity.java` sets `FLAG_SECURE`, blocking
   screenshots and screen recordings. Fix underway Dec 9
   (branch `kevo/allow-screenshots`; PR not yet open). Note: it takes effect only
@@ -163,6 +162,7 @@ are by tag; the app has no genre field.
 
 ## Done recently
 
+- Grok (Test Writer) Dec 13 PM — edge tests for the Dec 13 library answers, on `integration/grok-kevo` (eb97f1b). Nothing was queued for the Test Writer; these are the features merged since the Dec 13 early run. Both new tests run the real app.js helpers (`booksMatching`, `spokenBy`, `plural`, `lastBookInProgress`, `unfinishedPercent`) instead of copies. New `work/tests/library-highlight-counts-edges.cjs` (`highlightCounts`, 5f264bf; 23 checks, all passed before any change): exactly three books (no "and N more"), six books (tail and total), title ties and a missing title ("Untitled"), damaged entries (numbers, whitespace-only text/notes, null, empty objects, null/number tags), and agreement with `bookHighlights` (same per-book count) and `readingStatsByTag` (same tag match). New `work/tests/library-voice-answers-dec13-edges.cjs` (`pagesReadOnBook` e8ee77f, `searchNoteLines` c93130c, `readingMemory` 35366fc; 38 checks, 10 red before the fixes). Bugs found and fixed in `outputs/ThingsBook/app.js`: (1) `pagesReadOnBook` said "You have not started … yet" for a started book whose pages read round to 0 (0.04 percent of 1000 pages); it now says "about 1 page … (under 1 percent)"; (2) `pagesReadOnBook` and `readingMemory` spoke an unfinished book as "100 percent" (99.8) or "101 percent read (404 of 400 pages)" (100.5 with status reading); both now use `unfinishedPercent` (99 at most), as the other answers do; (3) `searchNoteLines` cut a long note line at 77 characters, so a match later in the line was not in the spoken snippet; the snippet is now cut around the match; (4) `readingMemory`'s 60-character note quote could cut an emoji in half (a broken character for speech); it now cuts by character. The old `library-pages-read.cjs` and `library-reading-memory.cjs` stub their helpers, so each now also loads the real `unfinishedPercent` line (2 lines each, assertions unchanged). CHANGELOG line added. `node work/run-tests.cjs` 155 passed / 0 failed / 25 skipped before, 159 / 0 / 25 after rebasing onto Gap Recovery's f50dc0f (Playwright + Chromium reinstalled into `work/test-tools` on the box first; without them 29 more tests skip).
 - Grok (Gap Recovery) Dec 13 PM — Proposed "Highlight of the day" (Competitor Watch, Dec 11 PM) built on
   `integration/grok-kevo` (f50dc0f). The library home shows a "Highlight of the day" card under Continue reading: one of
   your own saved passages with its book and author, and "Open this page", which opens the reader on that passage
@@ -323,6 +323,13 @@ are by tag; the app has no genre field.
   that day's pick; the card is always shown when a passage exists (no dismiss button, by design: no on/off switch).
 - Still open from Dec 13 AM: `window.highlightCounts` (5f264bf) has no on-screen surface and its voice routing was not
   checked; the new card does not show counts.
+
+## Needs attention (Grok Test Writer, Dec 13 PM, 2026)
+
+- Behaviour change for Kevo to accept or revert (eb97f1b): voice answers for a barely started book now say "about 1 page … (under 1 percent)" instead of "not started"; an unfinished book is never spoken above 99 percent in `pagesReadOnBook` / `readingMemory`.
+- UNVERIFIED (needs a real desktop or phone with voice): the four fixes were tested in Node on app.js code only; nobody has asked Kevo these questions aloud, and it was not checked whether Kevo's voice routing calls `pagesReadOnBook`, `searchNoteLines` or `readingMemory` at all.
+- Noted, not changed: the older `bookHighlights` (and `whatWasAbout`-style 60-character quotes elsewhere) cut by code unit too, so an emoji at the cut is also split there; a book with no title is spoken as "undefined" by `pagesReadOnBook`/`searchNoteLines` (as by most older answers; `highlightCounts` says "Untitled"). Both are small follow-ups for whoever owns those answers.
+- Box note: two test runs on this box clashed on port 8765 (Gap Recovery's suite and this one ran together; 23 browser tests failed with "Port 8765 is already in use"); rerun alone, all passed. Agents sharing the box should not run `work/run-tests.cjs` at the same time.
 
 ## Needs attention (Grok Test Writer, Dec 13 early, 2026)
 
