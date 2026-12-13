@@ -65,7 +65,7 @@
     const ordered = order(list, bookLanguage);
     return (resolve('pack:kelvin-mwamburi', list) !== 'unavailable' ? ordered.find(v => v.id === 'pack:kelvin-mwamburi')?.id : null)
       || ordered.find(v => v.id === 'custom:always-forever')?.id
-      || ordered[0]?.id || '';
+      || ordered.find(v => !v.id.startsWith('pack:'))?.id || ordered[0]?.id || '';
   }
   window.ThingsVoicePack = Object.freeze({profiles:PROFILES, options, resolve, sampleUrl, order, defaultVoice, languageOf:language});
 })();
