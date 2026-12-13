@@ -514,6 +514,19 @@ function searchNoteLines(query) {
 }
 window.searchNoteLines = searchNoteLines;
 
+// "Remind me what I was reading" with more detail: title, progress, pages if known, last note. From Grok.
+function readingMemory() {
+  const book = lastBookInProgress();
+  if (!book) return 'You have no books in progress.';
+  const pct = Math.round(book.progress?.percent || 0);
+  const pages = Number(book.pages) || 0;
+  const pagesNote = pages ? ` (${Math.round(pages * pct / 100)} of ${pages} pages)` : '';
+  const notes = (book.notes || '').split('\n').map(l => l.trim()).filter(Boolean);
+  const note = notes.length ? ` Latest note: "${notes[notes.length - 1].slice(0, 60)}${notes[notes.length - 1].length > 60 ? '…' : ''}".` : '';
+  return `You were reading ${book.title}${spokenBy(book)}, ${pct} percent read${pagesNote}.${note}`;
+}
+window.readingMemory = readingMemory;
+
 // "Search my library for Herbert" in one sentence, up to three books by title, author or series. From Grok.
 function searchLibrary(query) {
   if (!String(query || '').trim()) return 'Say a title or author to search your library.';

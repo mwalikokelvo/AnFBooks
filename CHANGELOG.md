@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- `window.readingMemory()` answers "remind me what I was reading": fuller recall of the last in-progress book (progress, pages if known, latest note). Read-only. Covered by `work/tests/library-reading-memory.cjs`.
+
 
 - `window.searchNoteLines(query)` answers "search my notes for spice": up to three matching note lines from reading notes across the library. Read-only. Covered by `work/tests/library-search-notes.cjs`.
 
