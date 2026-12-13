@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Prompt Pyramid forever gate (`PROMPTING.md`, wired into `AGENTS.md`, `COORDINATION.md`, and the PR template): every task/PR states outcome and pass/fail first — Kelvin's ears decide read-aloud voice via A/B variants — with research evidence, interview when unclear, and real examples; massive/ALL-CAPS briefs are not substitutes.
+
 ## 1.18.2 — 2026-12-12
 
 - Read aloud on a scanned PDF page now recognizes the page first (with progress), then narrates — no separate Recognize step or checkbox needed (#107, #108). Voice picker is grouped and searchable: Kevo voice pack first, then personal/offline voices, book-language device voices, then the rest; the default voice is the Kevo pack instead of the first system voice (Assamese on Kelvin's phone). Covered by `work/tests/kevo-voice-pack.cjs` and `work/tests/scanned-runtime-1125.cjs`. UNVERIFIED on Kelvin's device until he retests.
