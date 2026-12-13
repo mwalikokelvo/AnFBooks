@@ -63,7 +63,7 @@
   // offline voice, else a book-language device voice, else the first voice.
   function defaultVoice(list, bookLanguage) {
     const ordered = order(list, bookLanguage);
-    return ordered.find(v => v.id === 'pack:kelvin-mwamburi')?.id
+    return (resolve('pack:kelvin-mwamburi', list) !== 'unavailable' ? ordered.find(v => v.id === 'pack:kelvin-mwamburi')?.id : null)
       || ordered.find(v => v.id === 'custom:always-forever')?.id
       || ordered[0]?.id || '';
   }

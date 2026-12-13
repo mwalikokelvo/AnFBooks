@@ -75,3 +75,4 @@ assert.match(reader, /Recognizing this scanned page so I can read it aloud/, 're
 assert.doesNotMatch(reader, /Use Recognize page to read it aloud/, 'no separate-step instruction remains');
 assert.match(html, /id="narrator-voice-search"/, 'voice search filter');
 console.log('PASS voice order/default + auto-OCR read aloud wiring');
+assert.equal(pack.defaultVoice([{id:'android:fr',label:'Français',language:'fr-FR'}], 'en'), 'android:fr', 'unresolvable pack is not the default');
