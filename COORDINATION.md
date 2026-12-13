@@ -37,7 +37,7 @@ are by tag; the app has no genre field.
 ## Proposed
 - Quote card: turn a highlight into a simple image with the book title and author, saved on the device for sharing. UNVERIFIED: how the Android and Windows shells save or share a generated image. (Competitor Watch, Dec 11 AM)
 
-- Simple highlight count per book or tag for reading stats. Original, no AI.
+- (Gap Recovery, Dec 13) "Simple highlight count per book or tag" was built on `integration/grok-kevo` (5f264bf); see Done recently.
 
 - Show your own notes in the page: a passage with a note gets a dotted underline, a tap opens the note at the bottom, and the book menu lists every note (seen in Kindle Author Notes beta, Dec 7 2026). UNVERIFIED: how notes are marked in the reader today. (Competitor Watch, Dec 10 PM)
 - Spoken "up next" pitch when a book ends: read-aloud gives a 20-second intro of an unread book from your library (blurb, author, your tag) and "start it" opens it hands-free, building on the existing what-to-read-next answer (seen in Audible audio discovery, Nov 2026). (Competitor Watch, Dec 10 PM)
@@ -162,6 +162,14 @@ are by tag; the app has no genre field.
 
 ## Done recently
 
+- Grok (Gap Recovery) Dec 13 — Proposed "Simple highlight count per book or tag for reading stats" built on
+  `integration/grok-kevo` (5f264bf). New `window.highlightCounts(tag)` in `outputs/ThingsBook/app.js`: total highlights,
+  library-wide or for one tag (case-insensitive exact match, as `readingStatsByTag`), with the books that have the most
+  (up to three, then "and N more"); a highlight counts when it has passage text or a note, as in `bookHighlights`.
+  Read-only, no AI. Test: `work/tests/library-highlight-counts.cjs`. `node work/run-tests.cjs` 152 passed / 0 failed /
+  25 skipped (was 151/0/25). No build step in this repo. UNVERIFIED: no on-screen stats panel shows it (it is a voice
+  answer like the other `window.*` library answers); whether Kevo's voice routing already calls it was not checked;
+  not tried in the Electron, Android or Windows shells.
 - Grok (Test Writer) Dec 13 early — edge tests for #119 legal free catalogs, on `integration/grok-kevo` (6a4c762), after merging main into staging (bb0a503; CHANGELOG.md conflict resolved keeping both sides, see the Docs note below). New `work/tests/legal-catalogs-edges.cjs` (no live network): the `/catalog` proxy refuses non-GET, extra or missing parameters without fetching; follows redirects only while every hop is allowlisted (off-list, http and protocol-relative targets are never fetched; a loop ends after 5 hops); upstream 404/429/500/503 and dropped connections become a plain 502 with no upstream text; 32 MB book and 2 MB search caps, declared and streamed; every URL the Gutendex/Open Library search builders make (Cyrillic, CJK, symbols, 500 characters, bad page numbers) passes the allowlist; Gutendex/Standard Ebooks/Open Library parser edges (TXT fallback, id-bound files, unknown copyright, result caps, translator ids, traversal-shaped scan ids). Bug found and fixed: `plainError` replaced the catalog's own messages ("Finish the current save first.", "Another save started; please try the download again.") with "Something went wrong with this catalog"; they now show as written. CHANGELOG line added. `node work/run-tests.cjs` 151 passed / 0 failed / 25 skipped. #118 (auto-OCR, voice default) not extended: its runtime test `scanned-runtime-1125.cjs` needs Electron and is skipped on Linux.
 - Grok (Audit and Cleanup) Dec 12 - weekly audit refreshed in `AUDIT-REPORT.md` on `integration/grok-kevo`. No cleanup needed: no dead code or unused files found; the Dec 9 follow-up 1 is closed. `node work/run-tests.cjs` 149 pass / 0 fail / 29 skipped. Note: `build-loop/` now differs from AnF's (11 differences), so follow-up 2 is "pick one source of truth". No branch deleted.
 - Grok (Gap Recovery) Dec 12 AM — Proposed "Words you looked up" built on `integration/grok-kevo` (0ddb0f0). Define in
