@@ -140,6 +140,18 @@ are by tag; the app has no genre field.
   own library and history, on-device, reason shown ("because you finished
   X"), never a storefront — no prices, no buy links, no cloud profiling.
 
+- Toolbox slice (delphitools study 2026-12-12, allocation matrix in
+  Kevo Room research; ideas only, original code, local/offline, no
+  uploads/spending): AnFBooks = reading only — thin Tools shelf,
+  reading themes (colour/contrast), typography/line-height/word
+  count, cover image compress/metadata strip, read-aloud audio
+  trim/waveform, subtitle/read-along parse, PDF organiser/page
+  numbers/compress + print handouts, document converter
+  Markdown/HTML/EPUB, QR/share quote cards, braille/IPA/font glyph
+  reading aids. NOT in AnFBooks: dev pack, video/social studio,
+  screen recorder, heavy image effects. Shared core primitives;
+  ship only Books slice, no bloat.
+
 ## In flight
 
 - Screenshot-block removal — `MainActivity.java` sets `FLAG_SECURE`, blocking
