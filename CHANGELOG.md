@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+
+- `window.searchNoteLines(query)` answers "search my notes for spice": up to three matching note lines from reading notes across the library. Read-only. Covered by `work/tests/library-search-notes.cjs`.
+
 - `window.pagesReadOnBook(query)` answers "how many pages have I read in Dune?": pages read from the real `book.pages` and `progress.percent`, or that the page count is missing. Read-only. Covered by `work/tests/library-pages-read.cjs`.
 
 - `window.highlightCounts(tag)` answers "how many highlights have I made?" and "how many highlights in my fantasy books?": the total number of highlights, library-wide or for one tag, and the books with the most (up to three, then "and N more"), from the real `book.highlights[]` store. A highlight counts when it has passage text or a note, as in `bookHighlights`; the tag matches as in `readingStatsByTag`. Read-only, no AI.

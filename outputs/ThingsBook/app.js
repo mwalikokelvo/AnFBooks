@@ -493,6 +493,27 @@ function pagesReadOnBook(query) {
 }
 window.pagesReadOnBook = pagesReadOnBook;
 
+// "Search my notes for spice" in one sentence: matching note lines across the library, up to three snippets. From Grok.
+function searchNoteLines(query) {
+  const q = String(query || '').toLowerCase().trim();
+  if (!q) return 'Say a word or phrase to search your reading notes.';
+  const hits = [];
+  for (const book of books) {
+    const lines = (book.notes || '').split('\n').map(l => l.trim()).filter(Boolean);
+    for (const line of lines) {
+      if (line.toLowerCase().includes(q)) {
+        hits.push({title: book.title, author: book.author, snippet: line.length > 80 ? line.slice(0, 77) + '…' : line});
+        if (hits.length >= 3) break;
+      }
+    }
+    if (hits.length >= 3) break;
+  }
+  if (!hits.length) return `I found no notes matching "${q}" in your library.`;
+  const list = hits.map(h => `"${h.snippet}" in ${h.title}${spokenBy(h)}`).join('; ');
+  return `I found notes matching "${q}": ${list}.`;
+}
+window.searchNoteLines = searchNoteLines;
+
 // "Search my library for Herbert" in one sentence, up to three books by title, author or series. From Grok.
 function searchLibrary(query) {
   if (!String(query || '').trim()) return 'Say a title or author to search your library.';
