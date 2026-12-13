@@ -2837,6 +2837,31 @@ function bookHighlights(query) {
 }
 window.bookHighlights = bookHighlights;
 
+// "How many highlights have I made?" / "how many highlights in my fantasy
+// books?" — highlight counts for reading stats, library-wide or for one tag:
+// the total and the books with the most highlights (up to three, then
+// "and N more"). Reads the real highlights store (book.highlights[]) and
+// counts a highlight the way bookHighlights lists one: it needs passage
+// text or a note. The tag matches as in readingStatsByTag (case-insensitive,
+// exact). Distinct from bookHighlights, which reads one book's passages,
+// and from readingStatsByTag, which has no highlight count. Read-only.
+function highlightCounts(tag) {
+  if (!books.length) return 'Your library is empty.';
+  const n = String(tag || '').toLowerCase().trim();
+  const pool = n ? books.filter(b => (b.tags || []).some(t => String(t).toLowerCase() === n)) : books;
+  if (n && !pool.length) return `No books tagged ${n}.`;
+  const where = n ? ` in books tagged ${n}` : '';
+  const counted = pool
+    .map(book => ({book, count: (book.highlights || []).filter(h => h && (String(h.text || '').trim() || String(h.note || '').trim())).length}))
+    .filter(x => x.count)
+    .sort((a, b) => b.count - a.count || String(a.book.title || '').localeCompare(String(b.book.title || '')));
+  if (!counted.length) return `No highlights${where} yet. Open a book and highlight a passage to save one.`;
+  const total = counted.reduce((sum, x) => sum + x.count, 0);
+  const list = counted.slice(0, 3).map(x => `${x.book.title || 'Untitled'} (${x.count})`).join(', ');
+  return `You have ${plural(total, 'highlight')}${where} across ${plural(counted.length, 'book')}: ${list}${counted.length > 3 ? `; and ${counted.length - 3} more` : ''}.`;
+}
+window.highlightCounts = highlightCounts;
+
 // List books on a named shelf. From Grok.
 function booksOnShelf(shelfName) {
   const q = String(shelfName || '').trim();

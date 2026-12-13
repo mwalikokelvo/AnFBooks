@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- `window.highlightCounts(tag)` answers "how many highlights have I made?" and "how many highlights in my fantasy books?": the total number of highlights, library-wide or for one tag, and the books with the most (up to three, then "and N more"), from the real `book.highlights[]` store. A highlight counts when it has passage text or a note, as in `bookHighlights`; the tag matches as in `readingStatsByTag`. Read-only, no AI.
+
 - Free book catalogs: when a download is refused because a book is still being saved, the message now says "Finish the current save first." (or "Another save started; please try the download again.") instead of a generic "Something went wrong with this catalog". Covered by `work/tests/legal-catalogs-edges.cjs`, which also pins the catalog proxy's redirect, error and size rules with no live network. (Grok, Test Writer)
 
 - Prompt Pyramid forever gate (`PROMPTING.md`, wired into `AGENTS.md`, `COORDINATION.md`, and the PR template): every task/PR states outcome and pass/fail first — Kelvin's ears decide read-aloud voice via A/B variants — with research evidence, interview when unclear, and real examples; massive/ALL-CAPS briefs are not substitutes.
