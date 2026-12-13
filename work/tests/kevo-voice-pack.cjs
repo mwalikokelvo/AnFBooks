@@ -54,3 +54,24 @@ const html = fs.readFileSync(path.join(app, 'index.html'), 'utf8');
 assert.match(html, /<script src="vendor\/voice-pack\.js" defer><\/script>[\s\S]*<script src="reader\.js"/, 'loaded before the reader');
 assert.match(html, /id="narrator-sample"/, 'Hear this voice button');
 console.log('PASS Kevo voice pack: 13 bundled voices, offered with a device voice, each read by the best accent and gender match');
+
+// Picker order + default: pack first, book-language before other languages,
+// never the raw system order (Assamese-first) Kelvin hit on Android.
+const mixed = [
+  {id:'android:as', label:'Assamese (India)', language:'as-IN'},
+  {id:'android:en', label:'English (United States)', language:'en-US'},
+  {id:'android:fr', label:'Français', language:'fr-FR'},
+  {id:'custom:always-forever', label:'Always & Forever'},
+];
+const ordered = pack.order(mixed, 'en');
+assert.equal(ordered[0].group, 'Kevo voice pack', 'pack group first');
+assert.equal(ordered[0].id, 'pack:kelvin-mwamburi');
+assert(ordered.findIndex(v=>v.id==='custom:always-forever') < ordered.findIndex(v=>v.id==='android:en'), 'personal before device');
+assert(ordered.findIndex(v=>v.id==='android:en') < ordered.findIndex(v=>v.id==='android:as'), 'book language before Assamese');
+assert.equal(pack.defaultVoice(mixed, 'en'), 'pack:kelvin-mwamburi', 'default is Kevo pack');
+assert.equal(pack.defaultVoice([{id:'android:as',label:'Assamese (India)',language:'as-IN'},{id:'android:en',label:'English',language:'en-US'}], 'en'), 'android:en', 'no pack: book-language default');
+const reader = fs.readFileSync(path.join(app, 'reader.js'), 'utf8');
+assert.match(reader, /Recognizing this scanned page so I can read it aloud/, 'read aloud auto-recognizes scans');
+assert.doesNotMatch(reader, /Use Recognize page to read it aloud/, 'no separate-step instruction remains');
+assert.match(html, /id="narrator-voice-search"/, 'voice search filter');
+console.log('PASS voice order/default + auto-OCR read aloud wiring');

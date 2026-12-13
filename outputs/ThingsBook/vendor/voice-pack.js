@@ -45,5 +45,27 @@
   // Pack entries for the Voice list, offered only when a device voice can read them.
   const options = list => (list || []).some(o => SYSTEM.test(o.id)) ? PROFILES.map(p => ({id:'pack:' + p.id, label:'Kevo pack: ' + p.name})) : [];
   const sampleUrl = id => { const p = profile(id); return p ? 'vendor/voice-pack/' + encodeURIComponent(p.file) : null; };
-  window.ThingsVoicePack = Object.freeze({profiles:PROFILES, options, resolve, sampleUrl});
+  // Voice-list order for the picker: Kevo pack first, then personal/offline
+  // voices, then device voices in the book's language, then the rest sorted
+  // by name — never a raw system list with the pack buried at the bottom.
+  function order(list, bookLanguage) {
+    const lang = String(bookLanguage || 'en').slice(0, 2).toLowerCase();
+    const all = [...(list || [])];
+    const pack = options(all).map(v => ({...v, group:'Kevo voice pack'}));
+    const mine = all.filter(v => /^(custom|piper):/.test(v.id)).map(v => ({...v, group:'Your offline voices'}));
+    const system = all.filter(v => SYSTEM.test(v.id));
+    const matching = system.filter(v => language(v).startsWith(lang)).map(v => ({...v, group:'Book language voices'}));
+    const other = system.filter(v => !language(v).startsWith(lang)).sort((a,b)=>a.label.localeCompare(b.label)).map(v => ({...v, group:'Other device voices'}));
+    const rest = all.filter(v => !SYSTEM.test(v.id) && !/^(custom|piper):/.test(v.id)).map(v => ({...v, group:'Other device voices'}));
+    return [...pack, ...mine, ...matching, ...other, ...rest];
+  }
+  // Sensible default when nothing is saved: Kevo pack, else a personal or
+  // offline voice, else a book-language device voice, else the first voice.
+  function defaultVoice(list, bookLanguage) {
+    const ordered = order(list, bookLanguage);
+    return ordered.find(v => v.id === 'pack:kelvin-mwamburi')?.id
+      || ordered.find(v => v.id === 'custom:always-forever')?.id
+      || ordered[0]?.id || '';
+  }
+  window.ThingsVoicePack = Object.freeze({profiles:PROFILES, options, resolve, sampleUrl, order, defaultVoice, languageOf:language});
 })();

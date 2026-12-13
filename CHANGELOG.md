@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Read aloud on a scanned PDF page now recognizes the page first (with progress), then narrates — no separate Recognize step or checkbox needed (#107, #108). Voice picker is grouped and searchable: Kevo voice pack first, then personal/offline voices, book-language device voices, then the rest; the default voice is the Kevo pack instead of the first system voice (Assamese on Kelvin's phone). Covered by `work/tests/kevo-voice-pack.cjs` and `work/tests/scanned-runtime-1125.cjs`. UNVERIFIED on Kelvin's device until he retests.
+
 ## 1.18.1 — 2026-12-12
 
 - Bug fixes from the in-app "Report a bug" reports (#107, #108): read-aloud now starts reliably — preparation waits are bounded, show progress, and time out in about a minute with a plain message instead of hanging; the voice you select sticks (a saved voice is kept until the voice list catches up, and Piper's first chunk no longer waits for three syntheses). Importing an EPUB/PDF now keeps the book's genre, publisher and ISBN from its embedded metadata, and citations use the full record (distinct MLA/Chicago forms, cited page as a note). Typing capital letters no longer crashes/locks the app — the hidden double-Shift panic-lock was removed (panic lock is Esc or Ctrl+Shift+L). Android no longer blocks screenshots and screen recording.
