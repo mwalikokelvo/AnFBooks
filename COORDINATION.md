@@ -88,6 +88,9 @@ are by tag; the app has no genre field.
 - Read-aloud stays quiet on footnote markers: superscript note numbers are skipped so a sentence is not broken by a spoken "twelve" (seen in Readwise Reader's Dec 4, 2026 fix). UNVERIFIED: whether ThingsBook's read-aloud speaks them today; check with an EPUB that has footnotes. (Grok Competitor Watch, Dec 12 AM)
 - Sleep timer "end of chapter": besides minutes, read-aloud can stop when the current chapter ends (seen in Readwise Reader's Nov 2026 sleep timer and in Audible). (Grok Competitor Watch, Dec 12 AM)
 - Export your reading log as a Goodreads-format CSV (title, author, date finished, shelf, rating) that StoryGraph and Goodreads both import; nothing leaves the device until you save the file (seen alongside Kobo's StoryGraph sync, Dec 2026). UNVERIFIED: which of these fields the library keeps today. (Grok Competitor Watch, Dec 12 AM)
+- Voice memo on a highlight: hold a mic button to attach a short spoken note to a highlight and play it back from the note, recorded and kept on the device (seen in Kindle Scribe's Dec 2, 2026 update, which adds voice notes with transcription; transcription left out because the Electron app has no on-device speech engine, UNVERIFIED). (Competitor Watch, Dec 13 AM)
+- Daily reading goal: a small ring on the library home fills toward 15 minutes a day (the number can be changed), counting reading and read-aloud time, with no streak penalty (seen in Kindle and Apple Books reading goals; UNVERIFIED whether reading minutes are already logged per day). (Competitor Watch, Dec 13 AM)
+- The library keeps your place: closing a book returns you to the same tag, sort and scroll spot in the library instead of the top (seen in Kindle Scribe's Dec 2, 2026 sidebar, where each tab remembers its last spot; UNVERIFIED whether the library already does this). (Competitor Watch, Dec 13 AM)
 
 ## Queued
 
