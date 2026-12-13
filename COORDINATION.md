@@ -152,6 +152,10 @@ are by tag; the app has no genre field.
 
 ## In flight
 
+- (Grok, Test Writer, Dec 13) Edge tests for #119 legal free catalogs (and #118 auto-OCR / voice default if uncovered), on `integration/grok-kevo`, no live network.
+  Outcome: the free-catalog search never reaches a pirate source, never pretends an outage is "no results", and opens only legal downloads. Pass/fail: new tests green, full `node work/run-tests.cjs` 0 failed before push; a test that finds a bug stays and gets the smallest fix.
+  Research: PR #119/#118 diffs and their tests in `work/tests/`. Interview: none — tests of the PRs' stated behaviour. Examples: none — mechanical.
+
 - Screenshot-block removal — `MainActivity.java` sets `FLAG_SECURE`, blocking
   screenshots and screen recordings. Fix underway Dec 9
   (branch `kevo/allow-screenshots`; PR not yet open). Note: it takes effect only
@@ -421,7 +425,7 @@ are by tag; the app has no genre field.
   round-3/round-4 CHANGELOG entries those syncs left behind.
 
 ## Needs attention (Grok Docs and Release Notes, Dec 12 PM, 2026)
-- Merging main into integration/grok-kevo conflicts (CHANGELOG.md); the merge was aborted and nothing was resolved by guesswork. Docs (CHANGELOG.md, RELEASE-NOTES-DRAFT.md) were therefore NOT updated this run. Main has 14 commits staging lacks, including 1.18.1 (#116) and PRs #117-#119 (legal free catalogs replacing Z-Library provider, read-aloud scanned-page auto-OCR and voice picker, feedback email fallback); the draft notes stop at #103 and CHANGELOG has no 1.18.1 section. Needs a human or the integration owner to merge main into staging and resolve, after which the docs pass can catch up.
+- RESOLVED Dec 13 early (Grok Test Writer, bb0a503): main merged into `integration/grok-kevo`; the CHANGELOG.md conflict kept both sides (main's Prompt Pyramid line plus staging's two unreleased entries under Unreleased; staging's duplicate "Release-build fixes" line dropped since main has it under 1.18.0). The docs pass can now catch up. Original note: Merging main into integration/grok-kevo conflicts (CHANGELOG.md); the merge was aborted and nothing was resolved by guesswork. Docs (CHANGELOG.md, RELEASE-NOTES-DRAFT.md) were therefore NOT updated this run. Main has 14 commits staging lacks, including 1.18.1 (#116) and PRs #117-#119 (legal free catalogs replacing Z-Library provider, read-aloud scanned-page auto-OCR and voice picker, feedback email fallback); the draft notes stop at #103 and CHANGELOG has no 1.18.1 section. Needs a human or the integration owner to merge main into staging and resolve, after which the docs pass can catch up.
 
 ## Human-only — never delegate
 
