@@ -13,7 +13,7 @@ if '--failed' in sys.argv:
     previous=json.loads((ROOT/'work/tests/verification-1125.json').read_text())
     for name,digest in previous['source_sha256'].items():
         assert hashlib.sha256((ROOT/name).read_bytes()).hexdigest()==digest,'Production source changed; run a full fresh verification'
-commands=[['node','work/tests/'+name] for name in ('provider-1125.cjs','catalog-1125.cjs','dependency-lock-1125.cjs','reader-checkpoint-1125.cjs','pdf-import-196.cjs','excerpt-export-1125.cjs','voice-catalog.cjs','verify-storage-1125.cjs','storage-preflight-1125.cjs','vault.cjs','device-access.cjs','listening.cjs','native-desktop.cjs','reader-loading.cjs','ocr-controller.cjs','sanctuary.cjs','research.cjs')]
+commands=[['node','work/tests/'+name] for name in ('legal-catalogs.cjs','catalog-1125.cjs','dependency-lock-1125.cjs','reader-checkpoint-1125.cjs','pdf-import-196.cjs','excerpt-export-1125.cjs','voice-catalog.cjs','verify-storage-1125.cjs','storage-preflight-1125.cjs','vault.cjs','device-access.cjs','listening.cjs','native-desktop.cjs','reader-loading.cjs','ocr-controller.cjs','sanctuary.cjs','research.cjs')]
 commands += [['node','work/tests/llama-recovery-1125.cjs']]
 commands += [['node','work/tests/'+name] for name in ('rechunk-1125.cjs','reader-end-checkpoint-1125.cjs','scanned-pdf-1125.cjs')]
 commands += [['node','work/tests/reader-continuous.cjs',str(path)] for path in ('outputs/ThingsBook/reader.js','work/thingsbook-desktop/web/reader.js')]
@@ -26,7 +26,6 @@ commands += [[str(ROOT/'work/thingsbook-desktop/node_modules/electron/dist/elect
 commands += [[str(ROOT/'work/thingsbook-desktop/node_modules/electron/dist/electron.exe'),'work/tests/dock-electron-1125.cjs']]
 commands += [[str(ROOT/'work/thingsbook-desktop/node_modules/electron/dist/electron.exe'),'work/tests/import-recovery-electron-1125.cjs',path] for path in ('outputs/ThingsBook','work/thingsbook-desktop/web')]
 commands += [[str(ROOT/'work/thingsbook-desktop/node_modules/electron/dist/electron.exe'),'work/tests/discovery-electron-1125.cjs',path] for path in ('outputs/ThingsBook','work/thingsbook-desktop/web')]
-commands += [[str(ROOT/'work/thingsbook-desktop/node_modules/electron/dist/electron.exe'),'work/tests/provider-electron-1125.cjs',path] for path in ('outputs/ThingsBook','work/thingsbook-desktop/web')]
 commands += [[str(ROOT/'work/thingsbook-desktop/node_modules/electron/dist/electron.exe'),'work/tests/android-neural-electron-1125.cjs']]
 commands += [[str(ROOT/'work/thingsbook-desktop/node_modules/electron/dist/electron.exe'),'work/tests/llama-integration-1125.cjs']]
 for command in commands:

@@ -15,12 +15,6 @@ const nativeCore=new NativeCore(app.isPackaged?path.join(process.resourcesPath,c
 protocol.registerSchemesAsPrivileged([{scheme:'thingsbook',privileges:{standard:true,secure:true,supportFetchAPI:true,stream:true,corsEnabled:true}}]);
 const profile=process.env.THINGSBOOK_TEST_PROFILE || path.join(process.env.LOCALAPPDATA || app.getPath('appData'),'ThingsBookDesktop');
 fsSync.mkdirSync(profile,{recursive:true});app.setPath('userData',profile);
-// The provider session helper (ProviderProtection.exe) is Windows-only. On
-// Linux there is no device-protection helper in v1, so the provider session
-// cannot be sealed; zlibrary.cjs reports that cleanly and status reads as
-// signed out.
-const providerHelper=process.platform==='win32'?(app.isPackaged?path.join(process.resourcesPath,'ProviderProtection.exe'):path.join(__dirname,'native/ProviderProtection.exe')):null;
-const zlibraryProvider=new (require('./zlibrary.cjs').Provider)(profile,providerHelper);
 let window,speechJob,voiceListJob,customWorker,customBuffer='',customSequence=0,quitting=false,closeAfterSave=false;
 const customPending=new Map(),customStreams=new Map(),warmedVoices=new Set(),voicePack=path.join(profile,'VoicePack');
 const piperDir=path.join(profile,'Piper'),readAloudCache=createFileStore(path.join(profile,'ReadAloudCache'));
@@ -102,9 +96,7 @@ function speechProcess(mode,payload){return new Promise((resolve,reject)=>{
 });}
 let voicesCache;
 function configureIpc(){
- ipcMain.handle('thingsbook:provider',(event,value)=>{if(!trusted(event)||!value||JSON.stringify(value).length>10000)throw new Error('Invalid provider request');return zlibraryProvider.call(value);});
  ipcMain.handle('thingsbook:kosync',(event,value)=>{if(!trusted(event)||!value||JSON.stringify(value).length>4000)throw new Error('Invalid sync request');return kosync.request(value);});
- ipcMain.on('thingsbook:provider-cancel',event=>{if(trusted(event))zlibraryProvider.cancel();});
  ipcMain.handle('thingsbook:protect-access',(event,secret)=>{
   if(!trusted(event)||typeof secret!=='string'||!secret.length||secret.length>4096||!safeStorage.isEncryptionAvailable()||process.platform!=='win32')throw new Error('Windows device protection is unavailable');
   return safeStorage.encryptString(secret).toString('base64');
@@ -147,7 +139,6 @@ async function start(){
   try{
    if(!ownUrl(request.url)||!['GET','HEAD'].includes(request.method))return new Response('Blocked',{status:403});
    const url=new URL(request.url);let relative=decodeURIComponent(url.pathname).replace(/^\//,'');if(!relative)relative='index.html';
-   if(relative==='provider-file'&&request.method==='GET'){try{if(url.searchParams.size!==1||!url.searchParams.has('ticket'))return new Response('Blocked',{status:403});const bytes=await zlibraryProvider.download(url.searchParams.get('ticket'),request.signal);const response=new Response(bytes,{headers:{'Content-Type':'application/octet-stream','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});bytes.fill(0);return response;}catch{return new Response('Provider download failed or expired.',{status:502});}}
    if(relative==='catalog'){const catalog=require('./catalog.cjs');return catalog.handle(request,catalog.electronFetch);}
    if(relative.startsWith('speech/audio/')&&request.method==='GET')return streamResponse(request,relative.slice('speech/audio/'.length));
    if(relative==='speech/status')return new Response('{"ready":false,"voices":[]}',{headers:{'Content-Type':'application/json'}});
@@ -211,6 +202,6 @@ async function start(){
 if(!app.requestSingleInstanceLock())app.quit();else{
  app.on('second-instance',()=>{if(window){if(window.isMinimized())window.restore();window.show();window.focus();}});
  app.whenReady().then(start).catch(error=>{dialog.showErrorBox('AnF Books could not open',error.message);quitting=true;app.quit();});
- app.on('before-quit',()=>{zlibraryProvider.cancel();cancelSpeech();if(voiceListJob){voiceListJob.kill();voiceListJob=null;}nativeCore.cancel();});
+ app.on('before-quit',()=>{cancelSpeech();if(voiceListJob){voiceListJob.kill();voiceListJob=null;}nativeCore.cancel();});
  app.on('window-all-closed',()=>app.quit());
 }

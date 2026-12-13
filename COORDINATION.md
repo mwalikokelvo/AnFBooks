@@ -21,6 +21,14 @@ price, or a paywall. Learn ideas across platforms; adapt in original code, never
 Before building anything: pull latest main, search the repo, read this file. If the
 feature already exists or is already in flight, pick something else.
 
+Prompt Pyramid forever gate (Kelvin, Dec 13, 2026; full text `PROMPTING.md`):
+every queued item and PR states its outcome and pass/fail before building —
+for read-aloud voice/narration, Kelvin's ears decide, via A/B variants, and
+it stays UNVERIFIED until he has listened. Research first with cited
+evidence, interview Kelvin when unclear, show real examples/taste. Massive
+detailed prompts and ALL CAPS / "IMPORTANT" / "think hard" / "keep going,
+don't be lazy" pressure are rejected as substitutes for the gate.
+
 Repo: personal reading and listening app (Electron). The product inside it is
 ThingsBook. Personal use only — never prepare it for an app store. Reading stats
 are by tag; the app has no genre field.
@@ -82,6 +90,10 @@ are by tag; the app has no genre field.
 - Export your reading log as a Goodreads-format CSV (title, author, date finished, shelf, rating) that StoryGraph and Goodreads both import; nothing leaves the device until you save the file (seen alongside Kobo's StoryGraph sync, Dec 2026). UNVERIFIED: which of these fields the library keeps today. (Grok Competitor Watch, Dec 12 AM)
 
 ## Queued
+
+- Dedicated apps email wired Dec 12, 2026: footer "Email us" mailto fallback
+  is alwaysnforeverapps@gmail.com (Always&Forever), allowlisted in desktop + Android
+  shells; Ko-fi link unchanged; never Kelvin's personal Gmail in the app.
 
 - Rebuild read-aloud the ElevenReader way (reliability fix landed as #84; round 1
   in flight as #85): sentence-chunk synthesize-ahead with audio cached per text + voice; a durable
@@ -200,10 +212,10 @@ are by tag; the app has no genre field.
   only, so it was not tested here; #83 came with its own `local-ocr-languages-browser.cjs` (passes here).
   New `work/tests/linux-port-guards.cjs` (6d2273b): on Linux the library key stays in the profile, browser-style and
   non-exportable only, and no Windows helper is called; Windows, older desktop builds without `platform`, and Android
-  still refuse a profile-key record; a Windows record on Linux is refused cleanly; with no provider helper a leftover
-  session file is not read, saving a session fails with "Device protection is unavailable on this system." and writes
-  nothing; the shell launcher runs the Electron beside it from another folder, with spaces in the path, passing
-  arguments through. Removing the Linux line in `vault.js` or the helper guard in `zlibrary.cjs` makes it fail. No bug
+  still refuse a profile-key record; a Windows record on Linux is refused cleanly; the shell launcher runs the
+  Electron beside it from another folder, with spaces in the path, passing arguments through. Removing the
+  Linux line in `vault.js` makes it fail. (The account-provider session guard described here originally was
+  removed with the provider in the legal-catalogs change.) No bug
   found. `node work/run-tests.cjs` with playwright@1.63.0 + Chromium: 140 passed, 0 failed, 29 skipped (before: 138 /
   0 / 28; +1 from main's OCR test, +1 new, +1 skipped `launch-packaged-linux.py`).
 

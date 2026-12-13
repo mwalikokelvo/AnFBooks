@@ -2,13 +2,23 @@
 
 ## Unreleased
 
+- Prompt Pyramid forever gate (`PROMPTING.md`, wired into `AGENTS.md`, `COORDINATION.md`, and the PR template): every task/PR states outcome and pass/fail first — Kelvin's ears decide read-aloud voice via A/B variants — with research evidence, interview when unclear, and real examples; massive/ALL-CAPS briefs are not substitutes.
+
 - Unread and Finished shortcuts in the library sidebar, beside All books and Currently reading: one tap shows only the books with that reading status (combines with tags and search), and on phones they stay in the top bar with the other views rather than in Library tools. Covered by `work/tests/library-status-shortcuts-browser.cjs`. UNVERIFIED on the installed Android and Windows/Linux desktop apps (checked in headless Chromium at 1280 and 390 px wide). (Grok, Gap Recovery)
 
 - Imported genre tags keep non-Latin scripts: a book whose embedded genre is «Фантастика», «推理小説» or «हिन्दी साहित्य» now gets that tag instead of none (only a–z and 0–9 survived before); accents still fold (ficción → ficcion). Citations no longer double the full stop after an author ending in an initial ("Tolkien, J. R. R.. (1937)" → "Tolkien, J. R. R. (1937)") in APA, MLA and Chicago. Covered by `work/tests/import-citation-107-108.cjs`. (Grok, Test Writer)
 
-- Release-build fixes (1.18.0 first dispatch failed cleanly, nothing published): Android external-link allowlist used `allowed.length` instead of `allowed.length()` so the APK did not compile; the Windows and Linux packagers hand-listed desktop `.cjs` modules and silently dropped `piper-engine.cjs`, `external-links.cjs` and `readaloud-file-store.cjs`, which `main.cjs` requires, so both packaged apps crashed on startup — packagers now ship every desktop `.cjs` module and assert every module `main.cjs` requires is in the package; the Linux launcher now falls back to `--no-sandbox` when Chromium's SUID sandbox helper is not root-owned mode 4755 (a tarball extracted by a normal user never is), instead of aborting before opening. CI now smoke-tests the packaged Windows and Linux apps and compiles the Android Java sources on every PR, so these are caught before a release run.
+## 1.18.2 — 2026-12-12
+
+- Read aloud on a scanned PDF page now recognizes the page first (with progress), then narrates — no separate Recognize step or checkbox needed (#107, #108). Voice picker is grouped and searchable: Kevo voice pack first, then personal/offline voices, book-language device voices, then the rest; the default voice is the Kevo pack instead of the first system voice (Assamese on Kelvin's phone). Covered by `work/tests/kevo-voice-pack.cjs` and `work/tests/scanned-runtime-1125.cjs`. UNVERIFIED on Kelvin's device until he retests.
+
+## 1.18.1 — 2026-12-12
+
+- Bug fixes from the in-app "Report a bug" reports (#107, #108): read-aloud now starts reliably — preparation waits are bounded, show progress, and time out in about a minute with a plain message instead of hanging; the voice you select sticks (a saved voice is kept until the voice list catches up, and Piper's first chunk no longer waits for three syntheses). Importing an EPUB/PDF now keeps the book's genre, publisher and ISBN from its embedded metadata, and citations use the full record (distinct MLA/Chicago forms, cited page as a note). Typing capital letters no longer crashes/locks the app — the hidden double-Shift panic-lock was removed (panic lock is Esc or Ctrl+Shift+L). Android no longer blocks screenshots and screen recording.
 
 ## 1.18.0 — 2026-12-11
+
+- Release-build fixes (1.18.0 first dispatch failed cleanly, nothing published): Android external-link allowlist used `allowed.length` instead of `allowed.length()` so the APK did not compile; the Windows and Linux packagers hand-listed desktop `.cjs` modules and silently dropped `piper-engine.cjs`, `external-links.cjs` and `readaloud-file-store.cjs`, which `main.cjs` requires, so both packaged apps crashed on startup — packagers now ship every desktop `.cjs` module and assert every module `main.cjs` requires is in the package; the Linux launcher now falls back to `--no-sandbox` when Chromium's SUID sandbox helper is not root-owned mode 4755 (a tarball extracted by a normal user never is), instead of aborting before opening. CI now smoke-tests the packaged Windows and Linux apps and compiles the Android Java sources on every PR, so these are caught before a release run.
 
 - "What was this book about?" (`window.whatWasThisBookAbout`): an honest recall of the last in-progress book. The library holds no description of the book, so it says so and reports only the title, author, year, tags and progress it actually knows, plus your latest saved note on the book (or that you have none). Covered by `work/tests/library-book-about.cjs`.
 

@@ -24,12 +24,10 @@ public class MainActivity extends Activity {
   public static boolean listeningPlaying(){MainActivity a=current.get();return a!=null&&a.backgroundPlaying;}
   public static void mediaCommand(String command){MainActivity a=current.get();if(a!=null)a.runOnUiThread(()->{if(!a.closing&&a.web!=null)a.web.evaluateJavascript("window.ThingsBackground && window.ThingsBackground.command("+JSONObject.quote(command)+")",null);});}
 
-  private ZLibraryProvider provider;
   private PersonalVoices personal;private boolean personalPicker,bundledVoicesChecked;
   // Books opened with, or shared to, ThingsBook: one-time tickets the page fetches from /shared-file.
   private static final class SharedFile{Uri uri;String name;long size;long expires;boolean listed;}
   private final Map<String,SharedFile> shared=new LinkedHashMap<>();
-  private final java.util.concurrent.ExecutorService providerWorker=java.util.concurrent.Executors.newSingleThreadExecutor();
   private final java.util.concurrent.ExecutorService syncWorker=java.util.concurrent.Executors.newSingleThreadExecutor();
   private ValueCallback<Uri[]> picker;
   private boolean closing;
@@ -40,7 +38,8 @@ public class MainActivity extends Activity {
   // Everything else outside the app origin stays blocked, exactly as before.
   private static final String[] EXTERNAL_LINKS={
     "https://ko-fi.com/alwaysnforever1",
-    "https://github.com/mwalikokelvo/AnFBooks/issues/new"};
+    "https://github.com/mwalikokelvo/AnFBooks/issues/new",
+    "mailto:alwaysnforeverapps@gmail.com"};
   private static boolean isExternalLink(String url){
     if(url==null)return false;
     // Same rule as the desktop allowlist: a dot segment ("..", ".", %2e spellings)
@@ -74,7 +73,6 @@ public class MainActivity extends Activity {
     // Remove interrupted staging files; new transfers contain only ciphertext.
     File[] old=getCacheDir().listFiles();
     if(old!=null)for(File f:old)if(f.getName().startsWith("thingsbook-"))f.delete();
-    provider=new ZLibraryProvider(this);
     receive(getIntent());
     web=new WebView(this);setContentView(web);
     personal=new PersonalVoices(this,(id,value,error)->runOnUiThread(()->{if(closing)return;try{if("pack-import".equals(id)){web.evaluateJavascript("window.nativePersonalPackResult && window.nativePersonalPackResult("+JSONObject.quote(error==null?"Private personal voices installed. Select one from Voice.":error)+")",null);}else{String result=new JSONObject().put(error==null?"value":"error",error==null?value:error).toString();web.evaluateJavascript("window.ThingsAndroidNeural && window.ThingsAndroidNeural.receive("+JSONObject.quote(id)+","+JSONObject.quote(result)+")",null);}}catch(Exception ignored){}}));
@@ -91,7 +89,7 @@ public class MainActivity extends Activity {
       @Override public WebResourceResponse shouldInterceptRequest(WebView w,WebResourceRequest r){
         Uri u=r.getUrl();
         if(!"https".equals(u.getScheme())||!"appassets.androidplatform.net".equals(u.getHost()))return blocked();
-        String path=u.getPath();if("/shared-file".equals(path))return "GET".equals(r.getMethod())&&u.getQueryParameterNames().size()==1?sharedFile(u.getQueryParameter("ticket")):blocked();if("/personal-audio".equals(path))return "GET".equals(r.getMethod())&&u.getQueryParameterNames().size()==1?personal.serve(u.getQueryParameter("ticket"),r.getRequestHeaders().get("Range")):blocked();if("/provider-file".equals(path))return "GET".equals(r.getMethod())&&u.getQueryParameterNames().size()==1?provider.download(u.getQueryParameter("ticket")):blocked();if("/catalog".equals(path))return "GET".equals(r.getMethod())?BookCatalog.fetch(u):blocked();if("/".equals(path))path="/index.html";
+        String path=u.getPath();if("/shared-file".equals(path))return "GET".equals(r.getMethod())&&u.getQueryParameterNames().size()==1?sharedFile(u.getQueryParameter("ticket")):blocked();if("/personal-audio".equals(path))return "GET".equals(r.getMethod())&&u.getQueryParameterNames().size()==1?personal.serve(u.getQueryParameter("ticket"),r.getRequestHeaders().get("Range")):blocked();if("/catalog".equals(path))return "GET".equals(r.getMethod())?BookCatalog.fetch(u):blocked();if("/".equals(path))path="/index.html";
         if(path==null||path.contains("..")||path.contains("\\"))return blocked();
         if(!Arrays.asList("/index.html","/style.css","/app.js","/reader.js","/reader.css","/pdf.worker.mjs").contains(path)&&!path.startsWith("/vendor/")&&!path.startsWith("/cmaps/")&&!path.startsWith("/wasm/")&&!path.startsWith("/standard_fonts/"))return blocked();
         String mime=path.endsWith(".js")||path.endsWith(".mjs")?"text/javascript":path.endsWith(".css")?"text/css":path.endsWith(".wasm")?"application/wasm":path.endsWith(".html")?"text/html":path.endsWith(".mp3")?"audio/mpeg":"application/octet-stream";
@@ -182,11 +180,6 @@ public class MainActivity extends Activity {
     @JavascriptInterface public String sharedFiles(){JSONArray list=new JSONArray();synchronized(shared){long now=System.currentTimeMillis();for(Map.Entry<String,SharedFile> e:shared.entrySet()){SharedFile f=e.getValue();if(f.expires<now||f.listed)continue;f.listed=true;try{list.put(new JSONObject().put("ticket",e.getKey()).put("name",f.name).put("size",f.size));}catch(Exception ignored){}}}return list.toString();}
     @JavascriptInterface public void choosePersonalPack(){runOnUiThread(()->{if(personalPicker)return;personalPicker=true;personal.stop(true);try{startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"),4);}catch(Exception e){personalPicker=false;notice("A private voice pack picker could not open.");}});}
 
-    @JavascriptInterface public void cancelProvider(){provider.cancel();}
-    @JavascriptInterface public void providerRequest(String id,String json){
-      if(id==null||!id.matches("[a-zA-Z0-9-]{1,80}")||json==null||json.length()>10000)return;
-      final long dispatchEpoch=provider.generation();providerWorker.execute(()->{String answer;try{answer=new JSONObject().put("value",provider.call(new JSONObject(json),dispatchEpoch)).toString();}catch(Exception e){try{answer=new JSONObject().put("error",e instanceof IOException?e.getMessage():"Provider request could not finish.").toString();}catch(Exception ignored){answer="{}";}}final String result=answer;runOnUiThread(()->{if(!closing)web.evaluateJavascript("window.ThingsProviderBridge && window.ThingsProviderBridge.receive("+JSONObject.quote(id)+","+JSONObject.quote(result)+")",null);});});
-    }
 
     // KOReader progress sync (vendor/kosync.js): only to the https server the owner entered.
     @JavascriptInterface public void kosyncRequest(String id,String json){
@@ -241,6 +234,6 @@ public class MainActivity extends Activity {
 
   }
   @Override protected void onResume(){super.onResume();stopped=false;if(web!=null)web.evaluateJavascript("window.nativeSpeechReady && window.nativeSpeechReady()",null);}
-  @Override protected void onStop(){super.onStop();stopped=true;if(!backgroundRunning&&picker==null&&!personalPicker&&staged==null&&!pdfActive&&web!=null){if(provider!=null)provider.cancel();if(personal!=null)personal.stop(true);web.evaluateJavascript("window.nativeLock && window.nativeLock()",null);}}
-  @Override protected void onDestroy(){closing=true;try{unregisterReceiver(noisy);}catch(Exception ignored){}if(audioManager!=null&&speechFocus!=null)audioManager.abandonAudioFocusRequest(speechFocus);stopService(new Intent(this,ListeningService.class));if(current.get()==this)current.clear();if(personal!=null)personal.close();if(provider!=null)provider.cancel();providerWorker.shutdownNow();syncWorker.shutdownNow();if(picker!=null)picker.onReceiveValue(null);localFiles.cancelTransfer();if(speech!=null){speech.stop();speech.shutdown();}if(web!=null)web.destroy();super.onDestroy();}
+  @Override protected void onStop(){super.onStop();stopped=true;if(!backgroundRunning&&picker==null&&!personalPicker&&staged==null&&!pdfActive&&web!=null){if(personal!=null)personal.stop(true);web.evaluateJavascript("window.nativeLock && window.nativeLock()",null);}}
+  @Override protected void onDestroy(){closing=true;try{unregisterReceiver(noisy);}catch(Exception ignored){}if(audioManager!=null&&speechFocus!=null)audioManager.abandonAudioFocusRequest(speechFocus);stopService(new Intent(this,ListeningService.class));if(current.get()==this)current.clear();if(personal!=null)personal.close();syncWorker.shutdownNow();if(picker!=null)picker.onReceiveValue(null);localFiles.cancelTransfer();if(speech!=null){speech.stop();speech.shutdown();}if(web!=null)web.destroy();super.onDestroy();}
 }

@@ -18,7 +18,6 @@ with zipfile.ZipFile(archive,'w',zipfile.ZIP_DEFLATED,compresslevel=6,strict_tim
  # so the packaged app crashed on startup in the 1.18.0 release run.
  for p in sorted(desktop.glob('*.cjs')):bundle.write(p,'resources/app/'+p.name)
  for name in ('custom-voice.py','narration_text.py','package.json','icon.ico'):bundle.write(desktop/name,'resources/app/'+name)
- bundle.write(desktop/'native/ProviderProtection.exe','resources/ProviderProtection.exe')
  bundle.write(desktop/'native/SpeechBridge.exe','resources/SpeechBridge.exe')
  bundle.write(desktop/'native/thingsbook-core.exe','resources/thingsbook-core.exe')
  for p in (desktop/'native-licenses').rglob('*'):
