@@ -156,6 +156,7 @@ are by tag; the app has no genre field.
 ## In flight
 
 - Grok (Gap Recovery) Dec 13 PM — Proposed "Highlight of the day" on the library home, on `integration/grok-kevo`.
+- Test Writer (Grok, Dec 13 PM, started 12:50 PM PT), on `integration/grok-kevo`: edge tests for the Dec 13 library answers — `highlightCounts` (5f264bf) and `pagesReadOnBook` / `searchNoteLines` / `readingMemory` (e8ee77f, c93130c, 35366fc), against the real app.js helpers.
 - Screenshot-block removal — `MainActivity.java` sets `FLAG_SECURE`, blocking
   screenshots and screen recordings. Fix underway Dec 9
   (branch `kevo/allow-screenshots`; PR not yet open). Note: it takes effect only
