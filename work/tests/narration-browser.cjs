@@ -209,14 +209,14 @@ async function main() {
   await page.evaluate(() => { $('password').value = $('confirm-password').value = 'Narration test password 1'; return unlock({preventDefault(){}}); });
   await page.waitForFunction(() => !!key);
   await until(page, () => books.length === 2);
-  await page.evaluate(([id]) => updateBook(id, book => ({progress: {...book.progress, voice: 'windows:win-voice-1'}})), [epub]);
+  await page.evaluate(([id]) => updateBook(id, book => ({progress: {...book.progress, voice: 'windows:win-voice-1', voiceChosen: true}})), [epub]);
   await page.evaluate(() => { window.ThingsBookDesktop = {customVoices: () => Promise.resolve([]), voices: () => Promise.reject(new Error('voice list failed')), stopSpeech() {}}; });
   await open(epub);
   await until(page, () => $('narrator-voice').value === 'piper:en_US-lessac-medium', null, 15000);
   // The saved voice lives in the session, and progress() rewrites it from the
   // select while the reader opens — so set it here, after the reader settles,
   // instead of relying on the book record alone.
-  await page.evaluate(() => { ThingsReader.context().progress.voice = 'windows:win-voice-1'; });
+  await page.evaluate(() => { ThingsReader.context().progress.voice = 'windows:win-voice-1'; ThingsReader.context().progress.voiceChosen = true; });
   await page.evaluate(() => { window.ThingsBookDesktop = {customVoices: () => Promise.resolve([]), voices: () => new Promise(resolve => setTimeout(() => resolve([{id:'win-voice-1', name:'Slow Windows Voice'}]), 1000)), synthesize: () => new Promise(() => {}), stopSpeech() {}}; });
   await page.click('#narrator-play');
   await until(page, () => /Preparing narration with your offline Windows voice/.test($('reader-message').textContent), null, 15000);
