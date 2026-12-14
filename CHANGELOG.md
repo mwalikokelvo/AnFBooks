@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 1.18.3 — 2026-12-14
+
 - Read aloud: switching Kevo pack voices now changes the sound. Pack voices read with a matched device voice, and same-accent profiles all resolved to the one best device voice with identical delivery, so Cart/Grandpa/Dav/Burt sounded the same; equally-scored device voices are now dealt out per profile and each profile carries distinct pitch/rate (Android and browser pitch, rate everywhere). The status line names the matched profile honestly. Covered by `work/tests/kevo-voice-pack.cjs`. UNVERIFIED by user ears on device; robotic quality is the device engine — the free offline/personal voices remain the natural-sounding route.
 - Naming: personal-name references are replaced with "the user" or Always&Forever across docs, comments, tests and identifiers (the Kevo pack's first voice id is now `pack:owner`; a previously saved choice for it falls back to the default, which is the same voice), and the naming rule is recorded in `AGENTS.md` and `COORDINATION.md`. Dictionary/temperature-unit entries and the owner username in repo URLs are unchanged.
 
