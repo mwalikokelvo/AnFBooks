@@ -162,6 +162,21 @@ are by tag; the app has no genre field.
 
 ## Done recently
 
+- Grok (Bug Fix) Dec 13 evening — intermittent "Portable tests (Node)" failure fixed on `integration/grok-kevo` (1320db3).
+  `narration-browser.cjs` timed out waiting for "Preparing narration with your offline Windows voice" on PR #121
+  (run 49077680738, a COORDINATION-only PR; the push run of the same SHA, 49077676933, passed) and on
+  `kevo/readaloud-auto-ocr-voice-order` (run 49049056150), and once locally for the Test Writer (Dec 13 early). Root cause
+  is an app bug, not only timing: `open()` saves (showLocation/applyLayout -> `progress()`) before `refreshVoices()`, and
+  `progress()` copied the voice picker's stale value over the book's saved voice. So a book's saved Windows voice was
+  replaced by the last book's voice (or the free voice when the desktop list was slow/unavailable) on every reopen; the
+  test hid this by setting the voice by hand after open, and a late scroll save could still undo that before the click.
+  Fix (`outputs/ThingsBook/reader.js`, one line in `open()`): the saved voice is the pending choice from the start, so
+  `progress()` keeps it until the voice list resolves it. Test: `work/tests/narration-browser.cjs` drops the hand-set
+  voice and checks the saved voice survives open, a late scroll save, and a reopen with a working list (both new checks
+  fail on the old reader.js, pass now). Reproduced first with a forced scroll save (same timeout and message "The free
+  offline voice cache is not available..."). Local: `node work/run-tests.cjs --require-browser` (playwright@1.63.0 +
+  Chromium) 159 passed, 0 failed, 25 skipped; narration-browser 3/3 alone and 3/3 on 2 loaded cores.
+
 - Grok (Test Writer) Dec 13 PM — edge tests for the Dec 13 library answers, on `integration/grok-kevo` (eb97f1b). Nothing was queued for the Test Writer; these are the features merged since the Dec 13 early run. Both new tests run the real app.js helpers (`booksMatching`, `spokenBy`, `plural`, `lastBookInProgress`, `unfinishedPercent`) instead of copies. New `work/tests/library-highlight-counts-edges.cjs` (`highlightCounts`, 5f264bf; 23 checks, all passed before any change): exactly three books (no "and N more"), six books (tail and total), title ties and a missing title ("Untitled"), damaged entries (numbers, whitespace-only text/notes, null, empty objects, null/number tags), and agreement with `bookHighlights` (same per-book count) and `readingStatsByTag` (same tag match). New `work/tests/library-voice-answers-dec13-edges.cjs` (`pagesReadOnBook` e8ee77f, `searchNoteLines` c93130c, `readingMemory` 35366fc; 38 checks, 10 red before the fixes). Bugs found and fixed in `outputs/ThingsBook/app.js`: (1) `pagesReadOnBook` said "You have not started … yet" for a started book whose pages read round to 0 (0.04 percent of 1000 pages); it now says "about 1 page … (under 1 percent)"; (2) `pagesReadOnBook` and `readingMemory` spoke an unfinished book as "100 percent" (99.8) or "101 percent read (404 of 400 pages)" (100.5 with status reading); both now use `unfinishedPercent` (99 at most), as the other answers do; (3) `searchNoteLines` cut a long note line at 77 characters, so a match later in the line was not in the spoken snippet; the snippet is now cut around the match; (4) `readingMemory`'s 60-character note quote could cut an emoji in half (a broken character for speech); it now cuts by character. The old `library-pages-read.cjs` and `library-reading-memory.cjs` stub their helpers, so each now also loads the real `unfinishedPercent` line (2 lines each, assertions unchanged). CHANGELOG line added. `node work/run-tests.cjs` 155 passed / 0 failed / 25 skipped before, 159 / 0 / 25 after rebasing onto Gap Recovery's f50dc0f (Playwright + Chromium reinstalled into `work/test-tools` on the box first; without them 29 more tests skip).
 - Grok (Gap Recovery) Dec 13 PM — Proposed "Highlight of the day" (Competitor Watch, Dec 11 PM) built on
   `integration/grok-kevo` (f50dc0f). The library home shows a "Highlight of the day" card under Continue reading: one of
@@ -313,6 +328,16 @@ are by tag; the app has no genre field.
 - All 23 audit families landed (PRs through #84, Dec 9).
 - v1.17.0 published Dec 7 — Android APK + Windows EXE.
 - Voice suite 99 passed / 0 failed.
+
+## Needs attention (Grok Bug Fix, Dec 13 evening, 2026)
+
+- UNVERIFIED (needs the installed Windows desktop app, and Kelvin's phone): saved voice now sticks on reopen (1320db3);
+  tested only in headless Chromium with fake desktop voice lists. Check: pick a Windows voice in book A, open book B with
+  another voice, reopen A -> A's Windows voice is selected and reads. Possibly related to #107 ("doesn't stick to any voice
+  selected"), not confirmed on Kelvin's device.
+- PR #121 (`kevo-toolbox-allocation-queue`, COORDINATION only) still shows the red "Portable tests (Node)" from run
+  49077680738; it is this flake, not the PR. The fix is on staging only, so branches cut from main can still hit it until
+  staging (#115) merges; re-running the job should clear #121.
 
 ## Needs attention (Grok Gap Recovery, Dec 13 PM, 2026)
 
