@@ -162,6 +162,7 @@ are by tag; the app has no genre field.
 
 ## In flight
 
+- The Medic-Recovery (Grok, Dec 13 late / Dec 14), on `integration/grok-kevo`, Kelvin approved Dec 13, 11:19 PM PT: keep the highlight count on the Highlight of the day card, show it on its own in that spot when every highlight is note-only (hidden when there are no highlights), and add a voice route for "how many highlights...?". No all-tags page or cover collage.
 - Screenshot-block removal — `MainActivity.java` sets `FLAG_SECURE`, blocking
   screenshots and screen recordings. Fix underway Dec 9
   (branch `kevo/allow-screenshots`; PR not yet open). Note: it takes effect only
