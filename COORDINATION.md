@@ -217,6 +217,8 @@ Preserve main’s allocation notes and dependencies. Older gate and check notes 
 
 ## In flight
 
+- Gap Recovery (Grok, Dec 14 early), on `integration/grok-kevo`: Queued #3 "Use the selected occurrence for lookup context" — In flight.
+
 - Screenshot-block removal — `MainActivity.java` sets `FLAG_SECURE`, blocking
   screenshots and screen recordings. Fix underway Dec 9
   (branch `kevo/allow-screenshots`; PR not yet open). Note: it takes effect only
