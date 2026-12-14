@@ -1,8 +1,12 @@
 'use strict';
 // The Kevo voice pack: the 13 voices AnF ships (vendor/voice-pack/, see SOURCES.txt). The recordings
-// are samples, not a speech engine, so a pack voice reads with the installed device voice (Windows,
-// Android or browser) that best matches its accent and gender; "Hear this voice" plays the recording.
-// A pack choice is stored as "pack:<id>" and resolved to a device voice id each time narration starts.
+// are samples, not a speech engine. When the local voice model is installed (the private voice pack
+// on Android, the VoicePack folder on desktop), a pack voice is derived from its sample on first use
+// and reads in the real pack voice through the personal-voice engine ("custom:pack-<id>"); the model
+// is never downloaded by the app. Without the model, a pack voice falls back — clearly labelled in
+// the reader — to the installed device voice (Windows, Android or browser) that best matches its
+// accent and gender. "Hear this voice" plays the recording. A pack choice is stored as "pack:<id>"
+// and resolved each time narration starts.
 (function () {
   const PROFILES = [
     {id:'owner', pitch:0.85, rate:0.95, name:'Kevo (Gentle Bass)', file:'Kevo - gentle bass.mp3', accent:'en', gender:'male'},
@@ -25,6 +29,11 @@
   const SYSTEM = /^(windows|android|device):/;
   const language = option => String(option.language || option.voice?.lang || (/United Kingdom|Great Britain|\bUK\b/i.test(option.label) ? 'en-GB' : /United States|\bUS\b/i.test(option.label) ? 'en-US' : /English/i.test(option.label) ? 'en' : '')).replace('_', '-').toLowerCase();
   const profile = id => PROFILES.find(p => 'pack:' + p.id === id) || null;
+  // The neural id a pack voice reads through when the voice model is installed: the engine
+  // derives its state from the shipped sample on first use. Distinct per profile, so switching
+  // pack voices switches the actual voice, not a pitch/rate tweak of one device voice.
+  const neuralId = id => { const p = profile(id); return p ? 'custom:pack-' + p.id : null; };
+  const neuralAvailable = (id, options) => { const neural = neuralId(id); return !!neural && (options || []).some(o => o.id === neural); };
 
   // Picks the device voice for a pack voice: English only, natural/neural first, then accent, then gender.
   // Profiles sharing accent+gender used to all resolve to the single best device voice, so switching
@@ -53,8 +62,9 @@
   // Per-profile delivery: pitch/rate multipliers applied to the device voice, so every
   // pack voice sounds distinct even on a device with a single English voice.
   function delivery(id) { const p = profile(id); return p ? {pitch:p.pitch, rate:p.rate, name:p.name} : {pitch:1, rate:1, name:null}; }
-  // Pack entries for the Voice list, offered only when a device voice can read them.
-  const options = list => (list || []).some(o => SYSTEM.test(o.id)) ? PROFILES.map(p => ({id:'pack:' + p.id, label:'Kevo pack: ' + p.name})) : [];
+  // Pack entries for the Voice list, offered when a device voice can read them as a fallback
+  // or the voice model can read them for real (custom:pack-<id> entries from the engine).
+  const options = list => (list || []).some(o => SYSTEM.test(o.id) || o.id.startsWith('custom:pack-')) ? PROFILES.map(p => ({id:'pack:' + p.id, label:'Kevo pack: ' + p.name})) : [];
   const sampleUrl = id => { const p = profile(id); return p ? 'vendor/voice-pack/' + encodeURIComponent(p.file) : null; };
   // Voice-list order for the picker: Kevo pack first, then personal/offline
   // voices, then device voices in the book's language, then the rest sorted
@@ -63,7 +73,9 @@
     const lang = String(bookLanguage || 'en').slice(0, 2).toLowerCase();
     const all = [...(list || [])];
     const pack = options(all).map(v => ({...v, group:'Kevo voice pack'}));
-    const mine = all.filter(v => /^(custom|piper):/.test(v.id)).map(v => ({...v, group:'Your offline voices'}));
+    // custom:pack-<id> entries are the pack voices' neural route, already listed as pack:<id>
+    // above; never show them twice.
+    const mine = all.filter(v => /^(custom|piper):/.test(v.id) && !v.id.startsWith('custom:pack-')).map(v => ({...v, group:'Your offline voices'}));
     const system = all.filter(v => SYSTEM.test(v.id));
     const matching = system.filter(v => language(v).startsWith(lang)).map(v => ({...v, group:'Book language voices'}));
     const other = system.filter(v => !language(v).startsWith(lang)).sort((a,b)=>a.label.localeCompare(b.label)).map(v => ({...v, group:'Other device voices'}));
@@ -74,9 +86,9 @@
   // offline voice, else a book-language device voice, else the first voice.
   function defaultVoice(list, bookLanguage) {
     const ordered = order(list, bookLanguage);
-    return (resolve('pack:owner', list) !== 'unavailable' ? ordered.find(v => v.id === 'pack:owner')?.id : null)
+    return ((neuralAvailable('pack:owner', list) || resolve('pack:owner', list) !== 'unavailable') ? ordered.find(v => v.id === 'pack:owner')?.id : null)
       || ordered.find(v => v.id === 'custom:always-forever')?.id
       || ordered.find(v => !v.id.startsWith('pack:'))?.id || ordered[0]?.id || '';
   }
-  window.ThingsVoicePack = Object.freeze({profiles:PROFILES, options, resolve, delivery, sampleUrl, order, defaultVoice, languageOf:language});
+  window.ThingsVoicePack = Object.freeze({profiles:PROFILES, profile, neuralId, neuralAvailable, options, resolve, delivery, sampleUrl, order, defaultVoice, languageOf:language});
 })();

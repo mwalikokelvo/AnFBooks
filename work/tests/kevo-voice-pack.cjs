@@ -90,3 +90,11 @@ const neutral=pack.delivery('android:x');assert(neutral.pitch===1&&neutral.rate=
 assert.match(reader,/packDelivery\(\)/,'reader applies pack delivery');
 assert.match(reader,/delivery\.pitch/,'pitch reaches the engine');
 console.log('PASS pack voice switching is audible: dealt device voices + distinct pitch/rate per profile');
+
+// Real pack voices: with the voice model installed the engine lists custom:pack-<id> and
+// the pack is offered/routed neural; the device match above is only the labelled fallback.
+assert.equal(pack.options([{id:'custom:pack-owner', label:'Kevo (Gentle Bass)'}]).length, 13,
+  'pack offered when the model can read it, even with no device voice');
+assert(pack.neuralAvailable('pack:owner', [{id:'custom:pack-owner', label:'x'}]));
+assert(!pack.neuralAvailable('pack:owner', windows), 'device voices alone never claim the real voice');
+console.log('PASS pack voices route neural with the model, device match is fallback only');
