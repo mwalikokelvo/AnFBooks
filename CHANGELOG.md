@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Library: a new "Re-scan metadata" button (sidebar, the mobile library tools, and Book details for EPUB and PDF books) reads the embedded details of books already imported again with the current import code, so later fixes to how titles, authors and other details are read reach books imported earlier without importing them again. Reading progress, notes, highlights, shelves, status and rating are kept; publisher, series, year, ISBN, language, page count, cover and tags are only filled in when blank; a title or author changed after an earlier re-scan is kept. Covered by `work/tests/library-rescan-metadata.cjs` and `work/tests/library-rescan-metadata-browser.cjs`. UNVERIFIED on a real device or in the installed apps. (Grok, Builder)
+
 - Read aloud, Character Voices (Kelvin approved Dec 13): a quote is read as dialogue only when it is next to a speech verb or has sentence punctuation inside it, so quoted titles such as "Emma" stay in the narrator voice; single-quote dialogue follows the same rule; "replied the Colonel" goes to the Colonel; "Jane and Lydia said" uses the narrator voice. Covered by `work/tests/readaloud-characters-dialogue-rules.cjs`.
 
 - Linux: starting `anf-books` through a shortcut or symlink (for example `~/.local/bin/anf-books`) no longer fails with "electron: not found"; the launcher finds Electron next to the real script. Covered by `work/tests/launcher-symlink.cjs`. UNVERIFIED with a packaged Linux build on a real desktop.

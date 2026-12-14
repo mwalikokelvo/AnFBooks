@@ -31,5 +31,44 @@ window.ThingsMetadata = (() => {
     text = text.replace(/\s+\/\s+(by\s+)?[^/]{2,80}$/i, match => (unknown(by) ? match : '')).replace(/\s+([:;,])/g, '$1').replace(/[.\s]+$/, m => (m.includes('.') && /\b[A-Z]\.$/.test(text) ? '.' : '')).trim();
     return {title:text || title, author:unknown(by) ? who : author(by)};
   }
-  return {tidy, author};
+  // Re-scan metadata: the changes that bring a book already in the library up to what the current
+  // import pipeline would store for it (vendor/import.js details, tidied as at import), or null when
+  // nothing would change. Only metadata is touched; reading progress, notes, highlights, shelves,
+  // status, rating and the reading note are never part of the result.
+  // The app does not record which details the reader typed. After a re-scan the raw title and author
+  // read from the file are remembered (importedTitle, importedAuthor); a title or author that no longer
+  // matches them, their tidied form or the file name was changed by the reader and is kept.
+  // Publisher, series, year and the other embedded details only fill blanks. A cover already on the
+  // book is kept (it may be a custom one), and so are tags.
+  const tagSlug = value => String(value).normalize('NFD').replace(/[\u0300-\u036f]/g, '').normalize('NFC').toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, '-').replace(/^-+|-+$/g, '');
+  const same = (a, b) => String(a ?? '').trim() === String(b ?? '').trim();
+  const fileName = name => String(name || '').replace(/\.[^.]+$/, '').replace(/[_-]/g, ' ');
+  function rescan(book, embedded = {}, derivedTitle) {
+    const changes = {}, fallbackTitle = derivedTitle || fileName(book.sourceFilename || book.filename);
+    const tracked = book.importedTitle !== undefined || book.importedAuthor !== undefined;
+    const before = tidy({title: book.importedTitle || fallbackTitle, author: book.importedAuthor || 'Unknown author'});
+    const ownTitle = tracked && !same(book.title, before.title) && !same(book.title, book.importedTitle) && !same(book.title, fallbackTitle);
+    const ownAuthor = tracked && !same(book.author, before.author) && !same(book.author, book.importedAuthor) && !unknown(book.author);
+    if (embedded.title && !ownTitle) {
+      const title = tidy({title: embedded.title, author: embedded.author || book.author}).title;
+      if (title && !same(title, book.title)) changes.title = title;
+    }
+    // Like import, an author missing from the file can come from a download-site title, "Title (Author) Publisher Year".
+    const fileAuthor = embedded.author || (unknown(book.author) && embedded.title ? tidy({title: embedded.title, author: book.author}).author : '');
+    if (fileAuthor && !unknown(fileAuthor) && !ownAuthor) {
+      const who = tidy({title: embedded.title || book.title, author: fileAuthor}).author;
+      if (who && !same(who, book.author)) changes.author = who;
+    }
+    for (const name of ['series', 'seriesNumber', 'publisher', 'isbn', 'language'])
+      if (embedded[name] && !String(book[name] ?? '').trim()) changes[name] = embedded[name];
+    if (embedded.year && !book.year) changes.year = embedded.year;
+    if (embedded.pages && !book.pages) changes.pages = embedded.pages;
+    if (embedded.cover && !book.cover) changes.cover = embedded.cover;
+    if (!(book.tags || []).length) { const tags = [...new Set((embedded.subjects || []).map(tagSlug).filter(Boolean))].slice(0, 12); if (tags.length) changes.tags = tags; }
+    if (embedded.title && !same(book.importedTitle, embedded.title)) changes.importedTitle = embedded.title;
+    if (embedded.author && !same(book.importedAuthor, embedded.author)) changes.importedAuthor = embedded.author;
+    if (changes.title || changes.author) changes.detailsTidied = 1;
+    return Object.keys(changes).length ? changes : null;
+  }
+  return {tidy, author, rescan};
 })();
