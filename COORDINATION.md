@@ -129,7 +129,7 @@ Dec. 14, 2026 — rank is the claim order within this repo, subject to the share
 - Real example/taste: Deep green with a small gold accent; synthetic quotation, honest unknown author; desktop/mobile screenshots.
 
 ### 3. Use the selected occurrence for lookup context
-- Status: Done on `integration/grok-kevo` (56f28bd, Grok Gap Recovery, Dec 14 early); see Done recently. UNVERIFIED in the installed apps.
+- Status: Done on `integration/grok-kevo` (00b1001, Grok Gap Recovery, Dec 14 early); see Done recently. UNVERIFIED in the installed apps.
 
 - Outcome: Looked-up words saves the sentence the reader actually selected.
 - Pass/fail: In a synthetic paragraph containing two uses of `record`, select the second and tap Define; history shows its verb sentence without adding a second entry for the same word. First-occurrence and distinct-word controls, removal and persistence still work.
@@ -227,7 +227,7 @@ Preserve main’s allocation notes and dependencies. Older gate and check notes 
 
 ## Done recently
 
-- Gap Recovery (Grok, Dec 14 early), on `integration/grok-kevo` (56f28bd): Queued #3 "Use the selected occurrence for lookup context". In the reader's selection menu, Define now saves the sentence around the word you actually selected: `selectedText()` in `outputs/ThingsBook/vendor/sanctuary.js` measures the selection's offset inside its passage with a DOM Range and passes it to `SanctuaryCore.sentenceAround(text, selected, at)`, which uses that offset when the word is there and otherwise falls back to the first match as before. Save and one-entry-per-word policy unchanged. Tests: `work/tests/lookups-core.cjs` (offset cases) and new `work/tests/lookups-selected-occurrence-browser.cjs` (real Chromium: "The record was old. Please record the concert." — second "record" keeps "Please record the concert.", the first occurrence still works, the word stays one entry, a distinct word gets its own); both fail on the old sanctuary.js. `node work/run-tests.cjs` 167 passed, 0 failed, 25 skipped (with Playwright's Chromium from work/test-tools). `node --check` passes.
+- Gap Recovery (Grok, Dec 14 early), on `integration/grok-kevo` (00b1001): Queued #3 "Use the selected occurrence for lookup context". In the reader's selection menu, Define now saves the sentence around the word you actually selected: `selectedText()` in `outputs/ThingsBook/vendor/sanctuary.js` measures the selection's offset inside its passage with a DOM Range and passes it to `SanctuaryCore.sentenceAround(text, selected, at)`, which uses that offset when the word is there and otherwise falls back to the first match as before. Save and one-entry-per-word policy unchanged. Tests: `work/tests/lookups-core.cjs` (offset cases) and new `work/tests/lookups-selected-occurrence-browser.cjs` (real Chromium: "The record was old. Please record the concert." — second "record" keeps "Please record the concert.", the first occurrence still works, the word stays one entry, a distinct word gets its own); both fail on the old sanctuary.js. `node work/run-tests.cjs` 167 passed, 0 failed, 25 skipped (with Playwright's Chromium from work/test-tools). `node --check` passes.
   UNVERIFIED: checked only in headless Chromium with a TXT book; not in EPUB/PDF passages, the Electron, Android or Windows apps, or with a touch selection on a phone.
 
 - Grok (Test Writer) Dec 13 late, on `integration/grok-kevo`: Kelvin's approved AnFBooks decisions: percent wording pinned, Character Voices dialogue rules, Linux launcher works through symlinks. See Needs attention (Grok Test Writer, Dec 13 late).
@@ -434,7 +434,7 @@ Preserve main’s allocation notes and dependencies. Older gate and check notes 
 
 ## Needs attention (Grok Gap Recovery, Dec 14 early, 2026)
 
-- UNVERIFIED: lookup context of the selected occurrence (56f28bd) was tried only in headless Chromium with a TXT book; check an EPUB and a phone selection by hand.
+- UNVERIFIED: lookup context of the selected occurrence (00b1001) was tried only in headless Chromium with a TXT book; check an EPUB and a phone selection by hand.
 - Kelvin's Dec 13 decision that the highlight count "has a voice route" is still NOT met: AnFBooks has no speech input or command router at all (no SpeechRecognition, nothing calls `window.highlightCounts`, `pagesReadOnBook`, `searchNoteLines` or `readingMemory`), and Chromium speech recognition does not work offline in Electron or in the Android WebView. Kelvin to choose: (a) a typed "Ask your library" box that routes these questions (works everywhere, no voice), (b) a mic button using Piper/Whisper-style local speech (large new feature), or (c) let AnF's Kevo answer library questions. Nothing was built until he picks.
 - For Audit and Cleanup (handed off): `BRANCH-ARCHIVE.md` in this repo describes AnF's branches (104 `grok/kevo-*` branches, `src-tauri/src/lib.rs` hazards), not AnFBooks' 91 `grok/library-*` / `grok/thingsbook-*` branches; it needs redoing for AnFBooks before any deletion is decided.
 
