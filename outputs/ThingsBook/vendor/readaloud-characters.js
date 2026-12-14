@@ -115,7 +115,7 @@ const ThingsReadAloudCharacters = (() => {
   const VERB_NEXT_AFTER = new RegExp('^\\s*[,;:.!?]?\\s*(?:—\\s*)?(?:' + VERB_PATTERN + '\\b|(?:' + PRONOUN_PATTERN + '|' + NAME_PATTERN + ')\\s+' + VERB_PATTERN + '\\b)', 'u');
   const VERB_NEXT_BEFORE = new RegExp('\\b' + VERB_PATTERN + '\\s*[:,]?\\s*$', 'u');
   const INNER_PUNCTUATION = /[.,!?;:…]/;
-  // Kelvin approved Dec 13 2026: a quote is dialogue only next to a speech verb or with sentence
+  // User approved Dec 13 2026: a quote is dialogue only next to a speech verb or with sentence
   // punctuation inside it, so a quoted title such as "Emma" stays narration.
   function isDialogue(inner, afterText, beforeText) {
     return INNER_PUNCTUATION.test(inner) || VERB_NEXT_AFTER.test(String(afterText || '')) || VERB_NEXT_BEFORE.test(String(beforeText || ''));

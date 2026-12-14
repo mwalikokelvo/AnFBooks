@@ -1,5 +1,5 @@
 // Tests for the library footer's tip jar and feedback links (staging bbc410d, Queued "In-app
-// feedback + tip jar", Kelvin Dec 9): a voluntary Ko-fi link and separate bug and suggestion
+// feedback + tip jar", user Dec 9): a voluntary Ko-fi link and separate bug and suggestion
 // issue templates for this repo, plus the dedicated apps email fallback
 // (alwaysnforeverapps@gmail.com, created Dec 12, 2026) for people without GitHub.
 // Node only.
@@ -16,7 +16,7 @@ const links = [...footers[0].matchAll(/<a\s([^>]*)>([^<]*)<\/a>/g)].map(([, attr
 
 const tip = links.find(l => /coffee/i.test(l.text));
 assert(tip, 'footer has a "Buy me a coffee" link');
-assert.equal(tip.href, 'https://ko-fi.com/alwaysnforever1', 'tip jar goes to Kelvin\'s Ko-fi page');
+assert.equal(tip.href, 'https://ko-fi.com/alwaysnforever1', 'tip jar goes to the user\'s Ko-fi page');
 
 // Separate bug and suggestion links, each opening an issue template that exists in this repo.
 const templateDir = path.join(__dirname, '../../.github/ISSUE_TEMPLATE');

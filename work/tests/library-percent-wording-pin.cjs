@@ -1,4 +1,4 @@
-// Pins the library voice answers' percent wording that Kelvin decided to keep (Dec 13 2026):
+// Pins the library voice answers' percent wording that the user decided to keep (Dec 13 2026):
 // a started book whose progress rounds to 0 is spoken as "under 1 percent", and an unfinished
 // book is never spoken above 99 percent. No behaviour change; real app.js helpers. (Grok, Test Writer)
 'use strict';

@@ -1,7 +1,7 @@
 'use strict';
 // Linux launcher started through a symlink (for example ~/.local/bin/anf-books pointing into the
 // extracted folder) failed with "electron: not found", because the launcher looked for Electron next
-// to the symlink instead of next to the real script. Kelvin approved the fix, Dec 13 2026.
+// to the symlink instead of next to the real script. User approved the fix, Dec 13 2026.
 // A stand-in "electron" prints its arguments, so no desktop or Electron runtime is needed.
 // (Grok, Test Writer)
 const fs = require('node:fs'), os = require('node:os'), path = require('node:path');

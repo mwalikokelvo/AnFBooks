@@ -1,7 +1,7 @@
 # AnF Books — release notes (DRAFT)
 
 **Status: draft, nothing published.** Covers changes merged to `main` since v1.17.0 (Dec 7, 2026), through PR #103 (Dec 11, 2026).
-The next version number is not set; the release tooling treats new features as a minor bump, so it would be 1.18.0 (Kelvin's call).
+The next version number is not set; the release tooling treats new features as a minor bump, so it would be 1.18.0 (the user's call).
 Changes that are only on `integration/grok-kevo` are not included.
 
 "Tested" means the automated suite passed (`node work/run-tests.cjs`: 127 passed, 0 failed, 28 skipped with Playwright Chromium installed, per COORDINATION.md; without Chromium on the docs box it was 107 passed, 1 failed, 47 skipped, the one failure being the known `shelves-browser.cjs` Chromium-missing failure). Anything that needs a real device is marked UNVERIFIED.

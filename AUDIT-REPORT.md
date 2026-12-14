@@ -20,7 +20,7 @@ No cleanup was landed; nothing was deleted; no branch was deleted. Workflows, li
 
 ### Still pending (not re-proposed)
 1. Deduplicate `build-loop/` across AnF and AnFBooks.
-2. Whether to delete the 83 superseded unlanded `grok/*` branches (Kelvin decides; none deleted).
+2. Whether to delete the 83 superseded unlanded `grok/*` branches (the user decides; none deleted).
 3. `work/tests/shelves-browser.cjs` fails instead of skipping when Chromium is missing (Test Writer already flagged it).
 
 ---
@@ -100,7 +100,7 @@ The full per-branch table is in the appendix.
 - `work/tests/shelves-browser.cjs` fails instead of skipping when Playwright's Chromium is missing.
   The Test Writer already flagged this in COORDINATION; it is not repeated in Proposed.
 
-## Needs Kelvin's decision before anything is deleted
+## Needs the user's decision before anything is deleted
 
 1. Remove `work/library-voice-style.cjs` and its test, which duplicate the app's own logic and are used by nothing else.
 2. Deduplicate `build-loop/` across AnF and AnFBooks.
@@ -206,5 +206,5 @@ The full per-branch table is in the appendix.
 
 ## Dec 13 decisions applied (Grok, Audit and Cleanup)
 
-- Item 1 (`grok/*` branches): not deleted. `BRANCH-ARCHIVE.md` lists all 91 branches with tip SHAs; all qualify (8 landed in main, 83 superseded or notes-only), none kept, no open PR from a `grok/*` branch. Held because the approval arrived only relayed by another bot, not from Kelvin directly.
+- Item 1 (`grok/*` branches): not deleted. `BRANCH-ARCHIVE.md` lists all 91 branches with tip SHAs; all qualify (8 landed in main, 83 superseded or notes-only), none kept, no open PR from a `grok/*` branch. Held because the approval arrived only relayed by another bot, not from the user directly.
 - Item 5 (`build-loop/`): recommendation written under Proposed in `COORDINATION.md`; nothing changed. The AnF and AnFBooks copies are byte-identical again (tree `e4bc4305`). Recommend AnF's copy as the source of truth, with AnFBooks copying it.

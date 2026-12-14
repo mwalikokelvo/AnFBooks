@@ -5,7 +5,7 @@
 // A pack choice is stored as "pack:<id>" and resolved to a device voice id each time narration starts.
 (function () {
   const PROFILES = [
-    {id:'kelvin-mwamburi', pitch:0.85, rate:0.95, name:'Kevo (Gentle Bass)', file:'Kevo - gentle bass.mp3', accent:'en', gender:'male'},
+    {id:'owner', pitch:0.85, rate:0.95, name:'Kevo (Gentle Bass)', file:'Kevo - gentle bass.mp3', accent:'en', gender:'male'},
     {id:'nath-british-calm', pitch:0.95, rate:0.92, name:'Nath (British & Calm)', file:'Nath - engaging, british and calm.mp3', accent:'en-GB', gender:'male'},
     {id:'burt-deep-smooth', pitch:0.72, rate:0.9, name:'Burt (Deep, Smooth & Clear)', file:'Burt - deep, smooth and clear.mp3', accent:'en-US', gender:'male'},
     {id:'dav-movie-trailer', pitch:0.65, rate:0.85, name:'Dav (Movie Trailer Narrator)', file:'Dav - movie trailer narrator.mp3', accent:'en-US', gender:'male'},
@@ -74,7 +74,7 @@
   // offline voice, else a book-language device voice, else the first voice.
   function defaultVoice(list, bookLanguage) {
     const ordered = order(list, bookLanguage);
-    return (resolve('pack:kelvin-mwamburi', list) !== 'unavailable' ? ordered.find(v => v.id === 'pack:kelvin-mwamburi')?.id : null)
+    return (resolve('pack:owner', list) !== 'unavailable' ? ordered.find(v => v.id === 'pack:owner')?.id : null)
       || ordered.find(v => v.id === 'custom:always-forever')?.id
       || ordered.find(v => !v.id.startsWith('pack:'))?.id || ordered[0]?.id || '';
   }

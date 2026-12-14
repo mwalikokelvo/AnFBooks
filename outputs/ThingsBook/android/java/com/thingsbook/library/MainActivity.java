@@ -69,7 +69,7 @@ public class MainActivity extends Activity {
 
   @Override public void onCreate(Bundle state) {
     super.onCreate(state);current=new java.lang.ref.WeakReference<>(this);
-    // Screenshots and screen recording stay allowed: Kelvin needs them for visual bug reports (#108).
+    // Screenshots and screen recording stay allowed: the user needs them for visual bug reports (#108).
     // Remove interrupted staging files; new transfers contain only ciphertext.
     File[] old=getCacheDir().listFiles();
     if(old!=null)for(File f:old)if(f.getName().startsWith("thingsbook-"))f.delete();

@@ -1,4 +1,4 @@
-// Edge cases for the note-only highlight count (ea00031, Kelvin approved Dec 13, 2026), in real Chromium:
+// Edge cases for the note-only highlight count (ea00031, user approved Dec 13, 2026), in real Chromium:
 // a note that is only spaces is not a note, the count line follows the tag chip while only notes are left,
 // and the passage card comes back once a note-only highlight gets text. Skips without Playwright.
 // (Grok, Test Writer, Dec 14)
