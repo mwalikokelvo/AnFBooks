@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+## 1.18.4 — 2026-12-14
+
+- Read aloud: real Kevo pack voices. Selecting a pack voice (Cart, Grandpa, Dav, Burt and the rest) now synthesizes in that voice itself, derived from its shipped sample through the cloning engine, instead of a matched/pitch-shifted device voice. Requires the voice model already installed; without it, narration uses the device voice as a clearly labelled fallback. UNVERIFIED by user ears on device.
 - Read aloud: Kevo pack voices now read in their real voices when the local voice model is installed (private voice pack on Android, VoicePack folder on desktop) — each voice is derived from its shipped sample on first use, with no model download. Without the model, a pack voice uses a clearly labelled device-voice fallback ("install the voice model to hear the real pack voice") instead of presenting a pitch/rate-shifted device voice as the pack. Covered by `work/tests/real-pack-voices.cjs`. UNVERIFIED by user ears on device.
 
 ## 1.18.3 — 2026-12-14
