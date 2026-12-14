@@ -249,6 +249,13 @@ Preserve main’s allocation notes and dependencies. Older gate and check notes 
 
 The staged reader and its tests now implement the three items below on [Grok staging](https://github.com/mwalikokelvo/AnFBooks/compare/main...integration/grok-kevo). No feature PR or packaged proof verified. Split the existing changes into one feature family per PR; do not start these again from the queue.
 
+Split-review holds at [#129 head 3e3921d6](https://github.com/mwalikokelvo/AnFBooks/pull/129/commits/3e3921d619485b42d89c396f5bf90cb15e21422a):
+
+- **Earlier mentions:** use the existing reader navigation action and await it before reporting success. Render imported snippets as plain text. Click a real earlier result in a synthetic EPUB, exclude the later match, and prove dismiss leaves position intact. Label the current scope “earlier chapters” unless the same-chapter boundary is covered.
+- **Quote card:** show an actual preview and separate Save/Cancel; Cancel must create no file or change the highlight. Wrap or disclose the text limit, and do not report a saved file without confirmation. Verify the installed save path separately.
+- **Passage Note:** use a dismissible EPUB-only control, not the status line. Test one passage without notes and another with two distinct notes through real keyboard and touch interactions; dismissal must leave reading position and notes unchanged. Keep the controls out of read-aloud text.
+
+
 ### Earlier mentions without spoilers
 - Outcome: For selected names in an EPUB, show at most three matching passages before the saved location; a result opens the earlier passage only on tap.
 - Pass/fail: Synthetic EPUB has the same name before and after the reader: only earlier results appear and closing leaves position intact.
