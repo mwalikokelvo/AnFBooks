@@ -483,7 +483,7 @@ const ThingsReader = (() => {
     q('reader-content').replaceChildren(...staging.childNodes);q('reader-content').setAttribute('aria-busy','false');for(const url of previousUrls)URL.revokeObjectURL(url);current.urls=current.urls.filter(url=>!previousUrls.includes(url));if(!window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches)q('reader-content').animate?.([{opacity:.82},{opacity:1}],{duration:140,easing:'ease-out'});
     if(needsRecognition)await recognizePage(true);if(session!==current||requestEpoch!==epoch)return;
     const nodes=passages();current.paragraph=Math.max(0,Math.min(savedParagraph,nodes.length-1));
-    for (const mark of current.highlights) if (mark.location===current.location) markPassage(locateMark(nodes,mark),mark);
+    for (const mark of current.highlights) if (mark.location===current.location) markPassage(locateMark(nodes,mark),mark);renderPassageNoteControls(nodes);
     q('reader-content').scrollTop=savedScroll*Math.max(0,q('reader-content').scrollHeight-q('reader-content').clientHeight);current.loading=false;q('reader-ocr').disabled=!current.pdf;applyLayout(false);if(q('reader-layout').value==='concurrent'&&current.pdfTranscript)current.pdfTranscript.parentElement.scrollTop=savedScroll*Math.max(0,current.pdfTranscript.parentElement.scrollHeight-current.pdfTranscript.parentElement.clientHeight);const restoredOffset=savedScroll*Math.max(0,isPaged()?q('reader-content').scrollWidth-q('reader-content').clientWidth:q('reader-content').scrollHeight-q('reader-content').clientHeight);q('reader-content')[isPaged()?'scrollLeft':'scrollTop']=isPaged()?Math.round(restoredOffset/pageSpan())*pageSpan():restoredOffset;progress();renderNotes();if(q('reader-narration-details').open)renderCharacterVoices();updateScreen();scheduleSave();window.ThingsSanctuary?.locationChanged(current);
   }
   // A page with no text layer whose image is (almost) all one light colour is blank, not a scan.
@@ -1196,6 +1196,28 @@ const ThingsReader = (() => {
     ctx.fillText(title + ' — ' + author, 40, 340);
     return new Promise(resolve => {
       canvas.toBlob(blob => resolve(blob), 'image/png');
+    });
+  }
+
+  function renderPassageNoteControls(nodes) {
+    if (!session || !nodes) return;
+    nodes.forEach((node, idx) => {
+      const existing = node.querySelector?.('.passage-note-btn');
+      if (existing) existing.remove();
+      const notes = (session.highlights || []).filter(h => h.location === session.location && h.paragraph === idx && h.note);
+      if (!notes.length) return;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'passage-note-btn secondary';
+      btn.textContent = notes.length > 1 ? `Notes (${notes.length})` : 'Note';
+      btn.setAttribute('aria-label', 'Open note for this passage');
+      btn.onclick = (e) => {
+        e.stopPropagation();
+        const texts = notes.map((n, i) => `${i+1}. ${n.note}`).join('\n');
+        say(texts || 'No note text.');
+        // Keep position; no change to note or location
+      };
+      node.append?.(btn);
     });
   }
   return {init,open,close,stop,active:()=>!!session,isSpeaking:()=>playing&&!paused,context:()=>session,narrationState:()=>({playing,paused,sleepDeadline,sleepTotal}),inspectPdf:(data,signal,source)=>loadPdf(data,{signal,prompt:false,source}),volumeChanged,seekSeconds,togglePlayback:playPause,canSeek:()=>!!audio&&Number.isFinite(audio.duration),remember:scheduleSave,flush:async()=>{if(session){progress();await persist(session);}},relayout:applyLayout,annotationsChanged:()=>{renderNotes();scheduleSave();},seek:async(index)=>{const resume=playing&&!paused;stop();setPassage(Number(index));if(resume)await playPause();},jump:async(location,paragraph=0)=>{stop();await showLocation(location);setPassage(paragraph);revealPassage(passages()[session.paragraph]);},speakSelection:async(text)=>{if(!session||!text)return;stop();selectionNarration=String(text).slice(0,20000);playing=true;paused=false;q('narrator-play').textContent='Ⅱ Pause';await refreshVoices();setSleep();await speakCurrent();}};

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Reader: A small Note control appears on EPUB or text passages that already have a note attached; tapping it shows the note text without moving the reading position or changing the note. Covered by `work/tests/passage-note-control.cjs`. UNVERIFIED on a real device. (Grok, Builder)
+
 - Reader: Quote card from a highlight previews and saves a local PNG with the quote, title and author (deep green with gold accent). Covered by `work/tests/quote-card.cjs`. UNVERIFIED on a real device. (Grok, Builder)
 
 - Reader: Earlier mentions for a selected name in an EPUB or text book shows up to three matching passages before the current location only; tap a result to jump there. Covered by `work/tests/earlier-mentions.cjs`. UNVERIFIED on a real device. (Grok, Builder)
