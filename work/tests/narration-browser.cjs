@@ -133,7 +133,7 @@ async function main() {
   await page.evaluate(() => { window.ThingsBookDesktop = {customVoices: () => new Promise(() => {}), voices: () => new Promise(() => {}), stopSpeech() {}}; window.__spoken = []; });
   await page.click('#narrator-play');
   await until(page, () => window.__spoken.length >= 1, null, 15000);
-  assert.match(await page.evaluate(() => $('reader-message').textContent), /Reading aloud/);
+  assert.match(await page.evaluate(() => $('reader-message').textContent), /Reading (aloud|with the device voice matched to)/);
   report.push('a desktop voice list that never answers does not stall the click: reading still starts');
   await page.evaluate(() => ThingsReader.stop());
 

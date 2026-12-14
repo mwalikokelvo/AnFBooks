@@ -5,19 +5,19 @@
 // A pack choice is stored as "pack:<id>" and resolved to a device voice id each time narration starts.
 (function () {
   const PROFILES = [
-    {id:'kelvin-mwamburi', name:'Kevo (Gentle Bass)', file:'Kevo - gentle bass.mp3', accent:'en', gender:'male'},
-    {id:'nath-british-calm', name:'Nath (British & Calm)', file:'Nath - engaging, british and calm.mp3', accent:'en-GB', gender:'male'},
-    {id:'burt-deep-smooth', name:'Burt (Deep, Smooth & Clear)', file:'Burt - deep, smooth and clear.mp3', accent:'en-US', gender:'male'},
-    {id:'dav-movie-trailer', name:'Dav (Movie Trailer Narrator)', file:'Dav - movie trailer narrator.mp3', accent:'en-US', gender:'male'},
-    {id:'cart-rugged', name:'Cart (Rich, Smooth & Rugged)', file:'Cart - rich, smooth and rugged.mp3', accent:'en-US', gender:'male'},
-    {id:'bria-resonant', name:'Bria (Deep, Resonant & Comforting)', file:'Bria - deep, resonant and comforting.mp3', accent:'en-US', gender:'female'},
-    {id:'jean-audiobook', name:'Jean (Audiobook Narrator)', file:'Jean - audiobook narrator.mp3', accent:'en-US', gender:'female'},
-    {id:'aust-raspy', name:'Aust (Deep, Raspy & Authentic)', file:'Aust - deep, raspy and authentic.mp3', accent:'en-US', gender:'male'},
-    {id:'bra-gentle', name:'Bra (Gentle & Romantic)', file:'Bra - romantic & gentle.mp3', accent:'en-US', gender:'female'},
-    {id:'lil-velvety', name:'Lil (Velvety Actress)', file:'Lil - velvety actress.mp3', accent:'en-US', gender:'female'},
-    {id:'seraf-sensual', name:'Seraf (Melodic & Warm)', file:'Seraf - sensual temptress.mp3', accent:'en-US', gender:'female'},
-    {id:'husky-bold', name:'Husky (Engaging & Bold)', file:'Husky, engaging and bold.mp3', accent:'en-US', gender:'male'},
-    {id:'grandpa', name:'Grandpa (Wise & Gentle)', file:'grandpa.mp3', accent:'en-US', gender:'male'},
+    {id:'kelvin-mwamburi', pitch:0.85, rate:0.95, name:'Kevo (Gentle Bass)', file:'Kevo - gentle bass.mp3', accent:'en', gender:'male'},
+    {id:'nath-british-calm', pitch:0.95, rate:0.92, name:'Nath (British & Calm)', file:'Nath - engaging, british and calm.mp3', accent:'en-GB', gender:'male'},
+    {id:'burt-deep-smooth', pitch:0.72, rate:0.9, name:'Burt (Deep, Smooth & Clear)', file:'Burt - deep, smooth and clear.mp3', accent:'en-US', gender:'male'},
+    {id:'dav-movie-trailer', pitch:0.65, rate:0.85, name:'Dav (Movie Trailer Narrator)', file:'Dav - movie trailer narrator.mp3', accent:'en-US', gender:'male'},
+    {id:'cart-rugged', pitch:0.8, rate:0.94, name:'Cart (Rich, Smooth & Rugged)', file:'Cart - rich, smooth and rugged.mp3', accent:'en-US', gender:'male'},
+    {id:'bria-resonant', pitch:0.88, rate:0.94, name:'Bria (Deep, Resonant & Comforting)', file:'Bria - deep, resonant and comforting.mp3', accent:'en-US', gender:'female'},
+    {id:'jean-audiobook', pitch:1.0, rate:0.96, name:'Jean (Audiobook Narrator)', file:'Jean - audiobook narrator.mp3', accent:'en-US', gender:'female'},
+    {id:'aust-raspy', pitch:0.78, rate:0.92, name:'Aust (Deep, Raspy & Authentic)', file:'Aust - deep, raspy and authentic.mp3', accent:'en-US', gender:'male'},
+    {id:'bra-gentle', pitch:1.05, rate:0.9, name:'Bra (Gentle & Romantic)', file:'Bra - romantic & gentle.mp3', accent:'en-US', gender:'female'},
+    {id:'lil-velvety', pitch:1.12, rate:0.95, name:'Lil (Velvety Actress)', file:'Lil - velvety actress.mp3', accent:'en-US', gender:'female'},
+    {id:'seraf-sensual', pitch:1.08, rate:0.88, name:'Seraf (Melodic & Warm)', file:'Seraf - sensual temptress.mp3', accent:'en-US', gender:'female'},
+    {id:'husky-bold', pitch:0.82, rate:1.0, name:'Husky (Engaging & Bold)', file:'Husky, engaging and bold.mp3', accent:'en-US', gender:'male'},
+    {id:'grandpa', pitch:0.75, rate:0.82, name:'Grandpa (Wise & Gentle)', file:'grandpa.mp3', accent:'en-US', gender:'male'},
   ];
   // Same name lists AnF uses to tell female and male system voices apart.
   const FEMALE = /\b(female|woman|aria|jenny|michelle|sonia|libby|maisie|natasha|clara|emma|ava|ana|zira|hazel|susan|samantha|karen|moira|tessa|serena|victoria|fiona|kate|heera|neerja|zuri|imani)\b/i;
@@ -27,9 +27,13 @@
   const profile = id => PROFILES.find(p => 'pack:' + p.id === id) || null;
 
   // Picks the device voice for a pack voice: English only, natural/neural first, then accent, then gender.
+  // Profiles sharing accent+gender used to all resolve to the single best device voice, so switching
+  // pack voices changed nothing audible (user ears, Dec 14). Now equally-scored top candidates are
+  // dealt out by profile position, so different pack voices use different device voices where the
+  // device offers them; delivery() pitch/rate separates them where it offers only one.
   function resolve(id, options) {
     const wanted = profile(id); if (!wanted) return id;
-    let best = null, bestScore = -Infinity;
+    const scored = [];
     for (const option of options || []) {
       if (!SYSTEM.test(option.id)) continue;
       const lang = language(option); if (lang && !lang.startsWith('en')) continue;
@@ -38,10 +42,17 @@
       if (lang === wanted.accent.toLowerCase()) score += 3; else if (lang.startsWith(wanted.accent.slice(0, 2))) score += 1;
       if (wanted.gender === 'female') score += FEMALE.test(option.label) ? 4 : MALE.test(option.label) ? -4 : 0;
       if (wanted.gender === 'male') score += MALE.test(option.label) ? 4 : FEMALE.test(option.label) ? -4 : 0;
-      if (score > bestScore) { best = option; bestScore = score; }
+      scored.push({option, score});
     }
-    return best ? best.id : 'unavailable';
+    if (!scored.length) return 'unavailable';
+    const top = Math.max(...scored.map(x => x.score));
+    const best = scored.filter(x => x.score === top).map(x => x.option).sort((a,b)=>a.id.localeCompare(b.id));
+    const peers = PROFILES.filter(p => p.accent === wanted.accent && p.gender === wanted.gender);
+    return best[peers.indexOf(wanted) % best.length].id;
   }
+  // Per-profile delivery: pitch/rate multipliers applied to the device voice, so every
+  // pack voice sounds distinct even on a device with a single English voice.
+  function delivery(id) { const p = profile(id); return p ? {pitch:p.pitch, rate:p.rate, name:p.name} : {pitch:1, rate:1, name:null}; }
   // Pack entries for the Voice list, offered only when a device voice can read them.
   const options = list => (list || []).some(o => SYSTEM.test(o.id)) ? PROFILES.map(p => ({id:'pack:' + p.id, label:'Kevo pack: ' + p.name})) : [];
   const sampleUrl = id => { const p = profile(id); return p ? 'vendor/voice-pack/' + encodeURIComponent(p.file) : null; };
@@ -67,5 +78,5 @@
       || ordered.find(v => v.id === 'custom:always-forever')?.id
       || ordered.find(v => !v.id.startsWith('pack:'))?.id || ordered[0]?.id || '';
   }
-  window.ThingsVoicePack = Object.freeze({profiles:PROFILES, options, resolve, sampleUrl, order, defaultVoice, languageOf:language});
+  window.ThingsVoicePack = Object.freeze({profiles:PROFILES, options, resolve, delivery, sampleUrl, order, defaultVoice, languageOf:language});
 })();
