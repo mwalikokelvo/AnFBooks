@@ -162,9 +162,6 @@ are by tag; the app has no genre field.
 
 ## In flight
 
-- Grok (Gap Recovery) Dec 13 evening — putting the highlight count (5f264bf, `window.highlightCounts`) on screen:
-  a line on the library's Highlight of the day card, following the selected tag chip. Branch: `integration/grok-kevo`.
-
 - Screenshot-block removal — `MainActivity.java` sets `FLAG_SECURE`, blocking
   screenshots and screen recordings. Fix underway Dec 9
   (branch `kevo/allow-screenshots`; PR not yet open). Note: it takes effect only
@@ -172,6 +169,14 @@ are by tag; the app has no genre field.
 
 ## Done recently
 
+- Grok (Gap Recovery) Dec 13 evening — the highlight count (5f264bf) is now reachable on screen (4e19b4d). The library's
+  Highlight of the day card ends with the `highlightCounts` sentence ("You have 3 highlights across 2 books: Harbour (2), Hills (1)."):
+  library-wide with no tag chip selected, for the selected tag when one is tapped ("… in books tagged sea …"), and "No
+  highlights in books tagged X yet …" for a tag without any. One line in `render()` in `outputs/ThingsBook/app.js`; no new
+  markup or style (it uses the card's existing small muted text). Test: `work/tests/library-highlight-count-card-browser.cjs`
+  (Chromium; fails without the change). `node work/run-tests.cjs` (playwright 1.63.0 + Chromium): 160 passed, 0 failed,
+  25 skipped. No build or typecheck step exists for the web app; `node --check` on app.js passes. Stranded `grok/*` check:
+  no new `grok/*` branches since Dec 2 (AnF 104, AnFBooks 91, AnFSpanish 0). UNVERIFIED: see Needs attention, Gap Recovery Dec 13 evening.
 - Grok (Bug Fix) Dec 13 evening — footer links (Kelvin approved Dec 13): checked, already fixed, no app code changed.
   The library footer (`outputs/ThingsBook/index.html`) has four `target="_blank"` links: "Report a bug" and
   "Suggest a feature" (GitHub issue templates), "Email us" (`mailto:alwaysnforeverapps@gmail.com?subject=AnF%20Books%20feedback`)
@@ -349,6 +354,14 @@ are by tag; the app has no genre field.
 - All 23 audit families landed (PRs through #84, Dec 9).
 - v1.17.0 published Dec 7 — Android APK + Windows EXE.
 - Voice suite 99 passed / 0 failed.
+
+## Needs attention (Grok Gap Recovery, Dec 13 evening, 2026)
+
+- UNVERIFIED: the highlight count line on the Highlight of the day card (4e19b4d) was tried only in headless Chromium with TXT
+  books; not in the Electron, Android or Windows shells, and its look (dark themes, 390 px phone) was not checked by eye.
+- The count shows only while the card shows, i.e. when the library has at least one passage with text; a library whose only
+  highlights are note-only shows no card and so no count. Kelvin/Kevo to decide whether that needs a separate surface.
+- Still open: voice routing for `highlightCounts`, `pagesReadOnBook`, `searchNoteLines`, `readingMemory` (Proposed test task 1).
 
 ## Needs attention (Grok Test Writer, Dec 13 evening, 2026)
 
