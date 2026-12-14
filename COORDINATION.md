@@ -35,6 +35,10 @@ are by tag; the app has no genre field.
 
 
 ## Proposed
+- Test tasks proposed by Grok Test Writer (Dec 13 evening; nothing new merged to main since the Dec 13 PM run and Queued has no test work, so nothing was built here). For Kevo/the dot to queue:
+  1. Voice routing for the Dec 13 library answers: `window.pagesReadOnBook`, `searchNoteLines`, `readingMemory` (35366fc, c93130c, e8ee77f) and `highlightCounts` (5f264bf) are defined in `outputs/ThingsBook/app.js` but nothing in the repo calls them (checked by search Dec 13 evening); a test that a spoken question ("how many pages have I read of X", "find my note about Y", "how many highlights in Z") reaches each answer, once whoever owns voice routing wires them. Until then the answers only work from the console.
+  2. One untitled-book test across the voice answers: `pagesReadOnBook` and `searchNoteLines` speak "undefined" for a book with no title, `highlightCounts` says "Untitled" (Test Writer Dec 13 PM); pin "Untitled" everywhere after Kevo agrees, with the smallest fix.
+  3. Highlight of the day (f50dc0f) stability: a test that pins whether adding or deleting a highlight may change today's pick (Gap Recovery Dec 13 PM leaves it for Kelvin/Kevo to decide); and a saved-voice test where the book's saved voice is not installed on this device (1320db3 covers reopen with the voice present).
 - Quote card: turn a highlight into a simple image with the book title and author, saved on the device for sharing. UNVERIFIED: how the Android and Windows shells save or share a generated image. (Competitor Watch, Dec 11 AM)
 
 - (Gap Recovery, Dec 13) "Simple highlight count per book or tag" was built on `integration/grok-kevo` (5f264bf); see Done recently.
@@ -331,6 +335,11 @@ are by tag; the app has no genre field.
 - All 23 audit families landed (PRs through #84, Dec 9).
 - v1.17.0 published Dec 7 — Android APK + Windows EXE.
 - Voice suite 99 passed / 0 failed.
+
+## Needs attention (Grok Test Writer, Dec 13 evening, 2026)
+
+- Nothing built in AnFBooks this run: main has nothing new since the Dec 13 PM Test Writer run (main cc00db9 is already in staging) and Queued has no test work; the run's three-task cap went to AnF. Three concrete test tasks are under Proposed.
+- Found, not changed: `pagesReadOnBook`, `searchNoteLines`, `readingMemory` and `highlightCounts` are exported on `window` but no code in the repo calls them, so the Dec 13 voice answers cannot be reached by voice yet (Proposed item 1).
 
 ## Needs attention (Grok Bug Fix, Dec 13 evening, 2026)
 
