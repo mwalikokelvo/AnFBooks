@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Read aloud: Kevo pack voices now read in their real voices when the local voice model is installed (private voice pack on Android, VoicePack folder on desktop) — each voice is derived from its shipped sample on first use, with no model download. Without the model, a pack voice uses a clearly labelled device-voice fallback ("install the voice model to hear the real pack voice") instead of presenting a pitch/rate-shifted device voice as the pack. Covered by `work/tests/real-pack-voices.cjs`. UNVERIFIED by user ears on device.
+
 ## 1.18.3 — 2026-12-14
 
 - Read aloud: switching Kevo pack voices now changes the sound. Pack voices read with a matched device voice, and same-accent profiles all resolved to the one best device voice with identical delivery, so Cart/Grandpa/Dav/Burt sounded the same; equally-scored device voices are now dealt out per profile and each profile carries distinct pitch/rate (Android and browser pitch, rate everywhere). The status line names the matched profile honestly. Covered by `work/tests/kevo-voice-pack.cjs`. UNVERIFIED by user ears on device; robotic quality is the device engine — the free offline/personal voices remain the natural-sounding route.

@@ -3,14 +3,17 @@ import base64, contextlib, io, json, os, queue, sys, threading, wave
 from pathlib import Path
 # The embedded Python runtime uses an isolated ._pth file, not the script folder.
 sys.path.insert(0,str(Path(__file__).resolve().parent))
-from narration_text import prepare_text,load_voices
+from narration_text import prepare_text,load_voices,PACK_SAMPLES
 
 # Electron writes UTF-8 JSON; Windows pipes otherwise default to cp1252.
 sys.stdin.reconfigure(encoding='utf-8')
 sys.stdout.reconfigure(encoding='utf-8')
 
 ROOT=Path(sys.argv[1]).resolve()
-voices=load_voices(ROOT/'ready.json')
+# Shipped Kevo pack samples (second argument from the desktop shell); a pack voice's
+# state is derived from its sample on first use, then kept in memory for this worker.
+SAMPLES=Path(sys.argv[2]).resolve() if len(sys.argv)>2 and sys.argv[2] else None
+voices=load_voices(ROOT/'ready.json',SAMPLES)
 os.chdir(ROOT/'models')
 os.environ['HF_HUB_OFFLINE']='1'
 os.environ['TRANSFORMERS_OFFLINE']='1'
@@ -67,7 +70,9 @@ while True:
                     return not isinstance(value,str) or not value.lower().startswith(('https:','http:','hf:'))
                 if not local_only(config) or config.get('weights_path')!='model.safetensors' or config['flow_lm']['lookup_table']['tokenizer_path']!='tokenizer.json':raise ValueError('Only local model files are allowed')
                 model=TTSModel.load_model(config=ROOT/'models/config.yaml')
-            if voice not in states:states[voice]=model.get_state_for_audio_prompt(ROOT/'voices'/f'{voice}.safetensors')
+            if voice not in states:
+                prompt=(SAMPLES/PACK_SAMPLES[voice]) if voice in PACK_SAMPLES and SAMPLES else ROOT/'voices'/f'{voice}.safetensors'
+                states[voice]=model.get_state_for_audio_prompt(prompt)
             if mode=='warm':
                 output.write(json.dumps({'id':request['id'],'ready':True})+'\n');output.flush()
                 continue
