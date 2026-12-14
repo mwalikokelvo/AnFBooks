@@ -3,7 +3,17 @@
 # this script, so there is no install step: extract the archive anywhere
 # and run this file.
 set -e
-HERE="$(cd "$(dirname "$0")" && pwd)"
+# Resolve symlinks first, so a shortcut such as ~/.local/bin/anf-books finds the
+# Electron next to the real script rather than next to the symlink.
+SELF="$0"
+while [ -L "$SELF" ]; do
+  LINK="$(readlink "$SELF")"
+  case "$LINK" in
+    /*) SELF="$LINK" ;;
+    *) SELF="$(dirname "$SELF")/$LINK" ;;
+  esac
+done
+HERE="$(cd "$(dirname "$SELF")" && pwd)"
 # Chromium's SUID sandbox helper only works owned by root with mode 4755,
 # which a tarball extracted by a normal user cannot provide; without it
 # Electron aborts before opening. Fall back to --no-sandbox only then

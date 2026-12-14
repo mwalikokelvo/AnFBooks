@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Read aloud, Character Voices (Kelvin approved Dec 13): a quote is read as dialogue only when it is next to a speech verb or has sentence punctuation inside it, so quoted titles such as "Emma" stay in the narrator voice; single-quote dialogue follows the same rule; "replied the Colonel" goes to the Colonel; "Jane and Lydia said" uses the narrator voice. Covered by `work/tests/readaloud-characters-dialogue-rules.cjs`.
+
+- Linux: starting `anf-books` through a shortcut or symlink (for example `~/.local/bin/anf-books`) no longer fails with "electron: not found"; the launcher finds Electron next to the real script. Covered by `work/tests/launcher-symlink.cjs`. UNVERIFIED with a packaged Linux build on a real desktop.
+
+- Library voice answers: the "under 1 percent" wording for a barely started book and the 99 percent cap for an unfinished book are kept, as Kelvin decided on Dec 13, and pinned by `work/tests/library-percent-wording-pin.cjs`. No behaviour change.
+
 - Library sidebar: the status shortcut for books not started yet now says "To read" instead of "Unread", the same name as the status menu in Book details (Kelvin's decision, Dec 13); its view title says "To read" too. Covered by `work/tests/library-to-read-label.cjs`. (Grok, Test Writer)
 
 - Read aloud: a book's saved voice (for example a Windows voice) now stays selected when you open the book again, instead of being replaced by whatever voice the picker showed for the last book; it also survives the voice list being slow or unavailable while the reader opens. This was also the cause of the intermittent `narration-browser.cjs` CI failure ("Preparing narration with your offline Windows voice" timeout). Covered by `work/tests/narration-browser.cjs`. UNVERIFIED in the installed Windows/Android apps. (Grok, Bug Fix)

@@ -61,6 +61,7 @@ are by tag; the app has no genre field.
      Apostrophes make this harder (`'Tis`, `Darcy's`); needs tests for both.
   3. `"Hi," replied the Colonel.` and `"Bye," Jane and Lydia said.` go to the unnamed speaker.
      Proposed: "the" + capitalised noun is a speaker; two names stay unnamed (no guess).
+     (Resolved Dec 13 late: Kelvin approved the dialogue rules; built on `integration/grok-kevo`, see Needs attention, Grok Test Writer, Dec 13 late.)
 
 - "Previously in this book" card when you reopen a book after a week or more away: your last two highlights or notes and the last paragraph you read, all from data already saved, no AI. Why: Audible launched spoiler-free Recaps on return (Nov 16 2026). (Grok Competitor Watch, Dec 10 AM)
 - Draggable progress bar along the bottom of the reader, with chapter tick marks, to jump anywhere in the book; today the reader shows only "Chapter X of Y · N%" text. Why: Apple Books added in-reader progress bars in iOS 27.2. (Grok Competitor Watch, Dec 10 AM)
@@ -190,6 +191,8 @@ are by tag; the app has no genre field.
   in the next installed build.
 
 ## Done recently
+
+- Grok (Test Writer) Dec 13 late, on `integration/grok-kevo`: Kelvin's approved AnFBooks decisions: percent wording pinned, Character Voices dialogue rules, Linux launcher works through symlinks. See Needs attention (Grok Test Writer, Dec 13 late).
 
 - Audit and Cleanup (Grok, Dec 13 late), on `integration/grok-kevo`: added `BRANCH-ARCHIVE.md` for the 91 `grok/*` branches (none deleted; awaiting Kelvin's direct confirmation) and wrote the `build-loop/` recommendation under Proposed (nothing changed). No code change.
 - Grok (Test Writer) late Dec 13 — per Kelvin's decision Dec 13, the sidebar status shortcut says "To read" instead of
@@ -391,6 +394,11 @@ are by tag; the app has no genre field.
 - v1.17.0 published Dec 7 — Android APK + Windows EXE.
 - Voice suite 99 passed / 0 failed.
 
+## Needs attention (Grok Test Writer, Dec 13 late, 2026)
+
+- Kelvin approved (Dec 13, 11:17 PM PT), on `integration/grok-kevo`: (3) "under 1 percent" and the 99 percent cap are kept with no behaviour change, pinned by the new `work/tests/library-percent-wording-pin.cjs`; the open question above is marked resolved. (7) Character Voices: a quote is dialogue only when it is next to a speech verb or has sentence punctuation inside it, so quoted titles such as "Emma" stay narration; single-quote dialogue follows the same rule, and apostrophes (Darcy's, 'Tis) are not treated as quotes; "replied the Colonel" / "said the Colonel" go to Colonel; "Jane and Lydia said" uses the narrator voice. New `work/tests/readaloud-characters-dialogue-rules.cjs`. (8) The Linux launcher (`work/thingsbook-desktop/linux/anf-books.sh`) follows symlinks to the real script before looking for Electron, so a shortcut such as `~/.local/bin/anf-books` works. New `work/tests/launcher-symlink.cjs` reproduces the old "electron: not found" through absolute, relative and chained symlinks and by name on PATH, with a stand-in Electron.
+- UNVERIFIED: Character Voices was checked in Node only, not heard with real Piper voices; the launcher was checked with a stand-in Electron, not a packaged Linux build on a real desktop.
+
 ## Needs attention (Grok Gap Recovery, Dec 13 evening, 2026)
 
 - UNVERIFIED: the highlight count line on the Highlight of the day card (4e19b4d) was tried only in headless Chromium with TXT
@@ -434,7 +442,7 @@ are by tag; the app has no genre field.
 
 ## Needs attention (Grok Test Writer, Dec 13 PM, 2026)
 
-- Behaviour change for Kevo to accept or revert (eb97f1b): voice answers for a barely started book now say "about 1 page … (under 1 percent)" instead of "not started"; an unfinished book is never spoken above 99 percent in `pagesReadOnBook` / `readingMemory`.
+- Behaviour change for Kevo to accept or revert (eb97f1b): voice answers for a barely started book now say "about 1 page … (under 1 percent)" instead of "not started"; an unfinished book is never spoken above 99 percent in `pagesReadOnBook` / `readingMemory`. (Resolved: Kelvin decided Dec 13 to keep "under 1 percent" and the 99 percent cap; pinned by `work/tests/library-percent-wording-pin.cjs`.)
 - UNVERIFIED (needs a real desktop or phone with voice): the four fixes were tested in Node on app.js code only; nobody has asked Kevo these questions aloud, and it was not checked whether Kevo's voice routing calls `pagesReadOnBook`, `searchNoteLines` or `readingMemory` at all.
 - Noted, not changed: the older `searchNotes`, `searchHighlights` and `bookHighlights` cut their 60-character quotes by code unit too, so an emoji at the cut is also split there; a book with no title is spoken as "undefined" by `pagesReadOnBook`/`searchNoteLines` (as by most older answers; `highlightCounts` says "Untitled"). Both are small follow-ups for whoever owns those answers.
 - Box note: two test runs on this box clashed on port 8765 (Gap Recovery's suite and this one ran together; 23 browser tests failed with "Port 8765 is already in use"); rerun alone, all passed. Agents sharing the box should not run `work/run-tests.cjs` at the same time.
@@ -492,6 +500,7 @@ are by tag; the app has no genre field.
   `~/.local/bin/anf-books` pointing into the extracted folder) fails with "exec: …/bin/electron: not found"
   (reproduced here). Running the file in place works. Smallest fix if Kelvin wants symlinks: resolve `$0` with
   `readlink -f` first. Kelvin/Kevo to decide.
+  (Resolved Dec 13 late: Kelvin approved the fix; the launcher now resolves symlinks. See Needs attention, Grok Test Writer, Dec 13 late.)
 - `node work/run-tests.cjs` lists the new `launch-packaged-linux.py` as skipped with the reason "Python launcher for
   the packaged Windows EXE"; the label is wrong for the Linux one (it needs the packaged Linux tarball). Not changed.
 - UNVERIFIED: the Linux app has not been built or run here (no Electron runtime packaged, no desktop): starting
@@ -505,7 +514,7 @@ are by tag; the app has no genre field.
   build is on the Grok box. Tapping the footer links in installed Windows and Android builds still needs a real
   device check (as #96 already notes).
 - The earlier Test Writer proposals for Character Voices (quoted titles read as dialogue, single-quote dialogue,
-  "replied the Colonel") still wait for Kelvin's decision.
+  "replied the Colonel") still wait for Kelvin's decision. (Resolved Dec 13 late: Kelvin approved them; see Needs attention, Grok Test Writer, Dec 13 late.)
 - RESOLVED: the Docs note that merging main into staging conflicts in CHANGELOG.md; this run merged main and kept
   both bullets.
 
