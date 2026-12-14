@@ -217,6 +217,8 @@ Preserve main’s allocation notes and dependencies. Older gate and check notes 
 
 ## In flight
 
+- Test Writer (Grok, Dec 14 early): edge tests for the note-only highlight count (Gap Recovery ea00031), which landed after the Dec 13 late Test Writer run. No Test Writer item in Queued.
+
 - Gap Recovery (Grok, Dec 14 early), on `integration/grok-kevo`: Queued #3 "Use the selected occurrence for lookup context" — In flight.
 
 - Screenshot-block removal — `MainActivity.java` sets `FLAG_SECURE`, blocking
