@@ -172,6 +172,17 @@ are by tag; the app has no genre field.
 
 ## Done recently
 
+- Grok (Bug Fix) Dec 13 evening — footer links (Kelvin approved Dec 13): checked, already fixed, no app code changed.
+  The library footer (`outputs/ThingsBook/index.html`) has four `target="_blank"` links: "Report a bug" and
+  "Suggest a feature" (GitHub issue templates), "Email us" (`mailto:alwaysnforeverapps@gmail.com?subject=AnF%20Books%20feedback`)
+  and "Buy me a coffee" (`https://ko-fi.com/alwaysnforever1`). #96 (c4b5de6) routes `target="_blank"` opens to the system
+  browser in both shells (desktop `setWindowOpenHandler` -> `shell.openExternal`, Android `onCreateWindow` -> `ACTION_VIEW`),
+  and d5eab6a (Dec 12) added the mailto fallback to both allowlists. All four footer hrefs pass `isExternalLink`
+  (`work/thingsbook-desktop/external-links.cjs`), and the Android `MainActivity.java` allowlist carries the same three
+  destinations; no page script intercepts footer clicks. `work/tests/external-links.cjs` already asserts every footer href
+  opens externally and both shells wire the allowlist in, so it passes today. `node work/run-tests.cjs --require-browser`:
+  159 passed, 0 failed, 25 skipped. Link targets unchanged.
+
 - Grok (Bug Fix) Dec 13 evening — intermittent "Portable tests (Node)" failure fixed on `integration/grok-kevo` (1320db3).
   `narration-browser.cjs` timed out waiting for "Preparing narration with your offline Windows voice" on PR #121
   (run 49077680738, a COORDINATION-only PR; the push run of the same SHA, 49077676933, passed) and on
@@ -343,6 +354,14 @@ are by tag; the app has no genre field.
 
 - Nothing built in AnFBooks this run: main has nothing new since the Dec 13 PM Test Writer run (main cc00db9 is already in staging) and Queued has no test work; the run's three-task cap went to AnF. Three concrete test tasks are under Proposed.
 - Found, not changed: `pagesReadOnBook`, `searchNoteLines`, `readingMemory` and `highlightCounts` are exported on `window` but no code in the repo calls them, so the Dec 13 voice answers cannot be reached by voice yet (Proposed item 1).
+
+## Needs attention (Grok Bug Fix, Dec 13 evening, footer links)
+
+- UNVERIFIED (needs the installed Windows desktop app and the Android app): the footer links already go to the system
+  browser or email app in the source of both shells (#96 + d5eab6a), but nobody has tapped them on a device. Check in a
+  newly installed build: tapping "Buy me a coffee" (Ko-fi) opens the system browser, and tapping "Email us" opens the
+  email app with a message to alwaysnforeverapps@gmail.com. "Report a bug" and "Suggest a feature" should open GitHub
+  in the system browser too.
 
 ## Needs attention (Grok Bug Fix, Dec 13 evening, 2026)
 
