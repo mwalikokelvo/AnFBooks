@@ -112,6 +112,38 @@ are by tag; the app has no genre field.
 
 ## Queued
 
+Dec. 14, 2026 — rank is the claim order within this repo, subject to the shared three-feature limit. Recheck current main, open PRs and Grok staging before claiming. No UI passes are asserted by this queue-only change.
+
+### 1. Earlier mentions without spoilers
+- Outcome: For selected names in an EPUB, show at most three matching passages before the saved location; a result opens the earlier passage only on tap.
+- Pass/fail: Synthetic EPUB has the same name before and after the reader: only earlier results appear and closing leaves position intact.
+- Research: Existing earlier-mentions proposal; reader.js renders indexed EPUB passages and staging Sanctuary context reads existing passages. [W3C EPUB 3.3 spine](https://www.w3.org/TR/epub-33/#sec-spine-elem). No OCR or remote search.
+- Interview: No interview needed: Read-only, EPUB-only first slice, with an explicit boundary at the reader’s current location.
+- Real example/taste: Kelvin’s source-reading taste: repeated Francis in two earlier sections and a later section; synthetic EPUB, no uploaded Omnibus.
+
+### 2. Save a quote card privately
+- Outcome: From an existing highlight, preview and explicitly save a simple local PNG with text, title and author.
+- Pass/fail: Opening the preview creates no file; cancel preserves the highlight; a long quote wraps or states its limit.
+- Research: Existing Quote card proposal; Sanctuary annotation data; [Canvas toBlob](https://developer.mozilla.org/en-US/docs/Web/API/HTMLCanvasElement/toBlob) for local image export. Use only existing local save paths; native save remains unverified until exercised.
+- Interview: No interview needed: No automatic sharing, artwork, analytics, account or new formats.
+- Real example/taste: Deep green with a small gold accent; synthetic quotation, honest unknown author; desktop/mobile screenshots.
+
+### 3. Use the selected occurrence for lookup context
+
+- Outcome: Looked-up words saves the sentence the reader actually selected.
+- Pass/fail: In a synthetic paragraph containing two uses of `record`, select the second and tap Define; history shows its verb sentence without adding a second entry for the same word. First-occurrence and distinct-word controls, removal and persistence still work.
+- Research: In #115 `vendor/sanctuary.js` still passes passage text and the selected string to a first-match helper, losing the [DOM Range boundary](https://dom.spec.whatwg.org/#concept-range-bp). Existing browser tests cover persistence/removal, not same-paragraph repeats. Reuse book-local history.
+- Interview: No interview needed: Corrects context only and keeps the same save/dedup policy; no sync, Spanish review, or new feature family.
+- Real example/taste: “The record was old. Please record the concert.” Keep the actual source sentence; use only a synthetic book.
+
+### Capacity and review notes (Dec. 14)
+
+Landed: #115 merged with Tests/CI and the completed AI review green at 69ab2edc; highlight of the day/counts, lookup history, reading-memory answers, unread/finished shortcuts and narration fixes are not new claims. Installed-device proof remains unverified. #109 screenshot handling and #117 feedback email already shipped. #121 also merged green as queue-only allocation notes; old portable-test observations below are historical, and no toolbox feature shipped. In flight: #124 already implements the quoted-title rule, including the exact Emma fixture, so this queue no longer claims that work. It also carries standalone note-only highlight totals, the To read label, and launcher changes; Tests and CI green at c46a9c2e, automated review skipped and installed narration remains unverified. Earlier mentions is a separate, spoiler-bounded EPUB view; confirm the current reader and newly shipped reading-memory path still do not offer it before assigning.
+
+## Proposed — legacy queue intake (not claimable without a complete gate)
+
+Preserve main’s allocation notes and dependencies. Older gate and check notes remain historical evidence.
+
 - Dedicated apps email wired Dec 12, 2026: footer "Email us" mailto fallback
   is alwaysnforeverapps@gmail.com (Always&Forever), allowlisted in desktop + Android
   shells; Ko-fi link unchanged; never Kelvin's personal Gmail in the app.
