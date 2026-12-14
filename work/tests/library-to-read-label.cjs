@@ -1,4 +1,4 @@
-// Kelvin's decision (Dec 13 2026): the sidebar status shortcut says "To read", the same name
+// The user's decision (Dec 13 2026): the sidebar status shortcut says "To read", the same name
 // the book's status menu in Book details uses, not "Unread". The view title and heading of that
 // status view use the same name. Node only.
 'use strict';

@@ -1,6 +1,6 @@
 // Highlight of the day in real Chromium: the library home shows no card with no highlights; after a passage is
 // highlighted it shows the passage, the book and author, and "Open this page" opens the reader on that passage.
-// A note-only highlight shows no passage, only the highlight count (Kelvin, Dec 13, 2026). Skips without Playwright.
+// A note-only highlight shows no passage, only the highlight count (user, Dec 13, 2026). Skips without Playwright.
 'use strict';
 let chromium; try { ({chromium} = require('playwright')); } catch { try { ({chromium} = require('playwright-core')); } catch { console.log('SKIP: Playwright is not installed.'); process.exit(0); } }
 const fs = require('node:fs'), os = require('node:os'), path = require('node:path');
@@ -32,7 +32,7 @@ async function main() {
   assert.equal((await card(page)).hidden, true, 'no card while the book has no highlights');
 
   await page.evaluate(id => updateBook(id, {highlights:[{id:'n1', location:0, paragraph:0, text:'', note:'only a note', created:1}]}).then(render), id);
-  // Kelvin, Dec 13, 2026: a note-only highlight shows no passage, but the highlight count shows on its own in the card's spot.
+  // User, Dec 13, 2026: a note-only highlight shows no passage, but the highlight count shows on its own in the card's spot.
   const noteOnly = await page.evaluate(() => { const c = $('highlight-of-day'); return {hidden: c.hidden, children: c.children.length, count: c.querySelector('.highlight-count')?.textContent, passage: !!c.querySelector('blockquote')}; });
   assert.deepEqual(noteOnly, {hidden: false, children: 1, count: 'You have 1 highlight across 1 book: Harbour (1).', passage: false}, 'a note-only highlight shows the count alone, no passage');
   report.push('no card in an empty library or for a book without highlights; a note-only highlight shows the count alone');
