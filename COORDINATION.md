@@ -143,30 +143,30 @@ are by tag; the app has no genre field.
 
 Dec. 14, 2026 — rank is the claim order within this repo, subject to the shared three-feature limit. Recheck current main, open PRs and Grok staging before claiming. No UI passes are asserted by this queue-only change.
 
-### 1. Earlier mentions without spoilers
-- Outcome: For selected names in an EPUB, show at most three matching passages before the saved location; a result opens the earlier passage only on tap.
-- Pass/fail: Synthetic EPUB has the same name before and after the reader: only earlier results appear and closing leaves position intact.
-- Research: Existing earlier-mentions proposal; reader.js renders indexed EPUB passages and staging Sanctuary context reads existing passages. [W3C EPUB 3.3 spine](https://www.w3.org/TR/epub-33/#sec-spine-elem). No OCR or remote search.
-- Interview: No interview needed: Read-only, EPUB-only first slice, with an explicit boundary at the reader’s current location.
-- Real example/taste: the user's source-reading taste: repeated Francis in two earlier sections and a later section; synthetic EPUB, no uploaded Omnibus.
+### 1. Preserve edited titles and authors on a first metadata re-scan
+- Outcome: The first re-scan of an older import fills missing title or author without replacing nonblank entries already in the library.
+- Pass/fail: A synthetic old import with a manually entered title and blank author keeps its title and fills the author if found; a manually entered author is also retained. Bulk and per-book paths agree.
+- Research: #124 added re-scan and its shared metadata helper; #127 recorded the missing-baseline case. EPUB [package metadata](https://www.w3.org/TR/epub-33/#sec-package-metadata) is source data, not permission to overwrite the reader’s entries.
+- Interview: No interview needed: retain existing text; no approval UI or data migration.
+- Real example/taste: Use an invented “My annotated edition” title. No actual library or books are needed.
 
-### 2. Save a quote card privately
-- Outcome: From an existing highlight, preview and explicitly save a simple local PNG with text, title and author.
-- Pass/fail: Opening the preview creates no file; cancel preserves the highlight; a long quote wraps or states its limit.
-- Research: Existing Quote card proposal; Sanctuary annotation data; [Canvas toBlob](https://developer.mozilla.org/en-US/docs/Web/API/HTMLCanvasElement/toBlob) for local image export. Use only existing local save paths; native save remains unverified until exercised.
-- Interview: No interview needed: No automatic sharing, artwork, analytics, account or new formats.
-- Real example/taste: Deep green with a small gold accent; synthetic quotation, honest unknown author; desktop/mobile screenshots.
+### 2. Show the word count of selected EPUB text
+- Outcome: In the existing text-selection tools, show the number of words selected, not an estimate for the whole book.
+- Pass/fail: Select “Un libro, dos páginas.” in a synthetic EPUB and see four words; clearing the selection removes the count and does not change the saved reading position.
+- Research: Toolbox typography/word-count proposal and the reader's existing text selection. [Intl.Segmenter](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Intl/Segmenter) distinguishes words from punctuation; keep any runtime fallback clearly bounded.
+- Interview: No interview needed: read-only EPUB selection, no new export or dependency.
+- Real example/taste: A quiet “4 words” label in the existing tools, with desktop and narrow/mobile proof.
 
-### 3. Open a note from its existing EPUB passage marker
-- Outcome: When a note is already attached to the current EPUB passage, show a small “Note” control that opens the saved text in the reader.
-- Pass/fail: A synthetic two-passage EPUB shows the control only on the passage with a note; keyboard and touch can open and dismiss it without moving the saved position or changing the note. Two notes in one passage remain distinguishable.
-- Research: Existing Dec. 10 in-page note proposal; the reader uses saved passage locations and the Sanctuary already lists notes. Follow the [W3C disclosure pattern](https://www.w3.org/WAI/ARIA/apg/patterns/disclosure/), reuse book-local records, and confirm no equivalent exists before claiming. No PDF overlays or new indexing.
-- Interview: No interview needed: Read-only, reversible presentation of existing EPUB notes; no new note model, edits or sharing.
-- Real example/taste: An original two-paragraph EPUB about Francis; a private “Check the date” note shows on the right passage only. A calm, unobtrusive control with desktop and narrow/mobile screenshots.
+### 3. Copy one highlight as a draft study card
+- Outcome: An explicit action on an existing highlight copies plain text with a blank question line, the highlight as the answer, and its book title.
+- Pass/fail: One copy writes just the selected highlight and title; a failed copy reports failure; opening or dismissing the menu does not touch the clipboard or other highlights.
+- Research: The existing manual flashcard proposal and local highlight records; separate from the staged image quote card. Reuse supported native copy behavior or [the browser clipboard API](https://developer.mozilla.org/en-US/docs/Web/API/Clipboard/writeText) on an explicit action. Check clipboard availability in the installed shells.
+- Interview: No interview needed: user-initiated copy only, no automatic sharing, decks, storage or AI.
+- Real example/taste: Original “The lamp stayed lit” highlight; keep source visible, no made-up question. Desktop/mobile screenshot proof for the control and label real native clipboard proof UNVERIFIED until exercised.
 
 ### Capacity and review notes (Dec. 14)
 
-Landed: #115 merged with Tests/CI and the completed AI review green at 69ab2edc; highlight of the day/counts, lookup history, reading-memory answers, unread/finished shortcuts and narration fixes are not new claims. Installed-device proof remains unverified. #109 screenshot handling and #117 feedback email already shipped. #121 also merged green as queue-only allocation notes; old portable-test observations below are historical, and no toolbox feature shipped. In flight: #124 already implements the quoted-title rule, including the exact Emma fixture, so this queue no longer claims that work. It also carries standalone note-only highlight totals, the To read label, and launcher changes; Tests and CI green at c46a9c2e, automated review skipped and installed narration remains unverified. Earlier mentions is a separate, spoiler-bounded EPUB view; confirm the current reader and newly shipped reading-memory path still do not offer it before assigning.
+Landed: #115 merged with Tests/CI and the completed AI review green at 69ab2edc; highlight of the day/counts, lookup history, reading-memory answers, unread/finished shortcuts and narration fixes are not new claims. Installed-device proof remains unverified. #109 screenshot handling and #117 feedback email already shipped. #121 also merged green as queue-only allocation notes; old portable-test observations below are historical, and no toolbox feature shipped. In flight: #124 already implements the quoted-title rule, including the exact Emma fixture, so this queue no longer claims that work. It also carries standalone note-only highlight totals, the To read label, and launcher changes; Tests and CI green at c46a9c2e, automated review skipped and installed narration remains unverified. Earlier mentions is a separate, spoiler-bounded EPUB view and now has a staged implementation; see In flight.
 
 Landed since the prior queue PR: #124 merged the selected-occurrence lookup fix (including the browser test), the quoted-title narration rule, highlight-count improvements, and the metadata re-scan work. No separate claims for those. On a first bulk metadata re-scan, pre-existing hand edits to titles or authors can be replaced because older imports lack a baseline. Keep a synthetic manually edited book fixture for review; preserve existing nonblank values unless the reader explicitly opts in to replacing them. Installed-media and real voice proof remain unverified.
 
@@ -246,6 +246,29 @@ Preserve main’s allocation notes and dependencies. Older gate and check notes 
   ship only Books slice, no bloat.
 
 ## In flight
+
+The staged reader and its tests now implement the three items below on [Grok staging](https://github.com/mwalikokelvo/AnFBooks/compare/main...integration/grok-kevo). No feature PR or packaged proof verified. Split the existing changes into one feature family per PR; do not start these again from the queue.
+
+### Earlier mentions without spoilers
+- Outcome: For selected names in an EPUB, show at most three matching passages before the saved location; a result opens the earlier passage only on tap.
+- Pass/fail: Synthetic EPUB has the same name before and after the reader: only earlier results appear and closing leaves position intact.
+- Research: Existing earlier-mentions proposal; reader.js renders indexed EPUB passages and staging Sanctuary context reads existing passages. [W3C EPUB 3.3 spine](https://www.w3.org/TR/epub-33/#sec-spine-elem). No OCR or remote search.
+- Interview: No interview needed: Read-only, EPUB-only first slice, with an explicit boundary at the reader’s current location.
+- Real example/taste: the user's source-reading taste: repeated Francis in two earlier sections and a later section; synthetic EPUB, no uploaded Omnibus.
+
+### Save a quote card privately
+- Outcome: From an existing highlight, preview and explicitly save a simple local PNG with text, title and author.
+- Pass/fail: Opening the preview creates no file; cancel preserves the highlight; a long quote wraps or states its limit.
+- Research: Existing Quote card proposal; Sanctuary annotation data; [Canvas toBlob](https://developer.mozilla.org/en-US/docs/Web/API/HTMLCanvasElement/toBlob) for local image export. Use only existing local save paths; native save remains unverified until exercised.
+- Interview: No interview needed: No automatic sharing, artwork, analytics, account or new formats.
+- Real example/taste: Deep green with a small gold accent; synthetic quotation, honest unknown author; desktop/mobile screenshots.
+
+### Open a note from its existing EPUB passage marker
+- Outcome: When a note is already attached to the current EPUB passage, show a small “Note” control that opens the saved text in the reader.
+- Pass/fail: A synthetic two-passage EPUB shows the control only on the passage with a note; keyboard and touch can open and dismiss it without moving the saved position or changing the note. Two notes in one passage remain distinguishable.
+- Research: Existing Dec. 10 in-page note proposal; the reader uses saved passage locations and the Sanctuary already lists notes. Follow the [W3C disclosure pattern](https://www.w3.org/WAI/ARIA/apg/patterns/disclosure/), reuse book-local records, and confirm no equivalent exists before claiming. No PDF overlays or new indexing.
+- Interview: No interview needed: Read-only, reversible presentation of existing EPUB notes; no new note model, edits or sharing.
+- Real example/taste: An original two-paragraph EPUB about Francis; a private “Check the date” note shows on the right passage only. A calm, unobtrusive control with desktop and narrow/mobile screenshots.
 
 - Screenshot-block removal — `MainActivity.java` sets `FLAG_SECURE`, blocking
   screenshots and screen recordings. Fix underway Dec 9
