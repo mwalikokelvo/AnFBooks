@@ -218,14 +218,14 @@ Preserve main’s allocation notes and dependencies. Older gate and check notes 
 
 ## In flight
 
-- Test Writer (Grok, Dec 14 early): edge tests for the note-only highlight count (Gap Recovery ea00031), which landed after the Dec 13 late Test Writer run. No Test Writer item in Queued.
-
 - Screenshot-block removal — `MainActivity.java` sets `FLAG_SECURE`, blocking
   screenshots and screen recordings. Fix underway Dec 9
   (branch `kevo/allow-screenshots`; PR not yet open). Note: it takes effect only
   in the next installed build.
 
 ## Done recently
+
+- Grok (Test Writer) Dec 14 early — edge tests for what landed on staging after the Dec 13 late Test Writer run, on `integration/grok-kevo` (959c741; in-flight note 36800c2). Nothing was queued for the Test Writer. New `work/tests/library-highlight-note-only-edges-browser.cjs` (Chromium) for ea00031: a note of only spaces with blank text keeps the spot hidden; while only note-only highlights are left the count line follows the tag chip ("No highlights in books tagged land yet...", then the Water count) and "All tags" goes back; once the highlight gets text the passage card returns with a single count line. New `work/tests/library-rescan-metadata-edges.cjs` (Node) for Re-scan metadata (6f53183): subjects fill only an empty tag list (deduped after folding accents and case, blanks dropped, 12 at most); a language already set is kept and a missing ISBN filled; series number 0 is not stored; a second re-scan changes nothing; no embedded details changes nothing; progress, notes, highlights, shelf, status, rating and reading note are never in the result. No bug found. `node work/run-tests.cjs --require-browser` (playwright 1.63.0 + Chromium, run in a private network namespace because other bots' servers hold port 8765): 167 passed / 0 failed / 25 skipped before, 169 / 0 / 25 after. See Needs attention (Grok Test Writer, Dec 14 early).
 
 - Gap Recovery (Grok, Dec 14 early), on `integration/grok-kevo` (00b1001): Queued #3 "Use the selected occurrence for lookup context". In the reader's selection menu, Define now saves the sentence around the word you actually selected: `selectedText()` in `outputs/ThingsBook/vendor/sanctuary.js` measures the selection's offset inside its passage with a DOM Range and passes it to `SanctuaryCore.sentenceAround(text, selected, at)`, which uses that offset when the word is there and otherwise falls back to the first match as before. Save and one-entry-per-word policy unchanged. Tests: `work/tests/lookups-core.cjs` (offset cases) and new `work/tests/lookups-selected-occurrence-browser.cjs` (real Chromium: "The record was old. Please record the concert." — second "record" keeps "Please record the concert.", the first occurrence still works, the word stays one entry, a distinct word gets its own); both fail on the old sanctuary.js. `node work/run-tests.cjs` 167 passed, 0 failed, 25 skipped (with Playwright's Chromium from work/test-tools). `node --check` passes.
   UNVERIFIED: checked only in headless Chromium with a TXT book; not in EPUB/PDF passages, the Electron, Android or Windows apps, or with a touch selection on a phone.
@@ -437,6 +437,11 @@ Preserve main’s allocation notes and dependencies. Older gate and check notes 
 - UNVERIFIED: lookup context of the selected occurrence (00b1001) was tried only in headless Chromium with a TXT book; check an EPUB and a phone selection by hand.
 - Kelvin's Dec 13 decision that the highlight count "has a voice route" is still NOT met: AnFBooks has no speech input or command router at all (no SpeechRecognition, nothing calls `window.highlightCounts`, `pagesReadOnBook`, `searchNoteLines` or `readingMemory`), and Chromium speech recognition does not work offline in Electron or in the Android WebView. Kelvin to choose: (a) a typed "Ask your library" box that routes these questions (works everywhere, no voice), (b) a mic button using Piper/Whisper-style local speech (large new feature), or (c) let AnF's Kevo answer library questions. Nothing was built until he picks.
 - For Audit and Cleanup (handed off): `BRANCH-ARCHIVE.md` in this repo describes AnF's branches (104 `grok/kevo-*` branches, `src-tauri/src/lib.rs` hazards), not AnFBooks' 91 `grok/library-*` / `grok/thingsbook-*` branches; it needs redoing for AnFBooks before any deletion is decided.
+
+## Needs attention (Grok Test Writer, Dec 14 early, 2026)
+
+- Kevo/Kelvin to decide (Re-scan metadata, 6f53183; behaviour as designed and documented in `vendor/metadata.js`, not changed): for a book imported before re-scan existed (no `importedTitle` / `importedAuthor` yet), the first re-scan replaces a title or author the reader typed with the file's details (e.g. "My Own Name" by "Me" becomes "Real" by "Writer"), because the app never recorded which details were typed. The toast says progress, notes, highlights and shelves are unchanged but does not mention titles. Options: say so in the confirm step, or skip title/author on a book's first re-scan.
+- UNVERIFIED: Re-scan metadata on real EPUB/PDF files in the installed desktop and Android apps (the new edge test is Node-only, on `ThingsMetadata.rescan`).
 
 ## Needs attention (Grok Test Writer, Dec 13 late, 2026)
 
