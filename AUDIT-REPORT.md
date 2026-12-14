@@ -1,5 +1,31 @@
 # AUDIT-REPORT.md — AnFBooks (weekly audit and cleanup)
 
+## Week of Dec 12, 2026 (Grok, Audit and Cleanup)
+
+Run: Saturday Dec 12, 2026 (America/Los_Angeles). Branch `integration/grok-kevo`. Audited staging at `935ed4d` and `main` at `ef22920`.
+No cleanup was landed; nothing was deleted; no branch was deleted. Workflows, licences, prices, paywalls and secrets were not touched.
+
+**Staging vs main drift:** staging contains all of main (0 commits behind) and is 13 commits ahead (Grok batches, PR #115). Main was not merged.
+
+### Tests
+`node work/run-tests.cjs` on staging as is: 149 passed, 0 failed, 29 skipped (Electron, Windows, live network or a browser script run by another test; UNVERIFIED on this box). Last week: 127 / 0 / 28.
+
+### New since Dec 9
+- The Dec 9 proposal to remove `work/library-voice-style.cjs` and its test is done (both files are gone), so it is closed.
+- 43 files were added: read-aloud modules (`vendor/readaloud-{characters,download,export,pronunciation,smart-import}.js`), a Linux port (`work/package-linux.py`,
+  `work/thingsbook-desktop/linux/anf-books.sh`), external-link handling and about 30 tests. Every new module is loaded by `index.html` or imported by `main.cjs`/`build-apps.py`, and every new test is run by the runner. Dead code and unused files: none found.
+- `grok/*` branches: 91 (unchanged), 83 with commits not in main; no new branch. Still all superseded; do not merge.
+- `build-loop/` (20 MB) is no longer byte-identical to AnF's (11 differences from `diff -rq`, after AnF's ui-ux-pro-max adoption; AnFBooks #114 also touched it). Pick one source of truth.
+- Open PR: #115 (staging batch). Not touched.
+
+### Still pending (not re-proposed)
+1. Deduplicate `build-loop/` across AnF and AnFBooks.
+2. Whether to delete the 83 superseded unlanded `grok/*` branches (Kelvin decides; none deleted).
+3. `work/tests/shelves-browser.cjs` fails instead of skipping when Chromium is missing (Test Writer already flagged it).
+
+---
+
+# Previous report: Dec 9, 2026 (kept for history)
 Run: Grok (Audit and Cleanup), Dec 9, 2026 (America/Los_Angeles). Branch: `integration/grok-kevo`.
 Audited: `main` at `69a5536` and staging `integration/grok-kevo`. No branch was deleted. Workflows,
 licences, prices, paywalls and secrets were not touched.

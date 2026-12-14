@@ -13,8 +13,11 @@
   const clean = (v, n) => String(v == null ? '' : v).replace(/\s+/g, ' ').trim().slice(0, n || 300);
   const langName = code => ({ en: 'English', es: 'Spanish', fr: 'French', de: 'German', it: 'Italian', pt: 'Portuguese', sw: 'Swahili', la: 'Latin', eng: 'English', spa: 'Spanish', fre: 'French', ger: 'German' }[String(code || '').toLowerCase()] || clean(code, 20));
 
+  // The catalog UI's own guidance is already plain; show it as written.
+  const OWN_MESSAGES = ['Enter a title or author.', 'Finish the current save first.', 'Another save started; please try the download again.'];
   function plainError(error) {
     const text = String((error && error.message) || error || '');
+    if (OWN_MESSAGES.includes(text)) return text;
     if (/abort|cancel/i.test(text)) return 'Request cancelled. Your library was not changed.';
     if (/429|rate|too many/i.test(text)) return 'This catalog is busy right now. Wait a minute and try again.';
     if (/offline|network|fetch|connection|timed out|timeout|unavailable|502|503/i.test(text)) return 'Could not reach this catalog. Check your connection and try again.';

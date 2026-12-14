@@ -2,7 +2,26 @@
 
 ## Unreleased
 
+- Read aloud: a book's saved voice (for example a Windows voice) now stays selected when you open the book again, instead of being replaced by whatever voice the picker showed for the last book; it also survives the voice list being slow or unavailable while the reader opens. This was also the cause of the intermittent `narration-browser.cjs` CI failure ("Preparing narration with your offline Windows voice" timeout). Covered by `work/tests/narration-browser.cjs`. UNVERIFIED in the installed Windows/Android apps. (Grok, Bug Fix)
+
+- Library voice answers: "how many pages have I read in …" no longer says "not started" for a book you have started (a few pages into a long book), and never says 100 percent for an unfinished one; "remind me what I was reading" no longer says 100 percent (or more) for a book still in progress, and its latest-note quote never cuts an emoji in half; "search my notes for …" cuts a long note line around the match, so the matched words are still spoken. Covered by `work/tests/library-voice-answers-dec13-edges.cjs` and `work/tests/library-highlight-counts-edges.cjs`. (Grok, Test Writer)
+
+- `window.readingMemory()` answers "remind me what I was reading": fuller recall of the last in-progress book (progress, pages if known, latest note). Read-only. Covered by `work/tests/library-reading-memory.cjs`.
+
+
+- `window.searchNoteLines(query)` answers "search my notes for spice": up to three matching note lines from reading notes across the library. Read-only. Covered by `work/tests/library-search-notes.cjs`.
+
+- `window.pagesReadOnBook(query)` answers "how many pages have I read in Dune?": pages read from the real `book.pages` and `progress.percent`, or that the page count is missing. Read-only. Covered by `work/tests/library-pages-read.cjs`.
+
+- `window.highlightCounts(tag)` answers "how many highlights have I made?" and "how many highlights in my fantasy books?": the total number of highlights, library-wide or for one tag, and the books with the most (up to three, then "and N more"), from the real `book.highlights[]` store. A highlight counts when it has passage text or a note, as in `bookHighlights`; the tag matches as in `readingStatsByTag`. Read-only, no AI.
+
+- Free book catalogs: when a download is refused because a book is still being saved, the message now says "Finish the current save first." (or "Another save started; please try the download again.") instead of a generic "Something went wrong with this catalog". Covered by `work/tests/legal-catalogs-edges.cjs`, which also pins the catalog proxy's redirect, error and size rules with no live network. (Grok, Test Writer)
+
 - Prompt Pyramid forever gate (`PROMPTING.md`, wired into `AGENTS.md`, `COORDINATION.md`, and the PR template): every task/PR states outcome and pass/fail first — Kelvin's ears decide read-aloud voice via A/B variants — with research evidence, interview when unclear, and real examples; massive/ALL-CAPS briefs are not substitutes.
+
+- Unread and Finished shortcuts in the library sidebar, beside All books and Currently reading: one tap shows only the books with that reading status (combines with tags and search), and on phones they stay in the top bar with the other views rather than in Library tools. Covered by `work/tests/library-status-shortcuts-browser.cjs`. UNVERIFIED on the installed Android and Windows/Linux desktop apps (checked in headless Chromium at 1280 and 390 px wide). (Grok, Gap Recovery)
+
+- Imported genre tags keep non-Latin scripts: a book whose embedded genre is «Фантастика», «推理小説» or «हिन्दी साहित्य» now gets that tag instead of none (only a–z and 0–9 survived before); accents still fold (ficción → ficcion). Citations no longer double the full stop after an author ending in an initial ("Tolkien, J. R. R.. (1937)" → "Tolkien, J. R. R. (1937)") in APA, MLA and Chicago. Covered by `work/tests/import-citation-107-108.cjs`. (Grok, Test Writer)
 
 ## 1.18.2 — 2026-12-12
 

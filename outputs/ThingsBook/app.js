@@ -6,6 +6,7 @@ const DB_NAME = 'thingsbook-encrypted-v1', DB_VERSION = 4;
 const MAX_FILE = 100 * 1024 * 1024, MAX_PDF = 500 * 1024 * 1024;
 const isPdfFile = async file => { try { return new TextDecoder().decode(new Uint8Array(await file.slice(0,1024).arrayBuffer())).includes('%PDF-'); } catch { return false; } };
 const encoder = new TextEncoder(), decoder = new TextDecoder();
+const STATUS_VIEWS = {reading:{name:'Currently reading',group:'One chapter at a time',empty:'Open a book to begin your next chapter.'},unread:{name:'Unread',group:'Waiting on your shelf',empty:'Every book here has been opened. Add a new one to read.'},finished:{name:'Finished',group:'Read and remembered',empty:'Books you finish will gather here.'}};
 let db, config, key, books = [], shelves = [], filter = 'all', tagFilter = '', view = 'shelf',libraryPage=0,libraryQuery='';
 let pendingBackup = null, activeBook = null, readerUrl = null, busy = false, idleTimer;
 let metadataQueue = Promise.resolve(), pendingLock = null;
@@ -477,6 +478,59 @@ function progressOnBook(query) {
   return pct ? `You are ${pct} percent through ${book.title}${spokenBy(book)}.` : `You have not started ${book.title}${spokenBy(book)} yet.`;
 }
 window.progressOnBook = progressOnBook;
+
+// "How many pages have I read in Dune?" in one sentence. Uses the real book.pages and progress.percent. From Grok.
+function pagesReadOnBook(query) {
+  if (!String(query || '').trim()) return 'Say the title or author of a book.';
+  const book = booksMatching(query)[0];
+  if (!book) return `I found no book matching "${String(query).trim()}" in your library.`;
+  const pages = Number(book.pages) || 0;
+  const pct = Math.min(100, Math.max(0, book.progress?.percent || 0));
+  if (!pages) return `I do not know the page count for ${book.title}${spokenBy(book)}, so I cannot say how many pages you have read.`;
+  const read = pct > 0 ? Math.max(1, Math.round(pages * pct / 100)) : 0;
+  if (book.status === 'finished' || pct >= 100) return `You have read all ${plural(pages, 'page')} of ${book.title}${spokenBy(book)}.`;
+  return read ? `You have read about ${plural(read, 'page')} of ${book.title}${spokenBy(book)} (${unfinishedPercent(book) || 'under 1'} percent).` : `You have not started ${book.title}${spokenBy(book)} yet (0 of ${plural(pages, 'page')}).`;
+}
+window.pagesReadOnBook = pagesReadOnBook;
+
+// "Search my notes for spice" in one sentence: matching note lines across the library, up to three snippets. From Grok.
+function searchNoteLines(query) {
+  const q = String(query || '').toLowerCase().trim();
+  if (!q) return 'Say a word or phrase to search your reading notes.';
+  const hits = [];
+  for (const book of books) {
+    const lines = (book.notes || '').split('\n').map(l => l.trim()).filter(Boolean);
+    for (const line of lines) {
+      const at = line.toLowerCase().indexOf(q);
+      if (at >= 0) {
+        // A long line is cut around the match, so the matched words are still spoken.
+        const from = at + q.length <= 77 ? 0 : Math.max(0, Math.min(at - 20, line.length - 76));
+        const snippet = line.length <= 80 ? line : from ? `…${line.slice(from, from + 76)}${from + 76 < line.length ? '…' : ''}` : line.slice(0, 77) + '…';
+        hits.push({title: book.title, author: book.author, snippet});
+        if (hits.length >= 3) break;
+      }
+    }
+    if (hits.length >= 3) break;
+  }
+  if (!hits.length) return `I found no notes matching "${q}" in your library.`;
+  const list = hits.map(h => `"${h.snippet}" in ${h.title}${spokenBy(h)}`).join('; ');
+  return `I found notes matching "${q}": ${list}.`;
+}
+window.searchNoteLines = searchNoteLines;
+
+// "Remind me what I was reading" with more detail: title, progress, pages if known, last note. From Grok.
+function readingMemory() {
+  const book = lastBookInProgress();
+  if (!book) return 'You have no books in progress.';
+  const pct = unfinishedPercent(book);
+  const pages = Number(book.pages) || 0;
+  const pagesNote = pages ? ` (${Math.round(pages * pct / 100)} of ${pages} pages)` : '';
+  const notes = (book.notes || '').split('\n').map(l => l.trim()).filter(Boolean);
+  const last = Array.from(notes[notes.length - 1] || ''); // by character, so an emoji is never cut in half
+  const note = notes.length ? ` Latest note: "${last.slice(0, 60).join('')}${last.length > 60 ? '…' : ''}".` : '';
+  return `You were reading ${book.title}${spokenBy(book)}, ${pct} percent read${pagesNote}.${note}`;
+}
+window.readingMemory = readingMemory;
 
 // "Search my library for Herbert" in one sentence, up to three books by title, author or series. From Grok.
 function searchLibrary(query) {
@@ -2836,6 +2890,49 @@ function bookHighlights(query) {
 }
 window.bookHighlights = bookHighlights;
 
+// "How many highlights have I made?" / "how many highlights in my fantasy
+// books?" — highlight counts for reading stats, library-wide or for one tag:
+// the total and the books with the most highlights (up to three, then
+// "and N more"). Reads the real highlights store (book.highlights[]) and
+// counts a highlight the way bookHighlights lists one: it needs passage
+// text or a note. The tag matches as in readingStatsByTag (case-insensitive,
+// exact). Distinct from bookHighlights, which reads one book's passages,
+// and from readingStatsByTag, which has no highlight count. Read-only.
+function highlightCounts(tag) {
+  if (!books.length) return 'Your library is empty.';
+  const n = String(tag || '').toLowerCase().trim();
+  const pool = n ? books.filter(b => (b.tags || []).some(t => String(t).toLowerCase() === n)) : books;
+  if (n && !pool.length) return `No books tagged ${n}.`;
+  const where = n ? ` in books tagged ${n}` : '';
+  const counted = pool
+    .map(book => ({book, count: (book.highlights || []).filter(h => h && (String(h.text || '').trim() || String(h.note || '').trim())).length}))
+    .filter(x => x.count)
+    .sort((a, b) => b.count - a.count || String(a.book.title || '').localeCompare(String(b.book.title || '')));
+  if (!counted.length) return `No highlights${where} yet. Open a book and highlight a passage to save one.`;
+  const total = counted.reduce((sum, x) => sum + x.count, 0);
+  const list = counted.slice(0, 3).map(x => `${x.book.title || 'Untitled'} (${x.count})`).join(', ');
+  return `You have ${plural(total, 'highlight')}${where} across ${plural(counted.length, 'book')}: ${list}${counted.length > 3 ? `; and ${counted.length - 3} more` : ''}.`;
+}
+window.highlightCounts = highlightCounts;
+
+// Highlight of the day: the library home shows one of your own saved
+// passages, a different one each day and the same one all day, so old
+// highlights come back to mind (Proposed, Competitor Watch Dec 11 PM).
+// Picks from passages with text in the real highlights store
+// (book.highlights[]), in a stable order (book id, then highlight id,
+// location, paragraph), stepping one per local calendar day. Returns
+// {book, highlight} or null when there is nothing to show. Read-only, no AI.
+function highlightOfTheDay(list, date = new Date()) {
+  const pool = [];
+  for (const book of list || []) for (const h of (book && book.highlights) || []) if (h && String(h.text || '').trim()) pool.push({book, highlight: h});
+  if (!pool.length) return null;
+  const key = x => [x.book.id, x.highlight.id, x.highlight.location, x.highlight.paragraph].map(v => String(v ?? '')).join('\u0000');
+  pool.sort((a, b) => { const ka = key(a), kb = key(b); return ka < kb ? -1 : ka > kb ? 1 : 0; });
+  const day = Math.floor(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / 86400000);
+  return pool[((day % pool.length) + pool.length) % pool.length];
+}
+window.highlightOfTheDay = highlightOfTheDay;
+
 // List books on a named shelf. From Grok.
 function booksOnShelf(shelfName) {
   const q = String(shelfName || '').trim();
@@ -3045,25 +3142,27 @@ function renderTagRow(tags) {
 function render() {
   clearTimeout(searchTimer);searchTimer=null;libraryNeedsRender=false;
   const query = $('search').value.trim().toLowerCase();const tags = tagCounts(); if (tagFilter && !tags.some(t => t.key === tagFilter)) tagFilter = ''; const tagName = tags.find(t => t.key === tagFilter)?.name || ''; const signature=filter+'|'+tagFilter+'|'+query;if(signature!==libraryQuery){libraryPage=0;libraryQuery=signature;}
-  const found = books.filter(b => (filter === 'all' || (filter === 'reading' ? b.status === 'reading' : b.shelfId === filter)) && (!tagFilter || (b.tags || []).some(t => String(t).trim().toLowerCase() === tagFilter)) && `${b.title} ${b.author} ${b.filename} ${b.notes || ''} ${b.format} ${b.series||''} ${(b.tags||[]).join(' ')}`.toLowerCase().includes(query));
+  const found = books.filter(b => (filter === 'all' || (STATUS_VIEWS[filter] ? b.status === filter : b.shelfId === filter)) && (!tagFilter || (b.tags || []).some(t => String(t).trim().toLowerCase() === tagFilter)) && `${b.title} ${b.author} ${b.filename} ${b.notes || ''} ${b.format} ${b.series||''} ${(b.tags||[]).join(' ')}`.toLowerCase().includes(query));
   const sortBy = $('sort').value, sortKeys = libraryShuffle(sortBy, found); found.sort((a,b) => compareBooks(sortBy, a, b, sortKeys) || (b.added || 0) - (a.added || 0));
   libraryPage=Math.max(0,Math.min(libraryPage,Math.ceil(found.length/60)-1));const visibleBooks=found.slice(libraryPage*60,(libraryPage+1)*60);window.ThingsSanctuary?.pages(found.length,libraryPage,next=>{libraryPage=next;render();});
   $('nav-count').textContent = books.length; $('total-books').textContent = books.length; $('total-shelves').textContent = shelves.length; $('total-reading').textContent = books.filter(b => b.status === 'reading').length; $('total-storage').textContent = size(books.reduce((n,b) => n + b.size + 16,0));
   const resume = lastBookInProgress(); const resumeHost = $('continue-reading'); resumeHost.replaceChildren(); resumeHost.hidden = !resume;
   if (resume) { const text = el('div'); text.append(el('strong','',resume.title),el('p','',`${Math.round(resume.progress?.percent || 0)}% read${readingLeft(resume)} · your next chapter is waiting`)); const button = el('button','primary','Continue reading →'); button.onclick = () => readBook(resume.id); resumeHost.append(text,button); }
-  const current = shelves.find(s => s.id === filter); $('location').textContent = current?.name || (filter === 'reading' ? 'Currently reading' : 'All books'); $('library-heading').textContent = current?.name || (filter === 'reading' ? 'Currently reading' : 'Your bookshelf'); $('result-count').textContent = books.length ? `${found.length} ${found.length === 1 ? 'book' : 'books'}${tagName ? ` tagged ${tagName}` : ''} · a little world of your own` : 'A collection that grows with you';
+  const daily = highlightOfTheDay(books), dailyHost = $('highlight-of-day'); dailyHost.replaceChildren(); dailyHost.hidden = !daily;
+  if (daily) { const passage = String(daily.highlight.text).trim(), open = el('button','secondary','Open this page →'); open.onclick = async () => { await readBook(daily.book.id); if (Number.isFinite(daily.highlight.location)) await ThingsReader.jump(daily.highlight.location, daily.highlight.paragraph || 0); }; dailyHost.append(el('p','eyebrow','HIGHLIGHT OF THE DAY'), el('blockquote','', passage.length > 280 ? passage.slice(0, 280).trimEnd() + '…' : passage), el('p','', `${daily.book.title || 'Untitled'}${daily.book.author ? ' · ' + daily.book.author : ''}`), open, el('p','highlight-count', highlightCounts(tagFilter))); }
+  const current = shelves.find(s => s.id === filter), statusView = STATUS_VIEWS[filter]; $('location').textContent = current?.name || statusView?.name || 'All books'; $('library-heading').textContent = current?.name || statusView?.name || 'Your bookshelf'; $('result-count').textContent = books.length ? `${found.length} ${found.length === 1 ? 'book' : 'books'}${tagName ? ` tagged ${tagName}` : ''} · a little world of your own` : 'A collection that grows with you';
   renderTagRow(tags);
-  $('all-books').classList.toggle('active',filter === 'all'); $('reading-filter').classList.toggle('active',filter === 'reading');
+  $('all-books').classList.toggle('active',filter === 'all'); for (const status of Object.keys(STATUS_VIEWS)) $(`${status}-filter`).classList.toggle('active',filter === status);
   $('shelf-nav').replaceChildren(); for (const shelf of shelves) { const btn = el('button',`nav-item ${filter === shelf.id ? 'active' : ''}`); btn.append(el('span','','▱'),document.createTextNode(shelf.name),el('b','',String(books.filter(b => b.shelfId === shelf.id).length))); btn.onclick = () => { filter = shelf.id; render(); }; $('shelf-nav').append(btn); }
-  $('shelves').replaceChildren(); const groups = filter === 'reading' ? [{id:'reading',name:'One chapter at a time'}] : shelves.filter(s => !current || s.id === current.id);
-  const ordered=[];for(let offset=0;offset<found.length;offset+=60){const page=found.slice(offset,offset+60);ordered.push(...(filter==='reading'?page:groups.flatMap(shelf=>page.filter(book=>book.shelfId===shelf.id))));}window.ThingsSanctuary?.selectionChanged(ordered.map(book=>book.id),signature+'|'+$('sort').value+'|'+view);
+  $('shelves').replaceChildren(); const groups = statusView ? [{id:filter,name:statusView.group}] : shelves.filter(s => !current || s.id === current.id);
+  const ordered=[];for(let offset=0;offset<found.length;offset+=60){const page=found.slice(offset,offset+60);ordered.push(...(statusView?page:groups.flatMap(shelf=>page.filter(book=>book.shelfId===shelf.id))));}window.ThingsSanctuary?.selectionChanged(ordered.map(book=>book.id),signature+'|'+$('sort').value+'|'+view);
   let shown = 0;
   for (const shelf of groups) {
-    const items = filter === 'reading' ? visibleBooks : visibleBooks.filter(b => b.shelfId === shelf.id);
+    const items = statusView ? visibleBooks : visibleBooks.filter(b => b.shelfId === shelf.id);
     if ((query||found.length) && !items.length) continue;
     const wrap = el('section','shelf-group'), heading = el('div','shelf-heading'); heading.append(el('strong','',shelf.name),el('span','',`${items.length} ${items.length === 1 ? 'book' : 'books'}`)); wrap.append(heading);
     const row = el('div',view === 'shelf' ? 'shelf-row' : 'grid-row'); items.forEach((book,i) => row.append(bookButton(book,i,view === 'grid')));
-    if (!items.length) row.append(el('p','shelf-empty',filter === 'reading' ? 'Open a book to begin your next chapter.' : 'Your next favorite belongs here. Add your first book.'));
+    if (!items.length) row.append(el('p','shelf-empty',statusView ? statusView.empty : 'Your next favorite belongs here. Add your first book.'));
     wrap.append(row); if (view === 'shelf') wrap.append(el('div','shelf-floor')); $('shelves').append(wrap); shown++;
   }
   if (!shown) $('shelves').append(el('p','no-results','No books match your search.'));window.ThingsSanctuary?.render();
@@ -3149,7 +3248,7 @@ async function upload(event) {
           catch {fallbackCount++;}
         }
         if(format==='PDF'&&window.ThingsImport){$('save-book').textContent=`Reading PDF details ${count} of ${files.length}…`;embedded=await window.ThingsImport.pdf(null,{source:{size:file.size,read:async(begin,end)=>new Uint8Array(await file.slice(begin,end).arrayBuffer())}});if(embedded.warnings.length)fallbackCount++;}
-        const meta = {id:crypto.randomUUID(),title:files.length === 1 && details.title ? details.title : embedded.title || window.SanctuaryCore?.title(file.name)||file.name.replace(/\.[^.]+$/,'').replace(/[_-]/g,' '),author:details.author || embedded.author || 'Unknown author',rating:details.rating,color:files.length > 1 ? palette[(books.length + count) % palette.length] : details.color,shelfId:details.shelfId,format,size:data ? data.byteLength : file.size,filename:storedName,...(sourceFormat?{sourceFormat,sourceFilename:file.name}:{}),...(fingerprint?{fingerprint}:{}),added:Date.now(),status:'unread',notes:'',series:embedded.series||'',seriesNumber:embedded.seriesNumber||'',year:embedded.year||null,language:embedded.language||'',publisher:embedded.publisher||'',isbn:embedded.isbn||'',tags:[...new Set((embedded.subjects||[]).map(v=>String(v).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'')).filter(Boolean))].slice(0,12),cover:embedded.cover||null,pages:embedded.pages||null};
+        const meta = {id:crypto.randomUUID(),title:files.length === 1 && details.title ? details.title : embedded.title || window.SanctuaryCore?.title(file.name)||file.name.replace(/\.[^.]+$/,'').replace(/[_-]/g,' '),author:details.author || embedded.author || 'Unknown author',rating:details.rating,color:files.length > 1 ? palette[(books.length + count) % palette.length] : details.color,shelfId:details.shelfId,format,size:data ? data.byteLength : file.size,filename:storedName,...(sourceFormat?{sourceFormat,sourceFilename:file.name}:{}),...(fingerprint?{fingerprint}:{}),added:Date.now(),status:'unread',notes:'',series:embedded.series||'',seriesNumber:embedded.seriesNumber||'',year:embedded.year||null,language:embedded.language||'',publisher:embedded.publisher||'',isbn:embedded.isbn||'',tags:[...new Set((embedded.subjects||[]).map(v=>String(v).normalize('NFD').replace(/[\u0300-\u036f]/g,'').normalize('NFC').toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu,'-').replace(/^-+|-+$/g,'')).filter(Boolean))].slice(0,12),cover:embedded.cover||null,pages:embedded.pages||null};
         // Download-site names such as "Title (Author)Publisher Year" become a clean title and author.
         if(window.ThingsMetadata&&!(files.length===1&&details.title)){const tidy=ThingsMetadata.tidy({title:meta.title,author:meta.author});meta.title=tidy.title;meta.author=details.author||tidy.author;meta.detailsTidied=1;}
         if(!shelves.some(s=>s.id===meta.shelfId)){if(!shelves.length)await saveShelves([{id:crypto.randomUUID(),name:'Imported Books'}]);meta.shelfId=shelves[0].id;}
@@ -3355,7 +3454,7 @@ async function init() {
   $('backup-export').onclick = () => { if ($('backup-ack').checked) backup(); };
   $('recovery-download').onclick = downloadRecovery;
   $('backup-dialog').addEventListener('close',() => { if (!$('backup-dialog').open) { $('backup-recovery').value = ''; $('backup-ack').checked = false; $('recovery-details').open = false; } });
-  $('all-books').onclick = () => { filter = 'all'; render(); }; $('reading-filter').onclick = () => { filter = 'reading'; render(); };
+  $('all-books').onclick = () => { filter = 'all'; render(); }; for (const status of Object.keys(STATUS_VIEWS)) $(`${status}-filter`).onclick = () => { filter = status; render(); };
   $('search').oninput = scheduleLibrarySearch;
   $('search').addEventListener('keydown', e => { if (e.key === 'Escape' && $('search').value) { e.preventDefault(); $('search').value = ''; scheduleLibrarySearch(); } });
   new MutationObserver(()=>{if(!key){libraryNeedsRender=false;return;}if(libraryNeedsRender&&!$('reader-dialog').open)render();}).observe($('reader-dialog'),{attributes:true,attributeFilter:['open']}); $('sort').onchange = render;

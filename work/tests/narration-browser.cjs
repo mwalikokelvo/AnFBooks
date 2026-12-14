@@ -213,10 +213,15 @@ async function main() {
   await page.evaluate(() => { window.ThingsBookDesktop = {customVoices: () => Promise.resolve([]), voices: () => Promise.reject(new Error('voice list failed')), stopSpeech() {}}; });
   await open(epub);
   await until(page, () => $('narrator-voice').value === 'piper:en_US-lessac-medium', null, 15000);
-  // The saved voice lives in the session, and progress() rewrites it from the
-  // select while the reader opens — so set it here, after the reader settles,
-  // instead of relying on the book record alone.
-  await page.evaluate(() => { ThingsReader.context().progress.voice = 'windows:win-voice-1'; ThingsReader.context().progress.voiceChosen = true; });
+  // The book record alone carries the saved voice: opening the reader keeps it, even
+  // though the failed list shows only the free voice, and a save after the reader
+  // settles (a scroll) must not swap it for the free voice either. Before the fix the
+  // open (and any late scroll save) wrote the select's free voice over it, so the click
+  // read with the free voice; CI hit this intermittently (AnFBooks PR #121, run 49077680738).
+  assert.equal(await page.evaluate(() => ThingsReader.context().progress.voice), 'windows:win-voice-1', 'opening the reader keeps the saved Windows voice while the list is unavailable');
+  await page.evaluate(() => $('reader-content').dispatchEvent(new Event('scroll')));
+  await new Promise(r => setTimeout(r, 200));
+  assert.equal(await page.evaluate(() => ThingsReader.context().progress.voice), 'windows:win-voice-1', 'a late save does not replace the saved Windows voice with the free voice');
   await page.evaluate(() => { window.ThingsBookDesktop = {customVoices: () => Promise.resolve([]), voices: () => new Promise(resolve => setTimeout(() => resolve([{id:'win-voice-1', name:'Slow Windows Voice'}]), 1000)), synthesize: () => new Promise(() => {}), stopSpeech() {}}; });
   await page.click('#narrator-play');
   await until(page, () => /Preparing narration with your offline Windows voice/.test($('reader-message').textContent), null, 15000);
@@ -225,6 +230,19 @@ async function main() {
   await page.evaluate(() => closeReader());
   await until(page, ([id]) => books.find(b => b.id === id)?.progress?.voice === 'windows:win-voice-1', [epub], 5000);
   report.push('a slow desktop voice list still reaches the saved Windows voice when the free voice is already known');
+
+  // Reopening a book keeps its saved Windows voice when the list does have it, even
+  // though the voice picker still shows another voice from the last reading.
+  await page.evaluate(([id]) => updateBook(id, book => ({progress: {...book.progress, voice: 'windows:win-voice-1', voiceChosen: true}})), [epub]);
+  await page.evaluate(() => { window.ThingsBookDesktop = {customVoices: () => Promise.resolve([]), voices: () => Promise.resolve([{id:'win-voice-1', name:'Windows One'}, {id:'win-voice-2', name:'Windows Two'}]), stopSpeech() {}}; });
+  await page.evaluate(() => { const select = $('narrator-voice'); const other = document.createElement('option'); other.value = 'piper:en_US-lessac-medium'; select.append(other); select.value = other.value; });
+  await open(epub);
+  await until(page, () => [...$('narrator-voice').options].some(o => o.value === 'windows:win-voice-2'), null, 15000);
+  assert.equal(await page.evaluate(() => $('narrator-voice').value), 'windows:win-voice-1', 'reopening a book selects its saved Windows voice');
+  assert.equal(await page.evaluate(() => ThingsReader.context().progress.voice), 'windows:win-voice-1', 'reopening a book keeps its saved Windows voice in the session');
+  await page.evaluate(() => { delete window.ThingsBookDesktop; });
+  await page.evaluate(() => closeReader());
+  report.push('reopening a book keeps its saved Windows voice instead of the voice the picker showed last');
 
   // The free offline voice (Piper) reads through the pipeline: sentences are grouped
   // into chunks, the next chunks are prepared ahead into the disk cache, and the
