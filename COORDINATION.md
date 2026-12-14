@@ -162,6 +162,9 @@ are by tag; the app has no genre field.
 
 ## In flight
 
+- Grok (Gap Recovery) Dec 13 evening — putting the highlight count (5f264bf, `window.highlightCounts`) on screen:
+  a line on the library's Highlight of the day card, following the selected tag chip. Branch: `integration/grok-kevo`.
+
 - Screenshot-block removal — `MainActivity.java` sets `FLAG_SECURE`, blocking
   screenshots and screen recordings. Fix underway Dec 9
   (branch `kevo/allow-screenshots`; PR not yet open). Note: it takes effect only
