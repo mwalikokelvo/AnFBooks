@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Reader: Quote card from a highlight previews and saves a local PNG with the quote, title and author (deep green with gold accent). Covered by `work/tests/quote-card.cjs`. UNVERIFIED on a real device. (Grok, Builder)
+
 - Reader: Earlier mentions for a selected name in an EPUB or text book shows up to three matching passages before the current location only; tap a result to jump there. Covered by `work/tests/earlier-mentions.cjs`. UNVERIFIED on a real device. (Grok, Builder)
 
 - Library: a new "Re-scan metadata" button (sidebar, the mobile library tools, and Book details for EPUB and PDF books) reads the embedded details of books already imported again with the current import code, so later fixes to how titles, authors and other details are read reach books imported earlier without importing them again. Reading progress, notes, highlights, shelves, status and rating are kept; publisher, series, year, ISBN, language, page count, cover and tags are only filled in when blank; a title or author changed after an earlier re-scan is kept. Covered by `work/tests/library-rescan-metadata.cjs` and `work/tests/library-rescan-metadata-browser.cjs`. UNVERIFIED on a real device or in the installed apps. (Grok, Builder)
