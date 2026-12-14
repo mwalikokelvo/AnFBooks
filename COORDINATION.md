@@ -184,7 +184,6 @@ are by tag; the app has no genre field.
 
 ## In flight
 
-- The Medic-Recovery (Grok, Dec 13 late / Dec 14), on `integration/grok-kevo`, Kelvin approved Dec 13, 11:19 PM PT: keep the highlight count on the Highlight of the day card, show it on its own in that spot when every highlight is note-only (hidden when there are no highlights), and add a voice route for "how many highlights...?". No all-tags page or cover collage.
 - Screenshot-block removal — `MainActivity.java` sets `FLAG_SECURE`, blocking
   screenshots and screen recordings. Fix underway Dec 9
   (branch `kevo/allow-screenshots`; PR not yet open). Note: it takes effect only
@@ -198,6 +197,13 @@ are by tag; the app has no genre field.
   view (`STATUS_VIEWS.unread.name` in `app.js`) say "To read" too. New `work/tests/library-to-read-label.cjs` failed before the
   change; the two Chromium shortcut tests that pinned "Unread" as the view name now expect "To read". `node work/run-tests.cjs`
   160 passed, 0 failed before; 161 passed, 0 failed after (with Playwright's Chromium). UNVERIFIED in the installed apps.
+
+- The Medic-Recovery (Grok, Dec 13 late / Dec 14) — highlight count, Kelvin approved Dec 13, 11:19 PM PT, on `integration/grok-kevo`:
+  1. Count on its own when every highlight is note-only: in `render()` (`outputs/ThingsBook/app.js`), when there is no passage for Highlight of the day but some highlight has a note, the `#highlight-of-day` spot now shows just the `highlightCounts(tagFilter)` line (still follows the tag chip). With no highlights at all it stays hidden; with a passage it is unchanged. Tests: `work/tests/library-highlight-count-card-browser.cjs` (note-only case now expects the count alone, plus a no-highlights case) and `work/tests/library-highlight-of-day-browser.cjs` (its "a note-only highlight is not shown" check now expects the count alone); the count-card test fails on the old app.js.
+  2. Voice route for "how many highlights have I made?" / "how many highlights in my fantasy books?": NOT built. AnFBooks has no voice router: the library answers (`window.readingStatsByTag`, `window.bookHighlights`, `window.highlightCounts` and the rest) are only exported on `window`, and nothing in `outputs/ThingsBook` (app.js, reader.js, vendor/*), the desktop shell or Android calls them; there is no speech-recognition or command dispatcher in the app. No router was invented. Whoever owns voice routing needs to wire `highlightCounts` (and `pagesReadOnBook`, `searchNoteLines`, `readingMemory`; see Proposed test task 1).
+  No all-tags page or cover collage (Kelvin skipped them).
+  Checks: `node work/run-tests.cjs` 161 passed, 0 failed, 25 skipped (after rebasing onto Test Writer's 2fe815e, which added one test). Port 8765 on this machine was busy with other bots' test servers, so the full run was done on an uncommitted copy with the port changed to 8797 (after `git init` there, which `voice-pack-bundle.cjs` needs); in the real clone `voice-pack-bundle.cjs` and both highlight browser tests pass. `node --check outputs/ThingsBook/app.js` passes. No build or typecheck step for the web app.
+  UNVERIFIED: the count-alone line was seen only in headless Chromium with TXT books; not in the Electron, Android or Windows apps, dark themes or a phone-sized screen.
 
 - Grok (Gap Recovery) Dec 13 evening — the highlight count (5f264bf) is now reachable on screen (4e19b4d). The library's
   Highlight of the day card ends with the `highlightCounts` sentence ("You have 3 highlights across 2 books: Harbour (2), Hills (1)."):
