@@ -72,7 +72,7 @@ async function main() {
   await page.evaluate(() => { $('reader-dialog').close(); return closeReader(); });
   await wait(page, id => !document.querySelector(`#shelves [data-book-id="${id}"]`), ids.Ivanhoe);
   assert.deepEqual(await shownIds(page), [ids.Kidnapped, ids['Lorna Doone']].sort(), 'a book opened from Unread leaves Unread');
-  assert.deepEqual(await view(page), {location:'Unread', active:['unread-filter']}, 'the view stays on Unread');
+  assert.deepEqual(await view(page), {location:'To read', active:['unread-filter']}, 'the view stays on Unread');
   await tap(page, 'reading-filter');
   assert.deepEqual(await shownIds(page), [ids.Ivanhoe], 'and shows under Currently reading');
   report.push('a book opened from Unread moves to Currently reading when the reader closes');
@@ -123,7 +123,7 @@ async function main() {
   await page.evaluate(p => { $('password').value = p; return unlock({preventDefault(){}}); }, PASSWORD);
   await page.waitForFunction(() => !!key && books.length === 3, null, {timeout:20000});
   const after = await view(page);
-  const named = {'all-books':'All books', 'reading-filter':'Currently reading', 'unread-filter':'Unread', 'finished-filter':'Finished'};
+  const named = {'all-books':'All books', 'reading-filter':'Currently reading', 'unread-filter':'To read', 'finished-filter':'Finished'};
   assert.equal(after.active.length, 1, `one active item after reopening: ${after.active.join(', ')}`);
   assert.equal(named[after.active[0]] || after.active[0], after.location, 'after reopening the title names the active item');
   report.push(`after closing and reopening the library the active item and the title agree (${after.location})`);

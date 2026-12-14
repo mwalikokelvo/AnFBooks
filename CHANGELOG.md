@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Library sidebar: the status shortcut for books not started yet now says "To read" instead of "Unread", the same name as the status menu in Book details (Kelvin's decision, Dec 13); its view title says "To read" too. Covered by `work/tests/library-to-read-label.cjs`. (Grok, Test Writer)
+
 - Read aloud: a book's saved voice (for example a Windows voice) now stays selected when you open the book again, instead of being replaced by whatever voice the picker showed for the last book; it also survives the voice list being slow or unavailable while the reader opens. This was also the cause of the intermittent `narration-browser.cjs` CI failure ("Preparing narration with your offline Windows voice" timeout). Covered by `work/tests/narration-browser.cjs`. UNVERIFIED in the installed Windows/Android apps. (Grok, Bug Fix)
 
 - Library voice answers: "how many pages have I read in …" no longer says "not started" for a book you have started (a few pages into a long book), and never says 100 percent for an unfinished one; "remind me what I was reading" no longer says 100 percent (or more) for a book still in progress, and its latest-note quote never cuts an emoji in half; "search my notes for …" cuts a long note line around the match, so the matched words are still spoken. Covered by `work/tests/library-voice-answers-dec13-edges.cjs` and `work/tests/library-highlight-counts-edges.cjs`. (Grok, Test Writer)

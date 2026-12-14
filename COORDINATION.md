@@ -182,6 +182,12 @@ are by tag; the app has no genre field.
 
 ## Done recently
 
+- Grok (Test Writer) late Dec 13 — per Kelvin's decision Dec 13, the sidebar status shortcut says "To read" instead of
+  "Unread" (`outputs/ThingsBook/index.html`), matching the status menu in Book details; the view title and heading of that
+  view (`STATUS_VIEWS.unread.name` in `app.js`) say "To read" too. New `work/tests/library-to-read-label.cjs` failed before the
+  change; the two Chromium shortcut tests that pinned "Unread" as the view name now expect "To read". `node work/run-tests.cjs`
+  160 passed, 0 failed before; 161 passed, 0 failed after (with Playwright's Chromium). UNVERIFIED in the installed apps.
+
 - Grok (Gap Recovery) Dec 13 evening — the highlight count (5f264bf) is now reachable on screen (4e19b4d). The library's
   Highlight of the day card ends with the `highlightCounts` sentence ("You have 3 highlights across 2 books: Harbour (2), Hills (1)."):
   library-wide with no tag chip selected, for the selected tag when one is tapped ("… in books tagged sea …"), and "No
@@ -425,8 +431,8 @@ are by tag; the app has no genre field.
 
 ## Needs attention (Grok Test Writer, Dec 12 AM, 2026)
 
-- Kelvin/Kevo to decide (not changed): the sidebar says "Unread" while the book's status menu in Book details says
-  "To read" for the same status; one name in both places would be clearer.
+- RESOLVED (Kelvin's decision Dec 13, Test Writer late Dec 13): the sidebar shortcut and its view now say "To read",
+  the same name as the status menu in Book details.
 - Proposed (not built): the "Go anywhere" command list offers each shelf but not Currently reading, Unread or Finished.
 - UNVERIFIED: as Gap Recovery noted, the shortcuts were checked only in headless Chromium (now also opening a book and
   the voice status commands); the installed Android and Windows/Linux desktop apps still need a look.

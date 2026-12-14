@@ -6,7 +6,7 @@ const DB_NAME = 'thingsbook-encrypted-v1', DB_VERSION = 4;
 const MAX_FILE = 100 * 1024 * 1024, MAX_PDF = 500 * 1024 * 1024;
 const isPdfFile = async file => { try { return new TextDecoder().decode(new Uint8Array(await file.slice(0,1024).arrayBuffer())).includes('%PDF-'); } catch { return false; } };
 const encoder = new TextEncoder(), decoder = new TextDecoder();
-const STATUS_VIEWS = {reading:{name:'Currently reading',group:'One chapter at a time',empty:'Open a book to begin your next chapter.'},unread:{name:'Unread',group:'Waiting on your shelf',empty:'Every book here has been opened. Add a new one to read.'},finished:{name:'Finished',group:'Read and remembered',empty:'Books you finish will gather here.'}};
+const STATUS_VIEWS = {reading:{name:'Currently reading',group:'One chapter at a time',empty:'Open a book to begin your next chapter.'},unread:{name:'To read',group:'Waiting on your shelf',empty:'Every book here has been opened. Add a new one to read.'},finished:{name:'Finished',group:'Read and remembered',empty:'Books you finish will gather here.'}};
 let db, config, key, books = [], shelves = [], filter = 'all', tagFilter = '', view = 'shelf',libraryPage=0,libraryQuery='';
 let pendingBackup = null, activeBook = null, readerUrl = null, busy = false, idleTimer;
 let metadataQueue = Promise.resolve(), pendingLock = null;
