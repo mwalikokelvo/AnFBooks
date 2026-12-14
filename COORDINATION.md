@@ -91,6 +91,9 @@ are by tag; the app has no genre field.
 - Voice memo on a highlight: hold a mic button to attach a short spoken note to a highlight and play it back from the note, recorded and kept on the device (seen in Kindle Scribe's Dec 2, 2026 update, which adds voice notes with transcription; transcription left out because the Electron app has no on-device speech engine, UNVERIFIED). (Competitor Watch, Dec 13 AM)
 - Daily reading goal: a small ring on the library home fills toward 15 minutes a day (the number can be changed), counting reading and read-aloud time, with no streak penalty (seen in Kindle and Apple Books reading goals; UNVERIFIED whether reading minutes are already logged per day). (Competitor Watch, Dec 13 AM)
 - The library keeps your place: closing a book returns you to the same tag, sort and scroll spot in the library instead of the top (seen in Kindle Scribe's Dec 2, 2026 sidebar, where each tab remembers its last spot; UNVERIFIED whether the library already does this). (Competitor Watch, Dec 13 AM)
+- Import Kindle highlights: pick the My Clippings.txt file from a Kindle plugged in by USB, and each highlight and note is added to the matching book in the library; nothing is uploaded (Kindles again show My Clippings.txt after the 5.20.3 update, Good e-Reader, Dec 2, 2026). UNVERIFIED: how titles are matched when the Kindle title differs from the file's. (Competitor Watch, Dec 13 PM)
+- "Back to page X" button after a jump: going to a chapter, a note or a search hit leaves a small button that returns you to where you were reading (a long-standing Kindle and Apple Books behaviour). UNVERIFIED: whether the reader already keeps a return point. (Competitor Watch, Dec 13 PM)
+- Switch to your last book in one tap or one key: flip between the two books you opened most recently without going back to the library (Kindle Scribe's new task switcher, 5.20.3, Dec 2026). (Competitor Watch, Dec 13 PM)
 
 ## Queued
 
