@@ -7,6 +7,13 @@ assert.equal(api.sentenceAround(text,'keeper'),'Did the keeper hear it?');
 assert.equal(api.sentenceAround(text,'wary'),'"He was wary of the sea," she said.');
 assert.equal(api.sentenceAround(text,'here'),'Last line here.');
 assert.equal(api.sentenceAround(text,'missing'),'missing');
+// The selected occurrence: with its offset, the sentence it is in, not the first one with the same word.
+const twice='The record was old. Please record the concert.';
+assert.equal(api.sentenceAround(twice,'record'),'The record was old.');
+assert.equal(api.sentenceAround(twice,'record',twice.lastIndexOf('record')),'Please record the concert.');
+assert.equal(api.sentenceAround(twice,'record',4),'The record was old.');
+assert.equal(api.sentenceAround(twice,'record',7),'The record was old.','an offset that is not the word falls back to the first match');
+assert.equal(api.sentenceAround(twice,'record',-1),'The record was old.');
 assert.equal(api.sentenceAround('one word','one word'),'one word');
 assert.equal(api.sentenceAround('x'.repeat(900)+' word '+'y'.repeat(900),'word').length,300);
 let list=api.addLookup(undefined,{word:'Wary',sentence:'a',location:0});

@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- Library: a new "Re-scan metadata" button (sidebar, the mobile library tools, and Book details for EPUB and PDF books) reads the embedded details of books already imported again with the current import code, so later fixes to how titles, authors and other details are read reach books imported earlier without importing them again. Reading progress, notes, highlights, shelves, status and rating are kept; publisher, series, year, ISBN, language, page count, cover and tags are only filled in when blank; a title or author changed after an earlier re-scan is kept. Covered by `work/tests/library-rescan-metadata.cjs` and `work/tests/library-rescan-metadata-browser.cjs`. UNVERIFIED on a real device or in the installed apps. (Grok, Builder)
+
+- Read aloud, Character Voices (Kelvin approved Dec 13): a quote is read as dialogue only when it is next to a speech verb or has sentence punctuation inside it, so quoted titles such as "Emma" stay in the narrator voice; single-quote dialogue follows the same rule; "replied the Colonel" goes to the Colonel; "Jane and Lydia said" uses the narrator voice. Covered by `work/tests/readaloud-characters-dialogue-rules.cjs`.
+
+- Linux: starting `anf-books` through a shortcut or symlink (for example `~/.local/bin/anf-books`) no longer fails with "electron: not found"; the launcher finds Electron next to the real script. Covered by `work/tests/launcher-symlink.cjs`. UNVERIFIED with a packaged Linux build on a real desktop.
+
+- Library voice answers: the "under 1 percent" wording for a barely started book and the 99 percent cap for an unfinished book are kept, as Kelvin decided on Dec 13, and pinned by `work/tests/library-percent-wording-pin.cjs`. No behaviour change.
+
+- Library sidebar: the status shortcut for books not started yet now says "To read" instead of "Unread", the same name as the status menu in Book details (Kelvin's decision, Dec 13); its view title says "To read" too. Covered by `work/tests/library-to-read-label.cjs`. (Grok, Test Writer)
+
 - Read aloud: a book's saved voice (for example a Windows voice) now stays selected when you open the book again, instead of being replaced by whatever voice the picker showed for the last book; it also survives the voice list being slow or unavailable while the reader opens. This was also the cause of the intermittent `narration-browser.cjs` CI failure ("Preparing narration with your offline Windows voice" timeout). Covered by `work/tests/narration-browser.cjs`. UNVERIFIED in the installed Windows/Android apps. (Grok, Bug Fix)
 
 - Library voice answers: "how many pages have I read in …" no longer says "not started" for a book you have started (a few pages into a long book), and never says 100 percent for an unfinished one; "remind me what I was reading" no longer says 100 percent (or more) for a book still in progress, and its latest-note quote never cuts an emoji in half; "search my notes for …" cuts a long note line around the match, so the matched words are still spoken. Covered by `work/tests/library-voice-answers-dec13-edges.cjs` and `work/tests/library-highlight-counts-edges.cjs`. (Grok, Test Writer)

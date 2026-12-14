@@ -78,10 +78,11 @@ const ThingsReadAloudCharacters = (() => {
   const ACTION_PATTERN = '(?:' + eitherCase(ACTION_VERBS) + ')';
   const PRONOUN_PATTERN = '(?:' + eitherCase(PRONOUNS) + ')';
   // Attribution after the quote: "…," said Elizabeth. / "…" Elizabeth said.
-  const AFTER_VERB_FIRST = new RegExp('^\\s*[,;]?\\s*(?:—\\s*)?' + VERB_PATTERN + '\\s+(' + NAME_PATTERN + '|' + PRONOUN_PATTERN + ')\\b', 'u');
+  const THE = '(?:[Tt]he\\s+)?';
+  const AFTER_VERB_FIRST = new RegExp('^\\s*[,;]?\\s*(?:—\\s*)?' + VERB_PATTERN + '\\s+' + THE + '(' + NAME_PATTERN + '|' + PRONOUN_PATTERN + ')\\b', 'u');
   const AFTER_NAME_FIRST = new RegExp('^\\s*[,;]?\\s*(?:—\\s*)?(' + NAME_PATTERN + '|' + PRONOUN_PATTERN + ')\\s+' + VERB_PATTERN + '\\b', 'u');
   // Attribution before the quote: Elizabeth said, "…" / He whispered: "…"
-  const BEFORE = new RegExp('(' + NAME_PATTERN + '|' + PRONOUN_PATTERN + ')\\s+' + VERB_PATTERN + '\\s*[:,]?\\s*$', 'u');
+  const BEFORE = new RegExp(THE + '(' + NAME_PATTERN + '|' + PRONOUN_PATTERN + ')\\s+' + VERB_PATTERN + '\\s*[:,]?\\s*$', 'u');
   const BEFORE_ACTION = new RegExp('(' + NAME_PATTERN + ')\\s+' + ACTION_PATTERN + '\\s*[.!?]?\\s*$', 'u');
 
   function cleanName(raw) {
@@ -94,6 +95,7 @@ const ThingsReadAloudCharacters = (() => {
     // second word; a title stays attached ("Mr. Darcy", not "Darcy").
     const parts = name.split(' ');
     if (parts.length === 2 && NON_NAMES.has(parts[0])) name = parts[1];
+    if (parts.length === 2 && parts[0].toLowerCase() === 'the') name = parts[1];
     if (parts.length > 2) {
       // A title plus two words ("Captain Mary Bennet") is not a name we can
       // trust; keep the last two words.
@@ -101,6 +103,22 @@ const ThingsReadAloudCharacters = (() => {
       if (NON_NAMES.has(name.split(' ')[0])) name = name.split(' ')[1];
     }
     return name || null;
+  }
+
+  // Two named speakers joined by "and" on either side of the quote: nobody single to cast, so narration.
+  const JOINT_AFTER = new RegExp('^\\s*[,;]?\\s*(?:' + NAME_PATTERN + '\\s+and\\s+' + NAME_PATTERN + '\\s+' + VERB_PATTERN + '|' + VERB_PATTERN + '\\s+' + NAME_PATTERN + '\\s+and\\s+' + NAME_PATTERN + ')\\b', 'u');
+  const JOINT_BEFORE = new RegExp(NAME_PATTERN + '\\s+and\\s+' + NAME_PATTERN + '\\s+' + VERB_PATTERN + '\\s*[:,]?\\s*$', 'u');
+  function jointSpeakers(afterText, beforeText) {
+    return JOINT_BEFORE.test(String(beforeText || '')) || JOINT_AFTER.test(String(afterText || ''));
+  }
+  // A speech verb right beside the quote, with or without a name it can read.
+  const VERB_NEXT_AFTER = new RegExp('^\\s*[,;:.!?]?\\s*(?:—\\s*)?(?:' + VERB_PATTERN + '\\b|(?:' + PRONOUN_PATTERN + '|' + NAME_PATTERN + ')\\s+' + VERB_PATTERN + '\\b)', 'u');
+  const VERB_NEXT_BEFORE = new RegExp('\\b' + VERB_PATTERN + '\\s*[:,]?\\s*$', 'u');
+  const INNER_PUNCTUATION = /[.,!?;:…]/;
+  // Kelvin approved Dec 13 2026: a quote is dialogue only next to a speech verb or with sentence
+  // punctuation inside it, so a quoted title such as "Emma" stays narration.
+  function isDialogue(inner, afterText, beforeText) {
+    return INNER_PUNCTUATION.test(inner) || VERB_NEXT_AFTER.test(String(afterText || '')) || VERB_NEXT_BEFORE.test(String(beforeText || ''));
   }
 
   function speakerFromAttribution(afterText, beforeText) {
@@ -131,31 +149,56 @@ const ThingsReadAloudCharacters = (() => {
     const text = String(input ?? '');
     const segments = [];
     let cursor = 0;
+    let scan = 0;
     let lastSpeaker = null;
     const push = (start, end, speaker) => {
       if (end <= start) return;
       segments.push({text: text.slice(start, end), start, end, speaker});
     };
+    const isLetter = ch => ch !== undefined && /[\p{L}\p{N}]/u.test(ch);
+    const findOpen = from => {
+      let best = null;
+      for (let i = from; i < text.length; i++) {
+        const ch = text[i];
+        let close = null, single = false;
+        if (ch === '"') close = '"';
+        else if (ch === '“') close = '”';
+        else if ((ch === "'" || ch === '‘') && !isLetter(text[i - 1])) { close = ch === "'" ? "'" : '’'; single = true; }
+        if (!close) continue;
+        // A closing single quote is not an apostrophe inside a word (Darcy's), except a plural possessive (Jones').
+        let at = text.indexOf(close, i + 1);
+        while (single && at > 0 && isLetter(text[at + 1])) at = text.indexOf(close, at + 1);
+        if (at < 0) { if (single) continue; return null; }
+        best = {at: i, close, end: at};
+        break;
+      }
+      return best;
+    };
     while (cursor < text.length) {
-      const openAt = (() => {
-        const straight = text.indexOf('"', cursor);
-        const curly = text.indexOf('“', cursor);
-        if (straight < 0 && curly < 0) return null;
-        if (straight < 0) return {at: curly, close: '”'};
-        if (curly < 0) return {at: straight, close: '"'};
-        return straight < curly ? {at: straight, close: '"'} : {at: curly, close: '”'};
-      })();
-      if (!openAt) break;
-      const closeAt = text.indexOf(openAt.close, openAt.at + 1);
-      if (closeAt < 0) break; // an unclosed quote is prose, not dialogue
-      push(cursor, openAt.at, null);
+      const openAt = findOpen(scan);
+      if (!openAt || openAt.end < 0) break;
+      const closeAt = openAt.end;
+      const inner = text.slice(openAt.at + 1, closeAt);
       const after = text.slice(closeAt + 1, closeAt + 121);
       const before = text.slice(Math.max(0, openAt.at - 121), openAt.at);
+      if (!isDialogue(inner, after, before)) {
+        // Not dialogue: leave it inside the narration around it.
+        scan = closeAt + 1;
+        continue;
+      }
+      push(cursor, openAt.at, null);
+      if (jointSpeakers(after, before)) {
+        push(openAt.at, closeAt + 1, null);
+        cursor = closeAt + 1;
+        scan = cursor;
+        continue;
+      }
       const named = speakerFromAttribution(after, before);
       const speaker = named || lastSpeaker || UNNAMED_SPEAKER;
       if (named) lastSpeaker = named;
       push(openAt.at, closeAt + 1, speaker);
       cursor = closeAt + 1;
+      scan = cursor;
     }
     push(cursor, text.length, null);
     return segments;

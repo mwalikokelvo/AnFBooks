@@ -54,8 +54,14 @@ async function main() {
   report.push('tapping a tag chip switches the line to that tag, and "All tags" switches it back');
 
   await page.evaluate(ids => updateBook(ids.Harbour, {highlights:[]}).then(render), ids);
-  assert.equal(await countLine(page), null, 'no passage to show, so no card and no count line');
-  report.push('with no highlighted passage left the card (and its count) is hidden');
+  // Kelvin, Dec 13, 2026: when every highlight left is note-only, the count still shows on its own in the card's spot.
+  assert.equal(await countLine(page), 'You have 1 highlight across 1 book: Hills (1).', 'only a note-only highlight left: the count shows on its own');
+  assert.equal(await page.evaluate(() => $('highlight-of-day').children.length), 1, 'the count line alone, no passage, eyebrow or open button');
+  report.push('with only a note-only highlight left, the count shows on its own in the same spot');
+
+  await page.evaluate(ids => updateBook(ids.Hills, {highlights:[]}).then(render), ids);
+  assert.equal(await page.evaluate(() => $('highlight-of-day').hidden), true, 'no highlights at all: the spot stays hidden');
+  report.push('with no highlights at all the spot stays hidden');
 
   assert.deepEqual(problems, [], `no page errors: ${problems.join('; ')}`);
   console.log(`PASS highlight count on the Highlight of the day card in Chromium:\n- ${report.join('\n- ')}`);

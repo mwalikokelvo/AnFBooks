@@ -48,7 +48,7 @@ async function main() {
     render();
   }, ids);
   assert.deepEqual(await shownIds(page), [ids.Foundation], 'Unread shows only unread books');
-  assert.deepEqual(await view(page), {location:'Unread', heading:'Unread', active:['unread-filter']});
+  assert.deepEqual(await view(page), {location:'To read', heading:'To read', active:['unread-filter']});
   await tap(page, 'finished-filter');
   assert.deepEqual(await shownIds(page), [ids.Dune, ids.Middlemarch].sort(), 'Finished shows only finished books');
   assert.deepEqual(await view(page), {location:'Finished', heading:'Finished', active:['finished-filter']});

@@ -6,7 +6,7 @@ const DB_NAME = 'thingsbook-encrypted-v1', DB_VERSION = 4;
 const MAX_FILE = 100 * 1024 * 1024, MAX_PDF = 500 * 1024 * 1024;
 const isPdfFile = async file => { try { return new TextDecoder().decode(new Uint8Array(await file.slice(0,1024).arrayBuffer())).includes('%PDF-'); } catch { return false; } };
 const encoder = new TextEncoder(), decoder = new TextDecoder();
-const STATUS_VIEWS = {reading:{name:'Currently reading',group:'One chapter at a time',empty:'Open a book to begin your next chapter.'},unread:{name:'Unread',group:'Waiting on your shelf',empty:'Every book here has been opened. Add a new one to read.'},finished:{name:'Finished',group:'Read and remembered',empty:'Books you finish will gather here.'}};
+const STATUS_VIEWS = {reading:{name:'Currently reading',group:'One chapter at a time',empty:'Open a book to begin your next chapter.'},unread:{name:'To read',group:'Waiting on your shelf',empty:'Every book here has been opened. Add a new one to read.'},finished:{name:'Finished',group:'Read and remembered',empty:'Books you finish will gather here.'}};
 let db, config, key, books = [], shelves = [], filter = 'all', tagFilter = '', view = 'shelf',libraryPage=0,libraryQuery='';
 let pendingBackup = null, activeBook = null, readerUrl = null, busy = false, idleTimer;
 let metadataQueue = Promise.resolve(), pendingLock = null;
@@ -3148,8 +3148,8 @@ function render() {
   $('nav-count').textContent = books.length; $('total-books').textContent = books.length; $('total-shelves').textContent = shelves.length; $('total-reading').textContent = books.filter(b => b.status === 'reading').length; $('total-storage').textContent = size(books.reduce((n,b) => n + b.size + 16,0));
   const resume = lastBookInProgress(); const resumeHost = $('continue-reading'); resumeHost.replaceChildren(); resumeHost.hidden = !resume;
   if (resume) { const text = el('div'); text.append(el('strong','',resume.title),el('p','',`${Math.round(resume.progress?.percent || 0)}% read${readingLeft(resume)} · your next chapter is waiting`)); const button = el('button','primary','Continue reading →'); button.onclick = () => readBook(resume.id); resumeHost.append(text,button); }
-  const daily = highlightOfTheDay(books), dailyHost = $('highlight-of-day'); dailyHost.replaceChildren(); dailyHost.hidden = !daily;
-  if (daily) { const passage = String(daily.highlight.text).trim(), open = el('button','secondary','Open this page →'); open.onclick = async () => { await readBook(daily.book.id); if (Number.isFinite(daily.highlight.location)) await ThingsReader.jump(daily.highlight.location, daily.highlight.paragraph || 0); }; dailyHost.append(el('p','eyebrow','HIGHLIGHT OF THE DAY'), el('blockquote','', passage.length > 280 ? passage.slice(0, 280).trimEnd() + '…' : passage), el('p','', `${daily.book.title || 'Untitled'}${daily.book.author ? ' · ' + daily.book.author : ''}`), open, el('p','highlight-count', highlightCounts(tagFilter))); }
+  const daily = highlightOfTheDay(books), dailyHost = $('highlight-of-day'); dailyHost.replaceChildren(); const notesOnly = !daily && books.some(b => (b.highlights || []).some(h => h && String(h.note || '').trim())); dailyHost.hidden = !daily && !notesOnly;
+  if (daily) { const passage = String(daily.highlight.text).trim(), open = el('button','secondary','Open this page →'); open.onclick = async () => { await readBook(daily.book.id); if (Number.isFinite(daily.highlight.location)) await ThingsReader.jump(daily.highlight.location, daily.highlight.paragraph || 0); }; dailyHost.append(el('p','eyebrow','HIGHLIGHT OF THE DAY'), el('blockquote','', passage.length > 280 ? passage.slice(0, 280).trimEnd() + '…' : passage), el('p','', `${daily.book.title || 'Untitled'}${daily.book.author ? ' · ' + daily.book.author : ''}`), open, el('p','highlight-count', highlightCounts(tagFilter))); } else if (notesOnly) dailyHost.append(el('p','highlight-count', highlightCounts(tagFilter)));
   const current = shelves.find(s => s.id === filter), statusView = STATUS_VIEWS[filter]; $('location').textContent = current?.name || statusView?.name || 'All books'; $('library-heading').textContent = current?.name || statusView?.name || 'Your bookshelf'; $('result-count').textContent = books.length ? `${found.length} ${found.length === 1 ? 'book' : 'books'}${tagName ? ` tagged ${tagName}` : ''} · a little world of your own` : 'A collection that grows with you';
   renderTagRow(tags);
   $('all-books').classList.toggle('active',filter === 'all'); for (const status of Object.keys(STATUS_VIEWS)) $(`${status}-filter`).classList.toggle('active',filter === status);
@@ -3280,6 +3280,47 @@ async function makeCover(file){if(!['image/jpeg','image/png','image/webp'].inclu
 // moved later must not be re-stamped with today's date (that would falsely count it
 // as finished this week / this month).
 async function updateBook(id, changes) { const vaultKey = key; const task = metadataQueue.catch(() => {}).then(async () => { if (!vaultKey || key !== vaultKey) throw new Error('The library is locked'); const book = books.find(b => b.id === id), record = await getRecord(id); if (!book || !record) throw new Error('Book not found'); const patch=typeof changes==='function'?changes(book):changes;const next = {...book,...patch};if(patch.progress?.percent===100)next.status="finished";if(next.status==="finished"&&book.status!=="finished"&&!next.finishedAt)next.finishedAt=Date.now(); record.meta = await seal(encoder.encode(JSON.stringify(next)),vaultKey); await transaction(['books'], tx => tx.objectStore('books').put(record)); if (key === vaultKey) { books = books.map(b => b.id === id ? next : b); refreshLibrary(); } return next; }); metadataQueue = task.catch(() => {}); return task; }
+// Re-scan metadata: reads a stored book's embedded details again with the current import code
+// (ThingsImport.epub / ThingsImport.pdf, as upload() does) and saves what ThingsMetadata.rescan says
+// changed. The stored file itself is not rewritten. Returns 'updated', 'same', 'skipped' (TXT and
+// other books without embedded details) or 'failed'.
+async function rescanBookMetadata(id) {
+  const book = books.find(b => b.id === id);
+  if (!book || !window.ThingsImport || !window.ThingsMetadata?.rescan || !['EPUB','PDF'].includes(book.format)) return 'skipped';
+  let data, source, embedded;
+  try {
+    if (book.format === 'PDF') {
+      source = await bookSource(id);
+      embedded = source ? await window.ThingsImport.pdf(null, {source}) : await window.ThingsImport.pdf(data = await (await bookBlob(id)).arrayBuffer());
+    } else embedded = await window.ThingsImport.epub(data = await (await bookBlob(id)).arrayBuffer(), makeCover);
+  } catch { return 'failed'; }
+  finally { if (data) new Uint8Array(data).fill(0); source?.close(); }
+  // A protected or unreadable PDF gives no details; leave the book as it is.
+  if (!embedded || (book.format === 'PDF' && embedded.warnings?.length && !embedded.title && !embedded.author && !embedded.pages)) return 'failed';
+  const derived = window.SanctuaryCore?.title(book.sourceFilename || book.filename || '');
+  const changes = ThingsMetadata.rescan(book, embedded, derived || undefined);
+  if (!changes) return 'same';
+  await updateBook(id, changes);
+  return Object.keys(changes).some(name => !['importedTitle','importedAuthor'].includes(name)) ? 'updated' : 'same';
+}
+// ids: one book (Book details) or every book (the library button).
+async function rescanMetadata(ids) {
+  if (busy || !key) return;
+  busy = true; const tally = {updated:0, same:0, skipped:0, failed:0};
+  try {
+    for (const id of ids) { try { tally[await rescanBookMetadata(id)]++; } catch { tally.failed++; } }
+    const parts = [`${tally.updated} updated`, `${tally.same} already up to date`];
+    if (tally.skipped) parts.push(`${tally.skipped} without embedded details (such as TXT)`);
+    if (tally.failed) parts.push(`${tally.failed} could not be read`);
+    toast(`Metadata re-scanned: ${parts.join(', ')}. Reading progress, notes, highlights and shelves are unchanged.`);
+  } finally { busy = false; render(); }
+}
+function rescanLibraryMetadata() {
+  if (busy || !key) return;
+  if (!books.length) { toast('There are no books to re-scan yet.'); return; }
+  if (!confirm(`Re-scan metadata for ${books.length} ${books.length === 1 ? 'book' : 'books'}? Titles, authors and other details are read again from each stored book, so fixes to how details are read reach books you imported earlier. Reading progress, notes, highlights, shelves, ratings, covers and tags you already have are kept, and so are titles and authors you changed after an earlier re-scan.`)) return;
+  return rescanMetadata(books.map(b => b.id));
+}
 // fromReader: opened with "Book details" inside the reader; edit only (no open, download or remove).
 function showDetail(id, fromReader = false) {
   activeBook = id; const book = books.find(b => b.id === id); if (!book) return;
@@ -3312,6 +3353,10 @@ function showDetail(id, fromReader = false) {
       toast('Embedded details filled in. Choose Save details to keep them.'+(embedded.warnings.length?' Some embedded details or the cover were unavailable.':''));
     }catch{toast('Embedded details could not be read. You can enter details yourself.');}finally{if(data)new Uint8Array(data).fill(0);busy=false;detect.disabled=false;}};
     form.append(detect);
+    const rescan = el('button','secondary','Re-scan metadata'); rescan.type = 'button';
+    rescan.title = 'Read this book\'s embedded details again and save what changed. Reading progress, notes and highlights are kept.';
+    rescan.onclick = async () => { if (busy) return; await rescanMetadata([id]); if (books.some(b => b.id === id) && $('detail-dialog').open) showDetail(id, fromReader); };
+    form.append(rescan);
   }
   const save = el('button','primary wide','Save details'); form.append(save);
   form.onsubmit = async e => { e.preventDefault(); if (busy) return; busy = true; save.disabled = true; try { if (!title.value.trim()) throw new Error('Enter a title.'); let customCover=importedCover===undefined?book.cover||null:importedCover;if(clearCover.checked)customCover=null;if(coverInput.files[0])customCover=await makeCover(coverInput.files[0]);await updateBook(id,{cover:customCover,title:title.value.trim(),author:author.value.trim() || 'Unknown author',publisher:publisher.value.trim(),shelfId:shelfSelect.value,status:status.value,rating:Number(rating.value),notes:notes.value,series:series.value.trim(),seriesNumber:seriesNumber.value.trim(),year:year.value?Number(year.value):null,detailsTidied:1,tags:window.SanctuaryCore?.tags(tags.value)||[]}); $('detail-dialog').close(); toast('Book details saved.'); } catch(e) { toast(e.message === 'Enter a title.' ? e.message : storageError(e)); } finally { busy = false; save.disabled = false; } };
@@ -3471,7 +3516,7 @@ async function init() {
   const zone = $('drop-zone'); zone.onclick = () => openUpload(); zone.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openUpload(); } };
   for (const type of ['dragenter','dragover']) zone.addEventListener(type,e => { e.preventDefault(); zone.classList.add('dragover'); }); zone.ondragleave = () => zone.classList.remove('dragover'); zone.ondrop = e => { e.preventDefault(); zone.classList.remove('dragover'); openUpload(e.dataTransfer.files); };
   window.addEventListener('dragover',e => e.preventDefault()); window.addEventListener('drop',e => e.preventDefault());
-  $('backup').onclick = prepareBackup; for (const id of ['restore','gate-restore']) $(id).onclick = () => { if (!busy) $('backup-file').click(); }; $('backup-file').onchange = () => restoreFile($('backup-file').files[0]);
+  $('rescan-metadata').onclick = rescanLibraryMetadata; $('mobile-rescan').onclick = rescanLibraryMetadata; $('backup').onclick = prepareBackup; for (const id of ['restore','gate-restore']) $(id).onclick = () => { if (!busy) $('backup-file').click(); }; $('backup-file').onchange = () => restoreFile($('backup-file').files[0]);
   $('mobile-shelf').onclick = () => $('new-shelf').click(); $('mobile-backup').onclick = prepareBackup; $('mobile-restore').onclick = () => $('restore').click(); $('mobile-lock').onclick = lock;
   for (const type of ['pointerdown','keydown','scroll']) window.addEventListener(type,resetIdle,{passive:true});
   window.addEventListener('beforeunload',e => { if (busy) { e.preventDefault(); e.returnValue = ''; } });
