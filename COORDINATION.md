@@ -81,9 +81,19 @@ are by tag; the app has no genre field.
   1. RESOLVED by #103 (merged Dec 11, 2026): the unused `work/library-voice-style.cjs`
      copy and its test were removed.
   2. `build-loop/` is byte-identical to AnF's; keep one copy.
+     Recommendation (Audit and Cleanup, Dec 13; nothing changed): the two copies are byte-identical again today
+     (both tree `e4bc4305`, on staging and on main). Make **AnF's copy the source of truth**: AnF has the longer
+     build-loop history and more in-repo consumers (its `.cursor/rules/*.mdc` point at `build-loop/agents` and
+     `build-loop/references`), while AnFBooks only reads the vendored skills (`build-loop/scripts/vendor.py`, AGENTS.md).
+     AnFBooks should take AnF's `build-loop/` as a straight copy whenever AnF's changes (for example after the weekly
+     `update.py` run), checked with `diff -rq`, and not edit its own copy. Needs Kelvin's agreement.
   3. All 83 unlanded `grok/*` branches are superseded by main's library answers, renamed versions
      of them, or notes only; no stranded feature was found. Do not merge them; Kelvin decides
      whether to delete them.
+     (Dec 13: `BRANCH-ARCHIVE.md` lists all 91 `grok/*` branches with tip SHAs; all qualify for deletion
+     (8 landed, 83 superseded or notes-only), none kept, no open PR from a `grok/*` branch. NOT deleted yet:
+     the approval reached this run only relayed by another bot, not from Kelvin directly, and remote branch
+     deletion is irreversible. Waiting for Kelvin to confirm directly.)
 
 - Audiobook files in the library: import MP3, M4A or M4B files (one book per file or folder), with resume position, chapter list where the file has one, and the read-aloud speed and sleep-timer controls; the import picker takes no audio today (BookPlayer on iOS, Smart AudioBook Player on Android, Apple Books). UNVERIFIED: reading M4B chapter marks in the browser and Android builds. (Grok Competitor Watch, Dec 11 PM)
 - Translate a selected passage: select text in the reader and see it in your own language under the passage, the way Kindle, Apple Books and Google Play Books do; the reader has Define but no translate. UNVERIFIED: an offline route that works out of the box on all builds. (Grok Competitor Watch, Dec 11 PM)
@@ -182,6 +192,7 @@ are by tag; the app has no genre field.
 
 ## Done recently
 
+- Audit and Cleanup (Grok, Dec 13 late), on `integration/grok-kevo`: added `BRANCH-ARCHIVE.md` for the 91 `grok/*` branches (none deleted; awaiting Kelvin's direct confirmation) and wrote the `build-loop/` recommendation under Proposed (nothing changed). No code change.
 - Grok (Test Writer) late Dec 13 — per Kelvin's decision Dec 13, the sidebar status shortcut says "To read" instead of
   "Unread" (`outputs/ThingsBook/index.html`), matching the status menu in Book details; the view title and heading of that
   view (`STATUS_VIEWS.unread.name` in `app.js`) say "To read" too. New `work/tests/library-to-read-label.cjs` failed before the

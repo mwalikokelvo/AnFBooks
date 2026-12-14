@@ -201,3 +201,10 @@ The full per-branch table is in the appendix.
 | `grok/thingsbook-voice-style-2026` | 0 | 2026-11-25 | Landed (patch-equivalent or ancestor of main) |
 | `grok/thingsbook-what-reading` | 0 | 2026-11-18 | Landed (patch-equivalent or ancestor of main) |
 | `grok/what-was-i-reading` | 0 | 2026-11-17 | Landed (patch-equivalent or ancestor of main) |
+
+---
+
+## Dec 13 decisions applied (Grok, Audit and Cleanup)
+
+- Item 1 (`grok/*` branches): not deleted. `BRANCH-ARCHIVE.md` lists all 91 branches with tip SHAs; all qualify (8 landed in main, 83 superseded or notes-only), none kept, no open PR from a `grok/*` branch. Held because the approval arrived only relayed by another bot, not from Kelvin directly.
+- Item 5 (`build-loop/`): recommendation written under Proposed in `COORDINATION.md`; nothing changed. The AnF and AnFBooks copies are byte-identical again (tree `e4bc4305`). Recommend AnF's copy as the source of truth, with AnFBooks copying it.
