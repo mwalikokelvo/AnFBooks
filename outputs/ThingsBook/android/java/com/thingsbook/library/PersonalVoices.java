@@ -35,20 +35,26 @@ final class PersonalVoices {
  }
  JSONArray voices(){if(!SUPPORTED)return new JSONArray();try{JSONArray voices=pack.catalog().getJSONArray("voices");if(voices.length()>0)for(Map.Entry<String,String[]> entry:PACK.entrySet())voices.put(new JSONObject().put("id",entry.getKey()).put("name",entry.getValue()[1]));return voices;}catch(Exception ignored){return new JSONArray();}}
  // The derived state for a pack voice: memory, then the sealed cache, then derivation from
- // the shipped sample with the installed model. Callers zero the returned bytes, so always
- // hand out a copy. An older native library without deriveState fails plainly, never crashes.
+ // the shipped sample with the installed model. The sample is extracted and hashed first
+ // (once per process per voice; the memory hit above skips it) because the sealed cache is
+ // keyed by that hash, so a replaced sample re-derives instead of reusing the old voice.
+ // Callers zero the returned bytes, so always hand out a copy. An older native library
+ // without deriveState fails plainly, never crashes.
  private byte[] packState(String voice)throws Exception{
   byte[] cached=derived.get(voice);if(cached!=null)return cached.clone();
-  byte[] sealed=pack.derivedState(voice);
-  if(sealed==null){
-   File sample=new File(context.getCacheDir(),"pack-sample-"+voice+".mp3");
-   try{
-    try(InputStream in=context.getAssets().open("web/vendor/voice-pack/"+PACK.get(voice)[0]);FileOutputStream out=new FileOutputStream(sample)){byte[] buffer=new byte[65536];long total=0;int n;while((n=in.read(buffer))!=-1){total+=n;if(total>16*1024*1024)throw new IOException("Pack voice sample is too large.");out.write(buffer,0,n);}out.getFD().sync();}
+  File sample=new File(context.getCacheDir(),"pack-sample-"+voice+".mp3");
+  byte[] sealed=null;
+  try{
+   java.security.MessageDigest digest=java.security.MessageDigest.getInstance("SHA-256");
+   try(InputStream in=context.getAssets().open("web/vendor/voice-pack/"+PACK.get(voice)[0]);FileOutputStream out=new FileOutputStream(sample)){byte[] buffer=new byte[65536];long total=0;int n;while((n=in.read(buffer))!=-1){total+=n;if(total>16*1024*1024)throw new IOException("Pack voice sample is too large.");digest.update(buffer,0,n);out.write(buffer,0,n);}out.getFD().sync();}
+   String sampleHash=PersonalVoicePack.hex(digest.digest());
+   sealed=pack.derivedState(voice,sampleHash);
+   if(sealed==null){
     try{sealed=deriveState(sample.getAbsolutePath());}catch(UnsatisfiedLinkError missing){throw new IOException("The real pack voice needs the updated voice engine. Choose an offline device voice for now (fallback).");}
-   }finally{sample.delete();}
-   if(sealed==null)throw new IOException("The pack voice could not be prepared. Choose an offline device voice for now (fallback).");
-   try{PersonalVoicePack.validateState(sealed);pack.cacheDerivedState(voice,sealed);}catch(Exception e){Arrays.fill(sealed,(byte)0);throw e;}
-  }
+    if(sealed==null)throw new IOException("The pack voice could not be prepared. Choose an offline device voice for now (fallback).");
+    try{PersonalVoicePack.validateState(sealed);pack.cacheDerivedState(voice,sampleHash,sealed);}catch(Exception e){Arrays.fill(sealed,(byte)0);throw e;}
+   }
+  }finally{sample.delete();}
   derived.put(voice,sealed);return sealed.clone();
  }
  String status(){try{return new JSONObject().put("supported",SUPPORTED).put("voices",voices()).put("loaded",loaded).toString();}catch(Exception e){return "{}";}}

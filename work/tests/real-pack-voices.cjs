@@ -76,7 +76,29 @@ assert.match(java, /native byte\[\] deriveState\(String audioPath\)/, 'JNI deriv
 assert.match(java, /catch\(UnsatisfiedLinkError missing\)/, 'old native library cannot crash derivation');
 assert.match(java, /web\/vendor\/voice-pack\//, 'derives from the shipped sample asset');
 const packJava = fs.readFileSync(path.join(app, 'android/java/com/thingsbook/library/PersonalVoicePack.java'), 'utf8');
-assert.match(packJava, /derived:"\+MODEL_HASH/, 'derived states sealed and keyed by model hash');
+assert.match(packJava, /derived:"\+MODEL_HASH\+":"\+sampleHash\+":"\+id/,
+  'derived states sealed and keyed by model hash + sample hash, so a replaced sample re-derives');
+assert.match(java, /MessageDigest\.getInstance\("SHA-256"\)/, 'sample hashed from the shipped asset');
+assert.match(java, /pack\.derivedState\(voice,sampleHash\)/, 'sealed lookup uses the sample hash');
+assert.match(java, /pack\.cacheDerivedState\(voice,sampleHash,sealed\)/, 'sealed store uses the sample hash');
+// Android warm must populate first (like desktop): neuralPackVoice() reads the select,
+// which on first open does not yet hold the saved/default pack voice.
+const androidBranch = reader.slice(reader.indexOf('else if(window.ThingsAndroidNeural)'));
+const androidWarm = androidBranch.indexOf('ThingsAndroidNeural.warmCustom');
+assert(androidWarm > 0 && androidBranch.indexOf('populate(selected);') >= 0 &&
+  androidBranch.indexOf('populate(selected);') < androidWarm,
+  'Android populates the voice select before warming the selected pack voice');
+// The pinned native library constants in PersonalVoices.java must match the shipped .so,
+// or Android silently refuses the real pack voices at runtime.
+const crypto = require('node:crypto');
+const so = fs.readFileSync(path.join(app, 'android/jniLibs/arm64-v8a/libthingsbook_voices.so'));
+const soHash = crypto.createHash('sha256').update(so).digest('hex');
+const pinnedHashes = [...java.matchAll(/\b[a-f0-9]{64}\b/g)].map(m => m[0]);
+assert(pinnedHashes.length >= 2 && pinnedHashes.every(h => h === soHash),
+  'PersonalVoices.java pins the shipped .so SHA-256: ' + pinnedHashes.join(','));
+const pinnedSizes = [...java.matchAll(/\b\d{7,}\b/g)].map(m => Number(m[0]));
+assert(pinnedSizes.length >= 2 && pinnedSizes.every(n => n === so.length),
+  'PersonalVoices.java pins the shipped .so size: ' + pinnedSizes.join(','));
 const rust = fs.readFileSync(path.join(root, 'core/personal-voices/src/lib.rs'), 'utf8');
 assert.match(rust, /PersonalVoices_deriveState/, 'Rust deriveState JNI export');
 assert.match(rust, /get_state_for_audio_prompt\(&audio,true\)/, 'derives from the sample audio');
@@ -161,6 +183,33 @@ async function runWorker(requests) {
     assert.equal(derived.length, 2, 'each pack voice derived once, then cached: ' + derived.join(', '));
     assert(derived[0].endsWith('Cart - rich, smooth and rugged.mp3'), 'Cart derives from its sample');
     assert(derived[1].endsWith('grandpa.mp3'), 'Grandpa derives from its sample');
+    // Parseable-but-invalid catalogs: the desktop listing still offers the pack voices
+    // (main.cjs swallows the catalog error), so the worker must agree — pack-only, plain
+    // answers, never exit-and-hang. Personal entries from a bad catalog stay refused.
+    const badCatalogs = [
+      ['wrong engine', {engine:'other', validated:true, voices:[{id:'mine', name:'Mine'}]}],
+      ['unvalidated', {engine:'pocket-tts', validated:false, voices:[{id:'mine', name:'Mine'}]}],
+      ['oversized', {engine:'pocket-tts', validated:true,
+        voices:Array.from({length:65}, (_, i) => ({id:'v' + i, name:'V' + i}))}],
+      ['one invalid entry', {engine:'pocket-tts', validated:true,
+        voices:[{id:'mine', name:'Mine'}, {id:'Bad Id!', name:'Bad'}]}],
+      ['not an object', ['pocket-tts']],
+    ];
+    for (const [label, catalog] of badCatalogs) {
+      fs.writeFileSync(path.join(voicePack, 'ready.json'), JSON.stringify(catalog));
+      const bad = await runWorker([
+        {id:1, mode:'warm', voice:'pack-cart-rugged', text:''},
+        {id:2, mode:'stream', voice:'mine', text:'Mine.'},
+      ]);
+      assert.equal(bad.find(e => e.id === 1).ready, true,
+        label + ' catalog: pack voice still warms instead of hanging');
+      assert(bad.find(e => e.id === 2).error,
+        label + ' catalog: personal entry refused with a plain error');
+    }
+    // Unparseable catalog: same pack-only agreement.
+    fs.writeFileSync(path.join(voicePack, 'ready.json'), '{not json');
+    const broken = await runWorker([{id:1, mode:'warm', voice:'pack-grandpa', text:''}]);
+    assert.equal(broken.find(e => e.id === 1).ready, true, 'unparseable catalog: pack-only');
     console.log('PASS real pack voices: distinct neural ids, model-gated routing, labelled fallback, ' +
       'no pitch/rate on the real voice, Android/desktop parity, worker derives from shipped samples');
   } finally { fs.rmSync(tmp, {recursive:true, force:true}); }

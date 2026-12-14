@@ -655,6 +655,10 @@ const ThingsReader = (() => {
       const personal=recorded.map(v=>({id:'custom:'+v.id,label:v.name})),own=personal.filter(v=>!v.id.startsWith('custom:pack-'));
       if(own.length&&owner&&!owner.progress.personalVoiceReady){if(!selected)selected=own.find(v=>v.id==='custom:always-forever')?.id||own[0].id;owner.progress.voice=selected;owner.progress.personalVoiceReady=true;}
       voiceOptions=[...personal,...nativeVoices().map(v=>({id:'android:'+v.id,label:v.name,language:v.language}))];
+      // Populate before warming, like desktop: neuralPackVoice() reads the select, which on
+      // first open does not yet hold the saved/default pack voice, so warming first warmed
+      // nothing and first-use model load + derivation landed inside the narration deadline.
+      populate(selected);
       const warm=selected?.startsWith('custom:')?selected.slice(7):neuralPackVoice()?.slice(7);if(warm)window.ThingsAndroidNeural.warmCustom(warm).catch(()=>{});
     }else voiceOptions = native ? nativeVoices().map(v=>({id:'android:'+v.id,label:v.name,language:v.language})) : (window.speechSynthesis?.getVoices() || []).filter(v=>v.localService).map(v=>({id:'device:'+v.voiceURI,label:v.name,voice:v}));
     if (!voiceOptions.length) voiceOptions.push({id:'unavailable',label:'No offline device voice installed'});

@@ -13,7 +13,12 @@ ROOT=Path(sys.argv[1]).resolve()
 # Shipped Kevo pack samples (second argument from the desktop shell); a pack voice's
 # state is derived from its sample on first use, then kept in memory for this worker.
 SAMPLES=Path(sys.argv[2]).resolve() if len(sys.argv)>2 and sys.argv[2] else None
-voices=load_voices(ROOT/'ready.json',SAMPLES)
+try:
+    voices=load_voices(ROOT/'ready.json',SAMPLES)
+except Exception:
+    # Never die before answering: with no usable catalog and no pack samples every
+    # request gets the plain error below instead of hanging until the reader deadline.
+    voices={}
 os.chdir(ROOT/'models')
 os.environ['HF_HUB_OFFLINE']='1'
 os.environ['TRANSFORMERS_OFFLINE']='1'

@@ -50,25 +50,30 @@ def pack_voices(sample_dir):
 
 def load_voices(path, sample_dir=None):
     # Pack voices need only the installed model plus the shipped samples, so they are
-    # offered even when the personal catalog is missing or empty; a present catalog is
-    # still validated exactly as before.
+    # offered even when the personal catalog is missing, empty, or unusable. The desktop
+    # listing (main.cjs customVoices) offers the pack on the same terms and drops personal
+    # entries from any catalog it cannot validate, so the worker must agree: any catalog
+    # that fails validation (unparseable, wrong engine, unvalidated, oversized, or one bad
+    # entry) falls back to pack-only instead of raising, which used to kill the worker at
+    # startup and hang the request the listing had just offered. Without pack samples the
+    # error still raises, and no voice is listed for the worker to refuse.
     pack = pack_voices(sample_dir)
     try:
         value = json.loads(path.read_text(encoding='utf-8'))
+        entries = value.get('voices')
+        if value.get('engine') != 'pocket-tts' or value.get('validated') is not True or not isinstance(entries, list) or not (1 <= len(entries) <= 64 or (not entries and pack)):
+            raise ValueError('Invalid voice catalog')
+        names = {}
+        for item in entries:
+            if not isinstance(item, dict): raise ValueError('Invalid voice entry')
+            voice, name = item.get('id'), item.get('name')
+            if not isinstance(voice, str) or not re.fullmatch(r'[a-z][a-z0-9-]{0,63}', voice) or voice in names or not isinstance(name, str) or not name.strip() or len(name) > 120 or re.search(r'[\x00-\x1f\x7f]', name):
+                raise ValueError('Invalid voice entry')
+            names[voice] = name.strip()
     except Exception:
         if pack:
             return pack
         raise
-    entries = value.get('voices')
-    if value.get('engine') != 'pocket-tts' or value.get('validated') is not True or not isinstance(entries, list) or not (1 <= len(entries) <= 64 or (not entries and pack)):
-        raise ValueError('Invalid voice catalog')
-    names = {}
-    for item in entries:
-        if not isinstance(item, dict): raise ValueError('Invalid voice entry')
-        voice, name = item.get('id'), item.get('name')
-        if not isinstance(voice, str) or not re.fullmatch(r'[a-z][a-z0-9-]{0,63}', voice) or voice in names or not isinstance(name, str) or not name.strip() or len(name) > 120 or re.search(r'[\x00-\x1f\x7f]', name):
-            raise ValueError('Invalid voice entry')
-        names[voice] = name.strip()
     for voice, name in pack.items():
         names.setdefault(voice, name)
     return names
