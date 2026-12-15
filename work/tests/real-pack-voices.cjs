@@ -56,11 +56,11 @@ assert.match(reader, /startsWith\('custom:'\)\|\|neuralPackVoice\(\)\)return 100
 assert.match(reader, /chosen\.startsWith\('pack:'\)&&!neuralPackVoice\(\)\?\(window\.ThingsVoicePack\?\.delivery/,
   'pitch/rate delivery only on the device fallback, never the real voice');
 assert.match(reader, /audio\.playbackRate=rate;/, 'user speed still applies to neural audio');
-assert.match(reader, /'Reading in '\+profile\.name\+'\.'/, 'status names the real pack voice');
+assert.match(reader, /'Reading in '\+profile\.name\+' \('.*'Pocket'.*'Chatterbox'/, 'status names the real pack voice and its engine');
 assert.match(reader, /fallback — not the real pack voice;.*download the real pack voices, about 496 MB once/,
   'fallback is labelled, says it is not the real voice, and what the real voice needs');
-assert.match(reader, /packFallbackWarnedFor!==q\('narrator-voice'\)\.value\)\{packFallbackWarnedFor=q\('narrator-voice'\)\.value;say\(packFallbackMessage/,
-  'fallback warning is shown before narration starts, once per chosen pack voice');
+assert.match(reader, /packFallbackWarnedFor!==fallbackKey\)\{packFallbackWarnedFor=fallbackKey;say\(packFallbackMessage/,
+  'fallback warning is shown before narration starts, once per chosen pack voice and engine');
 assert.match(reader, /selected\.slice\(7\)/, 'prepare-ahead synthesizes the neural id');
 
 // Android parity: the Java pack table mirrors voice-pack.js id -> sample file + name.
