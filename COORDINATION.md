@@ -162,54 +162,28 @@ are by tag; the app has no genre field.
 
 ## Queued
 
-### Sleep timer end of chapter
-- Status: In flight (Grok (Builder), Dec 15, 2026); branch integration/grok-kevo.
-- Outcome: A voice or button choice stops read-aloud at the end of the current chapter instead of a fixed minute count.
-- Pass/fail: Starting the timer on a synthetic chapter ends speech after the last sentence of that chapter and does not continue into the next; a minute timer still works; no change to the saved position.
-- Research: Existing competitor-watch proposal; check current sleep-timer code in the reader. Readwise Reader Nov 2026 and Audible. UNVERIFIED chapter-boundary detection in the current reader.
-- Interview: none — extends an existing timer, reversible.
-- Real example/taste: the user's calm reading preference; short confirmation "Stopping at the end of this chapter."
+Landed Dec 15 in #129 (all checks green, independent review findings fixed): earlier mentions, quote card preview/Save/Cancel, passage Note panel, sleep end-of-chapter, back-to-previous, switch-last-book. UNVERIFIED on real device; do not re-claim.
 
-### Back to previous spot after a jump
-- Status: In flight (Grok (Builder), Dec 15, 2026); branch integration/grok-kevo.
-- Outcome: The reader keeps a return point and shows a reversible control that restores the exact prior position.
-- Pass/fail: Jumping to a search hit then pressing the button restores the original page and scroll; the button disappears after use or after a new jump; no permanent change to the saved place.
-- Research: Existing proposal; check whether the reader already stores a return location. Long-standing Kindle/Apple Books behaviour. UNVERIFIED current return-point storage.
-- Interview: none — presentation of existing data, reversible.
-- Real example/taste: calm unobtrusive button, desktop and mobile widths.
+### 1. Preserve reader edits when re-scanning metadata
+- Outcome: Both re-scan entry points fill missing details without overwriting a saved title or author whose own source baseline is missing. The single-book scan also leaves unsaved form edits intact.
+- Pass/fail: On fresh and older synthetic imports, keep “My annotated edition” by “A. Reader” when the embedded title and author differ. With the same custom title and an unknown author, fill only the author. Exercise single-book and bulk; keep the control for updating a known, untouched imported field. After a no-change single-book scan, an unsaved reading note stays visible and unsaved.
+- Research: #124 added the shared helper; #127 noted the missing baseline. The [v1.18.4 import](https://github.com/mwalikokelvo/AnFBooks/blob/67576a066c3796d80ce043e9af788e5bf7b35fa1/outputs/ThingsBook/app.js#L3245-L3254) also omits baselines on new imports; the [single-book handler](https://github.com/mwalikokelvo/AnFBooks/blob/67576a066c3796d80ce043e9af788e5bf7b35fa1/outputs/ThingsBook/app.js#L3358-L3360) rebuilds the form even after a no-op. EPUB [package metadata](https://www.w3.org/TR/epub-33/#sec-package-metadata) describes the source, not the reader’s catalog choices.
+- Interview: No interview needed: keep existing edits; no migration, silent save, or new setting.
+- Real example/taste: Use the invented title above against embedded “The Lantern Keeper” by “Ana Ruiz”; no real library or device data. Installed behavior remains unverified.
 
-### Switch to last book in one tap
-- Status: In flight (Grok (Builder), Dec 15, 2026); branch integration/grok-kevo.
-- Outcome: A single control or key switches to the other recent book, restoring its saved position.
-- Pass/fail: After opening book A then book B, the control opens A at its last place; switching back opens B; a third book updates the pair; no library navigation required.
-- Research: Existing proposal; check recent-book list in the library. Kindle Scribe task switcher, Dec 2026. UNVERIFIED whether a two-book switch already exists.
-- Interview: none — uses existing recent list, reversible.
-- Real example/taste: the user's source-reading taste; one-tap switch.
+### 2. Show the word count of selected EPUB text
+- Outcome: In the existing text-selection tools, show the number of words selected, not an estimate for the whole book.
+- Pass/fail: Select “Un libro, dos páginas.” in a synthetic EPUB and see four words; clearing the selection removes the count and does not change the saved reading position.
+- Research: Toolbox typography/word-count proposal and the reader's existing text selection. [Intl.Segmenter](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Intl/Segmenter) distinguishes words from punctuation; keep any runtime fallback clearly bounded.
+- Interview: No interview needed: read-only EPUB selection, no new export or dependency.
+- Real example/taste: A quiet “4 words” label in the existing tools, with desktop and narrow/mobile proof.
 
-Dec. 14, 2026 — rank is the claim order within this repo, subject to the shared three-feature limit. Recheck current main, open PRs and Grok staging before claiming. No UI passes are asserted by this queue-only change.
-
-### 1. Earlier mentions without spoilers
-- Status: Done on `integration/grok-kevo` (b2b6f75, Grok Builder, Dec 14); see Done recently. UNVERIFIED on a real device.
-- Outcome: For selected names in an EPUB, show at most three matching passages before the saved location; a result opens the earlier passage only on tap.
-- Pass/fail: Synthetic EPUB has the same name before and after the reader: only earlier results appear and closing leaves position intact.
-- Research: Existing earlier-mentions proposal; reader.js renders indexed EPUB passages and staging Sanctuary context reads existing passages. [W3C EPUB 3.3 spine](https://www.w3.org/TR/epub-33/#sec-spine-elem). No OCR or remote search.
-- Interview: No interview needed: Read-only, EPUB-only first slice, with an explicit boundary at the reader’s current location.
-- Real example/taste: the user's source-reading taste: repeated Francis in two earlier sections and a later section; synthetic EPUB, no uploaded Omnibus.
-
-### 2. Save a quote card privately
-- Status: Done on `integration/grok-kevo` (eb59687, Grok Builder, Dec 14); see Done recently. UNVERIFIED on a real device.
-- Outcome: From an existing highlight, preview and explicitly save a simple local PNG with text, title and author.
-- Pass/fail: Opening the preview creates no file; cancel preserves the highlight; a long quote wraps or states its limit.
-- Research: Existing Quote card proposal; Sanctuary annotation data; [Canvas toBlob](https://developer.mozilla.org/en-US/docs/Web/API/HTMLCanvasElement/toBlob) for local image export. Use only existing local save paths; native save remains unverified until exercised.
-- Interview: No interview needed: No automatic sharing, artwork, analytics, account or new formats.
-- Real example/taste: Deep green with a small gold accent; synthetic quotation, honest unknown author; desktop/mobile screenshots.
-
-### 3. Open a note from its existing EPUB passage marker
-- Outcome: When a note is already attached to the current EPUB passage, show a small “Note” control that opens the saved text in the reader.
-- Pass/fail: A synthetic two-passage EPUB shows the control only on the passage with a note; keyboard and touch can open and dismiss it without moving the saved position or changing the note. Two notes in one passage remain distinguishable.
-- Research: Existing Dec. 10 in-page note proposal; the reader uses saved passage locations and the Sanctuary already lists notes. Follow the [W3C disclosure pattern](https://www.w3.org/WAI/ARIA/apg/patterns/disclosure/), reuse book-local records, and confirm no equivalent exists before claiming. No PDF overlays or new indexing.
-- Interview: No interview needed: Read-only, reversible presentation of existing EPUB notes; no new note model, edits or sharing.
-- Real example/taste: An original two-paragraph EPUB about Francis; a private “Check the date” note shows on the right passage only. A calm, unobtrusive control with desktop and narrow/mobile screenshots.
+### 3. Copy one highlight as a draft study card
+- Outcome: An explicit action on an existing highlight copies plain text with a blank question line, the highlight as the answer, and its book title.
+- Pass/fail: One copy writes just the selected highlight and title; a failed copy reports failure; opening or dismissing the menu does not touch the clipboard or other highlights.
+- Research: The existing manual flashcard proposal and local highlight records; separate from the staged image quote card. Reuse supported native copy behavior or [the browser clipboard API](https://developer.mozilla.org/en-US/docs/Web/API/Clipboard/writeText) on an explicit action. Check clipboard availability in the installed shells.
+- Interview: No interview needed: user-initiated copy only, no automatic sharing, decks, storage or AI.
+- Real example/taste: Original “The lamp stayed lit” highlight; keep source visible, no made-up question. Desktop/mobile screenshot proof for the control and label real native clipboard proof UNVERIFIED until exercised.
 
 ### Capacity and review notes (Dec. 14)
 
