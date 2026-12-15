@@ -23,6 +23,11 @@ assert(Ask.checkEndpoint('http://127.0.0.1:3001/v1/chat/completions').ok, 'own l
 assert(!Ask.checkEndpoint('https://generativelanguage.googleapis.com/v1beta').ok, 'Tier B refused for book text');
 assert(!Ask.checkEndpoint('http://api.groq.com/v1').ok, 'plain http refused');
 assert(!Ask.checkEndpoint('not a url').ok);
+assert(!Ask.checkEndpoint('http://localhost:3001/v1').ok, 'CSP loopback is 127.0.0.1:3001 only');
+assert(!Ask.checkEndpoint('http://127.0.0.1:8765/v1').ok, 'other loopback ports refused');
+assert(!Ask.checkEndpoint('https://api.groq.com.evil.com/v1').ok, 'host spoof refused');
+assert(!Ask.checkEndpoint('https://api.groq.com@evil.com/v1').ok, 'userinfo trick refused');
+assert(/nothing to search/.test(Ask.extractive(chapters, 'What is it?').answer), 'empty-terms honest message');
 
 // Cloud is opt-in with the user's own key; network mocked, never real.
 (async () => {
@@ -46,6 +51,9 @@ assert(!Ask.checkEndpoint('not a url').ok);
     Ask.askCloud({ endpoint: 'https://example.com/v1', key: 'k', model: 'm', question: 'q', citations: [], fetchImpl: mockFetch }),
     /Tier A/, 'unknown host refused before any request');
 
+  const orFetch = async (url, options) => { seen = { url, options }; return { ok: true, status: 200, json: async () => ({ choices: [{ message: { content: 'ok' } }] }) }; };
+  await Ask.askCloud({ endpoint: 'https://openrouter.ai/api/v1/chat/completions', key: 'k', model: 'm', question: 'q', citations: hit.citations, fetchImpl: orFetch });
+  assert.equal(JSON.parse(seen.options.body).provider.data_collection, 'deny', 'OpenRouter no-training enforced in code');
   // Wiring: privacy label in UI, key never persisted, answer rendered as text.
   const html = fs.readFileSync('outputs/ThingsBook/index.html', 'utf8');
   const reader = fs.readFileSync('outputs/ThingsBook/reader.js', 'utf8');

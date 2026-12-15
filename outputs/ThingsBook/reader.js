@@ -1191,7 +1191,7 @@ function setSleep(){clearTimeout(sleepTimer);if(typeof clearInterval==='function
   // Ask about this book: local extractive by default (spoiler-safe, cited);
   // cloud only on explicit opt-in + confirm, Tier A / loopback, key unstored.
   function askChaptersRead() {
-    if (!session || session.pdf) return [{ title: 'This page', paras: passages().map(n => n.textContent || '') }];
+    if (!session || session.pdf) return [{ title: 'This page', paras: passages().slice(0, (session?.paragraph || 0) + 1).map(n => n.textContent || '') }];
     const chapters = [];
     for (let ch = 0; ch <= session.location; ch++) {
       let paras = [];
@@ -1220,14 +1220,17 @@ function setSleep(){clearTimeout(sleepTimer);if(typeof clearInterval==='function
     q('ask-local').onclick = askLocal;
     q('ask-question').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); askLocal(); } };
     q('ask-cloud').onclick = async () => {
-      if (!q('ask-cloud-optin').checked) { say('Tick the opt-in first — cloud is never the default.'); return; }
-      const local = askLocal(); if (!local) return;
-      if (!confirm('Send the cited passages and your question to the endpoint you entered, using your own key? Nothing else from the book is sent.')) return;
+      const clearCloud = () => { q('ask-key').value = ''; q('ask-cloud-optin').checked = false; };
+      if (!q('ask-cloud-optin').checked) { clearCloud(); say('Tick the opt-in first — cloud is never the default.'); return; }
+      const local = askLocal(); if (!local) { clearCloud(); return; }
+      if (!local.citations.length) { clearCloud(); say('No cited passages to send — cloud ask needs a local match first.'); return; }
+      let host = 'the endpoint you entered'; try { host = new URL(q('ask-endpoint').value).hostname; } catch {}
+      if (!confirm(`Send the cited passages and your question to ${host}, using your own key? Nothing else from the book is sent.`)) { clearCloud(); return; }
       try {
         const answer = await window.ThingsAskBook.askCloud({ endpoint: q('ask-endpoint').value, key: q('ask-key').value, model: q('ask-model').value, question: local.question, citations: local.citations });
         q('ask-answer').textContent = `${answer}\n\nLocal citations: ${local.citations.map(c => c.title).join(', ') || 'none'}`;
       } catch (e) { say(e.message || 'Cloud ask failed. Your local answer still stands.'); }
-      finally { q('ask-key').value = ''; }
+      finally { clearCloud(); }
     };
   }
   function findEarlierMentions(name, loc = session?.location) {

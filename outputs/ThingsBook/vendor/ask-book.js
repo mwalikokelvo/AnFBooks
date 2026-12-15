@@ -19,7 +19,7 @@
      the user has read (spoiler-safe). Returns cited passages, best first. */
   function extractive(chapters, question, limit = 3) {
     const wanted = terms(question);
-    if (!wanted.length || !Array.isArray(chapters)) return { answer: '', citations: [], terms: wanted };
+    if (!wanted.length || !Array.isArray(chapters)) return { answer: 'Ask with names or words from the book — that question has nothing to search for.', citations: [], terms: wanted };
     const scored = [];
     chapters.forEach((chapter, ci) => {
       (chapter.paras || []).forEach((text, pi) => {
@@ -44,8 +44,10 @@
   function checkEndpoint(endpoint) {
     let url;
     try { url = new URL(String(endpoint || '')); } catch { return { ok: false, reason: 'Enter a valid endpoint URL.' }; }
-    const loopback = ['127.0.0.1', 'localhost', '::1'].includes(url.hostname);
-    if (loopback) return { ok: true, loopback: true, url: url.href };
+    if (url.hostname === '127.0.0.1' || url.hostname === 'localhost' || url.hostname === '::1') {
+      if (url.protocol === 'http:' && url.hostname === '127.0.0.1' && url.port === '3001') return { ok: true, loopback: true, url: url.href };
+      return { ok: false, reason: 'Loopback gateway must be exactly http://127.0.0.1:3001 (the only loopback origin this app may contact).' };
+    }
     if (url.protocol !== 'https:') return { ok: false, reason: 'Cloud endpoints must use https.' };
     if (!TIER_A_HOSTS.includes(url.hostname)) {
       return { ok: false, reason: 'Refused: private book text goes only to Tier A providers (Groq, Cerebras, OpenRouter with training opt-out on) or your own loopback gateway.' };
@@ -63,17 +65,22 @@
     const doFetch = fetchImpl || (typeof fetch === 'function' ? fetch : null);
     if (!doFetch) throw new Error('Network is unavailable in this app build.');
     const context = (citations || []).map(c => `[${c.title}] ${c.text}`).join('\n\n').slice(0, 6000);
-    const response = await doFetch(checked.url, {
+    const abort = typeof AbortController === 'function' ? new AbortController() : null;
+    const timer = abort ? setTimeout(() => abort.abort(), 30000) : null;
+    let response;
+    try { response = await doFetch(checked.url, { ...(abort ? { signal: abort.signal } : {}),
       method: 'POST',
       headers: { 'content-type': 'application/json', ...(key ? { authorization: `Bearer ${key}` } : {}) },
       body: JSON.stringify({
         model: String(model).trim(),
+        ...(new URL(checked.url).hostname === 'openrouter.ai' ? { provider: { data_collection: 'deny' } } : {}),
         messages: [
           { role: 'system', content: 'Answer only from the book passages provided. If they do not answer, say so. Cite the chapter title.' },
           { role: 'user', content: `Passages:\n${context}\n\nQuestion: ${String(question || '').slice(0, 500)}` },
         ],
       }),
-    });
+    }); } catch { throw new Error('Provider request timed out or could not connect. Your local answer above still stands.'); }
+    finally { if (timer) clearTimeout(timer); }
     if (!response || !response.ok) throw new Error(`Provider request failed${response ? ` (${response.status})` : ''}. Your local answer above still stands.`);
     const data = await response.json();
     const text = data?.choices?.[0]?.message?.content;
