@@ -962,7 +962,31 @@ const ThingsReader = (() => {
     cancelNarrationDownload();
     playing=true;paused=false;q('narrator-play').textContent='Ⅱ Pause';setSleep();await speakCurrent(saved.chunk,saved.character,saved.audioSeconds);window.ThingsListening?.stateChanged();
   }
-  function setSleep(){clearTimeout(sleepTimer);if(typeof clearInterval==='function')clearInterval(fadeTimer);fadeLevel=1;window.ThingsSanctuary?.fadeAmbient?.(1);const sleepVal=q('narrator-sleep').value;if(sleepVal==='chapter'){sleepTotal=0;sleepDeadline=0;session.progress.sleepEndOfChapter=true;say('Stopping at the end of this chapter.');return;}session.progress.sleepEndOfChapter=false;const minutes=Number(sleepVal);sleepTotal=minutes*60000;sleepDeadline=playing&&minutes?Date.now()+sleepTotal:0;
+  
+  function showReturnButton(){
+    let btn=q('reader-return');
+    if(!btn){
+      btn=document.createElement('button');
+      btn.id='reader-return';
+      btn.className='secondary';
+      btn.textContent='Back to previous spot';
+      btn.setAttribute('aria-label','Return to the spot you jumped from');
+      document.querySelector('.reader-search-bar')?.append(btn)||q('reader-dialog').append(btn);
+      btn.onclick=async()=>{
+        const pt=session?.progress.returnPoint;
+        if(!pt)return;
+        delete session.progress.returnPoint;
+        btn.hidden=true;
+        stop();
+        await showLocation(pt.location);
+        setPassage(pt.paragraph);
+        if(pt.scroll)q('reader-content').scrollTop=pt.scroll;
+        revealPassage(passages()[session.paragraph]);
+      };
+    }
+    btn.hidden=!session?.progress.returnPoint;
+  }
+function setSleep(){clearTimeout(sleepTimer);if(typeof clearInterval==='function')clearInterval(fadeTimer);fadeLevel=1;window.ThingsSanctuary?.fadeAmbient?.(1);const sleepVal=q('narrator-sleep').value;if(sleepVal==='chapter'){sleepTotal=0;sleepDeadline=0;session.progress.sleepEndOfChapter=true;say('Stopping at the end of this chapter.');return;}session.progress.sleepEndOfChapter=false;const minutes=Number(sleepVal);sleepTotal=minutes*60000;sleepDeadline=playing&&minutes?Date.now()+sleepTotal:0;
     if(!sleepDeadline)return;
     if(typeof setInterval==='function')fadeTimer=setInterval(()=>{if(!sleepDeadline)return;fadeLevel=q('narrator-fade')?.checked===false?1:(window.ListeningCore?.fade(sleepDeadline-Date.now(),sleepTotal)||0);if(audio)audio.volume=listeningLevel()*fadeLevel;if(utterance)utterance.volume=listeningLevel()*fadeLevel;window.ThingsSanctuary?.fadeAmbient?.(fadeLevel);},250);
     sleepTimer=setTimeout(()=>{stop();window.ThingsSanctuary?.sleepFinished?.();say('Sleep timer finished. Your place is saved.');},sleepTotal);
@@ -1220,5 +1244,5 @@ const ThingsReader = (() => {
       node.append?.(btn);
     });
   }
-  return {init,open,close,stop,active:()=>!!session,isSpeaking:()=>playing&&!paused,context:()=>session,narrationState:()=>({playing,paused,sleepDeadline,sleepTotal}),inspectPdf:(data,signal,source)=>loadPdf(data,{signal,prompt:false,source}),volumeChanged,seekSeconds,togglePlayback:playPause,canSeek:()=>!!audio&&Number.isFinite(audio.duration),remember:scheduleSave,flush:async()=>{if(session){progress();await persist(session);}},relayout:applyLayout,annotationsChanged:()=>{renderNotes();scheduleSave();},seek:async(index)=>{const resume=playing&&!paused;stop();setPassage(Number(index));if(resume)await playPause();},jump:async(location,paragraph=0)=>{stop();await showLocation(location);setPassage(paragraph);revealPassage(passages()[session.paragraph]);},speakSelection:async(text)=>{if(!session||!text)return;stop();selectionNarration=String(text).slice(0,20000);playing=true;paused=false;q('narrator-play').textContent='Ⅱ Pause';await refreshVoices();setSleep();await speakCurrent();}};
+  return {init,open,close,stop,active:()=>!!session,isSpeaking:()=>playing&&!paused,context:()=>session,narrationState:()=>({playing,paused,sleepDeadline,sleepTotal}),inspectPdf:(data,signal,source)=>loadPdf(data,{signal,prompt:false,source}),volumeChanged,seekSeconds,togglePlayback:playPause,canSeek:()=>!!audio&&Number.isFinite(audio.duration),remember:scheduleSave,flush:async()=>{if(session){progress();await persist(session);}},relayout:applyLayout,annotationsChanged:()=>{renderNotes();scheduleSave();},seek:async(index)=>{const resume=playing&&!paused;stop();setPassage(Number(index));if(resume)await playPause();},jump:async(location,paragraph=0)=>{if(session){session.progress.returnPoint={location:session.location,paragraph:session.paragraph,scroll:q('reader-content').scrollTop};}stop();await showLocation(location);setPassage(paragraph);revealPassage(passages()[session.paragraph]);showReturnButton();},speakSelection:async(text)=>{if(!session||!text)return;stop();selectionNarration=String(text).slice(0,20000);playing=true;paused=false;q('narrator-play').textContent='Ⅱ Pause';await refreshVoices();setSleep();await speakCurrent();}};
 })();
