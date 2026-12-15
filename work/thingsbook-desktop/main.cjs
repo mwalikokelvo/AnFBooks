@@ -31,21 +31,49 @@ function cancelCustom(){customGeneration++;if(customWorker){customWorker.kill();
 function softCancel(ids){if(!customWorker)return;try{customWorker.stdin.write(JSON.stringify(ids?{mode:'cancel',ids}:{mode:'cancel',upto:customSequence})+'\n');}catch{cancelCustom();return;}for(const [id,request] of customPending){if(request.mode==='warm'||(ids&&!ids.includes(id)))continue;customPending.delete(id);clearTimeout(request.timer);request.reject(new Error('Narration cancelled'));}}
 let awake=null;function keepAwake(on){if(on&&awake===null)awake=powerSaveBlocker.start('prevent-app-suspension');else if(!on&&awake!==null){try{powerSaveBlocker.stop(awake);}catch{}awake=null;}}
 function cancelSpeech(release=true){customGeneration++;if(speechJob){speechJob.kill();speechJob=null;}if(release)cancelCustom();else{softCancel();dropStreams();}}
+// The Kevo voice pack, mirrored from outputs/ThingsBook/vendor/voice-pack.js (a test pins
+// the two together). With the local voice model installed, each pack voice is derived from
+// its shipped sample on first use and reads in the real pack voice; the model is never
+// downloaded by the app, and without it the reader uses a clearly labelled device fallback.
+const PACK_VOICES=[
+ ['pack-owner','Kevo (Gentle Bass)','Kevo - gentle bass.mp3'],
+ ['pack-nath-british-calm','Nath (British & Calm)','Nath - engaging, british and calm.mp3'],
+ ['pack-burt-deep-smooth','Burt (Deep, Smooth & Clear)','Burt - deep, smooth and clear.mp3'],
+ ['pack-dav-movie-trailer','Dav (Movie Trailer Narrator)','Dav - movie trailer narrator.mp3'],
+ ['pack-cart-rugged','Cart (Rich, Smooth & Rugged)','Cart - rich, smooth and rugged.mp3'],
+ ['pack-bria-resonant','Bria (Deep, Resonant & Comforting)','Bria - deep, resonant and comforting.mp3'],
+ ['pack-jean-audiobook','Jean (Audiobook Narrator)','Jean - audiobook narrator.mp3'],
+ ['pack-aust-raspy','Aust (Deep, Raspy & Authentic)','Aust - deep, raspy and authentic.mp3'],
+ ['pack-bra-gentle','Bra (Gentle & Romantic)','Bra - romantic & gentle.mp3'],
+ ['pack-lil-velvety','Lil (Velvety Actress)','Lil - velvety actress.mp3'],
+ ['pack-seraf-sensual','Seraf (Melodic & Warm)','Seraf - sensual temptress.mp3'],
+ ['pack-husky-bold','Husky (Engaging & Bold)','Husky, engaging and bold.mp3'],
+ ['pack-grandpa','Grandpa (Wise & Gentle)','grandpa.mp3'],
+];
+// Packaged: web/vendor/voice-pack beside this file. Development: the tracked app folder.
+function packSampleDir(){
+ for(const dir of [path.join(__dirname,'web','vendor','voice-pack'),path.join(__dirname,'..','..','outputs','ThingsBook','vendor','voice-pack')])
+  if(PACK_VOICES.every(([, ,file])=>fsSync.existsSync(path.join(dir,file))))return dir;
+ return null;
+}
 async function customVoices(){
+ const available=[];
+ try{
+  for(const name of ['runtime/python.exe','models/config.yaml','models/model.safetensors','models/tokenizer.json'])await fs.access(path.join(voicePack,name));
+ }catch{return [];}
  try{
   const status=JSON.parse(await fs.readFile(path.join(voicePack,'ready.json'),'utf8'));
-  const entries=voiceCatalog(status),available=[];
-  for(const name of ['runtime/python.exe','models/config.yaml','models/model.safetensors','models/tokenizer.json'])await fs.access(path.join(voicePack,name));
-  for(const entry of entries){try{await fs.access(path.join(voicePack,'voices',entry.id+'.safetensors'));available.push(entry);}catch{}}
-  return available;
- }catch{return [];}
+  for(const entry of voiceCatalog(status)){try{await fs.access(path.join(voicePack,'voices',entry.id+'.safetensors'));available.push(entry);}catch{}}
+ }catch{}
+ if(packSampleDir())for(const [id,name] of PACK_VOICES)if(!available.some(entry=>entry.id===id))available.push({id,name});
+ return available;
 }
 async function customSpeech(text,voice,kind='prose',mode='full'){
  const generation=customGeneration;
  if(!(await customVoices()).some(item=>item.id===voice))throw new Error('Your local recording voice pack is not prepared yet.');
  if(generation!==customGeneration)throw new Error('Narration cancelled');
  if(!customWorker){
-  const child=spawn(path.join(voicePack,'runtime/python.exe'),['-u',path.join(__dirname,'custom-voice.py'),voicePack],{windowsHide:true,stdio:['pipe','pipe','pipe'],env:{...process.env,PYTHONUTF8:'1',PYTHONIOENCODING:'utf-8',HF_HUB_OFFLINE:'1',HF_HUB_DISABLE_TELEMETRY:'1'}});
+  const child=spawn(path.join(voicePack,'runtime/python.exe'),['-u',path.join(__dirname,'custom-voice.py'),voicePack,packSampleDir()||''],{windowsHide:true,stdio:['pipe','pipe','pipe'],env:{...process.env,PYTHONUTF8:'1',PYTHONIOENCODING:'utf-8',HF_HUB_OFFLINE:'1',HF_HUB_DISABLE_TELEMETRY:'1'}});
   customWorker=child;customBuffer='';child.stderr.resume();child.stdin.on('error',()=>{});
   child.on('error',()=>{if(customWorker===child)cancelCustom();});child.on('close',()=>{if(customWorker===child)cancelCustom();});
   child.stdout.on('data',chunk=>{

@@ -1,5 +1,5 @@
 'use strict';
-// Character Voices dialogue rules, Kelvin approved Dec 13 2026 (Grok, Test Writer):
+// Character Voices dialogue rules, user approved Dec 13 2026 (Grok, Test Writer):
 //  - a quote counts as dialogue only when it is next to a speech verb or has sentence
 //    punctuation (. , ! ? ; :) inside it, so quoted titles like "Emma" stay narration;
 //  - single-quote dialogue follows the same rule (apostrophes are not quotes);

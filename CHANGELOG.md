@@ -13,16 +13,28 @@
 - Reader: Quote card from a highlight previews and saves a local PNG with the quote, title and author (deep green with gold accent). Covered by `work/tests/quote-card.cjs`. UNVERIFIED on a real device. (Grok, Builder)
 
 - Reader: Earlier mentions for a selected name in an EPUB or text book shows up to three matching passages before the current location only; tap a result to jump there. Covered by `work/tests/earlier-mentions.cjs`. UNVERIFIED on a real device. (Grok, Builder)
+## 1.18.5 — 2026-12-15
+
+- Read aloud, real Kevo pack voices on Android: the narrator bar now offers "Download real pack voices (496 MB)" — the Chatterbox Nano voice model (MIT, ungated, every file SHA-256-pinned to one revision, resumable, cancellable) clones each shipped pack sample on the phone, so Cart/Grandpa/Dav/Burt and the rest read in their real voices through ONNX Runtime (pinned 1.32.0, arm64). The download starts only after an honest warning (size, Wi-Fi, preparation pauses, nothing uploaded); without the model a pack voice keeps the clearly labelled device-voice fallback, warned before narration and never presented as the pack voice. Desktop still uses the VoicePack folder route. Covered by `work/tests/chatterbox-pack-voices.cjs` plus a CI tokenizer-id check against the reference tokenizer. UNVERIFIED on a real phone: synthesis speed, pauses between passages, and the user's ears (#107/#108 stay open).
+## 1.18.4 — 2026-12-14
+
+- Read aloud: real Kevo pack voices. Selecting a pack voice (Cart, Grandpa, Dav, Burt and the rest) now synthesizes in that voice itself, derived from its shipped sample through the cloning engine, instead of a matched/pitch-shifted device voice. Requires the voice model already installed; without it, narration uses the device voice as a clearly labelled fallback. UNVERIFIED by user ears on device.
+- Read aloud: Kevo pack voices now read in their real voices when the local voice model is installed (private voice pack on Android, VoicePack folder on desktop) — each voice is derived from its shipped sample on first use, with no model download. Without the model, a pack voice uses a clearly labelled device-voice fallback ("install the voice model to hear the real pack voice") instead of presenting a pitch/rate-shifted device voice as the pack. Covered by `work/tests/real-pack-voices.cjs`. UNVERIFIED by user ears on device.
+
+## 1.18.3 — 2026-12-14
+
+- Read aloud: switching Kevo pack voices now changes the sound. Pack voices read with a matched device voice, and same-accent profiles all resolved to the one best device voice with identical delivery, so Cart/Grandpa/Dav/Burt sounded the same; equally-scored device voices are now dealt out per profile and each profile carries distinct pitch/rate (Android and browser pitch, rate everywhere). The status line names the matched profile honestly. Covered by `work/tests/kevo-voice-pack.cjs`. UNVERIFIED by user ears on device; robotic quality is the device engine — the free offline/personal voices remain the natural-sounding route.
+- Naming: personal-name references are replaced with "the user" or Always&Forever across docs, comments, tests and identifiers (the Kevo pack's first voice id is now `pack:owner`; a previously saved choice for it falls back to the default, which is the same voice), and the naming rule is recorded in `AGENTS.md` and `COORDINATION.md`. Dictionary/temperature-unit entries and the owner username in repo URLs are unchanged.
 
 - Library: a new "Re-scan metadata" button (sidebar, the mobile library tools, and Book details for EPUB and PDF books) reads the embedded details of books already imported again with the current import code, so later fixes to how titles, authors and other details are read reach books imported earlier without importing them again. Reading progress, notes, highlights, shelves, status and rating are kept; publisher, series, year, ISBN, language, page count, cover and tags are only filled in when blank; a title or author changed after an earlier re-scan is kept. Covered by `work/tests/library-rescan-metadata.cjs` and `work/tests/library-rescan-metadata-browser.cjs`. UNVERIFIED on a real device or in the installed apps. (Grok, Builder)
 
-- Read aloud, Character Voices (Kelvin approved Dec 13): a quote is read as dialogue only when it is next to a speech verb or has sentence punctuation inside it, so quoted titles such as "Emma" stay in the narrator voice; single-quote dialogue follows the same rule; "replied the Colonel" goes to the Colonel; "Jane and Lydia said" uses the narrator voice. Covered by `work/tests/readaloud-characters-dialogue-rules.cjs`.
+- Read aloud, Character Voices (user approved Dec 13): a quote is read as dialogue only when it is next to a speech verb or has sentence punctuation inside it, so quoted titles such as "Emma" stay in the narrator voice; single-quote dialogue follows the same rule; "replied the Colonel" goes to the Colonel; "Jane and Lydia said" uses the narrator voice. Covered by `work/tests/readaloud-characters-dialogue-rules.cjs`.
 
 - Linux: starting `anf-books` through a shortcut or symlink (for example `~/.local/bin/anf-books`) no longer fails with "electron: not found"; the launcher finds Electron next to the real script. Covered by `work/tests/launcher-symlink.cjs`. UNVERIFIED with a packaged Linux build on a real desktop.
 
-- Library voice answers: the "under 1 percent" wording for a barely started book and the 99 percent cap for an unfinished book are kept, as Kelvin decided on Dec 13, and pinned by `work/tests/library-percent-wording-pin.cjs`. No behaviour change.
+- Library voice answers: the "under 1 percent" wording for a barely started book and the 99 percent cap for an unfinished book are kept, as the user decided on Dec 13, and pinned by `work/tests/library-percent-wording-pin.cjs`. No behaviour change.
 
-- Library sidebar: the status shortcut for books not started yet now says "To read" instead of "Unread", the same name as the status menu in Book details (Kelvin's decision, Dec 13); its view title says "To read" too. Covered by `work/tests/library-to-read-label.cjs`. (Grok, Test Writer)
+- Library sidebar: the status shortcut for books not started yet now says "To read" instead of "Unread", the same name as the status menu in Book details (the user's decision, Dec 13); its view title says "To read" too. Covered by `work/tests/library-to-read-label.cjs`. (Grok, Test Writer)
 
 - Read aloud: a book's saved voice (for example a Windows voice) now stays selected when you open the book again, instead of being replaced by whatever voice the picker showed for the last book; it also survives the voice list being slow or unavailable while the reader opens. This was also the cause of the intermittent `narration-browser.cjs` CI failure ("Preparing narration with your offline Windows voice" timeout). Covered by `work/tests/narration-browser.cjs`. UNVERIFIED in the installed Windows/Android apps. (Grok, Bug Fix)
 
@@ -39,7 +51,7 @@
 
 - Free book catalogs: when a download is refused because a book is still being saved, the message now says "Finish the current save first." (or "Another save started; please try the download again.") instead of a generic "Something went wrong with this catalog". Covered by `work/tests/legal-catalogs-edges.cjs`, which also pins the catalog proxy's redirect, error and size rules with no live network. (Grok, Test Writer)
 
-- Prompt Pyramid forever gate (`PROMPTING.md`, wired into `AGENTS.md`, `COORDINATION.md`, and the PR template): every task/PR states outcome and pass/fail first — Kelvin's ears decide read-aloud voice via A/B variants — with research evidence, interview when unclear, and real examples; massive/ALL-CAPS briefs are not substitutes.
+- Prompt Pyramid forever gate (`PROMPTING.md`, wired into `AGENTS.md`, `COORDINATION.md`, and the PR template): every task/PR states outcome and pass/fail first — the user's ears decide read-aloud voice via A/B variants — with research evidence, interview when unclear, and real examples; massive/ALL-CAPS briefs are not substitutes.
 
 - Unread and Finished shortcuts in the library sidebar, beside All books and Currently reading: one tap shows only the books with that reading status (combines with tags and search), and on phones they stay in the top bar with the other views rather than in Library tools. Covered by `work/tests/library-status-shortcuts-browser.cjs`. UNVERIFIED on the installed Android and Windows/Linux desktop apps (checked in headless Chromium at 1280 and 390 px wide). (Grok, Gap Recovery)
 
@@ -47,7 +59,7 @@
 
 ## 1.18.2 — 2026-12-12
 
-- Read aloud on a scanned PDF page now recognizes the page first (with progress), then narrates — no separate Recognize step or checkbox needed (#107, #108). Voice picker is grouped and searchable: Kevo voice pack first, then personal/offline voices, book-language device voices, then the rest; the default voice is the Kevo pack instead of the first system voice (Assamese on Kelvin's phone). Covered by `work/tests/kevo-voice-pack.cjs` and `work/tests/scanned-runtime-1125.cjs`. UNVERIFIED on Kelvin's device until he retests.
+- Read aloud on a scanned PDF page now recognizes the page first (with progress), then narrates — no separate Recognize step or checkbox needed (#107, #108). Voice picker is grouped and searchable: Kevo voice pack first, then personal/offline voices, book-language device voices, then the rest; the default voice is the Kevo pack instead of the first system voice (Assamese on the user's phone). Covered by `work/tests/kevo-voice-pack.cjs` and `work/tests/scanned-runtime-1125.cjs`. UNVERIFIED on the user's device until he retests.
 
 ## 1.18.1 — 2026-12-12
 

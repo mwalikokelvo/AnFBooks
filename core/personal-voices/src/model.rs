@@ -75,6 +75,15 @@ impl<Q: CpuBackend> VoiceState<Q> {
     /// Writes the state as the Python package's `export_model_state` does: per attention layer,
     /// `{module}/cache` of shape `[2, batch, time, kv_heads, dim]` and `{module}/offset`.
     pub fn export(&self, path: &Path) -> Result<()> {
+        let bytes = self.export_bytes()?;
+        std::fs::write(path, bytes)
+            .with_context(|| format!("cannot write {}", path.display()))?;
+        Ok(())
+    }
+
+    /// The same state bytes `export` writes, for callers that seal or cache them in memory
+    /// (the Android pack-voice derivation) instead of writing a plain file.
+    pub fn export_bytes(&self) -> Result<Vec<u8>> {
         let mut tensors: Vec<(String, safetensors::Dtype, Vec<usize>, Vec<u8>)> = Vec::new();
         for (i, layer) in self.transformer_state.layer_states.iter().enumerate() {
             let LayerAttentionState::FlowLm(state) = layer else {
@@ -111,9 +120,7 @@ impl<Q: CpuBackend> VoiceState<Q> {
                 ))
             })
             .collect::<Result<Vec<_>, safetensors::SafeTensorError>>()?;
-        safetensors::tensor::serialize_to_file(views, None, path)
-            .with_context(|| format!("cannot write {}", path.display()))?;
-        Ok(())
+        Ok(safetensors::tensor::serialize(views, None)?)
     }
 }
 

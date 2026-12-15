@@ -56,7 +56,7 @@ assert.match(html, /id="narrator-sample"/, 'Hear this voice button');
 console.log('PASS Kevo voice pack: 13 bundled voices, offered with a device voice, each read by the best accent and gender match');
 
 // Picker order + default: pack first, book-language before other languages,
-// never the raw system order (Assamese-first) Kelvin hit on Android.
+// never the raw system order (Assamese-first) the user hit on Android.
 const mixed = [
   {id:'android:as', label:'Assamese (India)', language:'as-IN'},
   {id:'android:en', label:'English (United States)', language:'en-US'},
@@ -65,10 +65,10 @@ const mixed = [
 ];
 const ordered = pack.order(mixed, 'en');
 assert.equal(ordered[0].group, 'Kevo voice pack', 'pack group first');
-assert.equal(ordered[0].id, 'pack:kelvin-mwamburi');
+assert.equal(ordered[0].id, 'pack:owner');
 assert(ordered.findIndex(v=>v.id==='custom:always-forever') < ordered.findIndex(v=>v.id==='android:en'), 'personal before device');
 assert(ordered.findIndex(v=>v.id==='android:en') < ordered.findIndex(v=>v.id==='android:as'), 'book language before Assamese');
-assert.equal(pack.defaultVoice(mixed, 'en'), 'pack:kelvin-mwamburi', 'default is Kevo pack');
+assert.equal(pack.defaultVoice(mixed, 'en'), 'pack:owner', 'default is Kevo pack');
 assert.equal(pack.defaultVoice([{id:'android:as',label:'Assamese (India)',language:'as-IN'},{id:'android:es',label:'Español',language:'es-ES'}], 'es'), 'android:es', 'pack unresolvable: book-language default');
 const reader = fs.readFileSync(path.join(app, 'reader.js'), 'utf8');
 assert.match(reader, /Recognizing this scanned page so I can read it aloud/, 'read aloud auto-recognizes scans');
@@ -76,3 +76,25 @@ assert.doesNotMatch(reader, /Use Recognize page to read it aloud/, 'no separate-
 assert.match(html, /id="narrator-voice-search"/, 'voice search filter');
 console.log('PASS voice order/default + auto-OCR read aloud wiring');
 assert.equal(pack.defaultVoice([{id:'android:fr',label:'Français',language:'fr-FR'}], 'en'), 'android:fr', 'unresolvable pack is not the default');
+
+// Switching pack voices must be audible (user ears Dec 14: Cart/Grandpa/Dav/Burt all sounded
+// identical). Equally-scored device voices are dealt out per profile, and every profile has
+// distinct pitch/rate delivery for devices with a single English voice.
+const many = ['iob','iom','iol','iog','iof'].map(v=>({id:'android:en-us-x-'+v+'-local',label:'English (United States) '+v,language:'en-US'}));
+const dealt = ['pack:cart-rugged','pack:grandpa','pack:dav-movie-trailer','pack:burt-deep-smooth'].map(id=>pack.resolve(id,many));
+assert(new Set(dealt).size>=3,'same accent+gender pack voices use different device voices: '+dealt.join(','));
+const deliveries = pack.profiles.map(p=>pack.delivery('pack:'+p.id));
+assert.equal(new Set(deliveries.map(d=>d.pitch+'/'+d.rate)).size,13,'every pack voice has distinct pitch/rate');
+for(const d of deliveries){assert(d.pitch>=0.5&&d.pitch<=2&&d.rate>=0.5&&d.rate<=1.5,'delivery in engine range');}
+const neutral=pack.delivery('android:x');assert(neutral.pitch===1&&neutral.rate===1&&neutral.name===null,'non-pack delivery is neutral');
+assert.match(reader,/packDelivery\(\)/,'reader applies pack delivery');
+assert.match(reader,/delivery\.pitch/,'pitch reaches the engine');
+console.log('PASS pack voice switching is audible: dealt device voices + distinct pitch/rate per profile');
+
+// Real pack voices: with the voice model installed the engine lists custom:pack-<id> and
+// the pack is offered/routed neural; the device match above is only the labelled fallback.
+assert.equal(pack.options([{id:'custom:pack-owner', label:'Kevo (Gentle Bass)'}]).length, 13,
+  'pack offered when the model can read it, even with no device voice');
+assert(pack.neuralAvailable('pack:owner', [{id:'custom:pack-owner', label:'x'}]));
+assert(!pack.neuralAvailable('pack:owner', windows), 'device voices alone never claim the real voice');
+console.log('PASS pack voices route neural with the model, device match is fallback only');

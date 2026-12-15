@@ -1,5 +1,5 @@
 'use strict';
-// Footer links open in the system browser in the installed shells (Kelvin Dec 10:
+// Footer links open in the system browser in the installed shells (user Dec 10:
 // fix for the next update). The Ko-fi tip jar and the GitHub issue links are the only
 // external pages allowed out; every other navigation stays blocked exactly as before.
 // Node only: the desktop allowlist is pure, and the Android handler is asserted on

@@ -34,3 +34,6 @@ c.api._seed(session);
 })().catch(e => { console.error(e); process.exitCode = 1; });
 
 console.log('PASS: quote card generates local PNG from highlight');
+const qsrc = fs.readFileSync('outputs/ThingsBook/reader.js', 'utf8');
+assert(qsrc.includes('Quote card preview') && qsrc.includes("cancel.textContent='Cancel'"), 'preview with separate Cancel');
+assert(qsrc.includes('Nothing was saved'), 'cancel creates no file and says so');

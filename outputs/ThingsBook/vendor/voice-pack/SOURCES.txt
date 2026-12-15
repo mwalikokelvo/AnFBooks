@@ -5,6 +5,14 @@ The same 13 recordings that AnF ships in windows/voice-pack/ (github.com/mwaliko
 owner made or designed these voices and chose to publish all 13 with the apps (14 Nov 2026).
 "Kevo - gentle bass.mp3" is the owner's own voice.
 
-They are samples, not a speech engine. In AnF Books each one is a reading voice in the Voice list:
-choosing it reads the book with the installed device voice that best matches its accent and
-gender, and "Hear this voice" plays the recording. File names must match vendor/voice-pack.js.
+They are samples, not a speech engine. In AnF Books each one is a reading voice in the Voice
+list. On Android, the app can download the Chatterbox Nano voice model (MIT, ungated, about
+496 MB once, every file pinned by SHA-256 to one revision) when the user taps the download
+button in the narrator bar; it clones each sample on the phone and the pack voice then reads
+in its real voice. The private voice pack (Android) and VoicePack folder (desktop) do the
+same through Pocket TTS, whose weights are CC BY 4.0 but distributed behind accepted terms,
+so they arrive only through the owner's own private pack and are never downloaded or bundled
+by the app. Without a model, a pack voice falls back — clearly labelled in the reader before
+narration — to the installed device voice that best matches its accent and gender; the
+fallback is never presented as the pack voice. "Hear this voice" plays the recording. File
+names must match vendor/voice-pack.js.

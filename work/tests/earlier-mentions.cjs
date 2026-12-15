@@ -34,3 +34,6 @@ const after = c.api.earlierMentions('Francis', 0); // current at start
 assert.equal(after.length, 0, 'nothing before current');
 
 console.log('PASS: earlier mentions returns up to 3 before current location');
+const src = fs.readFileSync('outputs/ThingsBook/reader.js', 'utf8');
+assert(!src.includes("reader-message').innerHTML"), 'book text never rendered as HTML');
+assert(src.includes('ThingsReader.jump(r.chapter, r.passage)'), 'result uses the real navigation action');

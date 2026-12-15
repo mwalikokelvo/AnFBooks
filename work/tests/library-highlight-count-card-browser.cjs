@@ -54,7 +54,7 @@ async function main() {
   report.push('tapping a tag chip switches the line to that tag, and "All tags" switches it back');
 
   await page.evaluate(ids => updateBook(ids.Harbour, {highlights:[]}).then(render), ids);
-  // Kelvin, Dec 13, 2026: when every highlight left is note-only, the count still shows on its own in the card's spot.
+  // User, Dec 13, 2026: when every highlight left is note-only, the count still shows on its own in the card's spot.
   assert.equal(await countLine(page), 'You have 1 highlight across 1 book: Hills (1).', 'only a note-only highlight left: the count shows on its own');
   assert.equal(await page.evaluate(() => $('highlight-of-day').children.length), 1, 'the count line alone, no passage, eyebrow or open button');
   report.push('with only a note-only highlight left, the count shows on its own in the same spot');

@@ -4,13 +4,22 @@ From Claude, at the owner's request (13 November 2026).
 
 Before any task, read `GROK-LESSONS.md` (recurring defects from past bot PRs, with the fixes) and `HANDOFF.md`.
 
-## Prompt Pyramid — forever gate (Kelvin, Dec 13, 2026)
+## Naming rule
+
+Never write the user's personal name in repo content, code, comments,
+fixtures, identifiers, or commit/PR text. Refer to them as "the user"
+(or "User" at the start of a sentence), and use Always&Forever only where
+a brand or owner label is needed. Exceptions: dictionary and
+temperature-unit entries, and the unavoidable owner username inside repo
+URLs and API paths. The name Kevo stays.
+
+## Prompt Pyramid — forever gate (user, Dec 13, 2026)
 
 Every task, study, build, and PR passes through `PROMPTING.md` before work
 starts and again before it is called done: outcome first, pass/fail written
-before building (for read-aloud voice/narration, Kelvin's ears are the
+before building (for read-aloud voice/narration, the user's ears are the
 pass/fail — A/B variants for him to hear, UNVERIFIED until he has listened),
-research first with cited evidence, interview Kelvin when the outcome or
+research first with cited evidence, interview the user when the outcome or
 taste is unclear, and real examples over adjectives. A massive detailed
 prompt, ALL CAPS / "IMPORTANT" pressure, "think hard", or "keep going,
 don't be lazy" are not substitutes for the gate — reject briefs that use
@@ -133,7 +142,7 @@ The recurring failures behind each box are in `GROK-LESSONS.md`.
 7. **One PR at a time**: one feature or fix per branch, one PR. Never merge your own PR.
 8. **Prompt Pyramid gate** (`PROMPTING.md`): outcome, pass/fail evidence, research cited,
    and UNVERIFIED items stated in the PR. Voice/narration changes stay UNVERIFIED until
-   Kelvin has listened to A/B variants. No massive/ALL-CAPS brief substitutes for this.
+   the user has listened to A/B variants. No massive/ALL-CAPS brief substitutes for this.
 
 ## Self-learning (.learn/)
 

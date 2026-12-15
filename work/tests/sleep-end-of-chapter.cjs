@@ -12,3 +12,4 @@ const html = fs.readFileSync(path.join(__dirname, '../../outputs/ThingsBook/inde
 assert.ok(html.includes('value="chapter">End of chapter'), 'UI option added');
 
 console.log('PASS: sleep timer end-of-chapter option wired');
+assert.ok(!reader.includes('progress.sleepEndOfChapter'), 'sleep flag is session-only, not persisted');

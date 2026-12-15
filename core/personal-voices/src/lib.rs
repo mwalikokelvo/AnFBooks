@@ -1,6 +1,6 @@
 mod audio; mod config; mod defaults; mod download; mod model; mod rng; mod text; mod tokenizer; mod weights;
 use std::sync::{Mutex,atomic::{AtomicBool,AtomicU64,Ordering}};
-use jni::{JNIEnv,objects::{JClass,JString,JByteArray},sys::{jboolean,jfloatArray,jlong}};
+use jni::{JNIEnv,objects::{JClass,JString,JByteArray},sys::{jboolean,jbyteArray,jfloatArray,jlong}};
 type Model=model::TtsModel<xn::Unquantized<f32,xn::CpuDevice>>;
 static ENGINE:Mutex<Option<Model>>=Mutex::new(None);
 static GENERATION:AtomicU64=AtomicU64::new(0);
@@ -36,6 +36,20 @@ pub extern "system" fn Java_com_thingsbook_library_PersonalVoices_synthesize(mut
   })?;
   if STOP.load(Ordering::SeqCst){anyhow::bail!("Speech cancelled");}
   let out=env.new_float_array(pcm.len() as i32)?; env.set_float_array_region(&out,0,&pcm)?; pcm.fill(0.); Ok(out.into_raw())
+ }));
+ match r {Ok(Ok(v))=>v,Ok(Err(e))=>{failure(&mut env,e);std::ptr::null_mut()},Err(_)=>{failure(&mut env,"Voice engine panicked");std::ptr::null_mut()}}
+}
+/// Derives a voice state from a shipped pack sample (a local audio file) with the already
+/// installed model, returning the state bytes for the caller to seal and cache. No model
+/// is downloaded; the sample path must be an existing absolute local file.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_thingsbook_library_PersonalVoices_deriveState(mut env:JNIEnv,_:JClass,audio:JString)->jbyteArray{
+ let r=std::panic::catch_unwind(std::panic::AssertUnwindSafe(||->anyhow::Result<jbyteArray>{
+  let audio:String=env.get_string(&audio)?.into();
+  let lock=ENGINE.lock().map_err(|_|anyhow::anyhow!("Engine lock poisoned"))?; let m=lock.as_ref().ok_or_else(||anyhow::anyhow!("Voice engine not loaded"))?;
+  let state=m.get_state_for_audio_prompt(&audio,true)?;
+  let mut bytes=state.export_bytes()?;
+  let signed:Vec<i8>=bytes.iter().map(|b|*b as i8).collect(); let out=env.new_byte_array(bytes.len() as i32)?; env.set_byte_array_region(&out,0,&signed)?; bytes.fill(0); Ok(out.into_raw())
  }));
  match r {Ok(Ok(v))=>v,Ok(Err(e))=>{failure(&mut env,e);std::ptr::null_mut()},Err(_)=>{failure(&mut env,"Voice engine panicked");std::ptr::null_mut()}}
 }

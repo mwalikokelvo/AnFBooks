@@ -2,12 +2,12 @@
      a PR that cannot is not ready to merge, however green CI is. -->
 
 ## Outcome
-<!-- The finished thing Kelvin gets, in his terms. One or two plain sentences. -->
+<!-- The finished thing the user gets, in his terms. One or two plain sentences. -->
 
 ## Pass/fail evidence
 <!-- How success vs failure was told apart, decided before building, and the
      actual result (test run, check, observation). For read-aloud voice or
-     narration: Kelvin's ears are the pass/fail — link the A/B variants for
+     narration: the user's ears are the pass/fail — link the A/B variants for
      him to hear and mark UNVERIFIED until he has listened. -->
 
 ## Research
@@ -15,7 +15,7 @@
      items in this repo, earlier studies reused, outside sources. -->
 
 ## Interview / examples / taste
-<!-- What was unclear and what Kelvin decided, or "nothing unclear".
+<!-- What was unclear and what the user decided, or "nothing unclear".
      Real example of the finished thing where taste decides it. -->
 
 ## UNVERIFIED
