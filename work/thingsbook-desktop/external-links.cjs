@@ -1,7 +1,9 @@
 'use strict';
 // The only external pages the installed apps may open in the system browser:
 // the voluntary Ko-fi tip jar, the GitHub issue links and the dedicated
-// apps email fallback (alwaysnforeverapps@gmail.com) from the library footer.
+// apps email fallback (alwaysnforeverapps@gmail.com) from the library footer,
+// plus Open Library work pages for borrowable catalog titles (borrowing
+// happens there under the user's own account; never a download here).
 // Everything else stays inside the app (or blocked), exactly as before.
 // Pure module (no Electron dependency) so the rule is unit-testable in Node.
 const EXTERNAL_LINKS = [
@@ -24,6 +26,8 @@ function climbsOut(url) {
 function isExternalLink(url) {
   if (typeof url !== 'string') return false;
   if (climbsOut(url)) return false;
+  // Borrow deep-link: exactly a work page, no query/fragment/path beyond it.
+  if (/^https:\/\/openlibrary\.org\/works\/OL[1-9]\d{0,12}W$/.test(url)) return true;
   return EXTERNAL_LINKS.some((allowed) => {
     if (url === allowed) return true;
     if (!url.startsWith(allowed)) return false;

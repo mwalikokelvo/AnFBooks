@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Catalogs: Open Library gains a trending shelf (today/this week, cached for a day), availability labels (borrow available / checked out / waitlist count, marked best guess), subject chips that re-run search, and a "Borrow on Open Library" deep-link to the work page for borrowable titles. In-copyright text is still never downloaded, proxied or cached here; borrowing happens on Open Library under the user's own account. Requests identify the app with the apps contact. Covered by fixture tests in `work/tests/legal-catalogs.cjs` and `work/tests/external-links.cjs`. UNVERIFIED on a real device.
+
 - Reader: "Ask about this book" answers locally by default from passages up to the current place (spoiler-safe, cited by chapter, honest no-match). Optional cloud only on per-question opt-in and confirmation, with the user's own key, only to Tier A providers (Groq, Cerebras, OpenRouter with training opt-out) or a loopback gateway; providers that train on prompts are refused for book text and the key is never stored. Covered by `work/tests/ask-book.cjs` with mocked cloud. UNVERIFIED on a real device.
 - Read aloud: sleep timer now offers "End of chapter" in addition to minute counts. Choosing it stops narration after the current chapter and does not continue into the next. Minute timers are unchanged. Confirmation is spoken. Covered by source check. UNVERIFIED on a real desktop.
 - Reader: after a jump (search, note, chapter), a "Back to previous spot" button appears. Pressing it restores the exact prior location, paragraph and scroll, then disappears. A new jump updates the return point. No permanent change to the saved place. Covered by source check. UNVERIFIED on a real desktop.
