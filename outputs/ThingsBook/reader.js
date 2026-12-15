@@ -568,17 +568,20 @@ const ThingsReader = (() => {
     }else content.scrollTo(paged?{left:Math.max(0,Math.round(offset/size)*size+direction*size),behavior:reading?'auto':'smooth'}:{top:Math.max(0,offset+direction*size),behavior:reading?'auto':'smooth'});
     updateScreen();scheduleSave();
   }
-  // A Kevo pack voice (pack:<id>) reads in its real voice when the local voice model is
-  // installed: the engine lists custom:pack-<id> and derives the voice from the shipped
-  // sample on first use. Without the model it falls back, clearly labelled, to the
-  // best-matching device voice; see vendor/voice-pack.js.
+  // A Kevo pack voice (pack:<id>) reads in its real voice when a local voice model is
+  // installed: on Android the downloadable Chatterbox Nano model (about 496 MB, once)
+  // clones the shipped sample; the private voice pack does the same on Android/desktop.
+  // The engine lists custom:pack-<id> only then. Without a model it falls back, clearly
+  // labelled before narration starts, to the best-matching device voice; see
+  // vendor/voice-pack.js and vendor/android-neural.js.
   function neuralPackVoice(){const chosen=q('narrator-voice').value;return chosen.startsWith('pack:')&&personalBridge()&&window.ThingsVoicePack?.neuralAvailable(chosen,voiceOptions)?window.ThingsVoicePack.neuralId(chosen):null;}
   function packProfile(){return window.ThingsVoicePack?.profile(q('narrator-voice').value)||null;}
   function spokenVoice(){const chosen=q('narrator-voice').value;if(!chosen.startsWith('pack:'))return chosen;return neuralPackVoice()||window.ThingsVoicePack?.resolve(chosen,voiceOptions)||'unavailable';}
   // Pitch/rate delivery applies only to the labelled device-voice fallback. The real pack
   // voice is never pitch/rate-shifted; the user's speed control still applies on top.
   function packDelivery(){const chosen=q('narrator-voice').value;return chosen.startsWith('pack:')&&!neuralPackVoice()?(window.ThingsVoicePack?.delivery(chosen)||{pitch:1,rate:1,name:null}):{pitch:1,rate:1,name:null};}
-  function packFallbackMessage(name){return 'Reading with the device voice matched to '+name+' (fallback — install the voice model to hear the real pack voice).';}
+  function packFallbackMessage(name){return 'Reading with the device voice matched to '+name+' (fallback — not the real pack voice; '+(window.ThingsBookAndroid?'download the real pack voices, about 496 MB once, from the narrator bar':'install the voice model')+' to hear '+name+' itself).';}
+  let packFallbackWarnedFor=null;
   function readingMessage(){const profile=packProfile();if(profile&&neuralPackVoice())return 'Reading in '+profile.name+'.';if(q('narrator-voice').value.startsWith('custom:'))return 'Reading in your personal voice.';return null;}
   let sample=null;
   function updateSample(){const url=window.ThingsVoicePack?.sampleUrl(q('narrator-voice').value);q('narrator-sample').hidden=!url;if(!url&&sample){sample.pause();sample=null;q('narrator-sample').textContent='Hear this voice';}}
@@ -818,7 +821,7 @@ const ThingsReader = (() => {
     q('narrator-export-status').textContent=`Exported ${result.exportedChunks} of ${result.totalChunks} passages as one WAV file${result.missingChunks?`, ${result.missingChunks} had no cached audio — download the narration for the whole book`:''}.`;
     say(q('narrator-export-status').textContent);
   }
-  function stop() { if(playing&&session&&!session.disposing)say('Narration stopped. Your place is saved.');q('reader-dialog').dataset.narration='stopped';window.ThingsSanctuary?.narrationStopped();selectionNarration=null;window.ThingsOCR?.cancel();cancelNarrationDownload();clearSpeech();piperSession=null;playing=false;paused=false;clearTimeout(sleepTimer);if(typeof clearInterval==='function')clearInterval(fadeTimer);sleepDeadline=0;fadeLevel=1;window.ThingsSanctuary?.fadeAmbient?.(1);window.ThingsListening?.stateChanged();q('narrator-play').textContent='▶ Read aloud';passages().forEach(n=>n.classList.remove('speaking'));if(session)scheduleSave(); }
+  function stop() { packFallbackWarnedFor=null;if(playing&&session&&!session.disposing)say('Narration stopped. Your place is saved.');q('reader-dialog').dataset.narration='stopped';window.ThingsSanctuary?.narrationStopped();selectionNarration=null;window.ThingsOCR?.cancel();cancelNarrationDownload();clearSpeech();piperSession=null;playing=false;paused=false;clearTimeout(sleepTimer);if(typeof clearInterval==='function')clearInterval(fadeTimer);sleepDeadline=0;fadeLevel=1;window.ThingsSanctuary?.fadeAmbient?.(1);window.ThingsListening?.stateChanged();q('narrator-play').textContent='▶ Read aloud';passages().forEach(n=>n.classList.remove('speaking'));if(session)scheduleSave(); }
   async function nextPassage(expected) {
     if(sleepDeadline&&Date.now()>=sleepDeadline&&playing){stop();window.ThingsSanctuary?.sleepFinished?.();say('Sleep timer finished. Your place is saved.');return;}
     if(!session||!playing||paused||expected!==speechEpoch||completedSpeechEpoch===expected)return;completedSpeechEpoch=expected;
@@ -846,7 +849,7 @@ const ThingsReader = (() => {
     while(!node&&q('narrator-scope').value==='book'&&session.location+1<session.count){if(session.pdf&&!session.blankPage&&blankScans++>=2){stop();say('No text was recognized on three scanned pages. Choose a clear text page before continuing.');return;}await showLocation(session.location+1);if(!playing||paused||!session||myEpoch!==speechEpoch)return;node=passages()[session.paragraph];if(!node&&session.pdf&&!session.blankPage){node=await recognizeForNarration();if(!playing||paused||!session||myEpoch!==speechEpoch)return;}if(session.ocrError?.location===session.location){const message=session.ocrError.message;stop();say('Narration stopped on this page. '+message);return;}}
     if(!node){stop();say('No readable text on this page. Move to a text page or choose another chapter.');return;}
     const chunks=narrationChunks(selectionNarration||node.textContent);session.narrationChunk=Math.min(chunkIndex,Math.max(0,chunks.length-1));
-    const offsets=selectionNarration?[]:chunkOffsets(node.textContent,chunks);setPassage(session.paragraph,(offsets[session.narrationChunk]||0)+(startCharacter||0));const completeText=chunks[session.narrationChunk]||'';const character=window.ListeningCore?.safeOffset(completeText,startCharacter)||0;session.narrationChar=character;let text=completeText.slice(character);const displayText=text;session.spokenStart=character;if(!text.trim()){await nextPassage(myEpoch);return;}const selected=spokenVoice(),rate=Number(q('narrator-speed').value);
+    const offsets=selectionNarration?[]:chunkOffsets(node.textContent,chunks);setPassage(session.paragraph,(offsets[session.narrationChunk]||0)+(startCharacter||0));const completeText=chunks[session.narrationChunk]||'';const character=window.ListeningCore?.safeOffset(completeText,startCharacter)||0;session.narrationChar=character;let text=completeText.slice(character);const displayText=text;session.spokenStart=character;if(!text.trim()){await nextPassage(myEpoch);return;}const selected=spokenVoice(),rate=Number(q('narrator-speed').value);const fallbackName=packDelivery().name;if(fallbackName&&packFallbackWarnedFor!==q('narrator-voice').value){packFallbackWarnedFor=q('narrator-voice').value;say(packFallbackMessage(fallbackName));}
     // A pronunciation entry changes what is spoken, not what is shown. The
     // free voice applies it in its own pipeline below; every other voice
     // gets the substitution on this chunk's spoken slice, and the map is
@@ -861,13 +864,13 @@ const ThingsReader = (() => {
       if(selected.startsWith('windows:')){
         say('Preparing narration with your offline Windows voice…');const bytes=await withDeadline(window.ThingsBookDesktop.synthesize(text,selected.slice(8)),60000,'Preparing narration with your offline Windows voice…');if(myEpoch!==speechEpoch||!playing)return;audioUrl=URL.createObjectURL(new Blob([bytes],{type:'audio/wav'}));audio=new Audio(audioUrl);audio.playbackRate=rate*packDelivery().rate;observeAudio(myEpoch,resumeSeconds,node,displayText);audio.onended=()=>nextPassage(myEpoch).catch(e=>{stop();say(e.message);});audio.onerror=()=>{if(myEpoch===speechEpoch&&playing){stop();say('The generated narration could not play.');}};await playAudio();if(myEpoch===speechEpoch&&playing)say(packDelivery().name?packFallbackMessage(packDelivery().name):'Reading with your offline Windows voice.');
       }else if(selected.startsWith('custom:')){
-        say('Preparing '+(voiceOptions.find(v=>v.id===selected)?.label||'your selected voice')+' on this device…');let blob,sourceUrl;if(personalBridge()){
+        say('Preparing '+(voiceOptions.find(v=>v.id===selected)?.label||'your selected voice')+' on this device…');const neuralDeadline=neuralPackVoice()?240000:60000;let blob,sourceUrl;if(personalBridge()){
         const kind=/^H[1-6]$/.test(node.tagName)?'heading':'prose',prepared=preparedQueue.shift();preparedNarration=preparedQueue[0]||null;
         const match=prepared&&prepared.owner===session&&prepared.location===session.location&&prepared.paragraph===session.paragraph&&prepared.chunk===session.narrationChunk&&prepared.selected===selected;
         if(match)prepared.claimed=true;else if(prepared){discardSlot(prepared);discardPrepared();}
-        const candidate=match?await withDeadline(prepared.result,60000,'Preparing your selected voice on this device…'):null,ready=candidate&&prepared.text===text&&prepared.kind===kind?candidate:null;
+        const candidate=match?await withDeadline(prepared.result,neuralDeadline,'Preparing your selected voice on this device…'):null,ready=candidate&&prepared.text===text&&prepared.kind===kind?candidate:null;
         if(myEpoch!==speechEpoch||!playing){releaseAudioUrl(candidate?.url);return;}if(candidate&&!ready)releaseAudioUrl(candidate.url);
-        if(ready?.url&&!resumeSeconds){sourceUrl=ready.url;}else if(!ready&&!resumeSeconds&&personalBridge().streamCustom){sourceUrl=await withDeadline(personalBridge().streamCustom(spokenText(text),selected.slice(7),kind),60000,'Preparing your selected voice on this device…');}else{if(ready?.url)releaseAudioUrl(ready.url);const bytes=ready?.bytes||await withDeadline(personalBridge().synthesizeCustom(spokenText(text),selected.slice(7),kind),60000,'Preparing your selected voice on this device…');blob=new Blob([bytes],{type:'audio/wav'});}}else{speechController=new AbortController();
+        if(ready?.url&&!resumeSeconds){sourceUrl=ready.url;}else if(!ready&&!resumeSeconds&&personalBridge().streamCustom){sourceUrl=await withDeadline(personalBridge().streamCustom(spokenText(text),selected.slice(7),kind),neuralDeadline,'Preparing your selected voice on this device…');}else{if(ready?.url)releaseAudioUrl(ready.url);const bytes=ready?.bytes||await withDeadline(personalBridge().synthesizeCustom(spokenText(text),selected.slice(7),kind),neuralDeadline,'Preparing your selected voice on this device…');blob=new Blob([bytes],{type:'audio/wav'});}}else{speechController=new AbortController();
         const response=await withDeadline(fetch('/speech/generate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({voice:selected.slice(7),text:spokenText(text)}),signal:speechController.signal}),60000,'Preparing your selected voice on this device…');
         if(!response.ok)throw new Error('The local custom voice engine is unavailable. Choose an installed device voice or start the voice pack.');
         blob=await response.blob();}if(myEpoch!==speechEpoch||!playing||paused){releaseAudioUrl(sourceUrl);return;}audioUrl=sourceUrl||(blob?URL.createObjectURL(blob):null);audio=new Audio(audioUrl);audio.playbackRate=rate;observeAudio(myEpoch,resumeSeconds,node,displayText);audio.onended=()=>nextPassage(myEpoch).catch(e=>{stop();say(e.message);});audio.onerror=()=>{if(myEpoch===speechEpoch&&playing){stop();say('The generated audio could not be played.');}};await playAudio();if(myEpoch===speechEpoch&&playing){say(readingMessage()||'Reading in your personal voice.');prepareNextNarration(selected).catch(()=>{});}

@@ -6,11 +6,13 @@ owner made or designed these voices and chose to publish all 13 with the apps (1
 "Kevo - gentle bass.mp3" is the owner's own voice.
 
 They are samples, not a speech engine. In AnF Books each one is a reading voice in the Voice
-list. When the local voice model is installed (the private voice pack on Android, the
-VoicePack folder on desktop), choosing a pack voice derives that voice from its sample on
-first use and reads in the real pack voice. The model is never downloaded by the app: the
-Pocket TTS weights (Kyutai) are CC BY 4.0 but distributed behind accepted terms, so they
-arrive only through the owner's own private pack. Without the model, a pack voice falls
-back — clearly labelled in the reader — to the installed device voice that best matches its
-accent and gender. "Hear this voice" plays the recording. File names must match
-vendor/voice-pack.js.
+list. On Android, the app can download the Chatterbox Nano voice model (MIT, ungated, about
+496 MB once, every file pinned by SHA-256 to one revision) when the user taps the download
+button in the narrator bar; it clones each sample on the phone and the pack voice then reads
+in its real voice. The private voice pack (Android) and VoicePack folder (desktop) do the
+same through Pocket TTS, whose weights are CC BY 4.0 but distributed behind accepted terms,
+so they arrive only through the owner's own private pack and are never downloaded or bundled
+by the app. Without a model, a pack voice falls back — clearly labelled in the reader before
+narration — to the installed device voice that best matches its accent and gender; the
+fallback is never presented as the pack voice. "Hear this voice" plays the recording. File
+names must match vendor/voice-pack.js.

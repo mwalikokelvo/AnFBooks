@@ -1,12 +1,13 @@
 'use strict';
 // The Kevo voice pack: the 13 voices AnF ships (vendor/voice-pack/, see SOURCES.txt). The recordings
-// are samples, not a speech engine. When the local voice model is installed (the private voice pack
-// on Android, the VoicePack folder on desktop), a pack voice is derived from its sample on first use
-// and reads in the real pack voice through the personal-voice engine ("custom:pack-<id>"); the model
-// is never downloaded by the app. Without the model, a pack voice falls back — clearly labelled in
-// the reader — to the installed device voice (Windows, Android or browser) that best matches its
-// accent and gender. "Hear this voice" plays the recording. A pack choice is stored as "pack:<id>"
-// and resolved each time narration starts.
+// are samples, not a speech engine. When a local voice model is installed — on Android the
+// downloadable Chatterbox Nano model (MIT, about 496 MB once, checksum-pinned, cloned from the
+// sample on the phone) or the private voice pack, on desktop the VoicePack folder — a pack voice
+// reads in its real voice through the personal-voice engine ("custom:pack-<id>"). Without a model,
+// a pack voice falls back — clearly labelled in the reader before narration — to the installed
+// device voice (Windows, Android or browser) that best matches its accent and gender; that fallback
+// is never presented as the pack voice. "Hear this voice" plays the recording. A pack choice is
+// stored as "pack:<id>" and resolved each time narration starts.
 (function () {
   const PROFILES = [
     {id:'owner', pitch:0.85, rate:0.95, name:'Kevo (Gentle Bass)', file:'Kevo - gentle bass.mp3', accent:'en', gender:'male'},

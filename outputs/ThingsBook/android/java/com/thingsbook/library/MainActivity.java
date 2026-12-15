@@ -76,6 +76,7 @@ public class MainActivity extends Activity {
     receive(getIntent());
     web=new WebView(this);setContentView(web);
     personal=new PersonalVoices(this,(id,value,error)->runOnUiThread(()->{if(closing)return;try{if("pack-import".equals(id)){web.evaluateJavascript("window.nativePersonalPackResult && window.nativePersonalPackResult("+JSONObject.quote(error==null?"Private personal voices installed. Select one from Voice.":error)+")",null);}else{String result=new JSONObject().put(error==null?"value":"error",error==null?value:error).toString();web.evaluateJavascript("window.ThingsAndroidNeural && window.ThingsAndroidNeural.receive("+JSONObject.quote(id)+","+JSONObject.quote(result)+")",null);}}catch(Exception ignored){}}));
+    personal.setDownloadProgress((done,total)->runOnUiThread(()->{if(!closing)web.evaluateJavascript("window.ThingsAndroidNeural && window.ThingsAndroidNeural.chatterboxProgress("+done+","+total+")",null);}));
     web.setOnApplyWindowInsetsListener((v,insets)->{v.setPadding(insets.getSystemWindowInsetLeft(),insets.getSystemWindowInsetTop(),insets.getSystemWindowInsetRight(),insets.getSystemWindowInsetBottom());return insets;});
     WebSettings s=web.getSettings();s.setJavaScriptEnabled(true);s.setDomStorageEnabled(true);
     s.setMediaPlaybackRequiresUserGesture(false); // Narration continues after the original Play tap expires.
@@ -173,7 +174,7 @@ public class MainActivity extends Activity {
     // chosen pack: pinned model hashes, size limits, states sealed with the Android Keystore. Checked once
     // per launch, after the page is ready to show progress; an installed pack is never replaced.
     @JavascriptInterface public void installBundledVoices(){synchronized(this){if(bundledVoicesChecked)return;bundledVoicesChecked=true;}
-      try{JSONObject status=new JSONObject(personal.status());if(!status.optBoolean("supported")||status.optJSONArray("voices")==null||status.getJSONArray("voices").length()>0)return;}catch(Exception e){return;}
+      try{JSONObject status=new JSONObject(personal.status());if(!status.optBoolean("supported"))return;JSONArray installed=status.optJSONArray("voices");if(installed!=null)for(int i=0;i<installed.length();i++)if(!installed.getJSONObject(i).optString("id").startsWith("pack-"))return;}catch(Exception e){return;}
       InputStream input;try{input=getAssets().open("voices/personal-pack.zip");}catch(IOException missing){return;}
       notice("Installing the built-in private voices on this device. This can take a minute…");personal.install(input,"pack-import");}
     // Files handed over by "Open with" or the share sheet, not yet given to the page.

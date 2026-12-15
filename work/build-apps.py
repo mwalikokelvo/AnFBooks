@@ -80,6 +80,44 @@ def linux():
 
 TEST_PACKAGE = 'com.thingsbook.library.test'
 
+# ONNX Runtime for Android runs the downloadable Chatterbox Nano model behind the real
+# Kevo pack voices. Fetched once from Maven Central at build time, pinned by SHA-256;
+# only its Java classes and arm64 native libraries go into the APK (about 36 MB of
+# native code). The voice model itself is never bundled: the app downloads it on the
+# user's tap (ChatterboxModel.java).
+ORT_ANDROID_VERSION = '1.32.0'
+ORT_ANDROID_AAR_SHA256 = '8e8dbb412ed4939675a157702f0c1e3621b436a645af7f7244536ac20bfad628'
+ORT_ANDROID_URL = ('https://repo1.maven.org/maven2/com/microsoft/onnxruntime/'
+                   f'onnxruntime-android/{ORT_ANDROID_VERSION}/'
+                   f'onnxruntime-android-{ORT_ANDROID_VERSION}.aar')
+
+def onnxruntime_android():
+    """Returns (classes.jar, [arm64 .so paths]) from the pinned AAR, cached under work/."""
+    import hashlib, urllib.request, zipfile
+    cache = ROOT / 'work/android-ort-cache'
+    extracted = cache / ORT_ANDROID_VERSION
+    classes = extracted / 'classes.jar'
+    libs = [extracted / 'jni/arm64-v8a/libonnxruntime.so',
+            extracted / 'jni/arm64-v8a/libonnxruntime4j_jni.so']
+    if classes.is_file() and all(lib.is_file() for lib in libs):
+        return classes, libs
+    cache.mkdir(parents=True, exist_ok=True)
+    aar = cache / f'onnxruntime-android-{ORT_ANDROID_VERSION}.aar'
+    if not aar.is_file() or hashlib.sha256(aar.read_bytes()).hexdigest() != ORT_ANDROID_AAR_SHA256:
+        print(f'Downloading ONNX Runtime Android {ORT_ANDROID_VERSION} (pinned, build-time only)...')
+        with urllib.request.urlopen(ORT_ANDROID_URL, timeout=300) as response, open(aar, 'wb') as out:
+            shutil.copyfileobj(response, out, 1024 * 1024)
+        if hashlib.sha256(aar.read_bytes()).hexdigest() != ORT_ANDROID_AAR_SHA256:
+            aar.unlink()
+            raise RuntimeError('ONNX Runtime Android AAR did not match its pinned SHA-256; deleted.')
+    with zipfile.ZipFile(aar) as archive:
+        for name in ('classes.jar', 'jni/arm64-v8a/libonnxruntime.so',
+                     'jni/arm64-v8a/libonnxruntime4j_jni.so'):
+            target = extracted / name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(archive.read(name))
+    return classes, libs
+
 def test_manifest(build):
     # A separate app ("AnF Books Test", com.thingsbook.library.test) that installs next to the real one
     # and keeps its own library. Components keep their Java package, so their names are written in full.
@@ -155,17 +193,22 @@ def android(tools, jdk_home=None, sdk_root=None, signing=None, test=False, voice
     native=APP/'android/jniLibs/arm64-v8a/libthingsbook_voices.so'
     if not native.is_file():raise RuntimeError('Build the16KB-aligned Android voice library before packaging.')
     import zipfile
+    ort_classes, ort_libs = onnxruntime_android()
     with zipfile.ZipFile(build/'unsigned.apk','a') as bundle:
         bundle.write(native,'assets/native/arm64-v8a/libthingsbook_voices.so',compress_type=zipfile.ZIP_STORED)
+        for lib in ort_libs:
+            # Stored uncompressed and page-aligned by zipalign below, so Android can
+            # load ONNX Runtime straight from the APK.
+            bundle.write(lib, f'lib/arm64-v8a/{lib.name}', compress_type=zipfile.ZIP_STORED)
         if voice_pack:
             # Installed by the app on first launch when no personal voices are installed (MainActivity.installBundledVoices).
             bundle.write(voice_pack,'assets/voices/personal-pack.zip',compress_type=zipfile.ZIP_STORED)
             print(f'Bundled private voice pack: {voice_pack.name} ({voice_pack.stat().st_size // (1024 * 1024)} MB)', flush=True)
     sources = sorted((APP / 'android/java/com/thingsbook/library').glob('*.java'))
-    run(jdk / 'javac.exe', '-encoding', 'UTF-8', '--release', '8', '-classpath', platform, '-d', build / 'classes', *sources)
+    run(jdk / 'javac.exe', '-encoding', 'UTF-8', '--release', '8', '-classpath', str(platform) + os.pathsep + str(ort_classes), '-d', build / 'classes', *sources)
     run(jdk / 'jar.exe', 'cf', build / 'classes.jar', '-C', build / 'classes', '.')
     run(jdk / 'java.exe', '-cp', sdk / 'lib/d8.jar', 'com.android.tools.r8.D8', '--release', '--min-api', '26',
-        '--lib', platform, '--output', build / 'dex', build / 'classes.jar')
+        '--lib', platform, '--output', build / 'dex', build / 'classes.jar', ort_classes)
     run(jdk / 'jar.exe', 'uf', build / 'unsigned.apk', '-C', build / 'dex', 'classes.dex')
     run(sdk / 'zipalign.exe', '-f', '-P', '16', '4', build / 'unsigned.apk', build / 'aligned.apk')
     apk = ROOT / f"outputs/AnF-Books-Android-{'Test-' if test else ''}{VERSION}.apk"
