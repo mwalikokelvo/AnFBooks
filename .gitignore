@@ -66,3 +66,7 @@ private-voices/
 
 # Playwright for the Chromium tests, installed by work/release.py (npm install --prefix work/test-tools).
 work/test-tools/
+
+# ONNX Runtime Android AAR cache for the real pack voices (fetched pinned by work/build-apps.py).
+work/android-ort-cache/
+work/android-build-*/
