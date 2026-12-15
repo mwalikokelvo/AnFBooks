@@ -64,6 +64,12 @@ are by tag; the app has no genre field.
 
 
 ## Proposed
+- (Kevo study, Dec 15 2026) Open Library trending shelf + borrow deep-link: discovery beyond search.
+  - Outcome: Catalog gains a "Trending on Open Library" shelf (daily/weekly) with covers; borrowable titles show live availability (borrow now / checked out / waitlist count where the API exposes it) and an "Open on Open Library" button deep-linking to the work/borrow page in the browser. Public-domain titles keep direct TXT download as today. Subjects shown as tappable chips that re-run catalog search.
+  - Pass/fail: Fixture tests parse trending + availability responses (borrow_available, checked-out, waitlist) without network; borrowable fixture renders deep-link and never a download URL; public fixture still downloads; allowlist accepts only openlibrary.org trending/search/subjects + covers.openlibrary.org on desktop and Android; requests identify the app (User-Agent with apps contact) and cache trending for a day, staying inside 1-3 req/s. No in-copyright text is downloaded, proxied, or cached; borrowing happens only on Open Library under the user's own account.
+  - Research: Current code (vendor/legal-catalogs.js) searches only, drops the work key, and borrowable titles get a note with no link or availability. Open Library APIs: /trending/{daily,weekly,monthly,yearly}.json, search.json fields=...,availability, Subjects API, Covers API (already used), My Books public reading-log API. Terms: human-centred lookup only, cache, identify app, no bulk backend, 1 req/s unidentified / 3 identified.
+  - Interview: none needed to queue; reading-log sync (public shelves import) is a separate later decision because it needs the user's Open Library username and only reads public shelves — no credentials stored.
+  - Real example/taste: video Dec 15 showing free borrow + trending; calm shelf, honest "Borrow on Open Library" label, never "free download" for in-copyright titles.
 - (Grok Builder, Dec 14 2026) Sleep timer end of chapter: besides minutes, read-aloud can stop when the current chapter ends.
   - Outcome: A voice or button choice stops read-aloud at the end of the current chapter instead of a fixed minute count.
   - Pass/fail: Starting the timer on a synthetic chapter ends speech after the last sentence of that chapter and does not continue into the next; a minute timer still works; no change to the saved position.
