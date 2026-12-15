@@ -12,3 +12,4 @@ const html = fs.readFileSync(path.join(__dirname, '../../outputs/ThingsBook/inde
 assert.ok(html.includes('id="reader-switch-book"'), 'Button in reader UI');
 
 console.log('PASS: one-tap switch between two most recent books wired');
+assert.ok(app.includes('b.lastRead'), 'recent pair seeded from lastRead after restart');

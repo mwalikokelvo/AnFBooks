@@ -13,3 +13,4 @@ assert.ok(html.includes('value="chapter">End of chapter'), 'UI option added');
 
 console.log('PASS: sleep timer end-of-chapter option wired');
 assert.ok(!reader.includes('progress.sleepEndOfChapter'), 'sleep flag is session-only, not persisted');
+assert.ok(reader.includes("sleep:q('narrator-sleep').value==='chapter'?'chapter'"), 'chapter choice persists as string, not NaN');

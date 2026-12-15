@@ -10,3 +10,4 @@ assert.ok(reader.includes('showReturnButton'), 'Shows the reversible control');
 
 console.log('PASS: back to previous spot after jump wired');
 assert.ok(!reader.includes('progress.returnPoint'), 'return point is session-only, not persisted');
+assert.ok(reader.includes('markReturnPoint()'), 'search/note/chapter jumps mark a return point');

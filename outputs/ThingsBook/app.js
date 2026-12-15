@@ -3536,6 +3536,11 @@ init();
 
 
 function wireSwitchBook() {
+  if (recentBooks.length < 2) {
+    const seeded = books.filter(b => b && b.lastRead).sort((a, b) => b.lastRead - a.lastRead).map(b => b.id);
+    for (const id of seeded) if (!recentBooks.includes(id)) recentBooks.push(id);
+    recentBooks = recentBooks.slice(0, 2);
+  }
   const btn = document.getElementById('reader-switch-book');
   if (!btn || btn.dataset.wired) return;
   btn.dataset.wired = '1';
