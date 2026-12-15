@@ -143,12 +143,12 @@ are by tag; the app has no genre field.
 
 Dec. 14, 2026 — rank is the claim order within this repo, subject to the shared three-feature limit. Recheck current main, open PRs and Grok staging before claiming. No UI passes are asserted by this queue-only change.
 
-### 1. Preserve edited titles and authors on a first metadata re-scan
-- Outcome: The first re-scan of an older import fills missing title or author without replacing nonblank entries already in the library.
-- Pass/fail: A synthetic old import with a manually entered title and blank author keeps its title and fills the author if found; a manually entered author is also retained. Bulk and per-book paths agree.
-- Research: #124 added re-scan and its shared metadata helper; #127 recorded the missing-baseline case. EPUB [package metadata](https://www.w3.org/TR/epub-33/#sec-package-metadata) is source data, not permission to overwrite the reader’s entries.
-- Interview: No interview needed: retain existing text; no approval UI or data migration.
-- Real example/taste: Use an invented “My annotated edition” title. No actual library or books are needed.
+### 1. Preserve reader edits when re-scanning metadata
+- Outcome: Both re-scan entry points fill missing details without overwriting a saved title or author whose own source baseline is missing. The single-book scan also leaves unsaved form edits intact.
+- Pass/fail: On fresh and older synthetic imports, keep “My annotated edition” by “A. Reader” when the embedded title and author differ. With the same custom title and an unknown author, fill only the author. Exercise single-book and bulk; keep the control for updating a known, untouched imported field. After a no-change single-book scan, an unsaved reading note stays visible and unsaved.
+- Research: #124 added the shared helper; #127 noted the missing baseline. The [v1.18.4 import](https://github.com/mwalikokelvo/AnFBooks/blob/67576a066c3796d80ce043e9af788e5bf7b35fa1/outputs/ThingsBook/app.js#L3245-L3254) also omits baselines on new imports; the [single-book handler](https://github.com/mwalikokelvo/AnFBooks/blob/67576a066c3796d80ce043e9af788e5bf7b35fa1/outputs/ThingsBook/app.js#L3358-L3360) rebuilds the form even after a no-op. EPUB [package metadata](https://www.w3.org/TR/epub-33/#sec-package-metadata) describes the source, not the reader’s catalog choices.
+- Interview: No interview needed: keep existing edits; no migration, silent save, or new setting.
+- Real example/taste: Use the invented title above against embedded “The Lantern Keeper” by “Ana Ruiz”; no real library or device data. Installed behavior remains unverified.
 
 ### 2. Show the word count of selected EPUB text
 - Outcome: In the existing text-selection tools, show the number of words selected, not an estimate for the whole book.
