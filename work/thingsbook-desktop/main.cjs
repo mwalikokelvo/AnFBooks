@@ -32,9 +32,11 @@ function softCancel(ids){if(!customWorker)return;try{customWorker.stdin.write(JS
 let awake=null;function keepAwake(on){if(on&&awake===null)awake=powerSaveBlocker.start('prevent-app-suspension');else if(!on&&awake!==null){try{powerSaveBlocker.stop(awake);}catch{}awake=null;}}
 function cancelSpeech(release=true){customGeneration++;if(speechJob){speechJob.kill();speechJob=null;}if(release)cancelCustom();else{softCancel();dropStreams();}}
 // The Kevo voice pack, mirrored from outputs/ThingsBook/vendor/voice-pack.js (a test pins
-// the two together). With the local voice model installed, each pack voice is derived from
-// its shipped sample on first use and reads in the real pack voice; the model is never
-// downloaded by the app, and without it the reader uses a clearly labelled device fallback.
+// the two together). Desktop pack voices read through Pocket (the VoicePack folder) only:
+// each pack voice is derived from its shipped sample on first use and reads in the real pack
+// voice; the model is never downloaded by the app. Chatterbox is Android-only here, so an
+// explicit Chatterbox choice fails plainly instead of silently substituting Pocket, and
+// without Pocket the reader uses a clearly labelled device fallback.
 const PACK_VOICES=[
  ['pack-owner','Kevo (Gentle Bass)','Kevo - gentle bass.mp3'],
  ['pack-nath-british-calm','Nath (British & Calm)','Nath - engaging, british and calm.mp3'],
@@ -68,7 +70,21 @@ async function customVoices(){
  if(packSampleDir())for(const [id,name] of PACK_VOICES)if(!available.some(entry=>entry.id===id))available.push({id,name});
  return available;
 }
-async function customSpeech(text,voice,kind='prose',mode='full'){
+// Both pack engines' installed states for the reader selector: Pocket when the VoicePack
+// model and the shipped samples are present, Chatterbox never on desktop.
+async function packEngineStatus(){
+ try{
+  for(const name of ['runtime/python.exe','models/config.yaml','models/model.safetensors','models/tokenizer.json'])await fs.access(path.join(voicePack,name));
+  return {pocket:{installed:!!packSampleDir()},chatterbox:{installed:false}};
+ }catch{return {pocket:{installed:false},chatterbox:{installed:false}};}
+}
+function checkPackEngine(voice,engine){
+ if(engine===undefined||engine==='auto'||engine==='pocket')return;
+ if(engine==='chatterbox')throw new Error('Chatterbox is not installed on desktop, so it cannot read this voice. Choose Auto or Pocket, or use the labelled device-voice fallback.');
+ throw new Error('Unknown pack voice engine. Choose Auto, Pocket or Chatterbox.');
+}
+async function customSpeech(text,voice,kind='prose',mode='full',engine){
+ checkPackEngine(voice,engine);
  const generation=customGeneration;
  if(!(await customVoices()).some(item=>item.id===voice))throw new Error('Your local recording voice pack is not prepared yet.');
  if(generation!==customGeneration)throw new Error('Narration cancelled');
@@ -100,7 +116,7 @@ async function customSpeech(text,voice,kind='prose',mode='full'){
  }
  return new Promise((resolve,reject)=>{customPending.set(id,{mode,voice,resolve,reject,timer});customWorker.stdin.write(JSON.stringify({id,text,voice,kind,mode})+'\n');});
 }
-function warmVoice(voice){if(warmedVoices.has(voice))return Promise.resolve(true);if(warming)return warming.promise;const promise=customSpeech('',voice,'prose','warm').finally(()=>{if(warming?.promise===promise)warming=null;});warming={voice,promise};return promise;}
+function warmVoice(voice,engine){checkPackEngine(voice,engine);if(warmedVoices.has(voice))return Promise.resolve(true);if(warming)return warming.promise;const promise=customSpeech('',voice,'prose','warm',engine).finally(()=>{if(warming?.promise===promise)warming=null;});warming={voice,promise};return promise;}
 function streamResponse(request,token){
  const item=customStreams.get(token);if(!item)return new Response('Narration expired',{status:404});
  const headers={'Content-Type':'audio/wav','Cache-Control':'no-store','Accept-Ranges':'bytes'};
@@ -139,9 +155,10 @@ function configureIpc(){
  ipcMain.on('thingsbook:core-clear',event=>{if(trusted(event))nativeCore.cancel();});
  ipcMain.on('thingsbook:panic',event=>{if(trusted(event)){cancelSpeech();window.minimize();}});
  ipcMain.handle('thingsbook:custom-voices',event=>{if(!trusted(event))throw new Error('Unavailable');return customVoices();});
- ipcMain.handle('thingsbook:custom-speech',(event,value)=>{if(!trusted(event)||!value||typeof value.text!=='string'||!value.text.trim()||value.text.length>4000||typeof value.voice!=='string'||!/^[a-z][a-z0-9-]{0,63}$/.test(value.voice)||!['prose','heading',undefined].includes(value.kind))throw new Error('Invalid narration request');return customSpeech(value.text,value.voice,value.kind);});
- ipcMain.handle('thingsbook:custom-stream',(event,value)=>{if(!trusted(event)||!value||typeof value.text!=='string'||!value.text.trim()||value.text.length>4000||typeof value.voice!=='string'||!/^[a-z][a-z0-9-]{0,63}$/.test(value.voice)||!['prose','heading',undefined].includes(value.kind))throw new Error('Invalid narration request');return customSpeech(value.text,value.voice,value.kind,'stream');});
- ipcMain.handle('thingsbook:warm-voice',(event,voice)=>{if(!trusted(event)||typeof voice!=='string'||!/^[a-z][a-z0-9-]{0,63}$/.test(voice))throw new Error('Invalid voice');return warmVoice(voice);});
+ ipcMain.handle('thingsbook:pack-engine-status',event=>{if(!trusted(event))throw new Error('Unavailable');return packEngineStatus();});
+ ipcMain.handle('thingsbook:custom-speech',(event,value)=>{if(!trusted(event)||!value||typeof value.text!=='string'||!value.text.trim()||value.text.length>4000||typeof value.voice!=='string'||!/^[a-z][a-z0-9-]{0,63}$/.test(value.voice)||!['prose','heading',undefined].includes(value.kind)||![undefined,'auto','pocket','chatterbox'].includes(value.engine))throw new Error('Invalid narration request');return customSpeech(value.text,value.voice,value.kind,'full',value.engine);});
+ ipcMain.handle('thingsbook:custom-stream',(event,value)=>{if(!trusted(event)||!value||typeof value.text!=='string'||!value.text.trim()||value.text.length>4000||typeof value.voice!=='string'||!/^[a-z][a-z0-9-]{0,63}$/.test(value.voice)||!['prose','heading',undefined].includes(value.kind)||![undefined,'auto','pocket','chatterbox'].includes(value.engine))throw new Error('Invalid narration request');return customSpeech(value.text,value.voice,value.kind,'stream',value.engine);});
+ ipcMain.handle('thingsbook:warm-voice',(event,value)=>{const voice=typeof value==='string'?value:value?.voice,engine=typeof value==='string'?undefined:value?.engine;if(!trusted(event)||typeof voice!=='string'||!/^[a-z][a-z0-9-]{0,63}$/.test(voice)||![undefined,'auto','pocket','chatterbox'].includes(engine))throw new Error('Invalid voice');return warmVoice(voice,engine);});
  ipcMain.on('thingsbook:release-stream',(event,url)=>{if(!trusted(event)||typeof url!=='string'||!url.startsWith(ORIGIN+'/speech/audio/'))return;const token=url.slice((ORIGIN+'/speech/audio/').length),item=customStreams.get(token);if(!item)return;if(customPending.has(item.id))softCancel([item.id]);customStreams.delete(token);});
  ipcMain.handle('thingsbook:voices',async event=>{if(!trusted(event))throw new Error('Unavailable');if(!voicesCache){voicesCache=speechProcess('--voices').then(bytes=>JSON.parse(bytes.toString('utf8'))).catch(()=>{voicesCache=null;return [];});}return voicesCache;});
  ipcMain.handle('thingsbook:speech',async(event,value)=>{if(!trusted(event)||!value||typeof value.text!=='string'||value.text.length>4000||typeof value.voice!=='string'||value.voice.length>200)throw new Error('Invalid narration request');return new Uint8Array(await speechProcess('--synthesize',{text:value.text,voice:value.voice}));});

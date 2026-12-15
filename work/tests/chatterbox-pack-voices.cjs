@@ -73,10 +73,10 @@ assert.match(tokenizer, /ids\.add\(END_OF_TEXT\);\s*ids\.add\(END_OF_TEXT\);/,
 
 // --- Android routing: pack voices listed/routed when the model is installed ---
 const personal = read('PersonalVoices.java');
-assert.match(personal, /voices\.length\(\)>0\|\|chatterbox\.installed\(\)/,
-  'pack voices listed when the Chatterbox model is installed, even with no private pack');
-assert.match(personal, /PACK\.containsKey\(voice\)&&chatterbox\.installed\(\)\)\{pcm=chatterboxReady\(current\)\.synthesize\(voice,packSampleFile\(voice\),text/,
-  'pack narration synthesises from the shipped sample through Chatterbox');
+assert.match(personal, /pocketInstalled\(\)\|\|chatterbox\.installed\(\)/,
+  'pack voices listed when either engine is installed, even with no private pack');
+assert.match(personal, /"chatterbox"\.equals\(packEngine\(message\.optString\("engine"\)\)\)\)\{pcm=chatterboxReady\(current\)\.synthesize\(voice,packSampleFile\(voice\),text/,
+  'pack narration synthesises from the shipped sample through Chatterbox when that engine is chosen');
 assert.match(personal, /chatterbox\.verify\(\)/, 'full checksum pass before first use');
 assert.match(personal, /"downloadChatterbox"/, 'download action');
 assert.match(personal, /"cancelChatterboxDownload"/, 'cancel action');

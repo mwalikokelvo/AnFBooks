@@ -7,7 +7,10 @@
 // a pack voice falls back — clearly labelled in the reader before narration — to the installed
 // device voice (Windows, Android or browser) that best matches its accent and gender; that fallback
 // is never presented as the pack voice. "Hear this voice" plays the recording. A pack choice is
-// stored as "pack:<id>" and resolved each time narration starts.
+// stored as "pack:<id>" and resolved each time narration starts. The pack engine is selectable:
+// Auto (Pocket first when installed, else Chatterbox, else the warned device fallback), Pocket, or
+// Chatterbox. Choosing an engine that is not installed never silently substitutes the other engine;
+// it warns and uses the labelled device fallback, and the picker label names what will speak.
 (function () {
   const PROFILES = [
     {id:'owner', pitch:0.85, rate:0.95, name:'Kevo (Gentle Bass)', file:'Kevo - gentle bass.mp3', accent:'en', gender:'male'},
@@ -35,6 +38,25 @@
   // pack voices switches the actual voice, not a pitch/rate tweak of one device voice.
   const neuralId = id => { const p = profile(id); return p ? 'custom:pack-' + p.id : null; };
   const neuralAvailable = (id, options) => { const neural = neuralId(id); return !!neural && (options || []).some(o => o.id === neural); };
+  const engineChoice = value => ['pocket', 'chatterbox'].includes(value) ? value : 'auto';
+  const engineInstalled = (status, name) => { const value = status?.[name]; return value === true || value?.installed === true; };
+  // The engine that will actually speak a pack voice: 'pocket', 'chatterbox', or 'device'
+  // (the labelled fallback). An explicit choice that is not installed resolves to 'device',
+  // never to the other engine behind the user's back.
+  function resolveEngine(choice, status) {
+    const chosen = engineChoice(choice);
+    if (chosen !== 'auto') return engineInstalled(status, chosen) ? chosen : 'device';
+    if (engineInstalled(status, 'pocket')) return 'pocket';
+    if (engineInstalled(status, 'chatterbox')) return 'chatterbox';
+    return 'device';
+  }
+  const engineLabel = (choice, status) => { const engine = resolveEngine(choice, status); return engine === 'pocket' ? 'Pocket' : engine === 'chatterbox' ? 'Chatterbox' : 'device fallback'; };
+  // Honest warning when the chosen engine cannot speak; null when it can (or Auto can).
+  function engineWarning(choice, status) {
+    const chosen = engineChoice(choice);
+    if (chosen === 'auto' || engineInstalled(status, chosen)) return null;
+    return (chosen === 'pocket' ? 'Pocket' : 'Chatterbox') + ' is not installed on this device, so it cannot read this pack voice.';
+  }
 
   // Picks the device voice for a pack voice: English only, natural/neural first, then accent, then gender.
   // Profiles sharing accent+gender used to all resolve to the single best device voice, so switching
@@ -65,15 +87,15 @@
   function delivery(id) { const p = profile(id); return p ? {pitch:p.pitch, rate:p.rate, name:p.name} : {pitch:1, rate:1, name:null}; }
   // Pack entries for the Voice list, offered when a device voice can read them as a fallback
   // or the voice model can read them for real (custom:pack-<id> entries from the engine).
-  const options = list => (list || []).some(o => SYSTEM.test(o.id) || o.id.startsWith('custom:pack-')) ? PROFILES.map(p => ({id:'pack:' + p.id, label:'Kevo pack: ' + p.name})) : [];
+  const options = (list, choice, status) => (list || []).some(o => SYSTEM.test(o.id) || o.id.startsWith('custom:pack-')) ? PROFILES.map(p => ({id:'pack:' + p.id, label:'Kevo pack: ' + p.name + ' · ' + engineLabel(choice, status)})) : [];
   const sampleUrl = id => { const p = profile(id); return p ? 'vendor/voice-pack/' + encodeURIComponent(p.file) : null; };
   // Voice-list order for the picker: Kevo pack first, then personal/offline
   // voices, then device voices in the book's language, then the rest sorted
   // by name — never a raw system list with the pack buried at the bottom.
-  function order(list, bookLanguage) {
+  function order(list, bookLanguage, choice, status) {
     const lang = String(bookLanguage || 'en').slice(0, 2).toLowerCase();
     const all = [...(list || [])];
-    const pack = options(all).map(v => ({...v, group:'Kevo voice pack'}));
+    const pack = options(all, choice, status).map(v => ({...v, group:'Kevo voice pack'}));
     // custom:pack-<id> entries are the pack voices' neural route, already listed as pack:<id>
     // above; never show them twice.
     const mine = all.filter(v => /^(custom|piper):/.test(v.id) && !v.id.startsWith('custom:pack-')).map(v => ({...v, group:'Your offline voices'}));
@@ -91,5 +113,5 @@
       || ordered.find(v => v.id === 'custom:always-forever')?.id
       || ordered.find(v => !v.id.startsWith('pack:'))?.id || ordered[0]?.id || '';
   }
-  window.ThingsVoicePack = Object.freeze({profiles:PROFILES, profile, neuralId, neuralAvailable, options, resolve, delivery, sampleUrl, order, defaultVoice, languageOf:language});
+  window.ThingsVoicePack = Object.freeze({profiles:PROFILES, profile, neuralId, neuralAvailable, options, resolve, delivery, sampleUrl, order, defaultVoice, languageOf:language, engineChoice, engineInstalled, resolveEngine, engineLabel, engineWarning});
 })();
