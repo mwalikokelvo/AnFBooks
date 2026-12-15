@@ -64,6 +64,27 @@ are by tag; the app has no genre field.
 
 
 ## Proposed
+- (Grok Builder, Dec 14 2026) Sleep timer end of chapter: besides minutes, read-aloud can stop when the current chapter ends.
+  - Outcome: A voice or button choice stops read-aloud at the end of the current chapter instead of a fixed minute count.
+  - Pass/fail: Starting the timer on a synthetic chapter ends speech after the last sentence of that chapter and does not continue into the next; a minute timer still works; no change to the saved position.
+  - Research: Existing competitor-watch proposal; check current sleep-timer code in the reader. Readwise Reader Nov 2026 and Audible. UNVERIFIED chapter-boundary detection in the current reader.
+  - Interview: none — extends an existing timer, reversible.
+  - Real example/taste: the user's calm reading preference; short confirmation "Stopping at the end of this chapter."
+
+- (Grok Builder, Dec 14 2026) Back to page X after a jump: after going to a chapter, note or search hit, a small button returns to the previous reading spot.
+  - Outcome: The reader keeps a return point and shows a reversible control that restores the exact prior position.
+  - Pass/fail: Jumping to a search hit then pressing the button restores the original page and scroll; the button disappears after use or after a new jump; no permanent change to the saved place.
+  - Research: Existing proposal; check whether the reader already stores a return location. Long-standing Kindle/Apple Books behaviour. UNVERIFIED current return-point storage.
+  - Interview: none — presentation of existing data, reversible.
+  - Real example/taste: calm unobtrusive button, desktop and mobile widths.
+
+- (Grok Builder, Dec 14 2026) Switch to last book in one tap: flip between the two most recently opened books without returning to the library.
+  - Outcome: A single control or key switches to the other recent book, restoring its saved position.
+  - Pass/fail: After opening book A then book B, the control opens A at its last place; switching back opens B; a third book updates the pair; no library navigation required.
+  - Research: Existing proposal; check recent-book list in the library. Kindle Scribe task switcher, Dec 2026. UNVERIFIED whether a two-book switch already exists.
+  - Interview: none — uses existing recent list, reversible.
+  - Real example/taste: the user's source-reading taste; one-tap switch.
+
 - Test tasks proposed by Grok Test Writer (Dec 13 evening; nothing new merged to main since the Dec 13 PM run and Queued has no test work, so nothing was built here). For Kevo/the dot to queue:
   1. Voice routing for the Dec 13 library answers: `window.pagesReadOnBook`, `searchNoteLines`, `readingMemory` (35366fc, c93130c, e8ee77f) and `highlightCounts` (5f264bf) are defined in `outputs/ThingsBook/app.js` but nothing in the repo calls them (checked by search Dec 13 evening); a test that a spoken question ("how many pages have I read of X", "find my note about Y", "how many highlights in Z") reaches each answer, once whoever owns voice routing wires them. Until then the answers only work from the console.
   2. One untitled-book test across the voice answers: `pagesReadOnBook` and `searchNoteLines` speak "undefined" for a book with no title, `highlightCounts` says "Untitled" (Test Writer Dec 13 PM); pin "Untitled" everywhere after Kevo agrees, with the smallest fix.
@@ -141,7 +162,7 @@ are by tag; the app has no genre field.
 
 ## Queued
 
-Dec. 14, 2026 — rank is the claim order within this repo, subject to the shared three-feature limit. Recheck current main, open PRs and Grok staging before claiming. No UI passes are asserted by this queue-only change.
+Landed Dec 15 in #129 (all checks green, independent review findings fixed): earlier mentions, quote card preview/Save/Cancel, passage Note panel, sleep end-of-chapter, back-to-previous, switch-last-book. UNVERIFIED on real device; do not re-claim.
 
 ### 1. Preserve reader edits when re-scanning metadata
 - Outcome: Both re-scan entry points fill missing details without overwriting a saved title or author whose own source baseline is missing. The single-book scan also leaves unsaved form edits intact.
@@ -166,7 +187,7 @@ Dec. 14, 2026 — rank is the claim order within this repo, subject to the share
 
 ### Capacity and review notes (Dec. 14)
 
-Landed: #115 merged with Tests/CI and the completed AI review green at 69ab2edc; highlight of the day/counts, lookup history, reading-memory answers, unread/finished shortcuts and narration fixes are not new claims. Installed-device proof remains unverified. #109 screenshot handling and #117 feedback email already shipped. #121 also merged green as queue-only allocation notes; old portable-test observations below are historical, and no toolbox feature shipped. In flight: #124 already implements the quoted-title rule, including the exact Emma fixture, so this queue no longer claims that work. It also carries standalone note-only highlight totals, the To read label, and launcher changes; Tests and CI green at c46a9c2e, automated review skipped and installed narration remains unverified. Earlier mentions is a separate, spoiler-bounded EPUB view and now has a staged implementation; see In flight.
+Landed: #115 merged with Tests/CI and the completed AI review green at 69ab2edc; highlight of the day/counts, lookup history, reading-memory answers, unread/finished shortcuts and narration fixes are not new claims. Installed-device proof remains unverified. #109 screenshot handling and #117 feedback email already shipped. #121 also merged green as queue-only allocation notes; old portable-test observations below are historical, and no toolbox feature shipped. In flight: #124 already implements the quoted-title rule, including the exact Emma fixture, so this queue no longer claims that work. It also carries standalone note-only highlight totals, the To read label, and launcher changes; Tests and CI green at c46a9c2e, automated review skipped and installed narration remains unverified. Earlier mentions is a separate, spoiler-bounded EPUB view; confirm the current reader and newly shipped reading-memory path still do not offer it before assigning.
 
 Landed since the prior queue PR: #124 merged the selected-occurrence lookup fix (including the browser test), the quoted-title narration rule, highlight-count improvements, and the metadata re-scan work. No separate claims for those. On a first bulk metadata re-scan, pre-existing hand edits to titles or authors can be replaced because older imports lack a baseline. Keep a synthetic manually edited book fixture for review; preserve existing nonblank values unless the reader explicitly opts in to replacing them. Installed-media and real voice proof remain unverified.
 
@@ -246,36 +267,6 @@ Preserve main’s allocation notes and dependencies. Older gate and check notes 
   ship only Books slice, no bloat.
 
 ## In flight
-
-The staged reader and its tests now implement the three items below on [Grok staging](https://github.com/mwalikokelvo/AnFBooks/compare/main...integration/grok-kevo). No feature PR or packaged proof verified. Split the existing changes into one feature family per PR; do not start these again from the queue.
-
-Split-review holds at [#129 head 3e3921d6](https://github.com/mwalikokelvo/AnFBooks/pull/129/commits/3e3921d619485b42d89c396f5bf90cb15e21422a):
-
-- **Earlier mentions:** use the existing reader navigation action and await it before reporting success. Render imported snippets as plain text. Click a real earlier result in a synthetic EPUB, exclude the later match, and prove dismiss leaves position intact. Label the current scope “earlier chapters” unless the same-chapter boundary is covered.
-- **Quote card:** show an actual preview and separate Save/Cancel; Cancel must create no file or change the highlight. Wrap or disclose the text limit, and do not report a saved file without confirmation. Verify the installed save path separately.
-- **Passage Note:** use a dismissible EPUB-only control, not the status line. Test one passage without notes and another with two distinct notes through real keyboard and touch interactions; dismissal must leave reading position and notes unchanged. Keep the controls out of read-aloud text.
-
-
-### Earlier mentions without spoilers
-- Outcome: For selected names in an EPUB, show at most three matching passages before the saved location; a result opens the earlier passage only on tap.
-- Pass/fail: Synthetic EPUB has the same name before and after the reader: only earlier results appear and closing leaves position intact.
-- Research: Existing earlier-mentions proposal; reader.js renders indexed EPUB passages and staging Sanctuary context reads existing passages. [W3C EPUB 3.3 spine](https://www.w3.org/TR/epub-33/#sec-spine-elem). No OCR or remote search.
-- Interview: No interview needed: Read-only, EPUB-only first slice, with an explicit boundary at the reader’s current location.
-- Real example/taste: the user's source-reading taste: repeated Francis in two earlier sections and a later section; synthetic EPUB, no uploaded Omnibus.
-
-### Save a quote card privately
-- Outcome: From an existing highlight, preview and explicitly save a simple local PNG with text, title and author.
-- Pass/fail: Opening the preview creates no file; cancel preserves the highlight; a long quote wraps or states its limit.
-- Research: Existing Quote card proposal; Sanctuary annotation data; [Canvas toBlob](https://developer.mozilla.org/en-US/docs/Web/API/HTMLCanvasElement/toBlob) for local image export. Use only existing local save paths; native save remains unverified until exercised.
-- Interview: No interview needed: No automatic sharing, artwork, analytics, account or new formats.
-- Real example/taste: Deep green with a small gold accent; synthetic quotation, honest unknown author; desktop/mobile screenshots.
-
-### Open a note from its existing EPUB passage marker
-- Outcome: When a note is already attached to the current EPUB passage, show a small “Note” control that opens the saved text in the reader.
-- Pass/fail: A synthetic two-passage EPUB shows the control only on the passage with a note; keyboard and touch can open and dismiss it without moving the saved position or changing the note. Two notes in one passage remain distinguishable.
-- Research: Existing Dec. 10 in-page note proposal; the reader uses saved passage locations and the Sanctuary already lists notes. Follow the [W3C disclosure pattern](https://www.w3.org/WAI/ARIA/apg/patterns/disclosure/), reuse book-local records, and confirm no equivalent exists before claiming. No PDF overlays or new indexing.
-- Interview: No interview needed: Read-only, reversible presentation of existing EPUB notes; no new note model, edits or sharing.
-- Real example/taste: An original two-paragraph EPUB about Francis; a private “Check the date” note shows on the right passage only. A calm, unobtrusive control with desktop and narrow/mobile screenshots.
 
 - Screenshot-block removal — `MainActivity.java` sets `FLAG_SECURE`, blocking
   screenshots and screen recordings. Fix underway Dec 9
