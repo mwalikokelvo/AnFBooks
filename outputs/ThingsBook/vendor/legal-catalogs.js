@@ -1,8 +1,9 @@
 'use strict';
 /* Legal free-book catalogs: Project Gutenberg (via Gutendex), Standard
    Ebooks (public new-releases Atom feed; the full OPDS feed needs a
-   Patrons Circle login, so it is not used), and Open Library (search;
-   direct download only for public-domain scans). Pure parsing/URL code
+   Patrons Circle login, so it is not used), and Open Library (search +
+   trending shelf; direct download only for public-domain scans, borrowable
+   titles deep-link to Open Library and are never downloaded here). Pure parsing/URL code
    so it can be fixture-tested in Node; the UI lives in providers.js. */
 (function (root, factory) {
   const api = factory();
@@ -79,37 +80,87 @@
     return { books, more: false };
   }
 
-  // --- Open Library search; direct download only for public scans ---
+  // --- Open Library search + trending; download only for public scans ---
+  const OL_FIELDS = 'key,title,author_name,cover_i,ia,ebook_access,language,first_publish_year,subject,availability';
   function openLibrarySearchUrl(query, page) {
     const q = clean(query, MAX_QUERY);
     if (!q) throw Error('Enter a title or author.');
     const p = Number.isInteger(page) && page >= 1 && page <= 1000 ? page : 1;
     return 'https://openlibrary.org/search.json?q=' + encodeURIComponent(q) +
-      '&page=' + p + '&limit=20&fields=title,author_name,cover_i,ia,ebook_access,language,first_publish_year';
+      '&page=' + p + '&limit=20&fields=' + OL_FIELDS;
+  }
+  function openLibraryTrendingUrl(period) {
+    const p = ['daily', 'weekly', 'monthly', 'yearly'].includes(period) ? period : 'daily';
+    return 'https://openlibrary.org/trending/' + p + '.json?limit=20';
+  }
+  function openLibrarySubjectUrl(subject) {
+    const slug = clean(subject, 80).toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
+    if (!slug) throw Error('Enter a title or author.');
+    return 'https://openlibrary.org/subjects/' + slug + '.json?limit=20';
+  }
+  // Work key -> canonical work page. Anything else (edition keys, junk,
+  // host tricks) yields no link, so a borrow button can never point away
+  // from openlibrary.org/works/OL...W.
+  function openLibraryWorkUrl(key) {
+    const m = String(key || '').match(/^(?:\/?works\/)?(OL[1-9]\d{0,12}W)$/);
+    return m ? 'https://openlibrary.org/works/' + m[1] : '';
+  }
+  // Availability is Open Library's best guess, not ground truth; the label
+  // says so. Waitlist count only when the API exposes a sane number.
+  function availabilityNote(d) {
+    const a = d && d.availability && typeof d.availability === 'object' ? d.availability : null;
+    const status = a ? clean(a.status, 40) : '';
+    const wait = a && /^\d{1,6}$/.test(String(a.num_waitlist)) ? Number(a.num_waitlist) : 0;
+    if (status === 'borrow_available') return 'Open Library · borrow available there (best guess, check on Open Library)';
+    if (status === 'borrow_unavailable') return wait > 0
+      ? 'Open Library · checked out there · ' + wait + (wait === 1 ? ' person' : ' people') + ' on the waitlist'
+      : 'Open Library · checked out there' + (a.available_to_waitlist ? ' · waitlist open' : '');
+    if (status === 'open') return 'Open Library · readable there';
+    if (d.ebook_access === 'borrowable') return 'Open Library · borrowable there, not a free download here';
+    return 'Open Library · no free download for this title';
+  }
+  function parseOpenLibraryDoc(d) {
+    if (!d || !d.title) return null;
+    const iaList = Array.isArray(d.ia) ? d.ia : (typeof d.ia === 'string' ? [d.ia] : []);
+    const ia = iaList.find(v => /^[A-Za-z0-9][A-Za-z0-9._-]{0,100}$/.test(String(v))) || '';
+    const isPublic = d.ebook_access === 'public' && !!ia;
+    const workUrl = openLibraryWorkUrl(d.key);
+    const authors = Array.isArray(d.author_name) ? d.author_name
+      : (Array.isArray(d.authors) ? d.authors.map(a => a && a.name) : []);
+    const coverId = Number.isInteger(d.cover_i) ? d.cover_i : d.cover_id;
+    const subjects = [];
+    for (const v of (Array.isArray(d.subject) ? d.subject : Array.isArray(d.subjects) ? d.subjects : [])) {
+      const name = clean(v, 60);
+      if (name && !subjects.includes(name)) subjects.push(name);
+      if (subjects.length >= 6) break;
+    }
+    return {
+      source: 'open-library', id: ia || workUrl || clean(d.title, 80), title: clean(d.title),
+      author: authors.map(v => clean(v)).filter(Boolean).join('; ') || 'Unknown author',
+      language: (Array.isArray(d.language) ? d.language.slice(0, 3).map(langName).join(', ') : ''),
+      year: Number.isInteger(d.first_publish_year) ? String(d.first_publish_year) : '',
+      format: isPublic ? 'TXT' : '',
+      // In-copyright text is never downloaded, proxied or cached here:
+      // borrowable titles only get a deep-link to their work page.
+      downloadUrl: isPublic ? 'https://archive.org/download/' + ia + '/' + ia + '_djvu.txt' : '',
+      borrowUrl: !isPublic && workUrl ? workUrl : '',
+      subjects,
+      coverUrl: Number.isInteger(coverId) && coverId > 0 ? 'https://covers.openlibrary.org/b/id/' + coverId + '-M.jpg' : '',
+      note: isPublic ? 'Open Library · public-domain scan (plain text)' : availabilityNote(d)
+    };
   }
   function parseOpenLibrary(json, page) {
     const docs = Array.isArray(json && json.docs) ? json.docs : [];
-    const books = [];
-    for (const d of docs.slice(0, 20)) {
-      if (!d || !d.title) continue;
-      const ia = Array.isArray(d.ia) ? d.ia.find(v => /^[A-Za-z0-9][A-Za-z0-9._-]{0,100}$/.test(String(v))) : '';
-      const isPublic = d.ebook_access === 'public' && !!ia;
-      books.push({
-        source: 'open-library', id: ia || clean(d.title, 80), title: clean(d.title),
-        author: (Array.isArray(d.author_name) ? d.author_name.map(v => clean(v)).filter(Boolean).join('; ') : '') || 'Unknown author',
-        language: (Array.isArray(d.language) ? d.language.slice(0, 3).map(langName).join(', ') : ''),
-        year: Number.isInteger(d.first_publish_year) ? String(d.first_publish_year) : '',
-        format: isPublic ? 'TXT' : '',
-        downloadUrl: isPublic ? 'https://archive.org/download/' + ia + '/' + ia + '_djvu.txt' : '',
-        coverUrl: Number.isInteger(d.cover_i) && d.cover_i > 0 ? 'https://covers.openlibrary.org/b/id/' + d.cover_i + '-M.jpg' : '',
-        note: isPublic ? 'Open Library · public-domain scan (plain text)'
-          : d.ebook_access === 'borrowable' ? 'Open Library · borrowable there, not a free download here'
-          : 'Open Library · no free download for this title'
-      });
-    }
+    const books = docs.slice(0, 20).map(parseOpenLibraryDoc).filter(Boolean);
     const p = Number.isInteger(page) && page >= 1 ? page : 1;
     return { books, more: books.length > 0 && p * 20 < Number(json && json.numFound) };
   }
+  function parseOpenLibraryTrending(json) {
+    const works = Array.isArray(json && json.works) ? json.works
+      : Array.isArray(json && json.docs) ? json.docs
+      : Array.isArray(json && json.results) ? json.results : [];
+    return { books: works.slice(0, 20).map(parseOpenLibraryDoc).filter(Boolean), more: false };
+  }
 
-  return { plainError, gutendexSearchUrl, parseGutendex, SE_FEED, standardEbooksDownloadUrl, parseStandardEbooks, openLibrarySearchUrl, parseOpenLibrary };
+  return { plainError, gutendexSearchUrl, parseGutendex, SE_FEED, standardEbooksDownloadUrl, parseStandardEbooks, openLibrarySearchUrl, openLibraryTrendingUrl, openLibrarySubjectUrl, openLibraryWorkUrl, parseOpenLibrary, parseOpenLibraryTrending };
 });

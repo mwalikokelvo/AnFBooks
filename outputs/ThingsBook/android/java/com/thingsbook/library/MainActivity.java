@@ -34,7 +34,8 @@ public class MainActivity extends Activity {
   private boolean pdfActive;
   private final String origin="https://appassets.androidplatform.net/";
   // The only external pages the app may open in the system browser: the
-  // voluntary Ko-fi tip jar and the GitHub issue links from the library footer.
+  // voluntary Ko-fi tip jar, the GitHub issue links from the library footer,
+  // and Open Library work pages for borrowable catalog titles.
   // Everything else outside the app origin stays blocked, exactly as before.
   private static final String[] EXTERNAL_LINKS={
     "https://ko-fi.com/alwaysnforever1",
@@ -45,6 +46,8 @@ public class MainActivity extends Activity {
     // Same rule as the desktop allowlist: a dot segment ("..", ".", %2e spellings)
     // or a backslash lets the browser climb out of the allowed page, so block it.
     if(url.indexOf('\\')>=0)return false;
+    // Borrow deep-link: exactly a work page, nothing beyond it.
+    if(url.matches("https://openlibrary\\.org/works/OL[1-9][0-9]{0,12}W"))return true;
     String path=url.split("[?#]",2)[0];
     for(String seg:path.split("/",-1)){String d=seg.replace("%2e",".").replace("%2E",".");if(d.equals(".")||d.equals(".."))return false;}
     for(String allowed:EXTERNAL_LINKS){

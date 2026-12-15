@@ -35,18 +35,45 @@ assert.equal(se.books[0].source, 'standard-ebooks');
 
 // Open Library: only public scans get a download; borrowable is honest.
 const ol = L.parseOpenLibrary({ numFound: 3, docs: [
-  { title: 'Old Book', author_name: ['A'], cover_i: 123, ia: ['oldbook00auth'], ebook_access: 'public', language: ['eng'], first_publish_year: 1890 },
-  { title: 'New Book', author_name: ['B'], ia: ['newbook'], ebook_access: 'borrowable', language: ['eng'] },
+  { key: '/works/OL1W', title: 'Old Book', author_name: ['A'], cover_i: 123, ia: ['oldbook00auth'], ebook_access: 'public', language: ['eng'], first_publish_year: 1890, subject: ['Fiction'] },
+  { key: '/works/OL2W', title: 'New Book', author_name: ['B'], ia: ['newbook'], ebook_access: 'borrowable', language: ['eng'], subject: ['Science fiction', 'Science fiction'],
+    availability: { status: 'borrow_available' } },
   { title: 'No Ebook', author_name: ['C'], ebook_access: 'no_ebook' }
 ]});
 assert.equal(ol.books[0].downloadUrl, 'https://archive.org/download/oldbook00auth/oldbook00auth_djvu.txt');
 assert.match(ol.books[0].coverUrl, /covers\.openlibrary\.org\/b\/id\/123-M\.jpg$/);
-assert.equal(ol.books[1].downloadUrl, '');
-assert.match(ol.books[1].note, /borrowable/);
+assert.equal(ol.books[1].downloadUrl, '', 'borrowable never gets a download URL');
+assert.equal(ol.books[1].borrowUrl, 'https://openlibrary.org/works/OL2W');
+assert.match(ol.books[1].note, /borrow available/);
+assert.deepEqual(ol.books[1].subjects, ['Science fiction']);
+assert.equal(ol.books[0].borrowUrl, '', 'public scan downloads instead of borrowing');
 assert.equal(ol.books[2].downloadUrl, '');
 assert.equal(L.parseOpenLibrary({ numFound: 45, docs: ol.books }, 2).more, true);
 assert.equal(L.parseOpenLibrary({ numFound: 45, docs: ol.books }, 3).more, false);
 assert.equal(L.parseOpenLibrary({ numFound: 45, docs: [] }, 3).more, false);
+
+// Trending shelf fixture: works shape, authors objects, waitlist label,
+// borrow deep-link only, junk work keys yield no link.
+const trend = L.parseOpenLibraryTrending({ works: [
+  { key: '/works/OL10W', title: 'Hot Book', authors: [{ name: 'D' }], cover_id: 9, ebook_access: 'borrowable',
+    subject: ['Fantasy'], availability: { status: 'borrow_unavailable', num_waitlist: '3', available_to_waitlist: true } },
+  { key: 'https://evil.example/works/OL11W', title: 'Junk Key', ebook_access: 'borrowable' },
+  { key: '/works/OL12W', title: 'Free Scan', ia: 'freescan', ebook_access: 'public' }
+]});
+assert.equal(trend.books.length, 3);
+assert.equal(trend.books[0].author, 'D');
+assert.match(trend.books[0].coverUrl, /\/b\/id\/9-M\.jpg$/);
+assert.match(trend.books[0].note, /checked out.*3 people on the waitlist/);
+assert.equal(trend.books[0].borrowUrl, 'https://openlibrary.org/works/OL10W');
+assert.equal(trend.books[0].downloadUrl, '');
+assert.equal(trend.books[1].borrowUrl, '', 'junk key never becomes a link');
+assert.equal(trend.books[2].downloadUrl, 'https://archive.org/download/freescan/freescan_djvu.txt');
+assert.equal(L.openLibraryTrendingUrl('weekly'), 'https://openlibrary.org/trending/weekly.json?limit=20');
+assert.equal(L.openLibraryTrendingUrl('forever'), 'https://openlibrary.org/trending/daily.json?limit=20');
+assert.equal(L.openLibrarySubjectUrl('Science Fiction!'), 'https://openlibrary.org/subjects/science_fiction.json?limit=20');
+assert.equal(L.openLibraryWorkUrl('OL123W'), 'https://openlibrary.org/works/OL123W');
+assert.equal(L.openLibraryWorkUrl('/works/OL123M'), '');
+assert.match(L.openLibrarySearchUrl('pride', 1), /fields=key,title,author_name,cover_i,ia,ebook_access,language,first_publish_year,subject,availability/);
 
 // Plain-language errors: no raw host/provider text reaches the user.
 for (const raw of ['download host not supported by this release', 'HTTP 502 from dln1.example', 'fetch failed']) {
@@ -62,7 +89,10 @@ for (const u of [
   'https://www.gutenberg.org/cache/epub/1342/pg1342.cover.medium.jpg',
   'https://standardebooks.org/feeds/atom/new-releases',
   'https://standardebooks.org/ebooks/jane-austen/pride-and-prejudice/downloads/jane-austen_pride-and-prejudice.epub?source=download',
-  'https://openlibrary.org/search.json?q=pride&page=1&limit=20&fields=title,author_name,cover_i,ia,ebook_access,language,first_publish_year',
+  'https://openlibrary.org/search.json?q=pride&page=1&limit=20&fields=key,title,author_name,cover_i,ia,ebook_access,language,first_publish_year,subject,availability',
+  'https://openlibrary.org/trending/daily.json?limit=20',
+  'https://openlibrary.org/trending/weekly.json?limit=20',
+  'https://openlibrary.org/subjects/science_fiction.json?limit=20',
   'https://covers.openlibrary.org/b/id/123-M.jpg',
   'https://archive.org/download/oldbook00auth/oldbook00auth_djvu.txt'
 ]) assert(allowed(u), u);
@@ -74,6 +104,11 @@ for (const u of [
   'https://archive.org/download/oldbook/other_djvu.txt', // id mismatch
   'https://archive.org/download/oldbook/oldbook.pdf',
   'https://openlibrary.org/search.json?q=x&fields=*',
+  'https://openlibrary.org/trending/forever.json?limit=20',
+  'https://openlibrary.org/trending/daily.json?limit=100',
+  'https://openlibrary.org/subjects/%2e%2e.json?limit=20',
+  'https://openlibrary.org/works/OL1W', // work pages are browser deep-links, never proxied
+  'https://openlibrary.org/account/login',
   'http://gutendex.com/books?copyright=false',
   'https://gutendex.com.evil.example/books?copyright=false',
   'https://evil.example/book.epub'
@@ -87,6 +122,7 @@ for (const u of [
   assert.equal(r.status, 403); assert.equal(calls, 0);
   r = await handle(req(L.gutendexSearchUrl('pride', 1)), async (u, o) => {
     assert.equal(o.credentials, 'omit'); assert(!o.headers.Cookie && !o.headers.Authorization);
+    assert.match(o.headers['User-Agent'], /ThingsBook\/[\d.]+ \(user-initiated free catalog reader; contact alwaysnforeverapps@gmail\.com\)/, 'identified UA with apps contact');
     return new Response('{"results":[]}');
   });
   assert.match(r.headers.get('content-type'), /application\/json/);

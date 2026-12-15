@@ -1,5 +1,5 @@
 /* Legal free-book catalogs only: Project Gutenberg (OPDS + Gutendex),
-   Standard Ebooks public feed/downloads, Open Library search/covers and
+   Standard Ebooks public feed/downloads, Open Library search/trending/subjects/covers and
    public-domain Internet Archive text. No cookies or credentials. */
 'use strict';
 function params(u,allowedKeys){const keys=[...u.searchParams.keys()];return keys.every(k=>allowedKeys.includes(k))&&allowedKeys.every(k=>u.searchParams.getAll(k).length<=1);}
@@ -13,20 +13,24 @@ function allowed(value){
  if(u.hostname==='standardebooks.org'){
   if(u.pathname==='/feeds/atom/new-releases')return !u.search;
   return /^\/ebooks\/[a-z0-9-]+\/[a-z0-9-]+(?:\/[a-z0-9-]+)?\/downloads\/[a-z0-9_-]+\.epub$/.test(u.pathname)&&u.search==='?source=download';}
- if(u.hostname==='openlibrary.org'){return u.pathname==='/search.json'&&params(u,['q','page','limit','fields'])&&(u.searchParams.get('q')||'').length<=160&&(!u.searchParams.has('page')||/^[1-9]\d{0,3}$/.test(u.searchParams.get('page')))&&(!u.searchParams.has('limit')||/^(?:[1-9]|1\d|20)$/.test(u.searchParams.get('limit')))&&(!u.searchParams.has('fields')||u.searchParams.get('fields')==='title,author_name,cover_i,ia,ebook_access,language,first_publish_year');}
+ if(u.hostname==='openlibrary.org'){
+  if(u.pathname==='/search.json')return params(u,['q','page','limit','fields'])&&(u.searchParams.get('q')||'').length<=160&&(!u.searchParams.has('page')||/^[1-9]\d{0,3}$/.test(u.searchParams.get('page')))&&(!u.searchParams.has('limit')||/^(?:[1-9]|1\d|20)$/.test(u.searchParams.get('limit')))&&(!u.searchParams.has('fields')||u.searchParams.get('fields')==='key,title,author_name,cover_i,ia,ebook_access,language,first_publish_year,subject,availability');
+  // Trending shelf + subject browse: read-only JSON, small page, no query beyond limit.
+  if(/^\/trending\/(?:daily|weekly|monthly|yearly)\.json$/.test(u.pathname)||/^\/subjects\/[a-z0-9_]{1,80}\.json$/.test(u.pathname))return params(u,['limit'])&&(!u.searchParams.has('limit')||/^(?:[1-9]|1\d|20)$/.test(u.searchParams.get('limit')));
+  return false;}
  if(u.hostname==='covers.openlibrary.org'){return !u.search&&/^\/b\/id\/[1-9]\d{0,12}-M\.jpg$/.test(u.pathname);}
  if(u.hostname==='archive.org'){const m=u.pathname.match(/^\/download\/([A-Za-z0-9][A-Za-z0-9._-]{0,100})\/([A-Za-z0-9][A-Za-z0-9._-]{0,100})_djvu\.txt$/);return !u.search&&!!m&&m[1]===m[2];}
  return false;
  }catch{return false;}
 }
-function kind(value){const u=new URL(value);if(u.pathname.includes('.opds')||u.pathname.startsWith('/feeds/atom/'))return 'feed';if(u.hostname==='gutendex.com'||u.pathname==='/search.json')return 'json';if(u.pathname.endsWith('.jpg'))return 'image';return 'file';}
+function kind(value){const u=new URL(value);if(u.pathname.includes('.opds')||u.pathname.startsWith('/feeds/atom/'))return 'feed';if(u.hostname==='gutendex.com'||u.hostname==='openlibrary.org')return 'json';if(u.pathname.endsWith('.jpg'))return 'image';return 'file';}
 async function handle(request,fetcher){
  const headers={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'};
  try{const outer=new URL(request.url);if(request.method!=='GET'||outer.searchParams.size!==1||!outer.searchParams.has('url'))return new Response('Blocked',{status:403,headers});
  let url=outer.searchParams.get('url');if(!allowed(url))return new Response('Blocked',{status:403,headers});
  const controller=new AbortController(),abort=()=>controller.abort();request.signal?.addEventListener('abort',abort,{once:true});const timer=setTimeout(abort,45000);
  try{for(let hop=0;hop<5;hop++){
-  const response=await fetcher(url,{method:'GET',redirect:'manual',credentials:'omit',cache:'no-store',signal:controller.signal,headers:{'Accept':'application/atom+xml, application/json, application/epub+zip, text/plain, image/jpeg','User-Agent':'ThingsBook/1.18.1 (user-initiated free catalog reader)'}});
+  const response=await fetcher(url,{method:'GET',redirect:'manual',credentials:'omit',cache:'no-store',signal:controller.signal,headers:{'Accept':'application/atom+xml, application/json, application/epub+zip, text/plain, image/jpeg','User-Agent':'ThingsBook/1.18.5 (user-initiated free catalog reader; contact alwaysnforeverapps@gmail.com)'}});
   if([301,302,303,307,308].includes(response.status)){const location=response.headers.get('location');await response.body?.cancel();url=new URL(location,url).href;if(!allowed(url))throw Error('Blocked redirect');continue;}
   if(!response.ok){await response.body?.cancel();return new Response('The catalog is unavailable. Try again later.',{status:502,headers});}
   const k=kind(url),limit=(k==='feed'||k==='json')?2*1024*1024:k==='image'?2*1024*1024:32*1024*1024;
