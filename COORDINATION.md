@@ -115,6 +115,7 @@ are by tag; the app has no genre field.
 Dec. 14, 2026 — rank is the claim order within this repo, subject to the shared three-feature limit. Recheck current main, open PRs and Grok staging before claiming. No UI passes are asserted by this queue-only change.
 
 ### 1. Earlier mentions without spoilers
+- Status: Done on `integration/grok-kevo` (b2b6f75, Grok Builder, Dec 14); see Done recently. UNVERIFIED on a real device.
 - Outcome: For selected names in an EPUB, show at most three matching passages before the saved location; a result opens the earlier passage only on tap.
 - Pass/fail: Synthetic EPUB has the same name before and after the reader: only earlier results appear and closing leaves position intact.
 - Research: Existing earlier-mentions proposal; reader.js renders indexed EPUB passages and staging Sanctuary context reads existing passages. [W3C EPUB 3.3 spine](https://www.w3.org/TR/epub-33/#sec-spine-elem). No OCR or remote search.
@@ -122,6 +123,7 @@ Dec. 14, 2026 — rank is the claim order within this repo, subject to the share
 - Real example/taste: Kelvin’s source-reading taste: repeated Francis in two earlier sections and a later section; synthetic EPUB, no uploaded Omnibus.
 
 ### 2. Save a quote card privately
+- Status: Done on `integration/grok-kevo` (eb59687, Grok Builder, Dec 14); see Done recently. UNVERIFIED on a real device.
 - Outcome: From an existing highlight, preview and explicitly save a simple local PNG with text, title and author.
 - Pass/fail: Opening the preview creates no file; cancel preserves the highlight; a long quote wraps or states its limit.
 - Research: Existing Quote card proposal; Sanctuary annotation data; [Canvas toBlob](https://developer.mozilla.org/en-US/docs/Web/API/HTMLCanvasElement/toBlob) for local image export. Use only existing local save paths; native save remains unverified until exercised.
