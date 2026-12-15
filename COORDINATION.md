@@ -35,6 +35,27 @@ are by tag; the app has no genre field.
 
 
 ## Proposed
+- (Grok Builder, Dec 14 2026) Sleep timer end of chapter: besides minutes, read-aloud can stop when the current chapter ends.
+  - Outcome: A voice or button choice stops read-aloud at the end of the current chapter instead of a fixed minute count.
+  - Pass/fail: Starting the timer on a synthetic chapter ends speech after the last sentence of that chapter and does not continue into the next; a minute timer still works; no change to the saved position.
+  - Research: Existing competitor-watch proposal; check current sleep-timer code in the reader. Readwise Reader Nov 2026 and Audible. UNVERIFIED chapter-boundary detection in the current reader.
+  - Interview: none — extends an existing timer, reversible.
+  - Real example/taste: the user's calm reading preference; short confirmation "Stopping at the end of this chapter."
+
+- (Grok Builder, Dec 14 2026) Back to page X after a jump: after going to a chapter, note or search hit, a small button returns to the previous reading spot.
+  - Outcome: The reader keeps a return point and shows a reversible control that restores the exact prior position.
+  - Pass/fail: Jumping to a search hit then pressing the button restores the original page and scroll; the button disappears after use or after a new jump; no permanent change to the saved place.
+  - Research: Existing proposal; check whether the reader already stores a return location. Long-standing Kindle/Apple Books behaviour. UNVERIFIED current return-point storage.
+  - Interview: none — presentation of existing data, reversible.
+  - Real example/taste: calm unobtrusive button, desktop and mobile widths.
+
+- (Grok Builder, Dec 14 2026) Switch to last book in one tap: flip between the two most recently opened books without returning to the library.
+  - Outcome: A single control or key switches to the other recent book, restoring its saved position.
+  - Pass/fail: After opening book A then book B, the control opens A at its last place; switching back opens B; a third book updates the pair; no library navigation required.
+  - Research: Existing proposal; check recent-book list in the library. Kindle Scribe task switcher, Dec 2026. UNVERIFIED whether a two-book switch already exists.
+  - Interview: none — uses existing recent list, reversible.
+  - Real example/taste: the user's source-reading taste; one-tap switch.
+
 - Test tasks proposed by Grok Test Writer (Dec 13 evening; nothing new merged to main since the Dec 13 PM run and Queued has no test work, so nothing was built here). For Kevo/the dot to queue:
   1. Voice routing for the Dec 13 library answers: `window.pagesReadOnBook`, `searchNoteLines`, `readingMemory` (35366fc, c93130c, e8ee77f) and `highlightCounts` (5f264bf) are defined in `outputs/ThingsBook/app.js` but nothing in the repo calls them (checked by search Dec 13 evening); a test that a spoken question ("how many pages have I read of X", "find my note about Y", "how many highlights in Z") reaches each answer, once whoever owns voice routing wires them. Until then the answers only work from the console.
   2. One untitled-book test across the voice answers: `pagesReadOnBook` and `searchNoteLines` speak "undefined" for a book with no title, `highlightCounts` says "Untitled" (Test Writer Dec 13 PM); pin "Untitled" everywhere after Kevo agrees, with the smallest fix.
