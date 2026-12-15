@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- Read aloud: sleep timer now offers "End of chapter" in addition to minute counts. Choosing it stops narration after the current chapter and does not continue into the next. Minute timers are unchanged. Confirmation is spoken. Covered by source check. UNVERIFIED on a real desktop.
+- Reader: after a jump (search, note, chapter), a "Back to previous spot" button appears. Pressing it restores the exact prior location, paragraph and scroll, then disappears. A new jump updates the return point. No permanent change to the saved place. Covered by source check. UNVERIFIED on a real desktop.
+- Library: a "Switch book" button in the reader flips between the two most recently opened books, restoring each one's saved position, without returning to the library. A third book updates the pair. Covered by source check. UNVERIFIED on a real desktop.
+
+
+
+- Reader: A small Note control appears on EPUB or text passages that already have a note attached; tapping it shows the note text without moving the reading position or changing the note. Covered by `work/tests/passage-note-control.cjs`. UNVERIFIED on a real device. (Grok, Builder)
+
+- Reader: Quote card from a highlight previews and saves a local PNG with the quote, title and author (deep green with gold accent). Covered by `work/tests/quote-card.cjs`. UNVERIFIED on a real device. (Grok, Builder)
+
+- Reader: Earlier mentions for a selected name in an EPUB or text book shows up to three matching passages before the current location only; tap a result to jump there. Covered by `work/tests/earlier-mentions.cjs`. UNVERIFIED on a real device. (Grok, Builder)
 ## 1.18.5 — 2026-12-15
 
 - Read aloud, real Kevo pack voices on Android: the narrator bar now offers "Download real pack voices (496 MB)" — the Chatterbox Nano voice model (MIT, ungated, every file SHA-256-pinned to one revision, resumable, cancellable) clones each shipped pack sample on the phone, so Cart/Grandpa/Dav/Burt and the rest read in their real voices through ONNX Runtime (pinned 1.32.0, arm64). The download starts only after an honest warning (size, Wi-Fi, preparation pauses, nothing uploaded); without the model a pack voice keeps the clearly labelled device-voice fallback, warned before narration and never presented as the pack voice. Desktop still uses the VoicePack folder route. Covered by `work/tests/chatterbox-pack-voices.cjs` plus a CI tokenizer-id check against the reference tokenizer. UNVERIFIED on a real phone: synthesis speed, pauses between passages, and the user's ears (#107/#108 stay open).

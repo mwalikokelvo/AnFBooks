@@ -3445,7 +3445,8 @@ async function bookSource(id) {
     close() { cache.clear(); }};
 }
 async function downloadBook(id) { if (busy) return; busy = true; try { const book = books.find(b => b.id === id); await downloadBlob(await bookBlob(id),book.filename); toast(book.sourceFormat ? (window.ThingsBookAndroid ? 'Choose where to save the converted EPUB. This copy is unencrypted.' : 'Converted EPUB downloaded. Keep this unencrypted copy somewhere private.') : window.ThingsBookAndroid ? 'Choose where to save your original. This copy is unencrypted.' : 'Original downloaded. Keep this unencrypted copy somewhere private.'); } catch { toast('Could not decrypt or save this book. Check free space and try again.'); } finally { busy = false; resetIdle(); } }
-async function readBook(id) { if (busy) return; busy = true; try { const book = books.find(b => b.id === id), blob = (book?.format === 'PDF' && await bookSource(id)) || await bookBlob(id); if (book.status === 'unread') await updateBook(id,{status:'reading'}); await closeReader(); $('detail-dialog').close(); if (!$('reader-dialog').open) $('reader-dialog').showModal(); await ThingsReader.open(book,blob,changes => updateBook(id,changes).then(next => { window.ThingsKosync?.saved(id,next); return next; })); startSessionForBook(book); if (!book.sourceFormat) window.ThingsKosync?.opened(book,blob); } catch(e) { const message=e.message || 'Could not open this book. Check its format or download the original.'; $('reader-message').textContent=message;const notice=el('p','reading-error',message);$('reader-content').replaceChildren(notice);$('reader-save-status').textContent='Book could not be opened';toast(message); } finally { busy = false; resetIdle(); } }
+let recentBooks = [];
+async function readBook(id) { if (busy) return; busy = true; try { const book = books.find(b => b.id === id); const blob = (book?.format === 'PDF' && await bookSource(id)) || await bookBlob(id); if (book.status === 'unread') await updateBook(id,{status:'reading'}); await closeReader(); $('detail-dialog').close(); if (!$('reader-dialog').open) $('reader-dialog').showModal(); await ThingsReader.open(book,blob,changes => updateBook(id,changes).then(next => { window.ThingsKosync?.saved(id,next); return next; })); startSessionForBook(book); if(recentBooks[0] !== id){recentBooks = [id, recentBooks[0]].filter(Boolean).slice(0,2);} wireSwitchBook(); if (!book.sourceFormat) window.ThingsKosync?.opened(book,blob); } catch(e) { const message=e.message || 'Could not open this book. Check its format or download the original.'; $('reader-message').textContent=message;const notice=el('p','reading-error',message);$('reader-content').replaceChildren(notice);$('reader-save-status').textContent='Book could not be opened';toast(message); } finally { busy = false; resetIdle(); } }
 async function prepareBackup() {
   if (busy || !key) return;
   busy = true;
@@ -3530,3 +3531,22 @@ init();
 
 
 
+
+
+
+
+function wireSwitchBook() {
+  if (recentBooks.length < 2) {
+    const seeded = books.filter(b => b && b.lastRead).sort((a, b) => b.lastRead - a.lastRead).map(b => b.id);
+    for (const id of seeded) if (!recentBooks.includes(id)) recentBooks.push(id);
+    recentBooks = recentBooks.slice(0, 2);
+  }
+  const btn = document.getElementById('reader-switch-book');
+  if (!btn || btn.dataset.wired) return;
+  btn.dataset.wired = '1';
+  btn.addEventListener('click', async () => {
+    if (recentBooks.length < 2) { toast('Open two books to switch between them.'); return; }
+    const other = recentBooks[1];
+    if (other) await readBook(other);
+  });
+}
