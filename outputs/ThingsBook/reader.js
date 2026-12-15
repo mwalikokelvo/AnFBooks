@@ -1097,7 +1097,7 @@ function setSleep(){clearTimeout(sleepTimer);if(typeof clearInterval==='function
     session.highlights.push(mark);markPassage(node,mark);selection?.removeAllRanges();renderNotes();scheduleSave();say('Highlight saved privately with this book.');
   }
   function findText(){if(!session)return;const needle=q('reader-search').value.trim().toLocaleLowerCase();if(!needle)return;const nodes=passages();const matches=nodes.map((node,index)=>({node,index})).filter(item=>item.node.textContent.toLocaleLowerCase().includes(needle));if(!matches.length){say('No match in this chapter or PDF page.');return;}const next=matches.find(item=>item.index>session.paragraph)||matches[0];markReturnPoint();stop();setPassage(next.index);nodes.forEach(node=>node.classList.remove('search-match'));next.node.classList.add('search-match');revealPassage(next.node,true);say(`${matches.length} matching passages in this chapter or PDF page.`);}
-  function init(){for(const id of ['reader-tracking','reader-measure','reader-alignment'])q(id).onchange=()=>applyLayout();q('reader-ocr').onclick=async()=>{stop();await recognizePage();};q('reader-ocr-cancel').onclick=()=>{stop();say('Text recognition cancelled. Your place is saved.');};q('narrator-ocr').onchange=()=>{if(!q('narrator-ocr').checked)window.ThingsOCR?.cancel();scheduleSave();};if(window.ResizeObserver)new ResizeObserver(()=>{if(session&&!session.loading)applyLayout(false);}).observe(q('reader-content'));q('reader-content').addEventListener('scroll',rememberVisiblePassage,{passive:true});document.addEventListener('scroll',updatePiperWordHighlight,{capture:true,passive:true});window.addEventListener('resize',updatePiperWordHighlight);q('reader-layout').onchange=()=>applyLayout();q('reader-typeface').onchange=()=>applyLayout();q('reader-spacing').onchange=()=>applyLayout();q('narrator-follow').onchange=scheduleSave;q('narrator-scope').onchange=scheduleSave;q('reader-screen-previous').onclick=()=>turnScreen(-1).catch(e=>say(e.message));q('reader-screen-next').onclick=()=>turnScreen(1).catch(e=>say(e.message));window.addEventListener('resize',()=>{if(session&&!session.loading)applyLayout();});q('reader-content').addEventListener('scroll',updateScreen,{passive:true});q('reader-content').onkeydown=e=>{if(!session||e.ctrlKey||e.metaKey||e.altKey||e.shiftKey)return;if(['ArrowRight','PageDown','ArrowLeft','PageUp'].includes(e.key)){e.preventDefault();turnScreen(['ArrowRight','PageDown'].includes(e.key)?1:-1).catch(error=>say(error.message));}};q('narrator-sample').onclick=hearSample;const voiceSearch=q('narrator-voice-search');if(voiceSearch)voiceSearch.oninput=()=>renderVoiceOptions(q('narrator-voice').value);q('narrator-settings').onclick=()=>{if(window.ThingsBookAndroid?.openSpeechSettings)window.ThingsBookAndroid.openSpeechSettings();else if(window.ThingsBookDesktop)say('Your personal neural narrators are included in the private voice edition. Choose one from Voice and use 1× for the original pitch. Headings, dialogue and punctuation guide delivery; the next passage is prepared while you listen. The installed model is English. Initial preparation and later pauses depend on your computer. Windows voices remain available below.');else say('Choose an installed offline device voice. Personal voices require a compatible local engine on this platform.');};q('reader-focus').onclick=()=>{const focus=q('reader-dialog').dataset.focus!=='true';q('reader-dialog').dataset.focus=String(focus);q('reader-focus').textContent=focus?'Controls':'Focus';q('reader-focus').setAttribute('aria-pressed',String(focus));applyLayout();};q('reader-find').onclick=findText;q('reader-search').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();findText();}};q('reader-earlier').onclick=()=>{
+  function init(){for(const id of ['reader-tracking','reader-measure','reader-alignment'])q(id).onchange=()=>applyLayout();q('reader-ocr').onclick=async()=>{stop();await recognizePage();};q('reader-ocr-cancel').onclick=()=>{stop();say('Text recognition cancelled. Your place is saved.');};q('narrator-ocr').onchange=()=>{if(!q('narrator-ocr').checked)window.ThingsOCR?.cancel();scheduleSave();};if(window.ResizeObserver)new ResizeObserver(()=>{if(session&&!session.loading)applyLayout(false);}).observe(q('reader-content'));q('reader-content').addEventListener('scroll',rememberVisiblePassage,{passive:true});document.addEventListener('scroll',updatePiperWordHighlight,{capture:true,passive:true});window.addEventListener('resize',updatePiperWordHighlight);q('reader-layout').onchange=()=>applyLayout();q('reader-typeface').onchange=()=>applyLayout();q('reader-spacing').onchange=()=>applyLayout();q('narrator-follow').onchange=scheduleSave;q('narrator-scope').onchange=scheduleSave;q('reader-screen-previous').onclick=()=>turnScreen(-1).catch(e=>say(e.message));q('reader-screen-next').onclick=()=>turnScreen(1).catch(e=>say(e.message));window.addEventListener('resize',()=>{if(session&&!session.loading)applyLayout();});q('reader-content').addEventListener('scroll',updateScreen,{passive:true});q('reader-content').onkeydown=e=>{if(!session||e.ctrlKey||e.metaKey||e.altKey||e.shiftKey)return;if(['ArrowRight','PageDown','ArrowLeft','PageUp'].includes(e.key)){e.preventDefault();turnScreen(['ArrowRight','PageDown'].includes(e.key)?1:-1).catch(error=>say(error.message));}};q('narrator-sample').onclick=hearSample;const voiceSearch=q('narrator-voice-search');if(voiceSearch)voiceSearch.oninput=()=>renderVoiceOptions(q('narrator-voice').value);q('narrator-settings').onclick=()=>{if(window.ThingsBookAndroid?.openSpeechSettings)window.ThingsBookAndroid.openSpeechSettings();else if(window.ThingsBookDesktop)say('Your personal neural narrators are included in the private voice edition. Choose one from Voice and use 1× for the original pitch. Headings, dialogue and punctuation guide delivery; the next passage is prepared while you listen. The installed model is English. Initial preparation and later pauses depend on your computer. Windows voices remain available below.');else say('Choose an installed offline device voice. Personal voices require a compatible local engine on this platform.');};q('reader-focus').onclick=()=>{const focus=q('reader-dialog').dataset.focus!=='true';q('reader-dialog').dataset.focus=String(focus);q('reader-focus').textContent=focus?'Controls':'Focus';q('reader-focus').setAttribute('aria-pressed',String(focus));applyLayout();};q('reader-find').onclick=findText;wireAsk();q('reader-search').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();findText();}};q('reader-earlier').onclick=()=>{
   if (session?.pdf) { say('Earlier mentions works in EPUB and text books, not PDF pages.'); return; }
   const sel = window.getSelection()?.toString().trim() || q('reader-search').value.trim();
   if (!sel) { say('Select a name or type it in the search box, then tap Earlier mentions.'); return; }
@@ -1187,6 +1187,49 @@ function setSleep(){clearTimeout(sleepTimer);if(typeof clearInterval==='function
     loadPronunciationEntries().then(entries=>{if(session!==current)return;q('narrator-pronunciation').value=entries.map(e=>`${e.word} = ${e.say}`).join('\n');if(entries.length)q('narrator-pronunciation-status').textContent=`${entries.length} pronunciation${entries.length===1?'':'s'} saved. They apply the next time a passage is read.`;}).catch(()=>{});
     window.ThingsSanctuary?.opened(current,book);refreshVoices().catch(()=>{});}catch(e){current.failed=true;clearTimeout(current.saveTimer);say(e.message||'This book could not be opened.');q('reader-save-status').textContent='Book could not be opened';throw e;}}
 
+
+  // Ask about this book: local extractive by default (spoiler-safe, cited);
+  // cloud only on explicit opt-in + confirm, Tier A / loopback, key unstored.
+  function askChaptersRead() {
+    if (!session || session.pdf) return [{ title: 'This page', paras: passages().map(n => n.textContent || '') }];
+    const chapters = [];
+    for (let ch = 0; ch <= session.location; ch++) {
+      let paras = [];
+      if (ch === session.location) paras = passages().slice(0, (session.paragraph || 0) + 1).map(n => n.textContent || '');
+      else if (session.textChapters?.[ch]) paras = session.textChapters[ch];
+      else if (session.epub?.chapters?.[ch]) {
+        const urls = [];
+        try { paras = [...ReaderCore.safeChapter(session.epub.chapters[ch], session.epub.files, urls).querySelectorAll('p,h1,h2,h3,h4,li,blockquote,pre')].filter(n => n.textContent.trim() && !n.querySelector('p,li,blockquote,pre')).map(n => n.textContent || ''); }
+        catch { paras = []; } finally { for (const u of urls) URL.revokeObjectURL(u); }
+      }
+      chapters.push({ title: session.epub?.chapters?.[ch]?.title || `Chapter ${ch + 1}`, paras });
+    }
+    return chapters;
+  }
+  let lastAsk = null;
+  function askLocal() {
+    const question = q('ask-question').value.trim();
+    if (!question) { say('Type a question about this book first.'); return null; }
+    lastAsk = { question, ...window.ThingsAskBook.extractive(askChaptersRead(), question) };
+    q('ask-answer').textContent = lastAsk.answer;
+    return lastAsk;
+  }
+  function wireAsk() {
+    const panel = q('ask-panel'); if (!panel || panel.dataset.wired) return; panel.dataset.wired = '1';
+    q('reader-ask').onclick = () => { panel.hidden = !panel.hidden; q('reader-ask').setAttribute('aria-expanded', String(!panel.hidden)); if (!panel.hidden) q('ask-question').focus(); };
+    q('ask-local').onclick = askLocal;
+    q('ask-question').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); askLocal(); } };
+    q('ask-cloud').onclick = async () => {
+      if (!q('ask-cloud-optin').checked) { say('Tick the opt-in first — cloud is never the default.'); return; }
+      const local = askLocal(); if (!local) return;
+      if (!confirm('Send the cited passages and your question to the endpoint you entered, using your own key? Nothing else from the book is sent.')) return;
+      try {
+        const answer = await window.ThingsAskBook.askCloud({ endpoint: q('ask-endpoint').value, key: q('ask-key').value, model: q('ask-model').value, question: local.question, citations: local.citations });
+        q('ask-answer').textContent = `${answer}\n\nLocal citations: ${local.citations.map(c => c.title).join(', ') || 'none'}`;
+      } catch (e) { say(e.message || 'Cloud ask failed. Your local answer still stands.'); }
+      finally { q('ask-key').value = ''; }
+    };
+  }
   function findEarlierMentions(name, loc = session?.location) {
     if (!session || !name) return [];
     const target = String(name).toLowerCase();

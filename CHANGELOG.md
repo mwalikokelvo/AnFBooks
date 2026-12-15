@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Reader: "Ask about this book" answers locally by default from passages already read (spoiler-safe, cited by chapter, honest no-match). Optional cloud only on per-question opt-in and confirmation, with the user's own key, only to Tier A providers (Groq, Cerebras, OpenRouter with training opt-out) or a loopback gateway; providers that train on prompts are refused for book text and the key is never stored. Covered by `work/tests/ask-book.cjs` with mocked cloud. UNVERIFIED on a real device.
 - Read aloud: sleep timer now offers "End of chapter" in addition to minute counts. Choosing it stops narration after the current chapter and does not continue into the next. Minute timers are unchanged. Confirmation is spoken. Covered by source check. UNVERIFIED on a real desktop.
 - Reader: after a jump (search, note, chapter), a "Back to previous spot" button appears. Pressing it restores the exact prior location, paragraph and scroll, then disappears. A new jump updates the return point. No permanent change to the saved place. Covered by source check. UNVERIFIED on a real desktop.
 - Library: a "Switch book" button in the reader flips between the two most recently opened books, restoring each one's saved position, without returning to the library. A third book updates the pair. Covered by source check. UNVERIFIED on a real desktop.
