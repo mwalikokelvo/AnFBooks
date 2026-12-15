@@ -133,6 +133,30 @@ are by tag; the app has no genre field.
 
 ## Queued
 
+### Sleep timer end of chapter
+- Status: In flight (Grok (Builder), Dec 15, 2026); branch integration/grok-kevo.
+- Outcome: A voice or button choice stops read-aloud at the end of the current chapter instead of a fixed minute count.
+- Pass/fail: Starting the timer on a synthetic chapter ends speech after the last sentence of that chapter and does not continue into the next; a minute timer still works; no change to the saved position.
+- Research: Existing competitor-watch proposal; check current sleep-timer code in the reader. Readwise Reader Nov 2026 and Audible. UNVERIFIED chapter-boundary detection in the current reader.
+- Interview: none — extends an existing timer, reversible.
+- Real example/taste: the user's calm reading preference; short confirmation "Stopping at the end of this chapter."
+
+### Back to previous spot after a jump
+- Status: In flight (Grok (Builder), Dec 15, 2026); branch integration/grok-kevo.
+- Outcome: The reader keeps a return point and shows a reversible control that restores the exact prior position.
+- Pass/fail: Jumping to a search hit then pressing the button restores the original page and scroll; the button disappears after use or after a new jump; no permanent change to the saved place.
+- Research: Existing proposal; check whether the reader already stores a return location. Long-standing Kindle/Apple Books behaviour. UNVERIFIED current return-point storage.
+- Interview: none — presentation of existing data, reversible.
+- Real example/taste: calm unobtrusive button, desktop and mobile widths.
+
+### Switch to last book in one tap
+- Status: In flight (Grok (Builder), Dec 15, 2026); branch integration/grok-kevo.
+- Outcome: A single control or key switches to the other recent book, restoring its saved position.
+- Pass/fail: After opening book A then book B, the control opens A at its last place; switching back opens B; a third book updates the pair; no library navigation required.
+- Research: Existing proposal; check recent-book list in the library. Kindle Scribe task switcher, Dec 2026. UNVERIFIED whether a two-book switch already exists.
+- Interview: none — uses existing recent list, reversible.
+- Real example/taste: the user's source-reading taste; one-tap switch.
+
 Dec. 14, 2026 — rank is the claim order within this repo, subject to the shared three-feature limit. Recheck current main, open PRs and Grok staging before claiming. No UI passes are asserted by this queue-only change.
 
 ### 1. Earlier mentions without spoilers

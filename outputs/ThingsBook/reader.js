@@ -815,7 +815,7 @@ const ThingsReader = (() => {
     if(selectionNarration){stop();say('Selected text finished.');return;}
     const count=passages().length;if(session.paragraph+1<count){clearSpeech(false);session.paragraph++;await speakCurrent();return;}
     if(q('narrator-scope').value==='chapter'){stop();say('This chapter is finished. Choose Whole book to continue automatically.');return;}
-    if(session.location+1<session.count){clearSpeech(false);await showLocation(session.location+1);if(playing&&!paused)await speakCurrent();}
+    if(session.progress.sleepEndOfChapter){stop();say('Sleep timer finished at the end of the chapter. Your place is saved.');return;}if(session.location+1<session.count){clearSpeech(false);await showLocation(session.location+1);if(playing&&!paused)await speakCurrent();}
     else{session.completed=true;stop();say('You reached the end of the book.');scheduleSave();}
   }
   async function speakCurrent(chunkIndex=0,startCharacter=0,resumeSeconds=0) {
@@ -962,7 +962,7 @@ const ThingsReader = (() => {
     cancelNarrationDownload();
     playing=true;paused=false;q('narrator-play').textContent='Ⅱ Pause';setSleep();await speakCurrent(saved.chunk,saved.character,saved.audioSeconds);window.ThingsListening?.stateChanged();
   }
-  function setSleep(){clearTimeout(sleepTimer);if(typeof clearInterval==='function')clearInterval(fadeTimer);fadeLevel=1;window.ThingsSanctuary?.fadeAmbient?.(1);const minutes=Number(q('narrator-sleep').value);sleepTotal=minutes*60000;sleepDeadline=playing&&minutes?Date.now()+sleepTotal:0;
+  function setSleep(){clearTimeout(sleepTimer);if(typeof clearInterval==='function')clearInterval(fadeTimer);fadeLevel=1;window.ThingsSanctuary?.fadeAmbient?.(1);const sleepVal=q('narrator-sleep').value;if(sleepVal==='chapter'){sleepTotal=0;sleepDeadline=0;session.progress.sleepEndOfChapter=true;say('Stopping at the end of this chapter.');return;}session.progress.sleepEndOfChapter=false;const minutes=Number(sleepVal);sleepTotal=minutes*60000;sleepDeadline=playing&&minutes?Date.now()+sleepTotal:0;
     if(!sleepDeadline)return;
     if(typeof setInterval==='function')fadeTimer=setInterval(()=>{if(!sleepDeadline)return;fadeLevel=q('narrator-fade')?.checked===false?1:(window.ListeningCore?.fade(sleepDeadline-Date.now(),sleepTotal)||0);if(audio)audio.volume=listeningLevel()*fadeLevel;if(utterance)utterance.volume=listeningLevel()*fadeLevel;window.ThingsSanctuary?.fadeAmbient?.(fadeLevel);},250);
     sleepTimer=setTimeout(()=>{stop();window.ThingsSanctuary?.sleepFinished?.();say('Sleep timer finished. Your place is saved.');},sleepTotal);

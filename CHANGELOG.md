@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Read aloud: sleep timer now offers "End of chapter" in addition to minute counts. Choosing it stops narration after the current chapter and does not continue into the next. Minute timers are unchanged. Confirmation is spoken. Covered by source check. UNVERIFIED on a real desktop.
+
 - Reader: A small Note control appears on EPUB or text passages that already have a note attached; tapping it shows the note text without moving the reading position or changing the note. Covered by `work/tests/passage-note-control.cjs`. UNVERIFIED on a real device. (Grok, Builder)
 
 - Reader: Quote card from a highlight previews and saves a local PNG with the quote, title and author (deep green with gold accent). Covered by `work/tests/quote-card.cjs`. UNVERIFIED on a real device. (Grok, Builder)
