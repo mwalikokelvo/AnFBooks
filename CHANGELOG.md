@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 1.18.5 — 2026-12-15
+
 - Read aloud, real Kevo pack voices on Android: the narrator bar now offers "Download real pack voices (496 MB)" — the Chatterbox Nano voice model (MIT, ungated, every file SHA-256-pinned to one revision, resumable, cancellable) clones each shipped pack sample on the phone, so Cart/Grandpa/Dav/Burt and the rest read in their real voices through ONNX Runtime (pinned 1.32.0, arm64). The download starts only after an honest warning (size, Wi-Fi, preparation pauses, nothing uploaded); without the model a pack voice keeps the clearly labelled device-voice fallback, warned before narration and never presented as the pack voice. Desktop still uses the VoicePack folder route. Covered by `work/tests/chatterbox-pack-voices.cjs` plus a CI tokenizer-id check against the reference tokenizer. UNVERIFIED on a real phone: synthesis speed, pauses between passages, and the user's ears (#107/#108 stay open).
 ## 1.18.4 — 2026-12-14
 
