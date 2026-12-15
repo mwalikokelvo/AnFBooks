@@ -38,7 +38,7 @@ const ol = L.parseOpenLibrary({ numFound: 3, docs: [
   { key: '/works/OL1W', title: 'Old Book', author_name: ['A'], cover_i: 123, ia: ['oldbook00auth'], ebook_access: 'public', language: ['eng'], first_publish_year: 1890, subject: ['Fiction'] },
   { key: '/works/OL2W', title: 'New Book', author_name: ['B'], ia: ['newbook'], ebook_access: 'borrowable', language: ['eng'], subject: ['Science fiction', 'Science fiction'],
     availability: { status: 'borrow_available' } },
-  { title: 'No Ebook', author_name: ['C'], ebook_access: 'no_ebook' }
+  { key: '/works/OL3W', title: 'No Ebook', author_name: ['C'], ebook_access: 'no_ebook' }
 ]});
 assert.equal(ol.books[0].downloadUrl, 'https://archive.org/download/oldbook00auth/oldbook00auth_djvu.txt');
 assert.match(ol.books[0].coverUrl, /covers\.openlibrary\.org\/b\/id\/123-M\.jpg$/);
@@ -48,6 +48,7 @@ assert.match(ol.books[1].note, /borrow available/);
 assert.deepEqual(ol.books[1].subjects, ['Science fiction']);
 assert.equal(ol.books[0].borrowUrl, '', 'public scan downloads instead of borrowing');
 assert.equal(ol.books[2].downloadUrl, '');
+assert.equal(ol.books[2].borrowUrl, '', 'no-ebook title gets no Borrow button');
 assert.equal(L.parseOpenLibrary({ numFound: 45, docs: ol.books }, 2).more, true);
 assert.equal(L.parseOpenLibrary({ numFound: 45, docs: ol.books }, 3).more, false);
 assert.equal(L.parseOpenLibrary({ numFound: 45, docs: [] }, 3).more, false);
@@ -70,7 +71,6 @@ assert.equal(trend.books[1].borrowUrl, '', 'junk key never becomes a link');
 assert.equal(trend.books[2].downloadUrl, 'https://archive.org/download/freescan/freescan_djvu.txt');
 assert.equal(L.openLibraryTrendingUrl('weekly'), 'https://openlibrary.org/trending/weekly.json?limit=20');
 assert.equal(L.openLibraryTrendingUrl('forever'), 'https://openlibrary.org/trending/daily.json?limit=20');
-assert.equal(L.openLibrarySubjectUrl('Science Fiction!'), 'https://openlibrary.org/subjects/science_fiction.json?limit=20');
 assert.equal(L.openLibraryWorkUrl('OL123W'), 'https://openlibrary.org/works/OL123W');
 assert.equal(L.openLibraryWorkUrl('/works/OL123M'), '');
 assert.match(L.openLibrarySearchUrl('pride', 1), /fields=key,title,author_name,cover_i,ia,ebook_access,language,first_publish_year,subject,availability/);
@@ -92,7 +92,6 @@ for (const u of [
   'https://openlibrary.org/search.json?q=pride&page=1&limit=20&fields=key,title,author_name,cover_i,ia,ebook_access,language,first_publish_year,subject,availability',
   'https://openlibrary.org/trending/daily.json?limit=20',
   'https://openlibrary.org/trending/weekly.json?limit=20',
-  'https://openlibrary.org/subjects/science_fiction.json?limit=20',
   'https://covers.openlibrary.org/b/id/123-M.jpg',
   'https://archive.org/download/oldbook00auth/oldbook00auth_djvu.txt'
 ]) assert(allowed(u), u);
@@ -106,7 +105,8 @@ for (const u of [
   'https://openlibrary.org/search.json?q=x&fields=*',
   'https://openlibrary.org/trending/forever.json?limit=20',
   'https://openlibrary.org/trending/daily.json?limit=100',
-  'https://openlibrary.org/subjects/%2e%2e.json?limit=20',
+  'https://openlibrary.org/subjects/science_fiction.json?limit=20', // chips re-run search; subject endpoint not allowlisted
+  'https://openlibrary.org/trending/monthly.json?limit=20',
   'https://openlibrary.org/works/OL1W', // work pages are browser deep-links, never proxied
   'https://openlibrary.org/account/login',
   'http://gutendex.com/books?copyright=false',

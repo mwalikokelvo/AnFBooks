@@ -90,13 +90,8 @@
       '&page=' + p + '&limit=20&fields=' + OL_FIELDS;
   }
   function openLibraryTrendingUrl(period) {
-    const p = ['daily', 'weekly', 'monthly', 'yearly'].includes(period) ? period : 'daily';
+    const p = period === 'weekly' ? 'weekly' : 'daily';
     return 'https://openlibrary.org/trending/' + p + '.json?limit=20';
-  }
-  function openLibrarySubjectUrl(subject) {
-    const slug = clean(subject, 80).toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
-    if (!slug) throw Error('Enter a title or author.');
-    return 'https://openlibrary.org/subjects/' + slug + '.json?limit=20';
   }
   // Work key -> canonical work page. Anything else (edition keys, junk,
   // host tricks) yields no link, so a borrow button can never point away
@@ -113,8 +108,8 @@
     const wait = a && /^\d{1,6}$/.test(String(a.num_waitlist)) ? Number(a.num_waitlist) : 0;
     if (status === 'borrow_available') return 'Open Library · borrow available there (best guess, check on Open Library)';
     if (status === 'borrow_unavailable') return wait > 0
-      ? 'Open Library · checked out there · ' + wait + (wait === 1 ? ' person' : ' people') + ' on the waitlist'
-      : 'Open Library · checked out there' + (a.available_to_waitlist ? ' · waitlist open' : '');
+      ? 'Open Library · checked out there (best guess) · ' + wait + (wait === 1 ? ' person' : ' people') + ' on the waitlist'
+      : 'Open Library · checked out there (best guess)' + (a.available_to_waitlist ? ' · waitlist open' : '');
     if (status === 'open') return 'Open Library · readable there';
     if (d.ebook_access === 'borrowable') return 'Open Library · borrowable there, not a free download here';
     return 'Open Library · no free download for this title';
@@ -143,7 +138,8 @@
       // In-copyright text is never downloaded, proxied or cached here:
       // borrowable titles only get a deep-link to their work page.
       downloadUrl: isPublic ? 'https://archive.org/download/' + ia + '/' + ia + '_djvu.txt' : '',
-      borrowUrl: !isPublic && workUrl ? workUrl : '',
+      borrowUrl: !isPublic && workUrl && (d.ebook_access === 'borrowable' ||
+        (d.availability && ['borrow_available', 'borrow_unavailable'].includes(d.availability.status))) ? workUrl : '',
       subjects,
       coverUrl: Number.isInteger(coverId) && coverId > 0 ? 'https://covers.openlibrary.org/b/id/' + coverId + '-M.jpg' : '',
       note: isPublic ? 'Open Library · public-domain scan (plain text)' : availabilityNote(d)
@@ -162,5 +158,5 @@
     return { books: works.slice(0, 20).map(parseOpenLibraryDoc).filter(Boolean), more: false };
   }
 
-  return { plainError, gutendexSearchUrl, parseGutendex, SE_FEED, standardEbooksDownloadUrl, parseStandardEbooks, openLibrarySearchUrl, openLibraryTrendingUrl, openLibrarySubjectUrl, openLibraryWorkUrl, parseOpenLibrary, parseOpenLibraryTrending };
+  return { plainError, gutendexSearchUrl, parseGutendex, SE_FEED, standardEbooksDownloadUrl, parseStandardEbooks, openLibrarySearchUrl, openLibraryTrendingUrl, openLibraryWorkUrl, parseOpenLibrary, parseOpenLibraryTrending };
 });

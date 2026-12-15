@@ -27,7 +27,7 @@ final class BookCatalog {
    return path.matches("/ebooks/[a-z0-9-]+/[a-z0-9-]+(?:/[a-z0-9-]+)?/downloads/[a-z0-9_-]+\\.epub")&&"source=download".equals(u.getRawQuery());}
   if("openlibrary.org".equals(host)){
    if("/search.json".equals(path)){Map<String,String> p=params(u,"q","page","limit","fields");if(p==null)return false;String q=p.get("q"),pg=p.get("page"),lim=p.get("limit"),f=p.get("fields");return(q==null||q.length()<=160)&&(pg==null||pg.matches("[1-9]\\d{0,3}"))&&(lim==null||lim.matches("(?:[1-9]|1\\d|20)"))&&(f==null||f.equals("key,title,author_name,cover_i,ia,ebook_access,language,first_publish_year,subject,availability"));}
-   if(path.matches("/trending/(?:daily|weekly|monthly|yearly)\\.json")||path.matches("/subjects/[a-z0-9_]{1,80}\\.json")){Map<String,String> p=params(u,"limit");if(p==null)return false;String lim=p.get("limit");return lim==null||lim.matches("(?:[1-9]|1\\d|20)");}
+   if(path.matches("/trending/(?:daily|weekly)\\.json")){Map<String,String> p=params(u,"limit");if(p==null)return false;String lim=p.get("limit");return lim==null||lim.matches("(?:[1-9]|1\\d|20)");}
    return false;}
   if("covers.openlibrary.org".equals(host))return u.getRawQuery()==null&&path.matches("/b/id/[1-9]\\d{0,12}-M\\.jpg");
   if("archive.org".equals(host)){java.util.regex.Matcher m=java.util.regex.Pattern.compile("^/download/([A-Za-z0-9][A-Za-z0-9._-]{0,100})/([A-Za-z0-9][A-Za-z0-9._-]{0,100})_djvu\\.txt$").matcher(path);return u.getRawQuery()==null&&m.matches()&&m.group(1).equals(m.group(2));}

@@ -1,5 +1,5 @@
 /* Legal free-book catalogs only: Project Gutenberg (OPDS + Gutendex),
-   Standard Ebooks public feed/downloads, Open Library search/trending/subjects/covers and
+   Standard Ebooks public feed/downloads, Open Library search/trending/covers and
    public-domain Internet Archive text. No cookies or credentials. */
 'use strict';
 function params(u,allowedKeys){const keys=[...u.searchParams.keys()];return keys.every(k=>allowedKeys.includes(k))&&allowedKeys.every(k=>u.searchParams.getAll(k).length<=1);}
@@ -15,8 +15,8 @@ function allowed(value){
   return /^\/ebooks\/[a-z0-9-]+\/[a-z0-9-]+(?:\/[a-z0-9-]+)?\/downloads\/[a-z0-9_-]+\.epub$/.test(u.pathname)&&u.search==='?source=download';}
  if(u.hostname==='openlibrary.org'){
   if(u.pathname==='/search.json')return params(u,['q','page','limit','fields'])&&(u.searchParams.get('q')||'').length<=160&&(!u.searchParams.has('page')||/^[1-9]\d{0,3}$/.test(u.searchParams.get('page')))&&(!u.searchParams.has('limit')||/^(?:[1-9]|1\d|20)$/.test(u.searchParams.get('limit')))&&(!u.searchParams.has('fields')||u.searchParams.get('fields')==='key,title,author_name,cover_i,ia,ebook_access,language,first_publish_year,subject,availability');
-  // Trending shelf + subject browse: read-only JSON, small page, no query beyond limit.
-  if(/^\/trending\/(?:daily|weekly|monthly|yearly)\.json$/.test(u.pathname)||/^\/subjects\/[a-z0-9_]{1,80}\.json$/.test(u.pathname))return params(u,['limit'])&&(!u.searchParams.has('limit')||/^(?:[1-9]|1\d|20)$/.test(u.searchParams.get('limit')));
+  // Trending shelf: read-only JSON, small page, no query beyond limit.
+  if(/^\/trending\/(?:daily|weekly)\.json$/.test(u.pathname))return params(u,['limit'])&&(!u.searchParams.has('limit')||/^(?:[1-9]|1\d|20)$/.test(u.searchParams.get('limit')));
   return false;}
  if(u.hostname==='covers.openlibrary.org'){return !u.search&&/^\/b\/id\/[1-9]\d{0,12}-M\.jpg$/.test(u.pathname);}
  if(u.hostname==='archive.org'){const m=u.pathname.match(/^\/download\/([A-Za-z0-9][A-Za-z0-9._-]{0,100})\/([A-Za-z0-9][A-Za-z0-9._-]{0,100})_djvu\.txt$/);return !u.search&&!!m&&m[1]===m[2];}

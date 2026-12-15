@@ -24,7 +24,7 @@ window.ThingsProviders=(()=>{
   // Trending shelf: public data, cached a day so repeat visits stay well
   // inside Open Library's identified-request rate. Consent still gates use.
   const trend=/\/trending\/(daily|weekly)\.json/.exec(url),storeKey=trend?'thingsbook-ol-trending-'+trend[1]:'';
-  if(storeKey){try{const saved=JSON.parse(localStorage.getItem(storeKey)||'null');if(saved&&Date.now()-saved.at<24*60*60*1000&&typeof saved.text==='string'&&saved.text.length<=2*1024*1024){cache.set(url,saved.text);return saved.text;}}catch{}}
+  if(storeKey){try{const saved=JSON.parse(localStorage.getItem(storeKey)||'null');if(saved&&Date.now()-saved.at>=0&&Date.now()-saved.at<24*60*60*1000&&typeof saved.text==='string'&&saved.text.length<=2*1024*1024){cache.set(url,saved.text);return saved.text;}}catch{}}
   const wait=Math.max(0,lastRequest+350-Date.now());if(wait)await new Promise(r=>setTimeout(r,wait));lastRequest=Date.now();
   const response=await fetch('/catalog?url='+encodeURIComponent(url),{signal,credentials:'omit',cache:'no-store',referrerPolicy:'no-referrer'});if(!response.ok)throw Error('catalog unavailable '+response.status);const text=await response.text();if(text.length>2*1024*1024)throw Error('catalog response too large');cache.set(url,text);
   if(storeKey){try{localStorage.setItem(storeKey,JSON.stringify({at:Date.now(),text}));}catch{}}
