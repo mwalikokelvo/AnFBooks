@@ -167,7 +167,7 @@ are by tag; the app has no genre field.
 ## Queued
 
 ### Spoken chapter title when jumping
-- Status: In flight (Grok (Builder), Dec 16, 2026); branch integration/grok-kevo.
+- Status: Done on `integration/grok-kevo` (this commit, Grok (Builder), Dec 16). UNVERIFIED on a real desktop.
 - Outcome: Replies with the chapter name from the existing TOC or fallback "Chapter N".
 - Pass/fail: On a synthetic book with TOC, the reply matches the chapter title; without TOC it uses the number; no change to position.
 - Research: Existing chapter list in the reader; no current spoken chapter query. Common e-reader feature.
@@ -175,7 +175,7 @@ are by tag; the app has no genre field.
 - Real example/taste: the user's calm reading preference; short reply "This is Chapter 3: The Lantern."
 
 ### Highlight count by voice for the current book
-- Status: In flight (Grok (Builder), Dec 16, 2026); branch integration/grok-kevo.
+- Status: Done on `integration/grok-kevo` (this commit, Grok (Builder), Dec 16). UNVERIFIED on a real desktop.
 - Outcome: Replies with the count from book.highlights for the open book.
 - Pass/fail: Synthetic book with 4 highlights: replies "This book has 4 highlights."; zero is stated; no write.
 - Research: Existing highlightCounts function; no current voice path for the open book. Alexa-like query.
@@ -183,7 +183,7 @@ are by tag; the app has no genre field.
 - Real example/taste: none — mechanical. Example: "This book has 4 highlights."
 
 ### Resume read-aloud from last sentence
-- Status: In flight (Grok (Builder), Dec 16, 2026); branch integration/grok-kevo.
+- Status: Done on `integration/grok-kevo` (this commit, Grok (Builder), Dec 16). UNVERIFIED on a real desktop.
 - Outcome: Read-aloud resumes from the checkpointed sentence rather than the paragraph start.
 - Pass/fail: After pause mid-paragraph the resume starts at the saved sentence; no change to saved position.
 - Research: Existing listening checkpoint; no current sentence-level resume command.
