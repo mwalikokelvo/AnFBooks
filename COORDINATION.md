@@ -65,6 +65,28 @@ are by tag; the app has no genre field.
 
 ## Proposed
 
+- (Grok Builder, Dec 16 2026) Spoken current chapter progress: voice "how far am I in this chapter" reports the percent through the current chapter.
+  - Outcome: Replies with the percent from the existing position and chapter length.
+  - Pass/fail: Synthetic chapter at 40% replies "You are 40 percent through this chapter."; no open book is refused; no write.
+  - Research: Existing chapter and position data in the reader. Common e-reader query.
+  - Interview: none — read-only.
+  - Real example/taste: the user's calm reading; short reply.
+
+- (Grok Builder, Dec 16 2026) List recent highlights by voice: voice "what did I highlight recently" speaks the last three highlights from the open book or library.
+  - Outcome: Replies with the text of the last three highlights.
+  - Pass/fail: Synthetic three highlights: speaks them; zero is stated; no write.
+  - Research: Existing highlights array. Alexa-like recap.
+  - Interview: none — read-only.
+  - Real example/taste: short list of the highlights.
+
+- (Grok Builder, Dec 16 2026) Jump to a named chapter by voice: voice "go to the chapter titled X" or "open chapter 3" jumps the reader.
+  - Outcome: The reader opens the matching chapter at its start; ambiguous is refused.
+  - Pass/fail: Synthetic TOC with two chapters: jumps to the named one; no match replies clearly; position is updated.
+  - Research: Existing TOC and jump. Common e-reader voice navigation.
+  - Interview: none — uses existing jump.
+  - Real example/taste: the user's source-reading; short confirmation "Opened chapter 3."
+
+
 
 
 
