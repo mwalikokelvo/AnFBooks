@@ -1099,8 +1099,14 @@ function setSleep(){clearTimeout(sleepTimer);if(typeof clearInterval==='function
     const msg = q('reader-message');
     if (!msg) return;
     if (inBook && text) {
-      const words = text.split(/\s+/).filter(Boolean).length;
-      msg.textContent = words + (words === 1 ? ' word selected' : ' words selected');
+      let words;
+      if (typeof Intl !== "undefined" && Intl.Segmenter) {
+        const seg = new Intl.Segmenter(undefined, {granularity: "word"});
+        words = [...seg.segment(text)].filter(s => s.isWordLike).length;
+      } else {
+        words = text.split(/\s+/).filter(Boolean).length;
+      }
+      msg.textContent = words + (words === 1 ? " word selected" : " words selected");
     } else if (msg.textContent.includes('word')) {
       msg.textContent = '';
     }

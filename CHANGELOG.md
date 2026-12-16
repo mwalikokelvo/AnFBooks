@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Reader: word count of selected text now uses Intl.Segmenter when available so punctuation is not counted as words (e.g. “Un libro, dos páginas.” is four words). Falls back to whitespace split. Covered by source check. UNVERIFIED on a real device.
+
 - Read aloud: voice "continue from here" resumes from the last spoken sentence checkpoint rather than the paragraph start. No change to saved position. Covered by `work/tests/resume-from-last-sentence.cjs`. UNVERIFIED on a real desktop.
 
 - Reader: voice "how many highlights in this book" reports the count from the open book's highlights. Zero is stated clearly. No write. Covered by `work/tests/current-book-highlight-count.cjs`. UNVERIFIED on a real desktop.
