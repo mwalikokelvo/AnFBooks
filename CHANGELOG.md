@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Library: a "What was I reading?" button in the sidebar toasts the one-sentence answer from the existing whatWasIReading function (the most recently opened unfinished book). Covered by source check. UNVERIFIED on a real device.
+
 - Reader: each highlight now has a "Copy quote" button that copies the plain highlight text to the clipboard. Nothing is saved. Covered by source check. UNVERIFIED on a real device.
 
 - Reader: word count of selected text now uses Intl.Segmenter when available so punctuation is not counted as words (e.g. “Un libro, dos páginas.” is four words). Falls back to whitespace split. Covered by source check. UNVERIFIED on a real device.
