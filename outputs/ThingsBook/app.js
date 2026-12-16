@@ -3355,7 +3355,7 @@ function showDetail(id, fromReader = false) {
     form.append(detect);
     const rescan = el('button','secondary','Re-scan metadata'); rescan.type = 'button';
     rescan.title = 'Read this book\'s embedded details again and save what changed. Reading progress, notes and highlights are kept.';
-    rescan.onclick = async () => { if (busy) return; await rescanMetadata([id]); if (books.some(b => b.id === id) && $('detail-dialog').open) showDetail(id, fromReader); };
+    rescan.onclick = async () => { if (busy) return; const result = await rescanBookMetadata(id); if (result === 'updated' && books.some(b => b.id === id) && $('detail-dialog').open) showDetail(id, fromReader); };
     form.append(rescan);
   }
   const save = el('button','primary wide','Save details'); form.append(save);
