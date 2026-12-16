@@ -34,6 +34,7 @@ function allowedFeed(value){
  if(host==='localhost'||/\.(local|internal|home|lan)$/.test(host)||!host.includes('.')||host.includes(':'))return false;
  if(!/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(host))return false;
  if(!/(feed|rss|atom)(\.|\/|$)/i.test(u.pathname)&&!/\.xml$/i.test(u.pathname))return false;
+ if(/^[0-9a-fx.]+$/i.test(host)&&!/^\d+\.\d+\.\d+\.\d+$/.test(host))return false;
  const ip=host.match(/^(\d+)\.(\d+)\.(\d+)\.(\d+)$/);
  if(ip){const a=Number(ip[1]),b=Number(ip[2]);
   if(a===0||a===10||a===127||a>=224||(a===169&&b===254)||(a===172&&b>=16&&b<=31)||(a===192&&b===168)||(a===100&&b>=64&&b<=127))return false;}
@@ -41,17 +42,38 @@ function allowedFeed(value){
  }catch{return false;}
 }
 function allowedAny(value){return allowed(value)||allowedFeed(value);}
+function privateAddress(address){
+ if(address.includes(':')){const a=address.toLowerCase();
+  return a==='::1'||a==='::'||a.startsWith('fe8')||a.startsWith('fe9')||a.startsWith('fea')||a.startsWith('feb')||
+   a.startsWith('fc')||a.startsWith('fd')||a.startsWith('ff')||a.startsWith('::ffff:127.')||a.startsWith('::ffff:10.')||
+   a.startsWith('::ffff:192.168.')||a.startsWith('::ffff:169.254.');}
+ const parts=address.split('.').map(Number);if(parts.length!==4)return true;
+ const[a,b]=parts;
+ return a===0||a===10||a===127||a>=224||(a===169&&b===254)||(a===172&&b>=16&&b<=31)||
+  (a===192&&b===168)||(a===100&&b>=64&&b<=127)||(a===192&&b===0)||(a===198&&b>=18&&b<=19);
+}
+// Resolve-and-reject before each feed hop. Residual TOCTOU: the fetcher
+// resolves again, so a rebinding answer could differ; pinning is out of
+// scope for the Electron/Java transports, noted honestly here.
+async function feedHostResolvesPublic(url,lookup){
+ const host=new URL(url).hostname;
+ if(/^\d+\.\d+\.\d+\.\d+$/.test(host))return !privateAddress(host);
+ const resolve=lookup||((h)=>require('node:dns').promises.lookup(h,{all:true,verbatim:true}));
+ const answers=await resolve(host);
+ return answers.length>0&&answers.every(a=>!privateAddress(a.address));
+}
 function kind(value){const u=new URL(value);if(!allowed(value))return 'feed';if(u.pathname.includes('.opds')||u.pathname.startsWith('/feeds/atom/'))return 'feed';if(u.hostname==='gutendex.com'||u.hostname==='openlibrary.org')return 'json';if(u.pathname.endsWith('.jpg'))return 'image';return 'file';}
-async function handle(request,fetcher){
+async function handle(request,fetcher,lookup){
  const headers={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'};
  try{const outer=new URL(request.url);if(request.method!=='GET'||outer.searchParams.size!==1||!outer.searchParams.has('url'))return new Response('Blocked',{status:403,headers});
  let url=outer.searchParams.get('url');if(!allowedAny(url))return new Response('Blocked',{status:403,headers});const feedMode=!allowed(url);
  const controller=new AbortController(),abort=()=>controller.abort();request.signal?.addEventListener('abort',abort,{once:true});const timer=setTimeout(abort,45000);
  try{for(let hop=0;hop<5;hop++){
+  if(feedMode&&!(await feedHostResolvesPublic(url,lookup)))throw Error('Blocked feed host');
   const response=await fetcher(url,{method:'GET',redirect:'manual',credentials:'omit',cache:'no-store',signal:controller.signal,headers:{'Accept':'application/rss+xml, application/atom+xml, application/xml, text/xml, application/json, application/epub+zip, text/plain, image/jpeg','User-Agent':'ThingsBook/1.18.5 (user-initiated free catalog reader; contact alwaysnforeverapps@gmail.com)'}});
   if([301,302,303,307,308].includes(response.status)){const location=response.headers.get('location');await response.body?.cancel();url=new URL(location,url).href;if(feedMode?!allowedAny(url):!allowed(url))throw Error('Blocked redirect');continue;}
   if(!response.ok){await response.body?.cancel();return new Response('The catalog is unavailable. Try again later.',{status:502,headers});}
-  const k=kind(url),limit=(k==='feed'||k==='json')?2*1024*1024:k==='image'?2*1024*1024:32*1024*1024;
+  const k=feedMode?'feed':kind(url),limit=feedMode?2*1024*1024:(k==='feed'||k==='json')?2*1024*1024:k==='image'?2*1024*1024:32*1024*1024;
   if(Number(response.headers.get('content-length'))>limit){await response.body?.cancel();throw Error('Too large');}
   const reader=response.body.getReader();let count=0;const parts=[];try{while(true){const {done,value}=await reader.read();if(done)break;count+=value.byteLength;if(count>limit){value.fill(0);throw Error('Too large');}parts.push(value);}const bytes=new Uint8Array(count);let offset=0;for(const part of parts){bytes.set(part,offset);offset+=part.length;}return new Response(bytes,{headers:{...headers,'Content-Type':k==='feed'?'application/atom+xml':k==='json'?'application/json':k==='image'?'image/jpeg':'application/octet-stream'}});}finally{for(const part of parts)part.fill(0);await reader.cancel().catch(()=>{});}
  }throw Error('Too many redirects');}finally{clearTimeout(timer);request.signal?.removeEventListener('abort',abort);}
@@ -66,4 +88,4 @@ function electronFetch(url,options){return new Promise((resolve,reject)=>{
  req.on('response',incoming=>{settled=true;let bytes=0;const stream=new ReadableStream({start(c){streamController=c;incoming.on('data',chunk=>{if(ended)return;bytes+=chunk.length;if(bytes>32*1024*1024){ended=true;c.error(Error('Too large'));req.abort();return;}c.enqueue(new Uint8Array(chunk));});incoming.on('end',()=>{if(!ended){ended=true;c.close();}});incoming.on('error',e=>{if(!ended){ended=true;c.error(e);}});},cancel(){ended=true;req.abort();}});const headers={};for(const [name,value]of Object.entries(incoming.headers))headers[name]=Array.isArray(value)?value.join(', '):String(value);resolve(new Response(stream,{status:incoming.statusCode,headers}));});
  if(options.signal?.aborted)abort();else req.end();
  });}
-module.exports={allowed,allowedFeed,allowedAny,handle,electronFetch};
+module.exports={allowed,allowedFeed,allowedAny,privateAddress,feedHostResolvesPublic,handle,electronFetch};

@@ -103,6 +103,21 @@ assert.equal(catalog.allowedFeed('https://aeon.co/feed.rss'), true);
 assert.equal(catalog.allowedFeed('https://127.0.0.1/feed'), false);
 assert.equal(catalog.allowedFeed('https://evil.example/book'), false);
 assert.equal(catalog.allowedFeed('https://pub.example:8443/feed'), false);
+assert.equal(catalog.allowedFeed('https://127.1/feed'), false);
+assert.equal(catalog.allowedFeed('https://0x7f.1/feed'), false);
+assert.equal(R.deriveFeedUrl('https://127.1/feed'), '');
+// DNS resolve-and-reject: public name resolving private is blocked pre-fetch.
+(async () => {
+  const req = u => new Request('https://app.local/catalog?url=' + encodeURIComponent(u));
+  let calls = 0;
+  const fetcher = async () => { calls++; return new Response('<rss/>'); };
+  let r = await catalog.handle(req('https://rebind.example/feed'), fetcher,
+    async () => [{ address: '192.168.1.5', family: 4 }]);
+  assert.equal(r.status, 502); assert.equal(calls, 0);
+  r = await catalog.handle(req('https://pub.example/feed'), fetcher,
+    async () => [{ address: '93.184.216.34', family: 4 }]);
+  assert.equal(r.status, 200); assert.equal(calls, 1);
+})().catch(error => { console.error(error); process.exit(1); });
 
 // Wiring: shipped in index, cleared on lock, sealed before storing.
 const root = path.join(__dirname, '..', '..', 'outputs', 'ThingsBook');

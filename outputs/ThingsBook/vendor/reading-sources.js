@@ -36,6 +36,7 @@
     var host = u.hostname.toLowerCase();
     if (host === 'localhost' || /\.(local|internal|home|lan)$/.test(host) ||
         host.indexOf('.') < 0 || host.indexOf(':') >= 0) return '';
+    if (/^[0-9a-fx.]+$/i.test(host) && !/^\d+\.\d+\.\d+\.\d+$/.test(host)) return '';
     var ip = host.match(/^(\d+)\.(\d+)\.(\d+)\.(\d+)$/);
     if (ip) {
       var a = Number(ip[1]), b = Number(ip[2]);
@@ -355,7 +356,7 @@
     controller = new AbortController();
     var owner = key, id = epoch, signal = controller.signal;
     var timer = setTimeout(function () { controller.abort(); }, 30000);
-    var fresh = function () { return id === epoch && key === owner && dialog.open; };
+    var fresh = function () { return !!key && id === epoch && key === owner && dialog.open; };
     status.textContent = 'Fetching your feed…';
     return fetch('/catalog?url=' + encodeURIComponent(url), { signal: signal, credentials: 'omit',
       cache: 'no-store', referrerPolicy: 'no-referrer' })
@@ -433,7 +434,11 @@
   open.id = 'reading-sources'; open.type = 'button';
   open.onclick = function () {
     if (typeof key === 'undefined' || !key) return;
-    load().then(function () { render(); dialog.showModal(); feedInput.focus(); });
+    var owner = key, id = epoch;
+    load().then(function () {
+      if (!key || key !== owner || id !== epoch) return;
+      render(); dialog.showModal(); feedInput.focus();
+    });
   };
   var anchor = document.getElementById('discover-books') || document.getElementById('reading-filter');
   if (anchor) anchor.after(open);
