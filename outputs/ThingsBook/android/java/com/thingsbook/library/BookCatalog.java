@@ -44,7 +44,8 @@ final class BookCatalog {
   if(host.equals("localhost")||host.matches(".*\\.(local|internal|home|lan)")||!host.contains(".")||host.contains(":"))return false;
   if(!host.matches("[a-z0-9-]+(\\.[a-z0-9-]+)+"))return false;
   if(!path.toLowerCase(Locale.ROOT).matches(".*(feed|rss|atom)(\\.|/|$).*")&&!path.toLowerCase(Locale.ROOT).endsWith(".xml"))return false;
-  if(host.matches("[0-9a-fx.]+")&&!host.matches("\\d+\\.\\d+\\.\\d+\\.\\d+"))return false;
+  boolean numericHost=true;for(String label:host.split("\\."))if(!label.matches("\\d+")&&!label.matches("0x[0-9a-f]+"))numericHost=false;
+  if(numericHost&&!host.matches("\\d+\\.\\d+\\.\\d+\\.\\d+"))return false;
   java.util.regex.Matcher ip=java.util.regex.Pattern.compile("^(\\d+)\\.(\\d+)\\.\\d+\\.\\d+$").matcher(host);
   if(ip.matches()){int a=Integer.parseInt(ip.group(1)),b=Integer.parseInt(ip.group(2));
    if(a==0||a==10||a==127||a>=224||(a==169&&b==254)||(a==172&&b>=16&&b<=31)||(a==192&&b==168)||(a==100&&b>=64&&b<=127))return false;}
@@ -60,6 +61,12 @@ final class BookCatalog {
     byte[] b=a.getAddress();
     if(b.length==4){int x=b[0]&255,y=b[1]&255;
      if(x==0||x>=224||(x==100&&y>=64&&y<=127)||(x==192&&y==0)||(x==198&&y>=18&&y<=19))return false;}
+    if(b.length==16){
+     if((b[0]&0xfe)==0xfc)return false; // unique-local fc00::/7
+     boolean mapped=true;for(int i=0;i<10;i++)if(b[i]!=0)mapped=false;
+     if(mapped&&(b[10]&255)==255&&(b[11]&255)==255){int x=b[12]&255,y=b[13]&255;
+      if(x==0||x==10||x==127||x>=224||(x==169&&y==254)||(x==172&&y>=16&&y<=31)||(x==192&&y==168)||(x==100&&y>=64&&y<=127)||(x==192&&y==0)||(x==198&&y>=18&&y<=19))return false;}
+    }
    }
    return true;
   }catch(Exception e){return false;}

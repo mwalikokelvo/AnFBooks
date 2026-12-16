@@ -34,7 +34,7 @@ function allowedFeed(value){
  if(host==='localhost'||/\.(local|internal|home|lan)$/.test(host)||!host.includes('.')||host.includes(':'))return false;
  if(!/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(host))return false;
  if(!/(feed|rss|atom)(\.|\/|$)/i.test(u.pathname)&&!/\.xml$/i.test(u.pathname))return false;
- if(/^[0-9a-fx.]+$/i.test(host)&&!/^\d+\.\d+\.\d+\.\d+$/.test(host))return false;
+ if(host.split('.').every(l=>/^\d+$/.test(l)||/^0x[0-9a-f]+$/i.test(l))&&!/^\d+\.\d+\.\d+\.\d+$/.test(host))return false;
  const ip=host.match(/^(\d+)\.(\d+)\.(\d+)\.(\d+)$/);
  if(ip){const a=Number(ip[1]),b=Number(ip[2]);
   if(a===0||a===10||a===127||a>=224||(a===169&&b===254)||(a===172&&b>=16&&b<=31)||(a===192&&b===168)||(a===100&&b>=64&&b<=127))return false;}
@@ -43,14 +43,21 @@ function allowedFeed(value){
 }
 function allowedAny(value){return allowed(value)||allowedFeed(value);}
 function privateAddress(address){
- if(address.includes(':')){const a=address.toLowerCase();
-  return a==='::1'||a==='::'||a.startsWith('fe8')||a.startsWith('fe9')||a.startsWith('fea')||a.startsWith('feb')||
-   a.startsWith('fc')||a.startsWith('fd')||a.startsWith('ff')||a.startsWith('::ffff:127.')||a.startsWith('::ffff:10.')||
-   a.startsWith('::ffff:192.168.')||a.startsWith('::ffff:169.254.');}
- const parts=address.split('.').map(Number);if(parts.length!==4)return true;
- const[a,b]=parts;
- return a===0||a===10||a===127||a>=224||(a===169&&b===254)||(a===172&&b>=16&&b<=31)||
+ const v4=(a,b)=>a===0||a===10||a===127||a>=224||(a===169&&b===254)||(a===172&&b>=16&&b<=31)||
   (a===192&&b===168)||(a===100&&b>=64&&b<=127)||(a===192&&b===0)||(a===198&&b>=18&&b<=19);
+ if(address.includes(':')){const a=address.toLowerCase();
+  if(a==='::1'||a==='::')return true;
+  const mapped=a.match(/^::ffff:(.+)$/);
+  if(mapped){const tail=mapped[1];
+   const dotted=tail.match(/^(\d+)\.(\d+)\.\d+\.\d+$/);
+   if(dotted)return v4(Number(dotted[1]),Number(dotted[2]));
+   const hex=tail.match(/^([0-9a-f]{1,4}):([0-9a-f]{1,4})$/);
+   if(hex){const hi=parseInt(hex[1],16);return v4(hi>>8,hi&255);}
+   return true;}
+  const first=parseInt((a.split(':')[0]||'0'),16);
+  return (first&0xffc0)===0xfe80||(first&0xfe00)===0xfc00||(first&0xff00)===0xff00||(first&0xffc0)===0xfec0;}
+ const parts=address.split('.').map(Number);if(parts.length!==4)return true;
+ return v4(parts[0],parts[1]);
 }
 // Resolve-and-reject before each feed hop. Residual TOCTOU: the fetcher
 // resolves again, so a rebinding answer could differ; pinning is out of

@@ -106,6 +106,13 @@ assert.equal(catalog.allowedFeed('https://pub.example:8443/feed'), false);
 assert.equal(catalog.allowedFeed('https://127.1/feed'), false);
 assert.equal(catalog.allowedFeed('https://0x7f.1/feed'), false);
 assert.equal(R.deriveFeedUrl('https://127.1/feed'), '');
+assert.equal(catalog.privateAddress('fd00::1'), true);
+assert.equal(catalog.privateAddress('fe80::1'), true);
+assert.equal(catalog.privateAddress('::ffff:172.16.0.1'), true);
+assert.equal(catalog.privateAddress('::ffff:ac10:1'), true);
+assert.equal(catalog.privateAddress('::ffff:100.64.0.1'), true);
+assert.equal(catalog.privateAddress('2606:4700:4700::1111'), false);
+assert.equal(catalog.allowedFeed('https://feed.cafe/feed'), true);
 // DNS resolve-and-reject: public name resolving private is blocked pre-fetch.
 (async () => {
   const req = u => new Request('https://app.local/catalog?url=' + encodeURIComponent(u));

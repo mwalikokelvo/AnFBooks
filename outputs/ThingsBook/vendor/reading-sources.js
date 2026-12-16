@@ -36,7 +36,7 @@
     var host = u.hostname.toLowerCase();
     if (host === 'localhost' || /\.(local|internal|home|lan)$/.test(host) ||
         host.indexOf('.') < 0 || host.indexOf(':') >= 0) return '';
-    if (/^[0-9a-fx.]+$/i.test(host) && !/^\d+\.\d+\.\d+\.\d+$/.test(host)) return '';
+    if (host.split('.').every(function (l) { return /^\d+$/.test(l) || /^0x[0-9a-f]+$/i.test(l); }) && !/^\d+\.\d+\.\d+\.\d+$/.test(host)) return '';
     var ip = host.match(/^(\d+)\.(\d+)\.(\d+)\.(\d+)$/);
     if (ip) {
       var a = Number(ip[1]), b = Number(ip[2]);
