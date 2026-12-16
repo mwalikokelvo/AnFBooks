@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Reader: voice "how many highlights in this book" reports the count from the open book's highlights. Zero is stated clearly. No write. Covered by `work/tests/current-book-highlight-count.cjs`. UNVERIFIED on a real desktop.
+
 - Reader: voice or button "what chapter is this" reports the current chapter title from the TOC or "Chapter N". No change to position. Covered by `work/tests/current-chapter-title.cjs`. UNVERIFIED on a real desktop.
 
 - Metadata: re-scanning a book now fills missing details without overwriting a reader-edited title or author even when the import baseline is missing. A single-book re-scan that changes nothing leaves unsaved form edits (such as a reading note) intact. Covered by source check. UNVERIFIED on a real device.
