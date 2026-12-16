@@ -1,7 +1,8 @@
 """Serve only AnF Books' static UI on a fixed loopback origin."""
 from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import unquote, urlsplit
+import posixpath
 import webbrowser
 import sys
 
@@ -19,10 +20,52 @@ class Handler(SimpleHTTPRequestHandler):
         '.jpg':'image/jpeg', '.ico':'image/x-icon', '.ttf':'font/ttf', '.otf':'font/otf', '.woff':'font/woff',
         '.woff2':'font/woff2', '.txt':'text/plain', '.md':'text/plain', '.bcmap':'application/octet-stream',
         '.pfb':'application/octet-stream', '.gz':'application/gzip', '.traineddata':'application/octet-stream', '.mp3':'audio/mpeg'}
-    def allowed(self):
-        route = urlsplit(self.path).path
+    # The only routes served: the app's own files, plus asset folders. Everything
+    # else under ROOT (server.py, a stray .env, ...) stays private.
+    FILES = ('/index.html', '/app.js', '/style.css', '/reader.js', '/reader.css', '/pdf.worker.mjs')
+    DIRS = ('/vendor/', '/cmaps/', '/wasm/', '/standard_fonts/')
+
+    def target(self):
+        # Decode and normalize BEFORE the allowlist check, so the route judged is
+        # the route served: /vendor/../.env, /vendor/%2e%2e/.env and friends all
+        # collapse to /.env here and are refused, instead of passing on their
+        # /vendor/ prefix and being resolved by the file handler afterwards.
+        route = unquote(urlsplit(self.path).path)
+        if '\\' in route or ':' in route or '\x00' in route or (route != '/' and route.endswith('/')):
+            return None  # no Windows separators/drives/streams, no NUL, no directories (no listing)
+        route = posixpath.normpath(route)
+        if route == '/':
+            route = '/index.html'
+        if route not in self.FILES and not route.startswith(self.DIRS):
+            return None
+        if any(part.startswith('.') for part in route.split('/')):
+            return None  # no dotfiles, even inside an asset folder
         target = (ROOT / route.lstrip('/')).resolve()
-        return route == '/' or (ROOT in target.parents and (route in ('/index.html','/app.js','/style.css','/reader.js','/reader.css','/pdf.worker.mjs') or route.startswith(('/vendor/','/cmaps/','/wasm/','/standard_fonts/'))))
+        try:
+            served = '/' + target.relative_to(ROOT).as_posix()
+        except ValueError:
+            return None  # resolved (symlinks followed) outside the served root
+        # A symlink inside an asset folder must not smuggle in a private file:
+        # the resolved path itself has to be an allowed route too.
+        if served not in self.FILES and not served.startswith(self.DIRS):
+            return None
+        if any(part.startswith('.') for part in served.split('/')):
+            return None
+        return target if target.is_file() else None
+
+    def allowed(self):
+        return self.target() is not None
+
+    def translate_path(self, path):
+        # Serve exactly the file target() approved; never re-parse the raw URL,
+        # so check and serve cannot disagree about what a path means.
+        target = self.target()
+        return str(target) if target is not None else str(ROOT / '.not-served')
+
+    def list_directory(self, path):
+        self.send_error(404)
+        return None
+
     def __init__(self, *args, **kwargs):
         super().__init__(*args, directory=str(ROOT), **kwargs)
 
