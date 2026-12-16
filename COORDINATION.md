@@ -185,12 +185,12 @@ Landed Dec 15 in #129 (all checks green, independent review findings fixed): ear
 - Interview: No interview needed: user-initiated copy only, no automatic sharing, decks, storage or AI.
 - Real example/taste: Original “The lamp stayed lit” highlight; keep source visible, no made-up question. Desktop/mobile screenshot proof for the control and label real native clipboard proof UNVERIFIED until exercised.
 
-### 4. Show finished books by year in Reading Stats
-- Outcome: The reader can see finished-book totals grouped by local calendar year in the existing Reading Stats view, without asking a voice assistant.
-- Pass/fail: With two synthetic finishes before local midnight on Dec 31, one after midnight Jan 1, and one finished book without a date, show year counts 2 and 1 and list the undated count separately. The combined count is four; an unfinished book is omitted. Empty installs show no invented activity. Show desktop and narrow screenshots; no network, background writes, or analytics.
-- Research: This is the smallest visual slice of Proposed “Your reading year.” Main already computes local-year bins and handles undated finishes in `outputs/ThingsBook/app.js` (`booksFinishedByYear`, regression in `work/tests/library-books-finished-by-year.cjs`; prior #75). Reuse the underlying data/counting, not narration text parsing; no new stats store. Use the [W3C accessible table guidance](https://www.w3.org/WAI/tutorials/tables/) for labelled columns if tabular. Current staging focuses on metadata/reader paths, not yearly stats.
+### 4. Show finished books by year in the library
+- Outcome: The reader can see finished-book totals grouped by local calendar year, next to Finished or in the existing library overview, without asking a voice assistant.
+- Pass/fail: In America/Chicago, `2027-01-01T05:59:59Z` counts in 2026 and `2027-01-01T06:00:00Z` counts in 2027. A later last-open date cannot override a valid finish. A legacy last-open-only record and a malformed finish date count once each under “Finish date unknown,” never as exact years or `NaN`. An unfinished book is omitted; four finishes reconcile across the three groups. An empty profile shows no invented activity. Desktop and narrow screenshots; no network or writes.
+- Research: This is the smallest visual slice of Proposed “Your reading year.” Books #75's `booksFinishedByYear` formats speech and can use last-open as a proxy. Reuse the records and group exact finish dates as structured data; don't parse the speech, silently backfill, or add a store. [MDN explains the local-year rule](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Date/getFullYear); use [W3C table guidance](https://www.w3.org/WAI/tutorials/tables/) if tabular. Existing library markup has an overview and Finished filter; no separate Reading Stats panel is required. Current staging is distinct.
 - Interview: No interview needed; a private read-only count of activity the reader already tracks, using existing design.
-- Real example/taste: “2026: 2 finished · 2027: 1 finished · 1 without a finish date.” No genre field, gamification, tags change, shares or public profile.
+- Real example/taste: “2026: 1 finished · 2027: 1 finished · Finish date unknown: 2.” No genre field, gamification, tags change, shares or public profile.
 - Claim: Keep this as reserve while metadata preservation is staged and the three-feature cross-repo limit is full; do not assign a second metadata fix.
 
 ### Capacity and review notes (Dec. 14)
