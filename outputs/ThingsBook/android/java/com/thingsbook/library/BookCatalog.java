@@ -7,7 +7,7 @@ import java.net.*;
 import java.util.*;
 
 /** Narrow, cookie-free HTTPS transport for user-initiated legal free-book
- * catalogs: Project Gutenberg, Standard Ebooks, Open Library. */
+ * catalogs and user-added reading feeds. */
 final class BookCatalog {
  private static Map<String,String> params(URI u,String... keys)throws Exception{
   Map<String,String> out=new HashMap<>();String query=u.getRawQuery();
@@ -33,16 +33,55 @@ final class BookCatalog {
   if("archive.org".equals(host)){java.util.regex.Matcher m=java.util.regex.Pattern.compile("^/download/([A-Za-z0-9][A-Za-z0-9._-]{0,100})/([A-Za-z0-9][A-Za-z0-9._-]{0,100})_djvu\\.txt$").matcher(path);return u.getRawQuery()==null&&m.matches()&&m.group(1).equals(m.group(2));}
   return false;
  }catch(Exception e){return false;}}
- private static String kind(String value){try{URI u=new URI(value);String path=u.getRawPath();if(path.contains(".opds")||path.startsWith("/feeds/atom/"))return "feed";if("gutendex.com".equals(u.getHost())||"openlibrary.org".equals(u.getHost()))return "json";if(path.endsWith(".jpg"))return "image";return "file";}catch(Exception e){return "file";}}
+
+ // User-added RSS/Atom feed: https, public host, feed-looking path only.
+ // Private/loopback/link-local/CGNAT IP literals, localhost, local suffixes,
+ // ports and credentials refused; redirects revalidated in fetch().
+ static boolean allowedFeed(String value){try{
+  URI u=new URI(value);String host=u.getHost(),path=u.getRawPath();
+  if(!"https".equals(u.getScheme())||host==null||path==null||u.getPort()!=-1||u.getUserInfo()!=null||u.getFragment()!=null||value.length()>1600)return false;
+  host=host.toLowerCase(Locale.ROOT);
+  if(host.equals("localhost")||host.matches(".*\\.(local|internal|home|lan)")||!host.contains(".")||host.contains(":"))return false;
+  if(!host.matches("[a-z0-9-]+(\\.[a-z0-9-]+)+"))return false;
+  if(!path.toLowerCase(Locale.ROOT).matches(".*(feed|rss|atom)(\\.|/|$).*")&&!path.toLowerCase(Locale.ROOT).endsWith(".xml"))return false;
+  boolean numericHost=true;for(String label:host.split("\\."))if(!label.matches("\\d+")&&!label.matches("0x[0-9a-f]+"))numericHost=false;
+  if(numericHost&&!host.matches("\\d+\\.\\d+\\.\\d+\\.\\d+"))return false;
+  java.util.regex.Matcher ip=java.util.regex.Pattern.compile("^(\\d+)\\.(\\d+)\\.\\d+\\.\\d+$").matcher(host);
+  if(ip.matches()){int a=Integer.parseInt(ip.group(1)),b=Integer.parseInt(ip.group(2));
+   if(a==0||a==10||a==127||a>=224||(a==169&&b==254)||(a==172&&b>=16&&b<=31)||(a==192&&b==168)||(a==100&&b>=64&&b<=127))return false;}
+  return true;
+ }catch(Exception e){return false;}}
+ static boolean allowedAny(String value){return allowed(value)||allowedFeed(value);}
+ // Resolve-and-reject before each feed hop (residual TOCTOU: the connection
+ // resolves again; pinning is out of scope, noted honestly here).
+ static boolean feedHostResolvesPublic(String value){
+  try{String host=new URI(value).getHost();if(host==null)return false;
+   for(InetAddress a:InetAddress.getAllByName(host)){
+    if(a.isLoopbackAddress()||a.isSiteLocalAddress()||a.isLinkLocalAddress()||a.isMulticastAddress()||a.isAnyLocalAddress())return false;
+    byte[] b=a.getAddress();
+    if(b.length==4){int x=b[0]&255,y=b[1]&255;
+     if(x==0||x>=224||(x==100&&y>=64&&y<=127)||(x==192&&y==0)||(x==198&&y>=18&&y<=19))return false;}
+    if(b.length==16){
+     if((b[0]&0xfe)==0xfc)return false; // unique-local fc00::/7
+     boolean mapped=true;for(int i=0;i<10;i++)if(b[i]!=0)mapped=false;
+     if(mapped&&(b[10]&255)==255&&(b[11]&255)==255){int x=b[12]&255,y=b[13]&255;
+      if(x==0||x==10||x==127||x>=224||(x==169&&y==254)||(x==172&&y>=16&&y<=31)||(x==192&&y==168)||(x==100&&y>=64&&y<=127)||(x==192&&y==0)||(x==198&&y>=18&&y<=19))return false;}
+    }
+   }
+   return true;
+  }catch(Exception e){return false;}
+ }
+ private static String kind(String value){try{if(!allowed(value))return "feed";URI u=new URI(value);String path=u.getRawPath();if(path.contains(".opds")||path.startsWith("/feeds/atom/"))return "feed";if("gutendex.com".equals(u.getHost())||"openlibrary.org".equals(u.getHost()))return "json";if(path.endsWith(".jpg"))return "image";return "file";}catch(Exception e){return "file";}}
  static WebResourceResponse response(int code,String mime,byte[] bytes){Map<String,String> h=new HashMap<>();h.put("Cache-Control","no-store");h.put("X-Content-Type-Options","nosniff");return new WebResourceResponse(mime,"UTF-8",code,code==200?"OK":"Unavailable",h,new ByteArrayInputStream(bytes));}
  static WebResourceResponse fetch(Uri outer){
-  String value=outer.getQueryParameter("url");if(outer.getQueryParameterNames().size()!=1||value==null||!allowed(value))return response(403,"text/plain",new byte[0]);
+  String value=outer.getQueryParameter("url");if(outer.getQueryParameterNames().size()!=1||value==null||!allowedAny(value))return response(403,"text/plain",new byte[0]);boolean feedMode=!allowed(value);
   long deadline=System.currentTimeMillis()+45000;
   try{for(int hop=0;hop<5;hop++){
-   if(!allowed(value)||System.currentTimeMillis()>deadline)throw new IOException();
-   HttpURLConnection c=(HttpURLConnection)new URL(value).openConnection();c.setInstanceFollowRedirects(false);c.setConnectTimeout(15000);c.setReadTimeout(15000);c.setUseCaches(false);c.setRequestProperty("User-Agent","ThingsBook/1.18.5 (user-initiated free catalog reader; contact alwaysnforeverapps@gmail.com)");c.setRequestProperty("Accept","application/atom+xml, application/json, application/epub+zip, text/plain, image/jpeg");
+   if((feedMode?!allowedAny(value):!allowed(value))||System.currentTimeMillis()>deadline)throw new IOException();
+   if(feedMode&&!feedHostResolvesPublic(value))throw new IOException();
+   HttpURLConnection c=(HttpURLConnection)new URL(value).openConnection();c.setInstanceFollowRedirects(false);c.setConnectTimeout(15000);c.setReadTimeout(15000);c.setUseCaches(false);c.setRequestProperty("User-Agent","ThingsBook/1.18.5 (user-initiated free catalog reader; contact alwaysnforeverapps@gmail.com)");c.setRequestProperty("Accept","application/rss+xml, application/atom+xml, application/xml, text/xml, application/json, application/epub+zip, text/plain, image/jpeg");
    try{int status=c.getResponseCode();if(Arrays.asList(301,302,303,307,308).contains(status)){String location=c.getHeaderField("Location");if(location==null)throw new IOException();value=new URL(new URL(value),location).toString();continue;}if(status!=200)throw new IOException();
-    String kind=kind(value);int limit="file".equals(kind)?32*1024*1024:2*1024*1024;if(c.getContentLengthLong()>limit)throw new IOException();
+    String kind=feedMode?"feed":kind(value);int limit=feedMode?2*1024*1024:"file".equals(kind)?32*1024*1024:2*1024*1024;if(c.getContentLengthLong()>limit)throw new IOException();
     try(InputStream in=c.getInputStream();ByteArrayOutputStream out=new ByteArrayOutputStream()){byte[] buffer=new byte[32768];try{int read;while((read=in.read(buffer))!=-1){if(System.currentTimeMillis()>deadline||out.size()+read>limit)throw new IOException();out.write(buffer,0,read);}return response(200,"feed".equals(kind)?"application/atom+xml":"json".equals(kind)?"application/json":"image".equals(kind)?"image/jpeg":"application/octet-stream",out.toByteArray());}finally{Arrays.fill(buffer,(byte)0);}}
    }finally{c.disconnect();}
   }}catch(Exception e){}
