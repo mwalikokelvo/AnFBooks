@@ -82,6 +82,28 @@ assert.equal(R.searchQueue(queue, 'attention prayer').length, 1);
 assert.equal(R.searchQueue(queue, 'mind').length, 1);
 assert.equal(R.searchQueue(queue, 'absent').length, 0);
 
+// Review fixes: private hosts/ports refused, bad entities don't crash,
+// Atom alternate link wins over self, feed proxy guard mirrors.
+assert.equal(R.deriveFeedUrl('https://127.0.0.1/feed'), '');
+assert.equal(R.deriveFeedUrl('https://192.168.1.1/feed'), '');
+assert.equal(R.deriveFeedUrl('https://[::1]/feed'), '');
+assert.equal(R.deriveFeedUrl('https://localhost/feed'), '');
+assert.equal(R.deriveFeedUrl('https://pub.example:8443/feed'), '');
+const weird = R.parseFeed('<rss><channel><item><title>Hi &#x110000; there</title>' +
+  '<link>https://pub.example/p/x</link><description>Body text here.</description></item></channel></rss>', '');
+assert.equal(weird.ok, true);
+const atomSelf = R.parseFeed('<feed><entry><title>E</title>' +
+  '<link rel="self" href="https://pub.example/feed"/>' +
+  '<link rel="alternate" href="https://pub.example/p/essay"/>' +
+  '<summary>S</summary></entry></feed>', '');
+assert.equal(atomSelf.items[0].url, 'https://pub.example/p/essay');
+const catalog = require('../thingsbook-desktop/catalog.cjs');
+assert.equal(catalog.allowedFeed('https://pub.example/feed'), true);
+assert.equal(catalog.allowedFeed('https://aeon.co/feed.rss'), true);
+assert.equal(catalog.allowedFeed('https://127.0.0.1/feed'), false);
+assert.equal(catalog.allowedFeed('https://evil.example/book'), false);
+assert.equal(catalog.allowedFeed('https://pub.example:8443/feed'), false);
+
 // Wiring: shipped in index, cleared on lock, sealed before storing.
 const root = path.join(__dirname, '..', '..', 'outputs', 'ThingsBook');
 assert.match(fs.readFileSync(path.join(root, 'index.html'), 'utf8'), /vendor\/reading-sources\.js/);
@@ -89,5 +111,6 @@ assert.match(fs.readFileSync(path.join(root, 'app.js'), 'utf8'), /ThingsReadingS
 const source = fs.readFileSync(path.join(root, 'vendor', 'reading-sources.js'), 'utf8');
 assert.match(source, /sealJSON\(state\)/);
 assert.match(source, /credentials: 'omit'/);
+assert.match(source, /\/catalog\?url=/);
 assert.doesNotMatch(source, /localStorage/);
 console.log('reading-sources ok');

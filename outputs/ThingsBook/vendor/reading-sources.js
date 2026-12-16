@@ -32,7 +32,17 @@
   function cleanHttps(raw) {
     var u;
     try { u = new URL(String(raw || '').trim()); } catch (e) { return ''; }
-    if (u.protocol !== 'https:' || u.username || u.password) return '';
+    if (u.protocol !== 'https:' || u.username || u.password || u.port) return '';
+    var host = u.hostname.toLowerCase();
+    if (host === 'localhost' || /\.(local|internal|home|lan)$/.test(host) ||
+        host.indexOf('.') < 0 || host.indexOf(':') >= 0) return '';
+    var ip = host.match(/^(\d+)\.(\d+)\.(\d+)\.(\d+)$/);
+    if (ip) {
+      var a = Number(ip[1]), b = Number(ip[2]);
+      if (a === 0 || a === 10 || a === 127 || a >= 224 ||
+          (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) ||
+          (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127)) return '';
+    }
     u.hash = '';
     var drop = [];
     u.searchParams.forEach(function (_v, k) {
@@ -62,8 +72,8 @@
       .replace(/<script[\s\S]*?<\/script>/gi, ' ')
       .replace(/<style[\s\S]*?<\/style>/gi, ' ')
       .replace(/<[^>]+>/g, ' ')
-      .replace(/&#x([0-9a-f]+);/gi, function (_m, h) { return String.fromCodePoint(parseInt(h, 16)); })
-      .replace(/&#(\d+);/g, function (_m, d) { return String.fromCodePoint(Number(d)); })
+      .replace(/&#x([0-9a-f]+);/gi, function (_m, h) { var n = parseInt(h, 16); return n <= 0x10FFFF && !(n >= 0xD800 && n <= 0xDFFF) ? String.fromCodePoint(n) : ' '; })
+      .replace(/&#(\d+);/g, function (_m, d) { var n = Number(d); return n <= 0x10FFFF && !(n >= 0xD800 && n <= 0xDFFF) ? String.fromCodePoint(n) : ' '; })
       .replace(/&nbsp;/gi, ' ').replace(/&amp;/gi, '&')
       .replace(/&lt;/gi, '<').replace(/&gt;/gi, '>')
       .replace(/&#39;|&apos;/gi, "'").replace(/&quot;/gi, '"')
@@ -89,7 +99,10 @@
     blocks.slice(0, 50).forEach(function (block) {
       var link = tag(block, ['link']);
       if (!link) {
-        var href = block.match(/<link[^>]+href=["']([^"']+)["'][^>]*>/i);
+        var links = block.match(/<link\b[^>]*>/gi) || [];
+        var chosen = links.find(function (l) { return /rel=["']alternate["']/i.test(l); }) ||
+          links.find(function (l) { return !/rel=/i.test(l); }) || links[0] || '';
+        var href = chosen.match(/href=["']([^"']+)["']/i);
         link = href ? decode(href[1]) : '';
       }
       link = cleanHttps(link);
@@ -102,7 +115,7 @@
         url: link,
         author: tag(block, ['dc:creator', 'author', 'name']).slice(0, 120),
         date: tag(block, ['pubDate', 'published', 'updated', 'dc:date']).slice(0, 64),
-        excerpt: body.slice(0, 600),
+        excerpt: body.slice(0, previewOnly ? 280 : 600),
         previewOnly: previewOnly,
         feedUrl: cleanHttps(feedUrl || '')
       });
@@ -216,7 +229,7 @@
   root.ThingsReadingSources = api;
 
   if (typeof document === 'undefined' || typeof el !== 'function') return;
-  var state = { feeds: [], queue: [] }, loaded = false, controller = null;
+  var state = { feeds: [], queue: [] }, loaded = false, controller = null, epoch = 0;
   var dialog = el('dialog', 'sanctuary-dialog discovery-dialog');
   dialog.id = 'reading-sources-dialog';
   var heading = el('div', 'dialog-heading'), close = el('button', 'secondary', 'Close');
@@ -262,10 +275,20 @@
   function load() {
     if (loaded || typeof key === 'undefined' || !key) return Promise.resolve();
     loaded = true;
+    var owner = key, id = epoch;
     var sealed = typeof config !== 'undefined' && config && config.readingSources;
     if (!sealed) return Promise.resolve();
     return readJSON(sealed).then(function (saved) {
-      if (saved && Array.isArray(saved.feeds) && Array.isArray(saved.queue)) state = saved;
+      if (id !== epoch || key !== owner) return;
+      if (saved && Array.isArray(saved.feeds) && Array.isArray(saved.queue)) {
+        state = {
+          feeds: saved.feeds.map(function (f) {
+            var url = deriveFeedUrl(f && f.url);
+            return url ? { title: String(f.title || url).slice(0, 160), url: url } : null;
+          }).filter(Boolean),
+          queue: saved.queue.map(normalizeItem).filter(Boolean)
+        };
+      }
     }).catch(function () { /* unreadable queue starts empty, library untouched */ });
   }
   function render() {
@@ -276,7 +299,13 @@
         var row = el('article', 'catalog-result'), refresh = el('button', 'secondary', 'Refresh');
         refresh.type = 'button';
         refresh.onclick = function () { fetchFeed(feed.url); };
-        row.append(el('p', 'fine', feed.title + ' — ' + feed.url), refresh);
+        var removeFeed = el('button', 'secondary', 'Remove feed');
+        removeFeed.type = 'button';
+        removeFeed.onclick = function () {
+          state.feeds = state.feeds.filter(function (f) { return f.url !== feed.url; });
+          persist(); render();
+        };
+        row.append(el('p', 'fine', feed.title + ' — ' + feed.url), refresh, removeFeed);
         results.append(row);
       });
     }
@@ -295,8 +324,14 @@
       archive.onclick = function () {
         item.archived = !item.archived; persist(); render();
       };
+      var remove = el('button', 'secondary', 'Remove');
+      remove.type = 'button';
+      remove.onclick = function () {
+        state.queue = state.queue.filter(function (saved) { return saved.url !== item.url; });
+        persist(); render();
+      };
       row.append(el('h3', '', item.title), el('p', 'fine', meta),
-        el('p', 'fine', item.excerpt || ''), open, archive);
+        el('p', 'fine', item.excerpt || ''), open, archive, remove);
       results.append(row);
     });
   }
@@ -318,25 +353,30 @@
   }
   function fetchFeed(url) {
     controller = new AbortController();
+    var owner = key, id = epoch, signal = controller.signal;
+    var timer = setTimeout(function () { controller.abort(); }, 30000);
+    var fresh = function () { return id === epoch && key === owner && dialog.open; };
     status.textContent = 'Fetching your feed…';
-    return fetch(url, { signal: controller.signal, credentials: 'omit',
-      cache: 'no-store', referrerPolicy: 'no-referrer',
-      headers: { Accept: 'application/rss+xml, application/atom+xml, application/xml, text/xml' } })
+    return fetch('/catalog?url=' + encodeURIComponent(url), { signal: signal, credentials: 'omit',
+      cache: 'no-store', referrerPolicy: 'no-referrer' })
       .then(function (response) {
         if (!response.ok) throw new Error('unavailable');
         return response.text();
       })
       .then(function (xml) {
+        if (!fresh()) return;
         var parsed = parseFeed(xml, url);
         if (!parsed.ok) { status.textContent = parsed.message; return; }
         rememberFeed(url, new URL(url).hostname);
         addItems(parsed.items, 'that feed');
       })
       .catch(function (error) {
-        status.textContent = error && error.name === 'AbortError' ? 'Fetch cancelled.' :
+        if (!fresh()) return;
+        status.textContent = error && error.name === 'AbortError' ? 'Fetch cancelled or timed out.' :
           'That feed could not be fetched directly (the site may block app requests). ' +
           'Download the feed file and import it below instead; nothing was scraped.';
-      });
+      })
+      .then(function () { clearTimeout(timer); });
   }
   feedForm.onsubmit = function (event) {
     event.preventDefault();
@@ -357,7 +397,9 @@
     fileInput.value = '';
     if (!file) return;
     if (file.size > 2 * 1024 * 1024) { status.textContent = 'That file is over 2 MB.'; return; }
+    var owner = key, id = epoch;
     file.text().then(function (text) {
+      if (id !== epoch || key !== owner) return;
       if (/\.csv$/i.test(file.name)) { addItems(parseInstapaperCSV(text), 'your Instapaper export'); return; }
       var feeds = parseOPML(text);
       if (feeds.length) {
@@ -379,6 +421,7 @@
   };
   searchInput.oninput = render;
   function clear() {
+    epoch++;
     if (controller) controller.abort();
     controller = null; state = { feeds: [], queue: [] }; loaded = false;
     feedInput.value = ''; saveInput.value = ''; searchInput.value = '';

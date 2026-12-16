@@ -1,4 +1,4 @@
-/* Legal free-book catalogs only: Project Gutenberg (OPDS + Gutendex),
+/* Legal free-book catalogs + user-added reading feeds only: Project Gutenberg (OPDS + Gutendex),
    Standard Ebooks public feed/downloads, Open Library search/trending/covers and
    public-domain Internet Archive text. No cookies or credentials. */
 'use strict';
@@ -23,15 +23,33 @@ function allowed(value){
  return false;
  }catch{return false;}
 }
-function kind(value){const u=new URL(value);if(u.pathname.includes('.opds')||u.pathname.startsWith('/feeds/atom/'))return 'feed';if(u.hostname==='gutendex.com'||u.hostname==='openlibrary.org')return 'json';if(u.pathname.endsWith('.jpg'))return 'image';return 'file';}
+
+// User-added RSS/Atom feed: https, public host only. Private, loopback,
+// link-local, CGNAT and multicast/reserved IP literals, localhost and
+// local-only suffixes, ports and credentials are refused, so the proxy
+// cannot be pointed at the home network. Redirects are revalidated.
+function allowedFeed(value){
+ try{const u=new URL(value);if(u.protocol!=='https:'||u.port||u.username||u.password||u.hash||u.href.length>1600)return false;
+ const host=u.hostname.toLowerCase();
+ if(host==='localhost'||/\.(local|internal|home|lan)$/.test(host)||!host.includes('.')||host.includes(':'))return false;
+ if(!/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(host))return false;
+ if(!/(feed|rss|atom)(\.|\/|$)/i.test(u.pathname)&&!/\.xml$/i.test(u.pathname))return false;
+ const ip=host.match(/^(\d+)\.(\d+)\.(\d+)\.(\d+)$/);
+ if(ip){const a=Number(ip[1]),b=Number(ip[2]);
+  if(a===0||a===10||a===127||a>=224||(a===169&&b===254)||(a===172&&b>=16&&b<=31)||(a===192&&b===168)||(a===100&&b>=64&&b<=127))return false;}
+ return true;
+ }catch{return false;}
+}
+function allowedAny(value){return allowed(value)||allowedFeed(value);}
+function kind(value){const u=new URL(value);if(!allowed(value))return 'feed';if(u.pathname.includes('.opds')||u.pathname.startsWith('/feeds/atom/'))return 'feed';if(u.hostname==='gutendex.com'||u.hostname==='openlibrary.org')return 'json';if(u.pathname.endsWith('.jpg'))return 'image';return 'file';}
 async function handle(request,fetcher){
  const headers={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'};
  try{const outer=new URL(request.url);if(request.method!=='GET'||outer.searchParams.size!==1||!outer.searchParams.has('url'))return new Response('Blocked',{status:403,headers});
- let url=outer.searchParams.get('url');if(!allowed(url))return new Response('Blocked',{status:403,headers});
+ let url=outer.searchParams.get('url');if(!allowedAny(url))return new Response('Blocked',{status:403,headers});const feedMode=!allowed(url);
  const controller=new AbortController(),abort=()=>controller.abort();request.signal?.addEventListener('abort',abort,{once:true});const timer=setTimeout(abort,45000);
  try{for(let hop=0;hop<5;hop++){
-  const response=await fetcher(url,{method:'GET',redirect:'manual',credentials:'omit',cache:'no-store',signal:controller.signal,headers:{'Accept':'application/atom+xml, application/json, application/epub+zip, text/plain, image/jpeg','User-Agent':'ThingsBook/1.18.5 (user-initiated free catalog reader; contact alwaysnforeverapps@gmail.com)'}});
-  if([301,302,303,307,308].includes(response.status)){const location=response.headers.get('location');await response.body?.cancel();url=new URL(location,url).href;if(!allowed(url))throw Error('Blocked redirect');continue;}
+  const response=await fetcher(url,{method:'GET',redirect:'manual',credentials:'omit',cache:'no-store',signal:controller.signal,headers:{'Accept':'application/rss+xml, application/atom+xml, application/xml, text/xml, application/json, application/epub+zip, text/plain, image/jpeg','User-Agent':'ThingsBook/1.18.5 (user-initiated free catalog reader; contact alwaysnforeverapps@gmail.com)'}});
+  if([301,302,303,307,308].includes(response.status)){const location=response.headers.get('location');await response.body?.cancel();url=new URL(location,url).href;if(feedMode?!allowedAny(url):!allowed(url))throw Error('Blocked redirect');continue;}
   if(!response.ok){await response.body?.cancel();return new Response('The catalog is unavailable. Try again later.',{status:502,headers});}
   const k=kind(url),limit=(k==='feed'||k==='json')?2*1024*1024:k==='image'?2*1024*1024:32*1024*1024;
   if(Number(response.headers.get('content-length'))>limit){await response.body?.cancel();throw Error('Too large');}
@@ -48,4 +66,4 @@ function electronFetch(url,options){return new Promise((resolve,reject)=>{
  req.on('response',incoming=>{settled=true;let bytes=0;const stream=new ReadableStream({start(c){streamController=c;incoming.on('data',chunk=>{if(ended)return;bytes+=chunk.length;if(bytes>32*1024*1024){ended=true;c.error(Error('Too large'));req.abort();return;}c.enqueue(new Uint8Array(chunk));});incoming.on('end',()=>{if(!ended){ended=true;c.close();}});incoming.on('error',e=>{if(!ended){ended=true;c.error(e);}});},cancel(){ended=true;req.abort();}});const headers={};for(const [name,value]of Object.entries(incoming.headers))headers[name]=Array.isArray(value)?value.join(', '):String(value);resolve(new Response(stream,{status:incoming.statusCode,headers}));});
  if(options.signal?.aborted)abort();else req.end();
  });}
-module.exports={allowed,handle,electronFetch};
+module.exports={allowed,allowedFeed,allowedAny,handle,electronFetch};
