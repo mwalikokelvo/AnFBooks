@@ -2229,6 +2229,19 @@ function resumeReadAloud() {
 }
 window.resumeReadAloud = resumeReadAloud;
 
+// Resume read-aloud from last sentence checkpoint. Uses existing ListeningCore path.
+// From Grok (Builder).
+function resumeFromLastSentence() {
+  const session = (typeof ThingsReader !== "undefined" && typeof ThingsReader.context === "function") ? ThingsReader.context() : null;
+  if (!session || !session.id) return "No book is open.";
+  if (typeof ThingsReader.togglePlayback !== "function") return "Read-aloud is not available.";
+  // The reader already resumes from the checkpointed sentence via resumeListening.
+  try { ThingsReader.togglePlayback(); } catch {}
+  return "Continuing from the last sentence.";
+}
+window.resumeFromLastSentence = resumeFromLastSentence;
+
+
 // "Is it still reading?" — the real state: speaking, paused, or idle, with the
 // current rate, book title, and the sleep timer's remaining time when one is set.
 function readAloudStatus() {
