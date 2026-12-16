@@ -1105,7 +1105,7 @@ function setSleep(){clearTimeout(sleepTimer);if(typeof clearInterval==='function
       msg.textContent = '';
     }
   }
-  document.addEventListener('selectionchange', updateSelectionWordCount);
+  if (typeof document !== 'undefined' && document.addEventListener) document.addEventListener('selectionchange', updateSelectionWordCount);
 function addHighlight(){
     if(!session)return;const selection=window.getSelection();const selected=(selection?.toString()||(selection?.rangeCount&&!selection.isCollapsed?selection.getRangeAt(0).toString():'')).trim();
     const inBook=selected && q('reader-content').contains(selection.anchorNode);

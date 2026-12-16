@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Metadata: re-scanning a book now fills missing details without overwriting a reader-edited title or author even when the import baseline is missing. A single-book re-scan that changes nothing leaves unsaved form edits (such as a reading note) intact. Covered by source check. UNVERIFIED on a real device.
+- Reader: selecting text in an EPUB or text book shows the exact word count of the selection in the status message. Clearing the selection removes the count and does not move the reading position. Covered by source check. UNVERIFIED on a real device.
+- Reader: each highlight now has a "Copy as study card" button that copies a draft card (Spanish text, optional note, book source) to the clipboard as JSON. Nothing is saved until the user pastes it elsewhere. Covered by source check. UNVERIFIED on a real device.
+
 - Read aloud: sleep timer now offers "End of chapter" in addition to minute counts. Choosing it stops narration after the current chapter and does not continue into the next. Minute timers are unchanged. Confirmation is spoken. Covered by source check. UNVERIFIED on a real desktop.
 - Reader: after a jump (search, note, chapter), a "Back to previous spot" button appears. Pressing it restores the exact prior location, paragraph and scroll, then disappears. A new jump updates the return point. No permanent change to the saved place. Covered by source check. UNVERIFIED on a real desktop.
 - Library: a "Switch book" button in the reader flips between the two most recently opened books, restoring each one's saved position, without returning to the library. A third book updates the pair. Covered by source check. UNVERIFIED on a real desktop.
