@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Reader: each highlight now has a "Copy quote" button that copies the plain highlight text to the clipboard. Nothing is saved. Covered by source check. UNVERIFIED on a real device.
+
 - Reader: word count of selected text now uses Intl.Segmenter when available so punctuation is not counted as words (e.g. “Un libro, dos páginas.” is four words). Falls back to whitespace split. Covered by source check. UNVERIFIED on a real device.
 
 - Read aloud: voice "continue from here" resumes from the last spoken sentence checkpoint rather than the paragraph start. No change to saved position. Covered by `work/tests/resume-from-last-sentence.cjs`. UNVERIFIED on a real desktop.

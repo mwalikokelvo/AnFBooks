@@ -1090,6 +1090,9 @@ function setSleep(){clearTimeout(sleepTimer);if(typeof clearInterval==='function
     const draft = {es: item.text, en: item.note || '', source: session.title + (session.author ? ' — ' + session.author : ''), created: Date.now()};
     try { await navigator.clipboard.writeText(JSON.stringify(draft, null, 2)); say('Draft study card copied to clipboard.'); } catch { say('Could not copy the study card.'); }
   };content.append(study);
+  const copyQuote = document.createElement('button');copyQuote.type='button';copyQuote.className='secondary';copyQuote.textContent='Copy quote';copyQuote.onclick=async()=>{
+    try { await navigator.clipboard.writeText(item.text || ''); say('Quote copied.'); } catch { say('Could not copy the quote.'); }
+  };content.append(copyQuote);
 }row.append(jump,content,remove);host.append(row);}if(!host.children.length)host.textContent='Your saved bookmarks and highlighted passages will appear here.';}
   
   function updateSelectionWordCount() {
