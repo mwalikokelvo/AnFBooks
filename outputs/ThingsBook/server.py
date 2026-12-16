@@ -40,18 +40,20 @@ class Handler(SimpleHTTPRequestHandler):
             return None
         if any(part.startswith('.') for part in route.split('/')):
             return None  # no dotfiles, even inside an asset folder
-        target = (ROOT / route.lstrip('/')).resolve()
         try:
+            target = (ROOT / route.lstrip('/')).resolve()
             served = '/' + target.relative_to(ROOT).as_posix()
-        except ValueError:
-            return None  # resolved (symlinks followed) outside the served root
-        # A symlink inside an asset folder must not smuggle in a private file:
-        # the resolved path itself has to be an allowed route too.
-        if served not in self.FILES and not served.startswith(self.DIRS):
+            # A symlink inside an asset folder must not smuggle in a private file:
+            # the resolved path itself has to be an allowed route too.
+            if served not in self.FILES and not served.startswith(self.DIRS):
+                return None
+            if any(part.startswith('.') for part in served.split('/')):
+                return None
+            return target if target.is_file() else None
+        except (OSError, RuntimeError, ValueError):
+            # Outside the served root, a symlink loop, an overlong name, ...:
+            # refuse the route instead of dropping the connection.
             return None
-        if any(part.startswith('.') for part in served.split('/')):
-            return None
-        return target if target.is_file() else None
 
     def allowed(self):
         return self.target() is not None

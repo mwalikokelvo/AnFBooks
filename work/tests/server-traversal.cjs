@@ -30,6 +30,7 @@ let symlinks = true;
 try {
   fs.symlinkSync(path.join(tmp, 'outside.txt'), path.join(root, 'vendor', 'escape.txt'));
   fs.symlinkSync(root, path.join(root, 'vendor', 'back'), 'junction');
+  fs.symlinkSync('loop.js', path.join(root, 'vendor', 'loop.js'));
 } catch { symlinks = false; } // Windows without the symlink privilege: those cases are skipped
 
 const code = `import sys\nsys.path.insert(0, sys.argv[1]); import server\nfrom http.server import ThreadingHTTPServer\nThreadingHTTPServer(('127.0.0.1', ${PORT}), server.Handler).serve_forever()`;
@@ -64,7 +65,8 @@ const request = (route, method = 'GET') => new Promise((resolve, reject) => {
       '/vendor/%252e%252e/.env', '/vendor/../../outside.txt', '/../../etc/passwd', '/etc/passwd',
       '/vendor/.hidden', '/vendor/%2ehidden', '/app.js/../.env', '/vendor/ok.js/../../.env',
       '/vendor/ok.js/', '/vendor/ok.js:$DATA', '/index.html/', '/vendor', '/vendor/', '/cmaps/', '/wasm/', '/standard_fonts/'];
-    if (symlinks) blocked.push('/vendor/escape.txt', '/vendor/back/.env', '/vendor/back/server.py');
+    blocked.push('/vendor/' + 'a'.repeat(300) + '.js'); // overlong name: 404, not a dropped connection
+    if (symlinks) blocked.push('/vendor/escape.txt', '/vendor/back', '/vendor/back/.env', '/vendor/back/server.py', '/vendor/loop.js');
     for (const route of blocked) {
       const res = await request(route);
       assert.equal(res.status, 404, `${route} must be refused`);
