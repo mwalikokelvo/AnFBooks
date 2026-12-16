@@ -2930,6 +2930,19 @@ function highlightCounts(tag) {
 }
 window.highlightCounts = highlightCounts;
 
+// Highlight count for the open book: "how many highlights in this book".
+// Read-only on book.highlights. From Grok (Builder).
+function currentBookHighlightCount() {
+  const session = (typeof ThingsReader !== 'undefined' && typeof ThingsReader.context === 'function') ? ThingsReader.context() : null;
+  if (!session || !session.id) return 'No book is open.';
+  const book = books.find(b => b.id === session.id);
+  if (!book) return 'Open book not found in library.';
+  const count = (book.highlights || []).filter(h => h && (String(h.text || '').trim() || String(h.note || '').trim())).length;
+  return count === 0 ? 'This book has no highlights.' : `This book has ${count} highlight${count === 1 ? '' : 's'}.`;
+}
+window.currentBookHighlightCount = currentBookHighlightCount;
+
+
 // Highlight of the day: the library home shows one of your own saved
 // passages, a different one each day and the same one all day, so old
 // highlights come back to mind (Proposed, Competitor Watch Dec 11 PM).
