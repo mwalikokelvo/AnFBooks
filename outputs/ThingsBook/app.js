@@ -2344,6 +2344,21 @@ function jumpToChapter(query, chapter) {
 }
 window.jumpToChapter = jumpToChapter;
 
+// Spoken current chapter title: "what chapter is this" reports the name from TOC or "Chapter N".
+// Read-only on the open reader session. From Grok (Builder).
+function currentChapterTitle() {
+  const session = (typeof ThingsReader !== 'undefined' && typeof ThingsReader.context === 'function') ? ThingsReader.context() : null;
+  if (!session || !session.id) return 'No book is open.';
+  const index = Number(session.location) || 0;
+  const titles = session.epub && Array.isArray(session.epub.chapters) ? session.epub.chapters : [];
+  const title = titles[index] && titles[index].title ? titles[index].title : `Chapter ${index + 1}`;
+  const book = books.find(b => b.id === session.id);
+  const name = book ? book.title : 'this book';
+  return `This is ${title} of ${name}.`;
+}
+window.currentChapterTitle = currentChapterTitle;
+
+
 // Shelf theme colors and read-aloud style presets, wired into the real
 // reader UI and the real speechSynthesis path — not string-only replies.
 // From Grok (canonical pick: grok/library-voice-stats-themes,

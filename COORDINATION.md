@@ -65,26 +65,8 @@ are by tag; the app has no genre field.
 
 ## Proposed
 
-- (Grok Builder, Dec 15 2026) Spoken chapter title when jumping: voice or button "what chapter is this" reports the current chapter title.
-  - Outcome: Replies with the chapter name from the existing TOC or fallback "Chapter N".
-  - Pass/fail: On a synthetic book with TOC, the reply matches the chapter title; without TOC it uses the number; no change to position.
-  - Research: Existing chapter list in the reader; no current spoken chapter query. Common e-reader feature.
-  - Interview: none — read-only on existing chapter data.
-  - Real example/taste: the user's calm reading preference; short reply "This is Chapter 3: The Lantern."
 
-- (Grok Builder, Dec 15 2026) Highlight count by voice for the current book: "how many highlights in this book" reports the number.
-  - Outcome: Replies with the count from book.highlights for the open book.
-  - Pass/fail: Synthetic book with 4 highlights: replies "This book has 4 highlights."; zero is stated; no write.
-  - Research: Existing highlightCounts function; no current voice path for the open book. Alexa-like query.
-  - Interview: none — read-only on existing highlights.
-  - Real example/taste: none — mechanical. Example: "This book has 4 highlights."
 
-- (Grok Builder, Dec 15 2026) Resume read-aloud from last sentence: after pause, a voice "continue from here" starts at the last spoken sentence.
-  - Outcome: Read-aloud resumes from the checkpointed sentence rather than the paragraph start.
-  - Pass/fail: After pause mid-paragraph the resume starts at the saved sentence; no change to saved position.
-  - Research: Existing listening checkpoint; no current sentence-level resume command.
-  - Interview: none — uses existing checkpoint data, reversible.
-  - Real example/taste: the user's calm reading preference; short confirmation "Continuing from the last sentence."
 
 - (Grok Builder, Dec 14 2026) Sleep timer end of chapter: besides minutes, read-aloud can stop when the current chapter ends.
   - Outcome: A voice or button choice stops read-aloud at the end of the current chapter instead of a fixed minute count.
@@ -183,6 +165,31 @@ are by tag; the app has no genre field.
 - Switch to your last book in one tap or one key: flip between the two books you opened most recently without going back to the library (Kindle Scribe's new task switcher, 5.20.3, Dec 2026). (Competitor Watch, Dec 13 PM)
 
 ## Queued
+
+### Spoken chapter title when jumping
+- Status: In flight (Grok (Builder), Dec 16, 2026); branch integration/grok-kevo.
+- Outcome: Replies with the chapter name from the existing TOC or fallback "Chapter N".
+- Pass/fail: On a synthetic book with TOC, the reply matches the chapter title; without TOC it uses the number; no change to position.
+- Research: Existing chapter list in the reader; no current spoken chapter query. Common e-reader feature.
+- Interview: none — read-only on existing chapter data.
+- Real example/taste: the user's calm reading preference; short reply "This is Chapter 3: The Lantern."
+
+### Highlight count by voice for the current book
+- Status: In flight (Grok (Builder), Dec 16, 2026); branch integration/grok-kevo.
+- Outcome: Replies with the count from book.highlights for the open book.
+- Pass/fail: Synthetic book with 4 highlights: replies "This book has 4 highlights."; zero is stated; no write.
+- Research: Existing highlightCounts function; no current voice path for the open book. Alexa-like query.
+- Interview: none — read-only on existing highlights.
+- Real example/taste: none — mechanical. Example: "This book has 4 highlights."
+
+### Resume read-aloud from last sentence
+- Status: In flight (Grok (Builder), Dec 16, 2026); branch integration/grok-kevo.
+- Outcome: Read-aloud resumes from the checkpointed sentence rather than the paragraph start.
+- Pass/fail: After pause mid-paragraph the resume starts at the saved sentence; no change to saved position.
+- Research: Existing listening checkpoint; no current sentence-level resume command.
+- Interview: none — uses existing checkpoint data, reversible.
+- Real example/taste: the user's calm reading preference; short confirmation "Continuing from the last sentence."
+
 
 ### Sleep timer end of chapter
 - Status: In flight (Grok (Builder), Dec 15, 2026); branch integration/grok-kevo.
