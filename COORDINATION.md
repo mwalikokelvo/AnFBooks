@@ -165,6 +165,7 @@ are by tag; the app has no genre field.
 Landed Dec 15 in #129 (all checks green, independent review findings fixed): earlier mentions, quote card preview/Save/Cancel, passage Note panel, sleep end-of-chapter, back-to-previous, switch-last-book. UNVERIFIED on real device; do not re-claim.
 
 ### 1. Preserve reader edits when re-scanning metadata
+- Status: Landed in #148 for saved edits and legacy title refresh. Installed behavior and unsaved form behavior during real metadata updates are unverified. Do not assign a second implementation.
 - Outcome: Both re-scan entry points fill missing details without overwriting a saved title or author whose own source baseline is missing. The single-book scan also leaves unsaved form edits intact.
 - Pass/fail: On fresh and older synthetic imports, keep “My annotated edition” by “A. Reader” when the embedded title and author differ. With the same custom title and an unknown author, fill only the author. Exercise single-book and bulk; keep the control for updating a known, untouched imported field. After a no-change single-book scan, an unsaved reading note stays visible and unsaved.
 - Research: #124 added the shared helper; #127 noted the missing baseline. The [v1.18.4 import](https://github.com/mwalikokelvo/AnFBooks/blob/67576a066c3796d80ce043e9af788e5bf7b35fa1/outputs/ThingsBook/app.js#L3245-L3254) also omits baselines on new imports; the [single-book handler](https://github.com/mwalikokelvo/AnFBooks/blob/67576a066c3796d80ce043e9af788e5bf7b35fa1/outputs/ThingsBook/app.js#L3358-L3360) rebuilds the form even after a no-op. EPUB [package metadata](https://www.w3.org/TR/epub-33/#sec-package-metadata) describes the source, not the reader’s catalog choices.
@@ -172,6 +173,7 @@ Landed Dec 15 in #129 (all checks green, independent review findings fixed): ear
 - Real example/taste: Use the invented title above against embedded “The Lantern Keeper” by “Ana Ruiz”; no real library or device data. Installed behavior remains unverified.
 
 ### 2. Show the word count of selected EPUB text
+- Status: Landed in #148; desktop/mobile and installed behavior unverified. Do not assign a second implementation.
 - Outcome: In the existing text-selection tools, show the number of words selected, not an estimate for the whole book.
 - Pass/fail: Select “Un libro, dos páginas.” in a synthetic EPUB and see four words; clearing the selection removes the count and does not change the saved reading position.
 - Research: Toolbox typography/word-count proposal and the reader's existing text selection. [Intl.Segmenter](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Intl/Segmenter) distinguishes words from punctuation; keep any runtime fallback clearly bounded.
@@ -179,13 +181,23 @@ Landed Dec 15 in #129 (all checks green, independent review findings fixed): ear
 - Real example/taste: A quiet “4 words” label in the existing tools, with desktop and narrow/mobile proof.
 
 ### 3. Copy one highlight as a draft study card
+- Status: An initial implementation landed in #148, but the copied payload does not meet this gate. Do not build a second feature; see the targeted correction below.
 - Outcome: An explicit action on an existing highlight copies plain text with a blank question line, the highlight as the answer, and its book title.
 - Pass/fail: One copy writes just the selected highlight and title; a failed copy reports failure; opening or dismissing the menu does not touch the clipboard or other highlights.
 - Research: The existing manual flashcard proposal and local highlight records; separate from the staged image quote card. Reuse supported native copy behavior or [the browser clipboard API](https://developer.mozilla.org/en-US/docs/Web/API/Clipboard/writeText) on an explicit action. Check clipboard availability in the installed shells.
 - Interview: No interview needed: user-initiated copy only, no automatic sharing, decks, storage or AI.
 - Real example/taste: Original “The lamp stayed lit” highlight; keep source visible, no made-up question. Desktop/mobile screenshot proof for the control and label real native clipboard proof UNVERIFIED until exercised.
 
-### 4. Import one AnF reading queue file without subscribing
+### 4. Copy a study draft without language labels or private notes
+
+- Outcome: The existing Copy as study card action copies a neutral draft: a blank question, the selected highlight as the answer, and its book title. It does not copy the saved reading note.
+- Pass/fail: Copy the synthetic English highlight “The lamp stayed lit” with a different synthetic private note. Clipboard contains the passage and book title, a blank question, no note, and no source/translation language labels. Opening the highlight menu without clicking doesn't change the clipboard. A denied write reports failure; Copy quote still copies only the quote. Show desktop and narrow proof; native clipboard unverified until exercised.
+- Research: [Books #148](https://github.com/mwalikokelvo/AnFBooks/pull/148) shipped an existing button in `reader.js` which puts the highlight in `es` and the saved note in `en`. This is the smallest correction to the original manual-draft gate, not a second export. Reuse the explicit [clipboard write](https://developer.mozilla.org/en-US/docs/Web/API/Clipboard/writeText), no new data model or cross-app deck format.
+- Interview: No interview needed; this removes an unintended payload and keeps the existing explicit copy action.
+- Real example/taste: “Question: [blank] · Answer: The lamp stayed lit · Source: The Lantern Keeper.” Plain text, no implied translation, ad-free and local.
+- Claim: Reserve only while the global feature cap is full. No automatic clipboard write, language detection, private note sharing, or new sync.
+
+### 5. Import one AnF reading queue file without subscribing
 
 - Outcome: In Books Reading Sources, importing the version-1 AnF reading-queue JSON saves its article links for later. A queue file never adds a feed or fetches an article.
 - Pass/fail: Export two synthetic public-HTTPS article records using the actual AnF JSON exporter, with distinct titles, author, published date and excerpt. Import once into an empty Books queue, then import again: exactly two articles, metadata preserved, and no feed entries, network requests or automatic opens. Reject an unsupported schema version visibly without changing the queue. Existing OPML subscriptions and Instapaper CSV continue unchanged. Include desktop/narrow screenshots and preserve the existing lock/storage boundary.
@@ -194,7 +206,7 @@ Landed Dec 15 in #129 (all checks green, independent review findings fixed): ear
 - Real example/taste: “Saved 2 articles. No feeds added.” Use a synthetic reading-list handoff, not a real subscription; fresh installs still start empty.
 - Claim: Reserve only while the shared three-feature cap is full. No new AnF exporter, CSV/OPML article importer, reading app, or deployment.
 
-### 5. Show finished books by year in the library
+### 6. Show finished books by year in the library
 - Outcome: The reader can see finished-book totals grouped by local calendar year, next to Finished or in the existing library overview, without asking a voice assistant.
 - Pass/fail: In America/Chicago, `2027-01-01T05:59:59Z` counts in 2026 and `2027-01-01T06:00:00Z` counts in 2027. A later last-open date cannot override a valid finish. A legacy last-open-only record and a malformed finish date count once each under “Finish date unknown,” never as exact years or `NaN`. An unfinished book is omitted; four finishes reconcile across the three groups. An empty profile shows no invented activity. Desktop and narrow screenshots; no network or writes.
 - Research: This is the smallest visual slice of Proposed “Your reading year.” Books #75's `booksFinishedByYear` formats speech and can use last-open as a proxy. Reuse the records and group exact finish dates as structured data; don't parse the speech, silently backfill, or add a store. [MDN explains the local-year rule](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Date/getFullYear); use [W3C table guidance](https://www.w3.org/WAI/tutorials/tables/) if tabular. Existing library markup has an overview and Finished filter; no separate Reading Stats panel is required. Current staging is distinct.
