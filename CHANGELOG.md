@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- ThingsBook voice: "who wrote this book" reports the author, "how many pages is this book" reports book.pages, and "bookmark this page" adds a short note. Wired into app.js. UNVERIFIED on a real desktop.
+
 - ThingsBook voice: current page number ("what page am I on"), current book title and author ("what book is this"), and percent through the book ("how far am I in this book"). Wired into the app.js voice answers. UNVERIFIED on a real desktop.
 
 - ThingsBook voice: current page number ("what page am I on"), current book title and author ("what book is this"), and list of recent books ("recent books"). Wired into the app.js voice answers. UNVERIFIED on a real desktop.

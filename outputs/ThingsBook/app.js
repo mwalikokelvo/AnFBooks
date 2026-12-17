@@ -541,6 +541,37 @@ function currentBookTitle() {
 }
 window.currentBookTitle = currentBookTitle;
 
+// "Who wrote this book?" in one sentence. From Grok.
+function spokenAuthor() {
+  const book = books.find(b => b.id === (recentBooks[0] || null)) || books.find(b => b.status === 'reading');
+  if (!book) return 'No book is open right now.';
+  return `This book is by ${book.author || 'an unknown author'}.`;
+}
+window.spokenAuthor = spokenAuthor;
+
+// "How many pages is this book?" in one sentence. Uses book.pages. From Grok.
+function spokenTotalPages() {
+  const book = books.find(b => b.id === (recentBooks[0] || null)) || books.find(b => b.status === 'reading');
+  if (!book) return 'No book is open right now.';
+  const pages = Number(book.pages) || 0;
+  if (!pages) return `I do not know the page count for ${book.title}.`;
+  return `This book has ${pages} pages.`;
+}
+window.spokenTotalPages = spokenTotalPages;
+
+// "Bookmark this page" adds a short note. From Grok.
+function voiceBookmarkPage() {
+  const book = books.find(b => b.id === (recentBooks[0] || null)) || books.find(b => b.status === 'reading');
+  if (!book) return 'No book is open right now.';
+  const pages = Number(book.pages) || 0;
+  const pct = Math.min(100, Math.max(0, book.progress?.percent || 0));
+  const page = pages ? Math.max(1, Math.round(pages * pct / 100)) : 1;
+  const note = `Bookmarked page ${page}`;
+  book.notes = (book.notes ? book.notes + '\n' : '') + note;
+  return `Bookmarked this page.`;
+}
+window.voiceBookmarkPage = voiceBookmarkPage;
+
 // "Recent books" in one sentence. From Grok.
 function recentBooksList() {
   const ids = recentBooks.slice(0, 3);
