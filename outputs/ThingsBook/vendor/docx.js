@@ -5,7 +5,8 @@
 const ThingsDocx = (() => {
   const SCRIPT = 'vendor/mammoth.browser.min.js';
   const types = {'image/png':'png', 'image/jpeg':'jpg', 'image/gif':'gif', 'image/bmp':'bmp', 'image/webp':'webp', 'image/svg+xml':'svg', 'image/tiff':'tif', 'image/x-emf':'emf', 'image/x-wmf':'wmf'};
-  const shown = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/bmp', 'image/webp', 'image/svg+xml']);
+  // No SVG: it can carry script, and this reader cannot show one, so it becomes its alt text.
+  const shown = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/bmp', 'image/webp']);
   const STYLE = 'table { border-collapse: collapse; margin: 1em 0; } td, th { border: 1px solid currentColor; padding: 0.25em 0.5em; vertical-align: top; }\nimg { max-width: 100%; height: auto; }\n';
   let loading = null;
 

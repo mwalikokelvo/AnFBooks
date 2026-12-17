@@ -1186,12 +1186,12 @@ function addHighlight(){
     const pdfjs=ThingsReaderLib.pdfjs;pdfjs.GlobalWorkerOptions.workerSrc='pdf.worker.mjs';
     let rangeFailure=null,failLoad=()=>{};
     const ranged=()=>{const transport=new pdfjs.PDFDataRangeTransport(source.size,null);transport.requestDataRange=(begin,end)=>{source.read(begin,end).then(bytes=>transport.onDataRange(begin,bytes),error=>{rangeFailure=error;failLoad();});};return {range:transport,length:source.size,disableAutoFetch:true,disableStream:true,rangeChunkSize:256*1024};};
-    const options=()=>({...(source?ranged():{data:new Uint8Array(data).slice()}),cMapUrl:'cmaps/',cMapPacked:true,standardFontDataUrl:'standard_fonts/',wasmUrl:'wasm/',isEvalSupported:false});
+    const options=()=>({...(source?ranged():{data:new Uint8Array(data).slice()}),cMapUrl:'cmaps/',cMapPacked:true,standardFontDataUrl:'standard_fonts/',wasmUrl:'wasm/',isEvalSupported:false,enableXfa:false});
     if(window.ThingsBookAndroid||window.ThingsBookDesktop)await localPdfEngine();
     const cancelled=()=>Object.assign(new Error('PDF inspection cancelled'),{name:'AbortError'});
     if(signal?.aborted)throw cancelled();
     let password,compatible=!!(window.ThingsBookAndroid||window.ThingsBookDesktop);
-    for(;;){if(signal?.aborted)throw cancelled();const task=pdfjs.getDocument({...options(),password,...(!prompt?{disableAutoFetch:true,enableXfa:false}:{})});let rejectLoad;const failed=new Promise((resolve,reject)=>{rejectLoad=reject;});failed.catch(()=>{});failLoad=()=>{rejectLoad(rangeFailure);Promise.resolve(task.destroy()).catch(()=>{});};const abort=()=>{Promise.resolve(task.destroy()).catch(()=>{});};signal?.addEventListener('abort',abort,{once:true});try{const document=await (source?Promise.race([task.promise,failed]):task.promise);if(signal?.aborted){await document.destroy();throw cancelled();}return document;}catch(error){
+    for(;;){if(signal?.aborted)throw cancelled();const task=pdfjs.getDocument({...options(),password,...(!prompt?{disableAutoFetch:true}:{})});let rejectLoad;const failed=new Promise((resolve,reject)=>{rejectLoad=reject;});failed.catch(()=>{});failLoad=()=>{rejectLoad(rangeFailure);Promise.resolve(task.destroy()).catch(()=>{});};const abort=()=>{Promise.resolve(task.destroy()).catch(()=>{});};signal?.addEventListener('abort',abort,{once:true});try{const document=await (source?Promise.race([task.promise,failed]):task.promise);if(signal?.aborted){await document.destroy();throw cancelled();}return document;}catch(error){
       await task.destroy();if(signal?.aborted)throw cancelled();if(rangeFailure)throw rangeFailure;
       if(error.name==='PasswordException'){if(!prompt)throw error;password=await askPdfPassword(error.code===2);continue;}
       if(error.name==='InvalidPDFException'||compatible)throw error;

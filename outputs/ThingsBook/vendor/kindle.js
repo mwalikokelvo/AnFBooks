@@ -10,7 +10,7 @@ const ThingsKindle = (() => {
   const escape = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'}[c]));
   const failure = message => Object.assign(new Error(message), {code:'kindle'});
 
-  const extensions = {'image/jpeg':'jpg', 'image/png':'png', 'image/gif':'gif', 'image/bmp':'bmp', 'image/webp':'webp', 'image/svg+xml':'svg',
+  const extensions = {'image/jpeg':'jpg', 'image/png':'png', 'image/gif':'gif', 'image/bmp':'bmp', 'image/webp':'webp',
     'font/ttf':'ttf', 'font/otf':'otf', 'font/woff':'woff', 'font/woff2':'woff2', 'application/x-font-ttf':'ttf', 'application/x-font-otf':'otf',
     'application/vnd.ms-opentype':'otf', 'application/font-woff':'woff', 'text/css':'css', 'audio/mpeg':'mp3', 'video/mp4':'mp4'};
   function sniff(bytes) {
@@ -24,7 +24,7 @@ const ThingsKindle = (() => {
     if (tag === 'wOFF') return 'font/woff';
     if (tag === 'wOF2') return 'font/woff2';
     if (bytes[0] === 0 && bytes[1] === 1 && bytes[2] === 0 && bytes[3] === 0) return 'font/ttf';
-    if (bytes[0] === 0x3c) return 'image/svg+xml';
+    // Markup bytes are never an image here: an SVG can carry script, and this reader cannot show one.
     return 'application/octet-stream';
   }
   async function replaceAsync(text, pattern, replace) {
@@ -55,11 +55,9 @@ const ThingsKindle = (() => {
     const html = out.documentElement, head = out.createElementNS(XHTML, 'head'), heading = out.createElementNS(XHTML, 'title');
     heading.textContent = title; head.append(heading);
     for (const href of stylesheets) { const link = out.createElementNS(XHTML, 'link'); link.setAttribute('rel', 'stylesheet'); link.setAttribute('type', 'text/css'); link.setAttribute('href', href); head.append(link); }
-    for (const style of doc.querySelectorAll('head style')) { const copy = out.createElementNS(XHTML, 'style'); copy.textContent = style.textContent; head.append(copy); }
-    html.append(head, out.importNode(doc.body || doc.querySelector('body') || out.createElementNS(XHTML, 'body'), true));
-    // Books carry no active content.
-    for (const el of out.querySelectorAll('script, iframe, object, embed')) el.remove();
-    for (const el of out.getElementsByTagName('*')) for (const name of el.getAttributeNames()) if (/^on/i.test(name) || /^\s*javascript:/i.test(el.getAttribute(name))) el.removeAttribute(name);
+    for (const style of doc.querySelectorAll('head style')) { const copy = out.createElementNS(XHTML, 'style'); copy.textContent = ThingsEpubWriter.cleanCss(style.textContent); head.append(copy); }
+    // Books carry no active content (the shared sanitizer in epub-writer.js).
+    html.append(head, out.importNode(ThingsEpubWriter.cleanActive(doc.body || doc.querySelector('body') || out.createElementNS(XHTML, 'body')), true));
     return '<?xml version="1.0" encoding="utf-8"?>\n' + new XMLSerializer().serializeToString(out);
   }
 
@@ -96,10 +94,10 @@ const ThingsKindle = (() => {
         let text = mobi.decode(raw);
         if (mime === 'text/css' || !mime) {
           text = await replaceAsync(text, resourcePattern, async inner => `../${await kindleResource(inner)}`);
-          return add(`styles/flow${index}.css`, 'text/css', text);
+          return add(`styles/flow${index}.css`, 'text/css', ThingsEpubWriter.cleanCss(text));
         }
         text = await replaceAsync(text, resourcePattern, async inner => `../${await kindleResource(inner)}`);
-        return add(`res/flow${index}.${extensions[mime] || 'xml'}`, mime, text);
+        return add(`res/flow${index}.${extensions[mime] || 'bin'}`, extensions[mime] ? mime : 'application/octet-stream', text);
       })());
       return cache.get(key);
     }
