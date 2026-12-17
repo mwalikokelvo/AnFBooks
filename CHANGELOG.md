@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Docs: `docs/PROJECT_MAP.md` maps the whole project in one place — stack, real interfaces, core user flows, acceptance criteria, the private-release checklist and the backup/local-error route — and records honestly what is covered, what is local-first N/A and what is still a gap (untrusted-document rendering audit, local error log, format history, device and ears verdicts). No app behaviour changed.
+
 - Library: a "What was I reading?" button in the sidebar toasts the one-sentence answer from the existing whatWasIReading function (the most recently opened unfinished book). Covered by source check. UNVERIFIED on a real device.
 
 - Reader: each highlight now has a "Copy quote" button that copies the plain highlight text to the clipboard. Nothing is saved. Covered by source check. UNVERIFIED on a real device.
