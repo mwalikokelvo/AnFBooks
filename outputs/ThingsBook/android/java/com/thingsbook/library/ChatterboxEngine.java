@@ -361,11 +361,13 @@ final class ChatterboxEngine {
     }
 
     /**
-     * Decodes a shipped MP3 sample with the device codec, downmixes to mono
+     * Decodes a shipped sample (MP3 via the device codec, PCM WAV directly), downmixes to mono
      * and resamples to 24 kHz for the speech encoder. Linear resampling is
      * enough for voice conditioning; the sample itself is never altered.
      */
     static float[] decodeTo24kMono(File mp3) throws Exception {
+        float[] wav = decodePcmWav(mp3);
+        if (wav != null) return wav;
         MediaExtractor extractor = new MediaExtractor();
         MediaCodec codec = null;
         try (FileInputStream in = new FileInputStream(mp3)) {
@@ -466,6 +468,63 @@ final class ChatterboxEngine {
             }
             extractor.release();
         }
+    }
+
+    /**
+     * A shipped lossless PCM WAV sample (Aust: 48 kHz mono s16le, the user's
+     * original), parsed directly: MediaCodec has no dependable audio/raw
+     * decoder across devices. Returns null for anything that is not a plain
+     * 16-bit PCM RIFF/WAVE file, so MP3 samples keep the device-codec path.
+     * Same 20-second conditioning cap and 24 kHz resample as that path.
+     */
+    static float[] decodePcmWav(File file) throws Exception {
+        if (file.length() < 44 || file.length() > 16 * 1024 * 1024) return null;
+        byte[] bytes = new byte[(int) file.length()];
+        try (FileInputStream in = new FileInputStream(file)) {
+            int at = 0;
+            while (at < bytes.length) {
+                int n = in.read(bytes, at, bytes.length - at);
+                if (n < 0) return null;
+                at += n;
+            }
+        }
+        if (bytes.length < 44 || bytes.length > 16 * 1024 * 1024
+                || !"RIFF".equals(new String(bytes, 0, 4, java.nio.charset.StandardCharsets.US_ASCII))
+                || !"WAVE".equals(new String(bytes, 8, 4, java.nio.charset.StandardCharsets.US_ASCII))) {
+            return null;
+        }
+        ByteBuffer buffer = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN);
+        int format = 0, channels = 0, sampleRate = 0, bits = 0, dataAt = -1, dataBytes = 0;
+        for (int at = 12; at + 8 <= bytes.length; ) {
+            String chunk = new String(bytes, at, 4, java.nio.charset.StandardCharsets.US_ASCII);
+            long size = buffer.getInt(at + 4) & 0xffffffffL;
+            if (size > bytes.length) return null;
+            if ("fmt ".equals(chunk) && size >= 16 && at + 8 + 16 <= bytes.length) {
+                format = buffer.getShort(at + 8);
+                channels = buffer.getShort(at + 10);
+                sampleRate = buffer.getInt(at + 12);
+                bits = buffer.getShort(at + 22);
+            } else if ("data".equals(chunk)) {
+                dataAt = at + 8;
+                dataBytes = (int) Math.min(size, bytes.length - dataAt);
+            }
+            at += 8 + size + (size % 2);
+        }
+        if (format != 1 || bits != 16 || channels < 1 || channels > 2
+                || sampleRate < 8000 || sampleRate > 192000 || dataAt < 0) {
+            return null;
+        }
+        int frames = Math.min(dataBytes / (2 * channels), sampleRate * 20);
+        if (frames == 0) return null;
+        float[] mono = new float[frames];
+        for (int frame = 0; frame < frames; frame++) {
+            float sum = 0;
+            for (int channel = 0; channel < channels; channel++) {
+                sum += buffer.getShort(dataAt + (frame * channels + channel) * 2) / 32768f;
+            }
+            mono[frame] = sum / channels;
+        }
+        return resample(mono, sampleRate, SAMPLE_RATE);
     }
 
     static float[] resample(float[] source, int fromRate, int toRate) {

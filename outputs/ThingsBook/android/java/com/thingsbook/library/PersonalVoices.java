@@ -27,19 +27,24 @@ final class PersonalVoices {
  // pack voice; the model is never downloaded, and without it the reader uses a clearly
  // labelled device-voice fallback.
  static final Map<String,String[]> PACK=new LinkedHashMap<>();static{
-  PACK.put("pack-owner",new String[]{"Kevo - gentle bass.mp3","Kevo (Gentle Bass)"});
+  PACK.put("pack-owner",new String[]{"Kevo - Young & deep.mp3","Kevo (Young & Deep)"});
   PACK.put("pack-nath-british-calm",new String[]{"Nath - engaging, british and calm.mp3","Nath (British & Calm)"});
   PACK.put("pack-burt-deep-smooth",new String[]{"Burt - deep, smooth and clear.mp3","Burt (Deep, Smooth & Clear)"});
   PACK.put("pack-dav-movie-trailer",new String[]{"Dav - movie trailer narrator.mp3","Dav (Movie Trailer Narrator)"});
   PACK.put("pack-cart-rugged",new String[]{"Cart - rich, smooth and rugged.mp3","Cart (Rich, Smooth & Rugged)"});
   PACK.put("pack-bria-resonant",new String[]{"Bria - deep, resonant and comforting.mp3","Bria (Deep, Resonant & Comforting)"});
   PACK.put("pack-jean-audiobook",new String[]{"Jean - audiobook narrator.mp3","Jean (Audiobook Narrator)"});
-  PACK.put("pack-aust-raspy",new String[]{"Aust - deep, raspy and authentic.mp3","Aust (Deep, Raspy & Authentic)"});
+  PACK.put("pack-aust-raspy",new String[]{"Aust - deep, raspy and authentic.wav","Aust (Deep, Raspy & Authentic)"});
   PACK.put("pack-bra-gentle",new String[]{"Bra - romantic & gentle.mp3","Bra (Gentle & Romantic)"});
   PACK.put("pack-lil-velvety",new String[]{"Lil - velvety actress.mp3","Lil (Velvety Actress)"});
   PACK.put("pack-seraf-sensual",new String[]{"Seraf - sensual temptress.mp3","Seraf (Melodic & Warm)"});
   PACK.put("pack-husky-bold",new String[]{"Husky, engaging and bold.mp3","Husky (Engaging & Bold)"});
   PACK.put("pack-grandpa",new String[]{"grandpa.mp3","Grandpa (Wise & Gentle)"});
+  PACK.put("pack-thili-espanol",new String[]{"Thili - Español cinematic storyteller.mp3","Thili (Español · Cinematic Storyteller)"});
+  PACK.put("pack-llive-espanol",new String[]{"Llive - Español friendly southern narrator.mp3","Llive (Español · Friendly Southern Narrator)"});
+  PACK.put("pack-rosa-espanol",new String[]{"Rosa - Español cozy, soft and intimate.mp3","Rosa (Español · Cozy, Soft & Intimate)"});
+  PACK.put("pack-yil-espanol",new String[]{"Yil - Español storyteller.mp3","Yil (Español · Storyteller)"});
+  PACK.put("pack-flo-espanol",new String[]{"Flo - Español polished and confident.mp3","Flo (Español · Polished & Confident · short sample)"});
  }
  private boolean pocketInstalled(){return SUPPORTED&&pack.installed();}
  // The engine a pack voice must use, honouring the reader's choice. Auto: Pocket first,
@@ -56,7 +61,7 @@ final class PersonalVoices {
  // without deriveState fails plainly, never crashes.
  private byte[] packState(String voice)throws Exception{
   byte[] cached=derived.get(voice);if(cached!=null)return cached.clone();
-  File sample=new File(context.getCacheDir(),"pack-sample-"+voice+".mp3");
+  File sample=new File(context.getCacheDir(),"pack-sample-"+voice+(PACK.get(voice)[0].endsWith(".wav")?".wav":".mp3"));
   byte[] sealed=null;
   try{
    java.security.MessageDigest digest=java.security.MessageDigest.getInstance("SHA-256");
@@ -81,7 +86,7 @@ final class PersonalVoices {
  // (once per launch), so a corrupted file is reported plainly instead of narrating garbage.
  private ChatterboxEngine chatterboxReady(long value)throws Exception{fresh(value);if(!arm64())throw new IOException("The real pack voices need a 64-bit ARM Android device. Offline system voices remain available.");if(!chatterbox.installed())throw new IOException("Download the real pack voices first (about 496 MB, once), or choose an offline device voice (fallback).");if(chatterboxEngine==null){if(!chatterboxVerified){if(!chatterbox.verify())throw new IOException("The downloaded pack voice model failed its checksum. Download it again, or choose an offline device voice (fallback).");chatterboxVerified=true;}fresh(value);try{chatterboxEngine=ChatterboxEngine.open(chatterbox.directory());}catch(LinkageError e){throw new IOException("The real pack voice engine could not open on this device. Choose an offline device voice for now (fallback).");}}fresh(value);return chatterboxEngine;}
  // The shipped sample for a pack voice, extracted from assets for the speech encoder.
- private File packSampleFile(String voice)throws Exception{File sample=new File(context.getCacheDir(),"pack-sample-"+voice+".mp3");try(InputStream in=context.getAssets().open("web/vendor/voice-pack/"+PACK.get(voice)[0])){if(sample.isFile()&&sample.length()==in.available()&&sample.length()>0)return sample;try(FileOutputStream out=new FileOutputStream(sample)){byte[] buffer=new byte[65536];long total=0;int n;while((n=in.read(buffer))!=-1){total+=n;if(total>16*1024*1024)throw new IOException("Pack voice sample is too large.");out.write(buffer,0,n);}out.getFD().sync();}}return sample;}
+ private File packSampleFile(String voice)throws Exception{File sample=new File(context.getCacheDir(),"pack-sample-"+voice+(PACK.get(voice)[0].endsWith(".wav")?".wav":".mp3"));try(InputStream in=context.getAssets().open("web/vendor/voice-pack/"+PACK.get(voice)[0])){if(sample.isFile()&&sample.length()==in.available()&&sample.length()>0)return sample;try(FileOutputStream out=new FileOutputStream(sample)){byte[] buffer=new byte[65536];long total=0;int n;while((n=in.read(buffer))!=-1){total+=n;if(total>16*1024*1024)throw new IOException("Pack voice sample is too large.");out.write(buffer,0,n);}out.getFD().sync();}}return sample;}
  private void fresh(long value)throws IOException{if(epoch.get()!=value)throw new IOException("Personal narration cancelled.");}
  private void ready(long value)throws Exception{fresh(value);if(!SUPPORTED)throw new IOException("Personal voices require a compatible64-bit ARM Android device. Offline system voices remain available.");if(!loaded){pack.verifyModels(()->fresh(value));if(!load(pack.modelDirectory()))throw new IOException("The local voice model could not open.");fresh(value);loaded=true;}}
  void request(String id,JSONObject message){String requested=message.optString("action");if("downloadChatterbox".equals(requested)){downloadChatterbox(id);return;}if("cancelChatterboxDownload".equals(requested)){cancelChatterboxDownload();reply.done(id,new JSONObject(),null);return;}final long current=epoch.get(),nativeEpoch=SUPPORTED?generation():0;worker.execute(()->{JSONObject value=null;String error=null;float[] pcm=null;byte[] state=null,wav=null;boolean stored=false;try{fresh(current);String action=message.optString("action");if("warm".equals(action)){String warmVoice=message.optString("voice");if(PACK.containsKey(warmVoice)&&"chatterbox".equals(packEngine(message.optString("engine")))){chatterboxReady(current).warm(warmVoice,packSampleFile(warmVoice));fresh(current);}else{if(!PACK.containsKey(warmVoice))personalEngine(message.optString("engine"));ready(current);if(PACK.containsKey(warmVoice)){byte[] warmState=packState(warmVoice);Arrays.fill(warmState,(byte)0);fresh(current);}}value=new JSONObject().put("ready",true);}else if("synthesize".equals(action)){String text=message.optString("text"),voice=message.optString("voice");if(text.trim().isEmpty()||text.length()>600)throw new IOException("Choose a shorter reading passage.");if("heading".equals(message.optString("kind"))&&!text.matches("(?s).*[.!?:;]$"))text+=".";if(PACK.containsKey(voice)&&"chatterbox".equals(packEngine(message.optString("engine")))){pcm=chatterboxReady(current).synthesize(voice,packSampleFile(voice),text,()->epoch.get()!=current);}else{if(!PACK.containsKey(voice))personalEngine(message.optString("engine"));ready(current);state=PACK.containsKey(voice)?packState(voice):pack.state(voice);fresh(current);pcm=synthesize(text,state,nativeEpoch);}fresh(current);if(pcm==null||pcm.length==0||pcm.length>720000)throw new IOException("Personal voice returned an invalid audio segment.");wav=new byte[44+pcm.length*2];ByteBuffer b=ByteBuffer.wrap(wav).order(ByteOrder.LITTLE_ENDIAN);b.put("RIFF".getBytes(StandardCharsets.US_ASCII)).putInt(wav.length-8).put("WAVEfmt ".getBytes(StandardCharsets.US_ASCII)).putInt(16).putShort((short)1).putShort((short)1).putInt(24000).putInt(48000).putShort((short)2).putShort((short)16).put("data".getBytes(StandardCharsets.US_ASCII)).putInt(pcm.length*2);for(float sample:pcm){if(!Float.isFinite(sample))throw new IOException("Personal narration contained invalid audio.");b.putShort((short)Math.round(Math.max(-1f,Math.min(1f,sample))*32767));}String ticket=UUID.randomUUID().toString();synchronized(audio){fresh(current);if(audio.size()>=3){Arrays.fill(wav,(byte)0);throw new IOException("Finish or stop the current narration before preparing more audio.");}audio.put(ticket,wav);stored=true;}value=new JSONObject().put("ticket",ticket);}else throw new IOException("Unsupported personal voice action.");}

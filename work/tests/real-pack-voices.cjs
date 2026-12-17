@@ -19,7 +19,7 @@ const pack = window.ThingsVoicePack;
 
 // Distinct neural ids for every profile, Cart/Grandpa/Dav/Burt included.
 const neural = pack.profiles.map(p => pack.neuralId('pack:' + p.id));
-assert.equal(new Set(neural).size, 13, 'every pack voice has its own neural id');
+assert.equal(new Set(neural).size, 18, 'every pack voice has its own neural id');
 for (const id of ['pack:cart-rugged', 'pack:grandpa', 'pack:dav-movie-trailer', 'pack:burt-deep-smooth'])
   assert.equal(pack.neuralId(id), 'custom:pack-' + id.slice(5));
 assert.equal(pack.neuralId('windows:x'), null);
@@ -36,11 +36,11 @@ assert(!pack.neuralAvailable('pack:cart-rugged', withoutModel), 'no model: label
 assert(!pack.neuralAvailable('pack:cart-rugged', []), 'no voices: no neural route');
 
 // Picker: pack offered on neural alone, custom:pack-* never listed twice, neural default.
-assert.equal(pack.options(withModel.filter(v => v.id.startsWith('custom:pack-'))).length, 13,
+assert.equal(pack.options(withModel.filter(v => v.id.startsWith('custom:pack-'))).length, 18,
   'pack offered when only the model can read it');
 const ordered = pack.order(withModel, 'en');
 assert.equal(ordered.filter(v => v.id.startsWith('custom:pack-')).length, 0, 'no duplicate pack entries');
-assert.equal(ordered.filter(v => v.id.startsWith('pack:')).length, 13);
+assert.equal(ordered.filter(v => v.id.startsWith('pack:')).length, 18);
 assert.equal(pack.defaultVoice(withModel.filter(v => v.id.startsWith('custom:')), 'en'), 'pack:owner',
   'neural-only default is the pack');
 
@@ -67,7 +67,7 @@ assert.match(reader, /selected\.slice\(7\)/, 'prepare-ahead synthesizes the neur
 const java = fs.readFileSync(path.join(app, 'android/java/com/thingsbook/library/PersonalVoices.java'), 'utf8');
 const javaPack = [...java.matchAll(/PACK\.put\("([^"]+)",new String\[\]\{"([^"]+)","([^"]+)"\}\)/g)]
   .map(m => ({id:m[1], file:m[2], name:m[3]}));
-assert.equal(javaPack.length, 13, 'Android pack table has all 13 voices');
+assert.equal(javaPack.length, 18, 'Android pack table has all 18 voices');
 for (const p of pack.profiles) {
   const entry = javaPack.find(v => v.id === 'pack-' + p.id);
   assert(entry, `Android knows pack-${p.id}`);
@@ -111,7 +111,7 @@ assert.match(model, /pub fn export_bytes/, 'state bytes export for sealing');
 const main = fs.readFileSync(path.join(root, 'work/thingsbook-desktop/main.cjs'), 'utf8');
 const desktopPack = [...main.matchAll(/\['(pack-[^']+)','([^']+)','([^']+)'\]/g)]
   .map(m => ({id:m[1], name:m[2], file:m[3]}));
-assert.equal(desktopPack.length, 13, 'desktop pack table has all 13 voices');
+assert.equal(desktopPack.length, 18, 'desktop pack table has all 18 voices');
 for (const p of pack.profiles) {
   const entry = desktopPack.find(v => v.id === 'pack-' + p.id);
   assert(entry && entry.file === p.file && entry.name === p.name, `desktop parity pack-${p.id}`);

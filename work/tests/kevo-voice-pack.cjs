@@ -1,4 +1,4 @@
-// The Kevo voice pack (vendor/voice-pack.js): all 13 recordings ship with the app, the Voice list offers
+// The Kevo voice pack (vendor/voice-pack.js): all 18 recordings ship with the app, the Voice list offers
 // them only when a device voice can read them, and each one reads with the device voice that best
 // matches its accent and gender on Windows, Android and in the browser.
 'use strict';
@@ -12,19 +12,19 @@ const window = {};
 vm.runInNewContext(fs.readFileSync(path.join(app, 'vendor/voice-pack.js'), 'utf8'), {window});
 const pack = window.ThingsVoicePack;
 
-assert.equal(pack.profiles.length, 13, 'all 13 Kevo voices');
-assert.equal(new Set(pack.profiles.map(p => p.id)).size, 13, 'ids are unique');
+assert.equal(pack.profiles.length, 18, 'all 18 Kevo voices');
+assert.equal(new Set(pack.profiles.map(p => p.id)).size, 18, 'ids are unique');
 for (const p of pack.profiles) {
   const file = path.join(app, 'vendor/voice-pack', p.file);
   assert(fs.statSync(file).size > 10000, `${p.file} is bundled`);
   assert.equal(decodeURIComponent(pack.sampleUrl('pack:' + p.id)), 'vendor/voice-pack/' + p.file);
 }
-const files = fs.readdirSync(path.join(app, 'vendor/voice-pack')).filter(f => f.endsWith('.mp3'));
-assert.equal(files.length, 13, 'no stray recordings beside the 13');
+const files = fs.readdirSync(path.join(app, 'vendor/voice-pack')).filter(f => /\.(mp3|wav)$/.test(f));
+assert.equal(files.length, 18, 'no stray recordings beside the 18');
 
 assert.equal(pack.options([{id:'unavailable', label:'No offline device voice installed'}]).length, 0, 'no device voice, no pack entries');
 assert.equal(pack.options([{id:'custom:always-forever', label:'Always & Forever'}]).length, 0, 'personal voices cannot read pack voices');
-assert.equal(pack.options([{id:'android:x', label:'x', language:'en-US'}]).length, 13);
+assert.equal(pack.options([{id:'android:x', label:'x', language:'en-US'}]).length, 18);
 assert.equal(pack.sampleUrl('windows:x'), null);
 assert.equal(pack.resolve('windows:abc', []), 'windows:abc', 'other choices pass through');
 
@@ -53,7 +53,7 @@ assert.equal(pack.resolve('pack:nath-british-calm', device), 'device:b');
 const html = fs.readFileSync(path.join(app, 'index.html'), 'utf8');
 assert.match(html, /<script src="vendor\/voice-pack\.js" defer><\/script>[\s\S]*<script src="reader\.js"/, 'loaded before the reader');
 assert.match(html, /id="narrator-sample"/, 'Hear this voice button');
-console.log('PASS Kevo voice pack: 13 bundled voices, offered with a device voice, each read by the best accent and gender match');
+console.log('PASS Kevo voice pack: 18 bundled voices, offered with a device voice, each read by the best accent and gender match');
 
 // Picker order + default: pack first, book-language before other languages,
 // never the raw system order (Assamese-first) the user hit on Android.
@@ -84,7 +84,7 @@ const many = ['iob','iom','iol','iog','iof'].map(v=>({id:'android:en-us-x-'+v+'-
 const dealt = ['pack:cart-rugged','pack:grandpa','pack:dav-movie-trailer','pack:burt-deep-smooth'].map(id=>pack.resolve(id,many));
 assert(new Set(dealt).size>=3,'same accent+gender pack voices use different device voices: '+dealt.join(','));
 const deliveries = pack.profiles.map(p=>pack.delivery('pack:'+p.id));
-assert.equal(new Set(deliveries.map(d=>d.pitch+'/'+d.rate)).size,13,'every pack voice has distinct pitch/rate');
+assert.equal(new Set(deliveries.map(d=>d.pitch+'/'+d.rate)).size,18,'every pack voice has distinct pitch/rate');
 for(const d of deliveries){assert(d.pitch>=0.5&&d.pitch<=2&&d.rate>=0.5&&d.rate<=1.5,'delivery in engine range');}
 const neutral=pack.delivery('android:x');assert(neutral.pitch===1&&neutral.rate===1&&neutral.name===null,'non-pack delivery is neutral');
 assert.match(reader,/packDelivery\(\)/,'reader applies pack delivery');
@@ -93,7 +93,7 @@ console.log('PASS pack voice switching is audible: dealt device voices + distinc
 
 // Real pack voices: with the voice model installed the engine lists custom:pack-<id> and
 // the pack is offered/routed neural; the device match above is only the labelled fallback.
-assert.equal(pack.options([{id:'custom:pack-owner', label:'Kevo (Gentle Bass)'}]).length, 13,
+assert.equal(pack.options([{id:'custom:pack-owner', label:'Kevo (Young & Deep)'}]).length, 18,
   'pack offered when the model can read it, even with no device voice');
 assert(pack.neuralAvailable('pack:owner', [{id:'custom:pack-owner', label:'x'}]));
 assert(!pack.neuralAvailable('pack:owner', windows), 'device voices alone never claim the real voice');

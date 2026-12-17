@@ -1,5 +1,5 @@
 'use strict';
-// The Kevo voice pack: the 13 voices AnF ships (vendor/voice-pack/, see SOURCES.txt). The recordings
+// The Kevo voice pack: the 18 voices in the pack (13 English, 5 Español) (vendor/voice-pack/, see SOURCES.txt). The recordings
 // are samples, not a speech engine. When a local voice model is installed — on Android the
 // downloadable Chatterbox Nano model (MIT, about 496 MB once, checksum-pinned, cloned from the
 // sample on the phone) or the private voice pack, on desktop the VoicePack folder — a pack voice
@@ -13,19 +13,28 @@
 // it warns and uses the labelled device fallback, and the picker label names what will speak.
 (function () {
   const PROFILES = [
-    {id:'owner', pitch:0.85, rate:0.95, name:'Kevo (Gentle Bass)', file:'Kevo - gentle bass.mp3', accent:'en', gender:'male'},
+    {id:'owner', pitch:0.85, rate:0.95, name:'Kevo (Young & Deep)', file:'Kevo - Young & deep.mp3', accent:'en', gender:'male'},
     {id:'nath-british-calm', pitch:0.95, rate:0.92, name:'Nath (British & Calm)', file:'Nath - engaging, british and calm.mp3', accent:'en-GB', gender:'male'},
     {id:'burt-deep-smooth', pitch:0.72, rate:0.9, name:'Burt (Deep, Smooth & Clear)', file:'Burt - deep, smooth and clear.mp3', accent:'en-US', gender:'male'},
     {id:'dav-movie-trailer', pitch:0.65, rate:0.85, name:'Dav (Movie Trailer Narrator)', file:'Dav - movie trailer narrator.mp3', accent:'en-US', gender:'male'},
     {id:'cart-rugged', pitch:0.8, rate:0.94, name:'Cart (Rich, Smooth & Rugged)', file:'Cart - rich, smooth and rugged.mp3', accent:'en-US', gender:'male'},
     {id:'bria-resonant', pitch:0.88, rate:0.94, name:'Bria (Deep, Resonant & Comforting)', file:'Bria - deep, resonant and comforting.mp3', accent:'en-US', gender:'female'},
     {id:'jean-audiobook', pitch:1.0, rate:0.96, name:'Jean (Audiobook Narrator)', file:'Jean - audiobook narrator.mp3', accent:'en-US', gender:'female'},
-    {id:'aust-raspy', pitch:0.78, rate:0.92, name:'Aust (Deep, Raspy & Authentic)', file:'Aust - deep, raspy and authentic.mp3', accent:'en-US', gender:'male'},
+    {id:'aust-raspy', pitch:0.78, rate:0.92, name:'Aust (Deep, Raspy & Authentic)', file:'Aust - deep, raspy and authentic.wav', accent:'en-US', gender:'male'},
     {id:'bra-gentle', pitch:1.05, rate:0.9, name:'Bra (Gentle & Romantic)', file:'Bra - romantic & gentle.mp3', accent:'en-US', gender:'female'},
     {id:'lil-velvety', pitch:1.12, rate:0.95, name:'Lil (Velvety Actress)', file:'Lil - velvety actress.mp3', accent:'en-US', gender:'female'},
     {id:'seraf-sensual', pitch:1.08, rate:0.88, name:'Seraf (Melodic & Warm)', file:'Seraf - sensual temptress.mp3', accent:'en-US', gender:'female'},
     {id:'husky-bold', pitch:0.82, rate:1.0, name:'Husky (Engaging & Bold)', file:'Husky, engaging and bold.mp3', accent:'en-US', gender:'male'},
     {id:'grandpa', pitch:0.75, rate:0.82, name:'Grandpa (Wise & Gentle)', file:'grandpa.mp3', accent:'en-US', gender:'male'},
+    // Español references (user-supplied Dec 17, 2026; manifest.json pins hashes/seconds).
+    // The clone reference language is Spanish: best for Spanish books, and reading
+    // another language through one may keep Spanish pronunciation. Flo's sample is
+    // only 3.84 s, labelled short. Gender is not stated by the files, so not guessed.
+    {id:'thili-espanol', pitch:0.96, rate:0.91, name:'Thili (Español · Cinematic Storyteller)', file:'Thili - Español cinematic storyteller.mp3', accent:'es', gender:'unknown'},
+    {id:'llive-espanol', pitch:1.0, rate:0.98, name:'Llive (Español · Friendly Southern Narrator)', file:'Llive - Español friendly southern narrator.mp3', accent:'es', gender:'unknown'},
+    {id:'rosa-espanol', pitch:1.03, rate:0.89, name:'Rosa (Español · Cozy, Soft & Intimate)', file:'Rosa - Español cozy, soft and intimate.mp3', accent:'es', gender:'unknown'},
+    {id:'yil-espanol', pitch:0.99, rate:0.94, name:'Yil (Español · Storyteller)', file:'Yil - Español storyteller.mp3', accent:'es', gender:'unknown'},
+    {id:'flo-espanol', pitch:1.06, rate:1.0, name:'Flo (Español · Polished & Confident · short sample)', file:'Flo - Español polished and confident.mp3', accent:'es', gender:'unknown'},
   ];
   // Same name lists AnF uses to tell female and male system voices apart.
   const FEMALE = /\b(female|woman|aria|jenny|michelle|sonia|libby|maisie|natasha|clara|emma|ava|ana|zira|hazel|susan|samantha|karen|moira|tessa|serena|victoria|fiona|kate|heera|neerja|zuri|imani)\b/i;
@@ -58,7 +67,9 @@
     return (chosen === 'pocket' ? 'Pocket' : 'Chatterbox') + ' is not installed on this device, so it cannot read this pack voice.';
   }
 
-  // Picks the device voice for a pack voice: English only, natural/neural first, then accent, then gender.
+  // Picks the device voice for a pack voice: the profile's own language only (an Español
+  // pack voice never falls back to an English device voice, or the reverse), natural/neural
+  // first, then accent, then gender where known.
   // Profiles sharing accent+gender used to all resolve to the single best device voice, so switching
   // pack voices changed nothing audible (user ears, Dec 14). Now equally-scored top candidates are
   // dealt out by profile position, so different pack voices use different device voices where the
@@ -68,7 +79,7 @@
     const scored = [];
     for (const option of options || []) {
       if (!SYSTEM.test(option.id)) continue;
-      const lang = language(option); if (lang && !lang.startsWith('en')) continue;
+      const lang = language(option); if (lang && !lang.startsWith(wanted.accent.slice(0, 2))) continue;
       let score = 0;
       if (/natural|neural|online/i.test(option.label)) score += 6; else if (/google/i.test(option.label)) score += 3;
       if (lang === wanted.accent.toLowerCase()) score += 3; else if (lang.startsWith(wanted.accent.slice(0, 2))) score += 1;
