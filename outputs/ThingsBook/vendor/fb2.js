@@ -5,7 +5,7 @@
 const ThingsFB2 = (() => {
   const XHTML = 'http://www.w3.org/1999/xhtml', XLINK = 'http://www.w3.org/1999/xlink';
   const LIMIT = 100 * 1024 * 1024;
-  const extensions = {'image/jpeg':'jpg', 'image/jpg':'jpg', 'image/png':'png', 'image/gif':'gif', 'image/webp':'webp', 'image/svg+xml':'svg'};
+  const extensions = {'image/jpeg':'jpg', 'image/jpg':'jpg', 'image/png':'png', 'image/gif':'gif', 'image/webp':'webp'};
   const failure = message => Object.assign(new Error(message), {code:'fb2'});
 
   // A zipped FictionBook holds exactly one .fb2 file.
@@ -82,8 +82,7 @@ const ThingsFB2 = (() => {
       for (const link of head.querySelectorAll('link')) link.remove();
       const title = doc.createElementNS(XHTML, 'title'); title.textContent = part.title; head.prepend(title);
       const link = doc.createElementNS(XHTML, 'link'); link.setAttribute('rel', 'stylesheet'); link.setAttribute('type', 'text/css'); link.setAttribute('href', 'styles/fb2.css'); head.append(link);
-      for (const el of doc.querySelectorAll('script, iframe, object, embed, form')) el.remove();
-      for (const el of doc.getElementsByTagName('*')) for (const name of el.getAttributeNames()) if (/^on/i.test(name) || /^\s*javascript:/i.test(el.getAttribute(name))) el.removeAttribute(name);
+      ThingsEpubWriter.cleanActive(doc.querySelector('body') || doc.documentElement);
       // The parsed document keeps its own XML declaration; serialize without it and write one.
       part.xhtml = '<?xml version="1.0" encoding="utf-8"?>\n' + new XMLSerializer().serializeToString(doc).replace(/^\s*<\?xml[^>]*\?>\s*/, '');
     }
