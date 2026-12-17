@@ -84,7 +84,11 @@ class Handler(SimpleHTTPRequestHandler):
         super().do_HEAD()
 
     def end_headers(self):
-        self.send_header('Cache-Control', 'no-store')
+        # no-cache, not no-store: the browser may keep the app's own static
+        # files but must revalidate every one, and SimpleHTTPRequestHandler
+        # answers an unchanged file with 304. Updates are still picked up on
+        # the next start; unchanged scripts are not re-read in full.
+        self.send_header('Cache-Control', 'no-cache')
         self.send_header('X-Content-Type-Options', 'nosniff')
         self.send_header('Referrer-Policy', 'no-referrer')
         self.send_header('X-Frame-Options', 'DENY')

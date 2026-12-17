@@ -130,7 +130,7 @@ const ReaderCore = {
         const path = ReaderCore.cleanPath(chapter.path,node.getAttribute('src') || ''), bytes = path && files[path];
         if (!bytes || bytes.length > 12 * 1024 * 1024) return;
         const ext = path.split('.').pop().toLowerCase(), mime = {png:'image/png',jpg:'image/jpeg',jpeg:'image/jpeg',gif:'image/gif',webp:'image/webp'}[ext]; if (!mime) return;
-        const image = document.createElement('img'), url = URL.createObjectURL(new Blob([bytes],{type:mime})); urls.push(url); image.src = url; image.alt = node.getAttribute('alt') || ''; parent.append(image); return;
+        const image = document.createElement('img'), url = URL.createObjectURL(new Blob([bytes],{type:mime})); urls.push(url); image.decoding = 'async'; image.src = url; image.alt = node.getAttribute('alt') || ''; parent.append(image); return;
       }
       const next = document.createElement(allowed.has(tag) ? tag.toLowerCase() : 'span');
       const id=node.getAttribute('id');if(id)next.id='epub-'+id;
@@ -526,6 +526,13 @@ const ThingsReader = (() => {
     const span=pageSpan(),left=Math.max(0,Math.floor((rect.left-origin+content.scrollLeft+2)/span)*span);
     content.scrollTo({left,behavior:smooth?'smooth':'auto'});
   }
+  // updateScreen runs on every scroll event; counting words by splitting the
+  // whole remaining chapter each time is the one expensive part (measured
+  // 2.5 ms of a 12,000-word chapter on a fast VM, several times that on a
+  // cheap phone, 60 times a second). A passage's text never changes while
+  // its node lives -- highlights only wrap it -- so count each node once.
+  const wordCounts=new WeakMap();
+  function passageWords(node){let count=wordCounts.get(node);if(count===undefined){count=node.textContent.trim().split(/\s+/).length;wordCounts.set(node,count);}return count;}
   function updateScreen(){
     if(!session)return;const content=q('reader-content'),paged=isPaged(),size=paged?pageSpan():Math.max(1,content.clientHeight-32);
     const offset=paged?content.scrollLeft:content.scrollTop,total=paged?content.scrollWidth:content.scrollHeight;
@@ -533,7 +540,7 @@ const ThingsReader = (() => {
     q('reader-screen-status').textContent=session.pdf?'PDF page '+(session.location+1)+' of '+session.count:'Screen '+screen+' of '+screens;
     q('reader-screen-previous').disabled=offset<2&&session.location===0;
     q('reader-screen-next').disabled=offset+size>=total-2&&session.location===session.count-1;
-    const remaining=passages().slice(session.paragraph).reduce((n,p)=>n+p.textContent.trim().split(/\s+/).length,0);
+    const remaining=passages().slice(session.paragraph).reduce((n,p)=>n+passageWords(p),0);
     q('reader-time').textContent=remaining?Math.max(1,Math.ceil(remaining/(180*Number(q('narrator-speed').value))))+' min left in '+(session.pdf?'page':'chapter'):'';
   }
   function applyLayout(preserve=true){
@@ -1158,6 +1165,16 @@ function addHighlight(){
   async function close(){window.ThingsSanctuary?.closed();const current=session;if(!current)return;if(current.closing)return current.closing;current.disposing=true;window.ThingsOCR?.reset();progress();if(pendingVoiceChoice?.owner===current)pendingVoiceChoice=null;cancelNarrationDownload();stop();epoch++;current.closing=(async()=>{if(!current.failed)await persist(current);if(current.renderTask){current.renderTask.cancel();try{await current.renderTask.promise;}catch{}}if(current.pdf)await current.pdf.destroy();current.source?.close?.();for(const url of current.urls)URL.revokeObjectURL(url);window.ThingsResearch?.purge(current);for(const bytes of Object.values(current.epub?.files||{}))bytes.fill(0);current.textChapters=[];current.ocrCache?.clear();if(session===current)session=null;window.ThingsListening?.stateChanged();})().catch(e=>{current.disposing=false;current.closing=null;throw e;});return current.closing;}
   let pdfCompatibility;
   function askPdfPassword(incorrect){return new Promise((resolve,reject)=>{const dialog=q('pdf-password-dialog'),input=q('pdf-password');input.value='';q('pdf-password-message').textContent=incorrect?'That document password did not work. Try again.':'Enter the document password to open this PDF. It will not be saved.';let settled=false;const cancel=()=>{if(!settled){settled=true;input.value='';dialog.close();reject(new Error('Opening the password-protected PDF was cancelled.'));}};q('pdf-password-cancel').onclick=cancel;dialog.oncancel=e=>{e.preventDefault();cancel();};q('pdf-password-form').onsubmit=e=>{e.preventDefault();settled=true;const password=input.value;input.value='';dialog.close();resolve(password);};dialog.showModal();input.focus();});}
+  // pdf.js (vendor/reader-libs.js, 463,581 bytes) is only needed to open or
+  // inspect a PDF, so it loads on first PDF use instead of on every start,
+  // the same way the compatibility engine, mammoth and marked already do.
+  // One shared promise dedupes concurrent opens; a failed load is retried.
+  let pdfEnginePromise;
+  function pdfEngine(){
+    if(typeof ThingsReaderLib!=='undefined')return Promise.resolve();
+    if(!pdfEnginePromise)pdfEnginePromise=new Promise((resolve,reject)=>{const script=document.createElement('script');script.src='vendor/reader-libs.js';script.onload=()=>typeof ThingsReaderLib!=='undefined'?resolve():(pdfEnginePromise=null,script.remove(),reject(new Error('The PDF engine did not load. Update Android System WebView or Microsoft Edge, then reopen AnF Books.')));script.onerror=()=>{pdfEnginePromise=null;script.remove();reject(new Error('The PDF engine did not load. Update Android System WebView or Microsoft Edge, then reopen AnF Books.'));};document.head.append(script);});
+    return pdfEnginePromise;
+  }
   function localPdfEngine(){
     if(globalThis.pdfjsWorker?.WorkerMessageHandler)return Promise.resolve();
     if(!pdfCompatibility)pdfCompatibility=new Promise((resolve,reject)=>{const script=document.createElement('script');script.src='vendor/pdf-main-thread.js';script.onload=()=>resolve();script.onerror=()=>{pdfCompatibility=null;script.remove();reject(new Error('The bundled PDF compatibility engine could not load. Install the latest AnF Books update.'));};document.head.append(script);});
@@ -1182,7 +1199,7 @@ function addHighlight(){
   function unmarkPassage(node){node.classList.remove('saved-highlight');for(const mark of node.querySelectorAll('mark.saved-highlight-range'))mark.replaceWith(...mark.childNodes);node.normalize();}
   // source: {size, read(begin,end)} reads a chunked book by byte range, so large PDFs open without loading the whole file.
   async function loadPdf(data,{signal,prompt=true,source=null}={}){
-    if(typeof ThingsReaderLib==='undefined')throw new Error('The PDF engine did not load. Update Android System WebView or Microsoft Edge, then reopen AnF Books.');
+    await pdfEngine();
     const pdfjs=ThingsReaderLib.pdfjs;pdfjs.GlobalWorkerOptions.workerSrc='pdf.worker.mjs';
     let rangeFailure=null,failLoad=()=>{};
     const ranged=()=>{const transport=new pdfjs.PDFDataRangeTransport(source.size,null);transport.requestDataRange=(begin,end)=>{source.read(begin,end).then(bytes=>transport.onDataRange(begin,bytes),error=>{rangeFailure=error;failLoad();});};return {range:transport,length:source.size,disableAutoFetch:true,disableStream:true,rangeChunkSize:256*1024};};
@@ -1348,5 +1365,5 @@ function addHighlight(){
       wrap.append(btn, panel); node.after(wrap);
     });
   }
-  return {init,open,close,stop,active:()=>!!session,isSpeaking:()=>playing&&!paused,context:()=>session,narrationState:()=>({playing,paused,sleepDeadline,sleepTotal}),inspectPdf:(data,signal,source)=>loadPdf(data,{signal,prompt:false,source}),volumeChanged,seekSeconds,togglePlayback:playPause,canSeek:()=>!!audio&&Number.isFinite(audio.duration),remember:scheduleSave,flush:async()=>{if(session){progress();await persist(session);}},relayout:applyLayout,annotationsChanged:()=>{renderNotes();renderPassageNoteControls(passages());scheduleSave();},seek:async(index)=>{const resume=playing&&!paused;stop();setPassage(Number(index));if(resume)await playPause();},jump:async(location,paragraph=0)=>{markReturnPoint();stop();await showLocation(location);setPassage(paragraph);revealPassage(passages()[session.paragraph]);showReturnButton();},speakSelection:async(text)=>{if(!session||!text)return;stop();selectionNarration=String(text).slice(0,20000);playing=true;paused=false;q('narrator-play').textContent='Ⅱ Pause';await refreshVoices();setSleep();await speakCurrent();}};
+  return {init,open,close,stop,active:()=>!!session,isSpeaking:()=>playing&&!paused,context:()=>session,narrationState:()=>({playing,paused,sleepDeadline,sleepTotal}),inspectPdf:(data,signal,source)=>loadPdf(data,{signal,prompt:false,source}),pdfEngine,volumeChanged,seekSeconds,togglePlayback:playPause,canSeek:()=>!!audio&&Number.isFinite(audio.duration),remember:scheduleSave,flush:async()=>{if(session){progress();await persist(session);}},relayout:applyLayout,annotationsChanged:()=>{renderNotes();renderPassageNoteControls(passages());scheduleSave();},seek:async(index)=>{const resume=playing&&!paused;stop();setPassage(Number(index));if(resume)await playPause();},jump:async(location,paragraph=0)=>{markReturnPoint();stop();await showLocation(location);setPassage(paragraph);revealPassage(passages()[session.paragraph]);showReturnButton();},speakSelection:async(text)=>{if(!session||!text)return;stop();selectionNarration=String(text).slice(0,20000);playing=true;paused=false;q('narrator-play').textContent='Ⅱ Pause';await refreshVoices();setSleep();await speakCurrent();}};
 })();
