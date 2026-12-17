@@ -2235,6 +2235,9 @@ function resumeFromLastSentence() {
   const session = (typeof ThingsReader !== "undefined" && typeof ThingsReader.context === "function") ? ThingsReader.context() : null;
   if (!session || !session.id) return "No book is open.";
   if (typeof ThingsReader.togglePlayback !== "function") return "Read-aloud is not available.";
+  // Already speaking: toggling would pause, so say so instead of claiming to continue.
+  const state = typeof ThingsReader.narrationState === "function" ? ThingsReader.narrationState() : null;
+  if (state && state.playing && !state.paused) return "Already reading aloud.";
   // The reader already resumes from the checkpointed sentence via resumeListening.
   try { ThingsReader.togglePlayback(); } catch {}
   return "Continuing from the last sentence.";
@@ -2364,7 +2367,7 @@ function currentChapterTitle() {
   if (!session || !session.id) return 'No book is open.';
   const index = Number(session.location) || 0;
   const titles = session.epub && Array.isArray(session.epub.chapters) ? session.epub.chapters : [];
-  const title = titles[index] && titles[index].title ? titles[index].title : `Chapter ${index + 1}`;
+  const title = titles[index] && titles[index].title ? titles[index].title : `${session.pdf ? 'Page' : 'Chapter'} ${index + 1}`;
   const book = books.find(b => b.id === session.id);
   const name = book ? book.title : 'this book';
   return `This is ${title} of ${name}.`;

@@ -14,7 +14,7 @@
 
 - Reader: voice or button "what chapter is this" reports the current chapter title from the TOC or "Chapter N". No change to position. Covered by `work/tests/current-chapter-title.cjs`. UNVERIFIED on a real desktop.
 
-- Metadata: re-scanning a book now fills missing details without overwriting a reader-edited title or author even when the import baseline is missing. A single-book re-scan that changes nothing leaves unsaved form edits (such as a reading note) intact. Covered by source check. UNVERIFIED on a real device.
+- Metadata: re-scanning a book now fills missing details without overwriting a reader-edited title or author even when the import baseline is missing; a stale title still derived from the file name is re-read from the file. A single-book re-scan that changes nothing leaves unsaved form edits (such as a reading note) intact. Covered by source check. UNVERIFIED on a real device.
 - Reader: selecting text in an EPUB or text book shows the exact word count of the selection in the status message. Clearing the selection removes the count and does not move the reading position. Covered by source check. UNVERIFIED on a real device.
 - Reader: each highlight now has a "Copy as study card" button that copies a draft card (Spanish text, optional note, book source) to the clipboard as JSON. Nothing is saved until the user pastes it elsewhere. Covered by source check. UNVERIFIED on a real device.
 

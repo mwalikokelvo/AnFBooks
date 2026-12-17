@@ -1119,7 +1119,7 @@ function setSleep(){clearTimeout(sleepTimer);if(typeof clearInterval==='function
         words = text.split(/\s+/).filter(Boolean).length;
       }
       msg.textContent = words + (words === 1 ? " word selected" : " words selected");
-    } else if (msg.textContent.includes('word')) {
+    } else if (/^\d+ words? selected$/.test(msg.textContent)) {
       msg.textContent = '';
     }
   }
