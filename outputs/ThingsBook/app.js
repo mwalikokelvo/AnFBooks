@@ -493,6 +493,38 @@ function pagesReadOnBook(query) {
 }
 window.pagesReadOnBook = pagesReadOnBook;
 
+// "What page am I on?" in one sentence. From Grok.
+function currentPage() {
+  const book = books.find(b => b.id === (recentBooks[0] || null)) || books.find(b => b.status === 'reading');
+  if (!book) return 'No book is open right now.';
+  const pages = Number(book.pages) || 0;
+  const pct = Math.min(100, Math.max(0, book.progress?.percent || 0));
+  if (!pages) return `I do not know the page count for ${book.title}${spokenBy(book)}.`;
+  const page = pct > 0 ? Math.max(1, Math.round(pages * pct / 100)) : 1;
+  return `You are on page ${page} of ${book.title}${spokenBy(book)}.`;
+}
+window.currentPage = currentPage;
+
+// "What book is this?" in one sentence. From Grok.
+function currentBookTitle() {
+  const book = books.find(b => b.id === (recentBooks[0] || null)) || books.find(b => b.status === 'reading');
+  if (!book) return 'No book is open right now.';
+  return `This is ${book.title}${spokenBy(book)}.`;
+}
+window.currentBookTitle = currentBookTitle;
+
+// "Recent books" in one sentence. From Grok.
+function recentBooksList() {
+  const ids = recentBooks.slice(0, 3);
+  if (ids.length === 0) return 'No recent books.';
+  const titles = ids.map(id => {
+    const b = books.find(bb => bb.id === id);
+    return b ? b.title : 'Unknown';
+  });
+  return `Recent books: ${titles.join(', ')}.`;
+}
+window.recentBooksList = recentBooksList;
+
 // "Search my notes for spice" in one sentence: matching note lines across the library, up to three snippets. From Grok.
 function searchNoteLines(query) {
   const q = String(query || '').toLowerCase().trim();

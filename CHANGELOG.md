@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- ThingsBook voice: current page number ("what page am I on"), current book title and author ("what book is this"), and list of recent books ("recent books"). Wired into the app.js voice answers. UNVERIFIED on a real desktop.
+
+
 - Library: a "What was I reading?" button in the sidebar toasts the one-sentence answer from the existing whatWasIReading function (the most recently opened unfinished book). Covered by source check. UNVERIFIED on a real device.
 
 - Reader: each highlight now has a "Copy quote" button that copies the plain highlight text to the clipboard. Nothing is saved. Covered by source check. UNVERIFIED on a real device.

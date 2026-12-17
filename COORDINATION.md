@@ -750,6 +750,32 @@ deleting deployments, storage, or data; messages to other people.
 
 - Grok (Builder) Dec 14 — AnFBooks "Re-scan metadata" (approved feature 3 from Master Bot-CEO), branch `builder/rescan-metadata`, PR into `integration/grok-kevo`. Duplicate check: no re-scan feature in AnFBooks code, branches or PRs, and none in AnF or AnFSpanish. The existing per-book "Read embedded book details" button only fills the edit form and waits for Save; it is kept, and the new "Re-scan metadata" button beside it saves the changes. New library buttons in the sidebar and the mobile library tools re-scan every book. UNVERIFIED on a real device and in the installed Windows/Android/Linux apps: check the sidebar and mobile buttons, the confirm prompt, and a PDF book (only EPUB was exercised in Chromium). Known limit: the app does not record details the reader typed before the first re-scan, so on the first re-scan a title or author the reader edited earlier is replaced by the file's title or author; after that, edits are recognised and kept. Publisher, series, year and similar details only fill blanks; existing covers and tags are kept.
 
+## Queued
+
+### Spoken current page number by voice
+- Status: Done on `integration/grok-kevo` (this commit, Grok (Builder), Dec 16). UNVERIFIED on a real desktop.
+- Outcome: Replies with the page number; no open book is refused.
+- Pass/fail: Synthetic book at page 42: replies "You are on page 42."; no book replies clearly; no write.
+- Research: Existing position data in the reader (book.pages or equivalent); no current page-only voice query. Common e-reader "what page". Sources: Kindle/Audible voice patterns.
+- Interview: none — read-only on existing position.
+- Real example/taste: the user's calm reading preference; short reply "You are on page 42."
+
+### Spoken book title and author by voice
+- Status: Done on `integration/grok-kevo` (this commit, Grok (Builder), Dec 16). UNVERIFIED on a real desktop.
+- Outcome: Replies with title and author from the open book; none open is stated.
+- Pass/fail: Synthetic book "Title" by "Author": replies "This is Title by Author."; no book refused; no write.
+- Research: Existing book metadata; no current title/author voice path for the open book.
+- Interview: none — read-only.
+- Real example/taste: short reply "This is The Lantern by A. Reader."
+
+### List open books or recent books by voice
+- Status: Done on `integration/grok-kevo` (this commit, Grok (Builder), Dec 16). UNVERIFIED on a real desktop.
+- Outcome: Replies with titles of the most recent books; empty is stated.
+- Pass/fail: Synthetic three recent: speaks them; zero is stated; no write.
+- Research: Existing recent books list in the library; no current voice path. Common library query.
+- Interview: none — read-only.
+- Real example/taste: short list of titles.
+
 ## Proposed by Grok research Dec 16 2026 (queue empty — waiting for claim)
 
 - (Grok Builder, Dec 16 2026) Spoken current page number by voice: voice "what page am I on" or "what page is this" reports the page from the open book's position.
