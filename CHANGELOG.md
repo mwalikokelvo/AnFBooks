@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+- Library: a "What was I reading?" button in the sidebar toasts the one-sentence answer from the existing whatWasIReading function (the most recently opened unfinished book). Covered by source check. UNVERIFIED on a real device.
+
+- Reader: each highlight now has a "Copy quote" button that copies the plain highlight text to the clipboard. Nothing is saved. Covered by source check. UNVERIFIED on a real device.
+
+- Reader: word count of selected text now uses Intl.Segmenter when available so punctuation is not counted as words (e.g. “Un libro, dos páginas.” is four words). Falls back to whitespace split. Covered by source check. UNVERIFIED on a real device.
+
+- Read aloud: voice "continue from here" resumes from the last spoken sentence checkpoint rather than the paragraph start. No change to saved position. Covered by `work/tests/resume-from-last-sentence.cjs`. UNVERIFIED on a real desktop.
+
+- Reader: voice "how many highlights in this book" reports the count from the open book's highlights. Zero is stated clearly. No write. Covered by `work/tests/current-book-highlight-count.cjs`. UNVERIFIED on a real desktop.
+
+- Reader: voice or button "what chapter is this" reports the current chapter title from the TOC or "Chapter N". No change to position. Covered by `work/tests/current-chapter-title.cjs`. UNVERIFIED on a real desktop.
+
+- Metadata: re-scanning a book now fills missing details without overwriting a reader-edited title or author even when the import baseline is missing; a stale title still derived from the file name is re-read from the file. A single-book re-scan that changes nothing leaves unsaved form edits (such as a reading note) intact. Covered by source check. UNVERIFIED on a real device.
+- Reader: selecting text in an EPUB or text book shows the exact word count of the selection in the status message. Clearing the selection removes the count and does not move the reading position. Covered by source check. UNVERIFIED on a real device.
+- Reader: each highlight now has a "Copy as study card" button that copies a draft card (Spanish text, optional note, book source) to the clipboard as JSON. Nothing is saved until the user pastes it elsewhere. Covered by source check. UNVERIFIED on a real device.
+
 - Security: the local static server (`server.py`) now decodes and normalizes each route before its allowlist check and serves only the exact approved file, so traversal routes such as `/vendor/../.env` and their percent-encoded forms are refused instead of handing out private files from the app folder, dotfiles and symlink escapes are refused, and directory listing is disabled. Normal app assets serve unchanged. Covered by `work/tests/server-traversal.cjs`. UNVERIFIED on a real Windows desktop.
 - Reading sources: a new Reading sources panel catalogues Aeon, Substack, Project Gutenberg and Instapaper (what each is, free/paid, feed pattern, terms; no bundled content). Add your own https feed (a publication address derives its public /feed; Aeon derives its public feed), import an OPML, feed XML or Instapaper CSV file you own, export feeds as OPML, and save article links to a local queue with folders, archive and full-text search. Feeds are fetched through the app transport with no credentials and private/local hosts refused, paid posts stay preview-only with a read-at-source link, and the queue is sealed with the library key and cleared from memory on lock. Covered by `work/tests/reading-sources.cjs`. UNVERIFIED on a real device and against live Aeon/Substack feeds (a site may block direct app requests; feed-file import is the fallback).
 - Read aloud, both pack voice engines selectable: the narrator bar gains a Pack engine selector (Auto/Pocket/Chatterbox, remembered). Auto reads pack voices through Pocket (private pack/model) first when installed, else Chatterbox, else the warned device fallback; choosing Pocket or Chatterbox explicitly is honoured on Android (warm and synthesize carry the choice, native routing no longer silently prefers Chatterbox) and the voice picker labels each pack voice with the engine that will speak (· Pocket / · Chatterbox / · device fallback). Choosing an engine that is not installed warns honestly and uses the labelled device fallback, never the other engine silently. Desktop is Pocket-only, so Chatterbox there is labelled device fallback and refused plainly if forced. Covered by `work/tests/both-voice-engines.cjs`. UNVERIFIED on a real device and by the user's ears (#107/#108 stay open).

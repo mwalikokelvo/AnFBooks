@@ -2229,6 +2229,22 @@ function resumeReadAloud() {
 }
 window.resumeReadAloud = resumeReadAloud;
 
+// Resume read-aloud from last sentence checkpoint. Uses existing ListeningCore path.
+// From Grok (Builder).
+function resumeFromLastSentence() {
+  const session = (typeof ThingsReader !== "undefined" && typeof ThingsReader.context === "function") ? ThingsReader.context() : null;
+  if (!session || !session.id) return "No book is open.";
+  if (typeof ThingsReader.togglePlayback !== "function") return "Read-aloud is not available.";
+  // Already speaking: toggling would pause, so say so instead of claiming to continue.
+  const state = typeof ThingsReader.narrationState === "function" ? ThingsReader.narrationState() : null;
+  if (state && state.playing && !state.paused) return "Already reading aloud.";
+  // The reader already resumes from the checkpointed sentence via resumeListening.
+  try { ThingsReader.togglePlayback(); } catch {}
+  return "Continuing from the last sentence.";
+}
+window.resumeFromLastSentence = resumeFromLastSentence;
+
+
 // "Is it still reading?" — the real state: speaking, paused, or idle, with the
 // current rate, book title, and the sleep timer's remaining time when one is set.
 function readAloudStatus() {
@@ -2343,6 +2359,21 @@ function jumpToChapter(query, chapter) {
   }
 }
 window.jumpToChapter = jumpToChapter;
+
+// Spoken current chapter title: "what chapter is this" reports the name from TOC or "Chapter N".
+// Read-only on the open reader session. From Grok (Builder).
+function currentChapterTitle() {
+  const session = (typeof ThingsReader !== 'undefined' && typeof ThingsReader.context === 'function') ? ThingsReader.context() : null;
+  if (!session || !session.id) return 'No book is open.';
+  const index = Number(session.location) || 0;
+  const titles = session.epub && Array.isArray(session.epub.chapters) ? session.epub.chapters : [];
+  const title = titles[index] && titles[index].title ? titles[index].title : `${session.pdf ? 'Page' : 'Chapter'} ${index + 1}`;
+  const book = books.find(b => b.id === session.id);
+  const name = book ? book.title : 'this book';
+  return `This is ${title} of ${name}.`;
+}
+window.currentChapterTitle = currentChapterTitle;
+
 
 // Shelf theme colors and read-aloud style presets, wired into the real
 // reader UI and the real speechSynthesis path — not string-only replies.
@@ -2915,6 +2946,19 @@ function highlightCounts(tag) {
 }
 window.highlightCounts = highlightCounts;
 
+// Highlight count for the open book: "how many highlights in this book".
+// Read-only on book.highlights. From Grok (Builder).
+function currentBookHighlightCount() {
+  const session = (typeof ThingsReader !== 'undefined' && typeof ThingsReader.context === 'function') ? ThingsReader.context() : null;
+  if (!session || !session.id) return 'No book is open.';
+  const book = books.find(b => b.id === session.id);
+  if (!book) return 'Open book not found in library.';
+  const count = (book.highlights || []).filter(h => h && (String(h.text || '').trim() || String(h.note || '').trim())).length;
+  return count === 0 ? 'This book has no highlights.' : `This book has ${count} highlight${count === 1 ? '' : 's'}.`;
+}
+window.currentBookHighlightCount = currentBookHighlightCount;
+
+
 // Highlight of the day: the library home shows one of your own saved
 // passages, a different one each day and the same one all day, so old
 // highlights come back to mind (Proposed, Competitor Watch Dec 11 PM).
@@ -3355,7 +3399,7 @@ function showDetail(id, fromReader = false) {
     form.append(detect);
     const rescan = el('button','secondary','Re-scan metadata'); rescan.type = 'button';
     rescan.title = 'Read this book\'s embedded details again and save what changed. Reading progress, notes and highlights are kept.';
-    rescan.onclick = async () => { if (busy) return; await rescanMetadata([id]); if (books.some(b => b.id === id) && $('detail-dialog').open) showDetail(id, fromReader); };
+    rescan.onclick = async () => { if (busy) return; const result = await rescanBookMetadata(id); if (result === 'updated' && books.some(b => b.id === id) && $('detail-dialog').open) showDetail(id, fromReader); };
     form.append(rescan);
   }
   const save = el('button','primary wide','Save details'); form.append(save);
@@ -3517,7 +3561,7 @@ async function init() {
   const zone = $('drop-zone'); zone.onclick = () => openUpload(); zone.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openUpload(); } };
   for (const type of ['dragenter','dragover']) zone.addEventListener(type,e => { e.preventDefault(); zone.classList.add('dragover'); }); zone.ondragleave = () => zone.classList.remove('dragover'); zone.ondrop = e => { e.preventDefault(); zone.classList.remove('dragover'); openUpload(e.dataTransfer.files); };
   window.addEventListener('dragover',e => e.preventDefault()); window.addEventListener('drop',e => e.preventDefault());
-  $('rescan-metadata').onclick = rescanLibraryMetadata; $('mobile-rescan').onclick = rescanLibraryMetadata; $('backup').onclick = prepareBackup; for (const id of ['restore','gate-restore']) $(id).onclick = () => { if (!busy) $('backup-file').click(); }; $('backup-file').onchange = () => restoreFile($('backup-file').files[0]);
+  $('rescan-metadata').onclick = rescanLibraryMetadata; $('what-was-i-reading').onclick = () => toast(whatWasIReading()); $('mobile-rescan').onclick = rescanLibraryMetadata; $('backup').onclick = prepareBackup; for (const id of ['restore','gate-restore']) $(id).onclick = () => { if (!busy) $('backup-file').click(); }; $('backup-file').onchange = () => restoreFile($('backup-file').files[0]);
   $('mobile-shelf').onclick = () => $('new-shelf').click(); $('mobile-backup').onclick = prepareBackup; $('mobile-restore').onclick = () => $('restore').click(); $('mobile-lock').onclick = lock;
   for (const type of ['pointerdown','keydown','scroll']) window.addEventListener(type,resetIdle,{passive:true});
   window.addEventListener('beforeunload',e => { if (busy) { e.preventDefault(); e.returnValue = ''; } });

@@ -47,8 +47,13 @@ window.ThingsMetadata = (() => {
     const changes = {}, fallbackTitle = derivedTitle || fileName(book.sourceFilename || book.filename);
     const tracked = book.importedTitle !== undefined || book.importedAuthor !== undefined;
     const before = tidy({title: book.importedTitle || fallbackTitle, author: book.importedAuthor || 'Unknown author'});
-    const ownTitle = tracked && !same(book.title, before.title) && !same(book.title, book.importedTitle) && !same(book.title, fallbackTitle);
-    const ownAuthor = tracked && !same(book.author, before.author) && !same(book.author, book.importedAuthor) && !unknown(book.author);
+    // A title that tidies back to the file-name title ("lantern (z-library)" from lantern.epub) is a
+    // stale import artefact, not a reader edit, so it is re-read even when no baseline was recorded.
+    // Any other differing title with no baseline is treated as the reader's own and kept.
+    const lower = value => String(value ?? '').trim().toLowerCase();
+    const fromFileName = lower(tidy({title: book.title, author: book.author}).title) === lower(tidy({title: fallbackTitle, author: 'Unknown author'}).title) || lower(book.title) === lower(fallbackTitle);
+    const ownTitle = !!book.title && !fromFileName && (tracked ? (!same(book.title, before.title) && !same(book.title, book.importedTitle)) : !same(book.title, embedded.title));
+    const ownAuthor = (tracked && !same(book.author, before.author) && !same(book.author, book.importedAuthor) && !unknown(book.author)) || (!tracked && book.author && !unknown(book.author) && !same(book.author, 'Unknown author') && !same(book.author, embedded.author));
     if (embedded.title && !ownTitle) {
       const title = tidy({title: embedded.title, author: embedded.author || book.author}).title;
       if (title && !same(title, book.title)) changes.title = title;

@@ -1095,8 +1095,36 @@ function setSleep(){clearTimeout(sleepTimer);if(typeof clearInterval==='function
     save.onclick = () => { const a = document.createElement('a'); a.href = url; a.download = (session.title || 'quote').replace(/[^a-z0-9]/gi, '_') + '-quote.png'; a.click(); done(); say('Quote card download started.'); };
     dlg.append(img, note, save, ' ', cancel); document.body.append(dlg); dlg.showModal();
   };content.append(card);
+  const study = document.createElement('button');study.type='button';study.className='secondary';study.textContent='Copy as study card';study.onclick=async()=>{
+    const draft = {es: item.text, en: item.note || '', source: session.title + (session.author ? ' — ' + session.author : ''), created: Date.now()};
+    try { await navigator.clipboard.writeText(JSON.stringify(draft, null, 2)); say('Draft study card copied to clipboard.'); } catch { say('Could not copy the study card.'); }
+  };content.append(study);
+  const copyQuote = document.createElement('button');copyQuote.type='button';copyQuote.className='secondary';copyQuote.textContent='Copy quote';copyQuote.onclick=async()=>{
+    try { await navigator.clipboard.writeText(item.text || ''); say('Quote copied.'); } catch { say('Could not copy the quote.'); }
+  };content.append(copyQuote);
 }row.append(jump,content,remove);host.append(row);}if(!host.children.length)host.textContent='Your saved bookmarks and highlighted passages will appear here.';}
-  function addHighlight(){
+  
+  function updateSelectionWordCount() {
+    const sel = window.getSelection();
+    const text = (sel && sel.toString() || '').trim();
+    const inBook = text && q('reader-content').contains(sel.anchorNode);
+    const msg = q('reader-message');
+    if (!msg) return;
+    if (inBook && text) {
+      let words;
+      if (typeof Intl !== "undefined" && Intl.Segmenter) {
+        const seg = new Intl.Segmenter(undefined, {granularity: "word"});
+        words = [...seg.segment(text)].filter(s => s.isWordLike).length;
+      } else {
+        words = text.split(/\s+/).filter(Boolean).length;
+      }
+      msg.textContent = words + (words === 1 ? " word selected" : " words selected");
+    } else if (/^\d+ words? selected$/.test(msg.textContent)) {
+      msg.textContent = '';
+    }
+  }
+  if (typeof document !== 'undefined' && document.addEventListener) document.addEventListener('selectionchange', updateSelectionWordCount);
+function addHighlight(){
     if(!session)return;const selection=window.getSelection();const selected=(selection?.toString()||(selection?.rangeCount&&!selection.isCollapsed?selection.getRangeAt(0).toString():'')).trim();
     const inBook=selected && q('reader-content').contains(selection.anchorNode);
     const node=inBook?(selection.anchorNode.nodeType===Node.ELEMENT_NODE?selection.anchorNode:selection.anchorNode.parentElement).closest('.reader-passage'):passages()[session.paragraph];
