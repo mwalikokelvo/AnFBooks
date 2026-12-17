@@ -140,4 +140,5 @@ async function main() {
     cleanup(profile);
   }
 }
-main().catch(error => { console.error(error); process.exit(1); });
+// The test server would otherwise hold the event loop open.
+main().then(() => process.exit(0), error => { console.error(error); process.exit(1); });
