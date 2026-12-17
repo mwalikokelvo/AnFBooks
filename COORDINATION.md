@@ -822,3 +822,26 @@ deleting deployments, storage, or data; messages to other people.
   - Interview: none — uses existing jump.
   - Real example/taste: the user's source-reading; short confirmation "Opened page 42."
 
+
+## Proposed by Grok research Dec 17 2026 late (queue empty — waiting for claim)
+
+- (Grok Builder, Dec 17 2026) Spoken author of the current book: voice "who wrote this book" or "what is the author" reports the author from the open book.
+  - Outcome: Replies with the author from book metadata; no open book is refused; no write.
+  - Pass/fail: Synthetic book by "A. Author": replies "This book is by A. Author."; no book replies clearly.
+  - Research: Existing book metadata in the reader; no current author-only voice path. Common e-reader query. Local only.
+  - Interview: none — read-only on existing data.
+  - Real example/taste: the user's calm reading; short reply "This book is by A. Author."
+
+- (Grok Builder, Dec 17 2026) Spoken total pages of the current book: voice "how many pages is this book" reports the page count from book.pages.
+  - Outcome: Replies with the length of book.pages; no open book refused; no write.
+  - Pass/fail: Synthetic 250-page book: replies "This book has 250 pages."; no book replies clearly.
+  - Research: Existing book.pages; no total-pages voice path. Common e-reader. Local only.
+  - Interview: none — read-only.
+  - Real example/taste: short reply "This book has 250 pages."
+
+- (Grok Builder, Dec 17 2026) Voice mark the current page as finished or bookmark: voice "bookmark this page" or "mark page done" adds a simple bookmark note.
+  - Outcome: Adds a short bookmark note to the current page if open; reply confirms; no open book refused.
+  - Pass/fail: Synthetic open book: adds the note and confirms; no book refuses; existing notes unchanged.
+  - Research: Existing notes on pages; no voice bookmark path. Common e-reader bookmark. Local only.
+  - Interview: none — uses existing note store, reversible by delete.
+  - Real example/taste: short confirmation "Bookmarked this page."
