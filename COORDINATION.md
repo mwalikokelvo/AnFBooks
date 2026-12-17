@@ -798,3 +798,27 @@ deleting deployments, storage, or data; messages to other people.
   - Research: Existing recent books list in the library; no current voice path. Common library query.
   - Interview: none — read-only.
   - Real example/taste: short list of titles.
+
+## Proposed by Grok research Dec 17 2026 (queue empty — waiting for claim)
+
+- (Grok Builder, Dec 17 2026) Spoken percent through the current book: voice "how far am I in this book" reports the percent based on current page and total pages.
+  - Outcome: Replies with the percent from the existing position and book.pages length; no open book is refused; no write.
+  - Pass/fail: Synthetic book of 100 pages at page 40: replies "You are 40 percent through this book."; no book replies clearly.
+  - Research: Existing book.pages and current position in the reader; no current book-percent voice path. Common e-reader query. Local only.
+  - Interview: none — read-only on existing data.
+  - Real example/taste: the user's calm reading; short reply "You are 40 percent through this book."
+
+- (Grok Builder, Dec 17 2026) Spoken number of pages left in the current book: voice "how many pages are left" reports remaining pages.
+  - Outcome: Replies with total pages minus current; zero or end is stated; no open book refused.
+  - Pass/fail: Synthetic 100-page book at page 60: replies "40 pages left."; at end replies "You have finished this book."; no write.
+  - Research: Existing pages data; no remaining-pages voice path. Common e-reader.
+  - Interview: none — read-only.
+  - Real example/taste: short reply "40 pages left."
+
+- (Grok Builder, Dec 17 2026) Voice jump to a page number: voice "go to page 42" or "open page 42" sets the reader to that page.
+  - Outcome: The reader opens the named page if it exists; out of range is refused; position is updated.
+  - Pass/fail: Synthetic book: "go to page 10" jumps to it and confirms; page 999 refuses; no book refuses.
+  - Research: Existing page jump in the reader; no voice page-number path. Common e-reader navigation.
+  - Interview: none — uses existing jump.
+  - Real example/taste: the user's source-reading; short confirmation "Opened page 42."
+
