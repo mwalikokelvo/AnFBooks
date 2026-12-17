@@ -211,7 +211,7 @@ async function start(){
  await window.loadURL(ORIGIN+'/');
  if(!process.env.THINGSBOOK_SMOKE_RESULT)customVoices().then(voices=>voices[0]&&warmVoice(voices[0].id)).catch(()=>{});
  if(process.env.THINGSBOOK_SMOKE_RESULT){
-  try{const result=await window.webContents.executeJavaScript(`({secure:isSecureContext,storage:!!window.indexedDB,crypto:!!crypto.subtle,desktop:!!window.ThingsBookDesktop,pdf:typeof ThingsReaderLib!=='undefined',epub:typeof ThingsArchiveLib!=='undefined',title:document.title,version:window.ThingsBookDesktop.version})`);
+  try{const result=await window.webContents.executeJavaScript(`(async()=>({secure:isSecureContext,storage:!!window.indexedDB,crypto:!!crypto.subtle,desktop:!!window.ThingsBookDesktop,pdf:await ThingsReader.pdfEngine().then(()=>typeof ThingsReaderLib!=='undefined'&&!!ThingsReaderLib.pdfjs).catch(()=>false),epub:typeof ThingsArchiveLib!=='undefined',title:document.title,version:window.ThingsBookDesktop.version}))()`);
    if(process.env.THINGSBOOK_SMOKE_REOPEN==='1')result.reopen=await window.webContents.executeJavaScript(`(async()=>{
     const started=Date.now();while(typeof key==='undefined'||!key||busy){if(Date.now()-started>15000)throw new Error('Password-free process restart timed out');await new Promise(resolve=>setTimeout(resolve,25));}
     if(books.length!==1||books[0].filename!=='Native fixture.txt'||document.getElementById('app').hidden)throw new Error('Library changed across process restart');
