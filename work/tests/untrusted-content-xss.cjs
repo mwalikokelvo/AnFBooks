@@ -58,6 +58,18 @@ const hostileCss = [
   'p { width: expression(alert(1)); color: red; }',
   'p { behavior: url(x.htc); -moz-binding: url(x.xml#x); color: red; }',
   'a { background: url(data:image/svg+xml,<svg onload=alert(1)>); }',
+  // Review round: a tab inside a quoted address (URL parsers strip it, so
+  // this is an https / protocol-relative fetch), a ")" inside the quotes,
+  // image-set()'s bare string address, src(), and an @import with no
+  // semicolon before the next rule's block.
+  'p { background: url("h\\9 ttps://tracker.example/p.gif"); }',
+  'p { background: url("/\\9 /tracker.example/p.gif"); }',
+  'p { background: url("https://tracker.example/).gif"); }',
+  'p { background: image-set("https://tracker.example/p.gif" 1x); }',
+  'p { background: -webkit-image-set("https://tracker.example/p.gif" 1x); }',
+  'p { background: src(https://tracker.example/p.gif); }',
+  '@import "https://tracker.example/x.css" p { color: red; }',
+  '@font-face { src: url("h\\9 ttps://tracker.example/f.woff2"); }',
 ];
 for (const css of hostileCss) {
   const clean = cleanCss(css);
@@ -109,7 +121,7 @@ const appFiles = ['outputs/ThingsBook/app.js', 'outputs/ThingsBook/reader.js',
     .map(name => `outputs/ThingsBook/vendor/${name}`)];
 for (const name of appFiles) {
   const source = read(name);
-  assert.doesNotMatch(source, /\.innerHTML\s*=|insertAdjacentHTML|document\.write|srcdoc\s*=|dangerouslySetInnerHTML/,
+  assert.doesNotMatch(source, /\.(?:inner|outer)HTML\s*\+?=|insertAdjacentHTML|document\.write|srcdoc\s*=|dangerouslySetInnerHTML/,
     `${name} never assigns markup`);
 }
 

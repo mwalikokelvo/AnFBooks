@@ -17,9 +17,12 @@ const ThingsEpubWriter = (() => {
   // stays, with its addresses checked below.
   const ACTIVE = new Set(('script iframe frame frameset object embed applet form input button select ' +
     'textarea keygen meta base link style title noscript noembed noframes template svg math xmp ' +
-    'plaintext isindex bgsound foreignobject animate animatetransform animatemotion set handler listener').split(' '));
+    'plaintext isindex bgsound foreignobject animate animatetransform animatemotion set handler listener ' +
+    'use image portal fencedframe').split(' '));
+  const FOREIGN = new Set(['http://www.w3.org/2000/svg', 'http://www.w3.org/1998/Math/MathML']);
   const DROP_ATTRS = new Set(['srcdoc', 'ping', 'action', 'formaction', 'manifest', 'dynsrc', 'lowsrc',
-    'code', 'codebase', 'archive', 'classid', 'srcset', 'imagesrcset', 'target', 'data', 'background-image']);
+    'code', 'codebase', 'archive', 'classid', 'srcset', 'imagesrcset', 'target', 'data', 'background-image',
+    'xml:base', 'attributionsrc', 'icon']);
   const LINK_ATTRS = new Set(['href', 'xlink:href', 'cite', 'longdesc']);
   const RESOURCE_ATTRS = new Set(['src', 'poster', 'background']);
 
@@ -53,9 +56,17 @@ const ThingsEpubWriter = (() => {
       const point = parseInt(hex, 16);
       return point && point <= 0x10ffff && !(point >= 0xd800 && point <= 0xdfff) ? String.fromCodePoint(point) : '';
     }).replace(/\\(.)/gs, '$1');
-    css = css.replace(/@import[^;{]*(?:;|$)/gi, ' ');
-    css = css.replace(/url\(\s*(['"]?)([^'")]*)\1\s*\)/gi, (whole, _quote, target) => {
-      const url = target.trim();
+    css = css.replace(/@import[^;{]*(?:;|(?=\{)|$)/gi, ' ');
+    // image-set() takes a bare string address, so it never passes a url()
+    // check; src() is the same idea arriving in CSS. Neither is book CSS
+    // this reader needs, so both go whole.
+    css = css.replace(/(?:-webkit-)?(?:image-set|src)\((?:[^()]|\([^()]*\))*\)/gi, 'none');
+    // Quoted addresses are read to their closing quote (a ")" inside the
+    // quotes is part of the address, not the end of the function), and
+    // control characters are removed before the scheme is judged, exactly
+    // as in safeUrl: url("h<TAB>ttps://host") is an https fetch to a browser.
+    css = css.replace(/url\(\s*(?:(["'])([\s\S]*?)\1|([^)]*?))\s*\)/gi, (whole, _quote, quoted, bare) => {
+      const url = (quoted ?? bare ?? '').replace(/[\u0000-\u001f\u007f]/g, '').trim();
       return url && !url.includes('\\') && !url.startsWith('//') &&
         (!/^[a-z][a-z0-9+.-]*:/i.test(url) || /^data:image\/(?:png|jpe?g|gif|webp|avif|bmp)(?:;base64)?,/i.test(url))
         ? whole : 'none';
@@ -68,24 +79,37 @@ const ThingsEpubWriter = (() => {
   // cleanCss. Reading markup — headings, paragraphs, emphasis, lists,
   // tables, classes, ids, safe images and links — is left as it was.
   function cleanActive(root) {
+    // A prefixed name is judged by its bare part too: in HTML <svg:script>
+    // is an unknown element whose localName keeps the colon, but serialized
+    // into XHTML with its xmlns:svg it is a script again (mutation-XSS).
+    const bare = name => (name || '').toLowerCase().split(':').pop();
+    const cleanAttrs = el => {
+      for (const name of el.getAttributeNames()) {
+        const lower = name.toLowerCase(), plain = bare(name);
+        if (plain.startsWith('on') || DROP_ATTRS.has(lower) || DROP_ATTRS.has(plain)) { el.removeAttribute(name); continue; }
+        if (plain === 'style') { el.setAttribute(name, cleanCss(el.getAttribute(name))); continue; }
+        const kind = LINK_ATTRS.has(lower) || LINK_ATTRS.has(plain) ? 'link'
+          : RESOURCE_ATTRS.has(plain) ? 'resource' : '';
+        if (!kind) continue;
+        const url = safeUrl(el.getAttribute(name), kind);
+        if (url) el.setAttribute(name, url); else el.removeAttribute(name);
+      }
+    };
     const walk = node => {
       for (const child of [...node.childNodes]) {
-        if (child.nodeType === 8) { child.remove(); continue; } // comments (conditional-comment tricks)
+        // Comments (conditional-comment tricks) and processing instructions
+        // (<?xml-stylesheet?>) are never reading content.
+        if (child.nodeType === 7 || child.nodeType === 8) { child.remove(); continue; }
         if (child.nodeType !== 1) continue;
-        if (ACTIVE.has((child.localName || '').toLowerCase())) { child.remove(); continue; }
-        for (const name of child.getAttributeNames()) {
-          const lower = name.toLowerCase();
-          if (lower.startsWith('on') || DROP_ATTRS.has(lower)) { child.removeAttribute(name); continue; }
-          if (lower === 'style') { child.setAttribute(name, cleanCss(child.getAttribute(name))); continue; }
-          const kind = LINK_ATTRS.has(lower) ? 'link' : RESOURCE_ATTRS.has(lower) ? 'resource' : '';
-          if (!kind) continue;
-          const url = safeUrl(child.getAttribute(name), kind);
-          if (url) child.setAttribute(name, url); else child.removeAttribute(name);
-        }
+        if (ACTIVE.has(bare(child.localName)) || FOREIGN.has(child.namespaceURI)) { child.remove(); continue; }
+        cleanAttrs(child);
         walk(child);
       }
     };
-    if (root) walk(root);
+    // The root's own attributes count: a book body can carry onload, a raw
+    // style or xml:base, and an HTML parser merges a nested <body onload=…>
+    // onto the real body.
+    if (root) { if (root.nodeType === 1) cleanAttrs(root); walk(root); }
     return root;
   }
 

@@ -109,6 +109,33 @@ async function main() {
     assert.match(bodies.xml, /<h2>Kept<\/h2>/); assert.match(bodies.xml, /href="part2\.xhtml"/);
     assert.match(bodies.xml, /src="res\/r1\.jpg"/);
 
+    // 2b. Review round: the body's own attributes, prefixed active
+    //     elements, rebasing and stray foreign content. An HTML parser
+    //     merges a nested <body onload=…> onto the real body, and
+    //     <svg:script> is an unknown HTML element that becomes a script
+    //     again once serialized into XHTML with its namespace.
+    const sneaky = await page.evaluate(() => {
+      const html = ThingsEpubWriter.xhtml('t',
+        '<body onload="window.pwned=\'body\'" style="background:url(https://tracker.example/y)">' +
+        '<p xml:base="https://tracker.example/">Kept <img src="p.gif" attributionsrc="https://tracker.example/a"></p>' +
+        '<svg:script xmlns:svg="http://www.w3.org/2000/svg">window.pwned="colon"</svg:script>' +
+        '<x:script>window.pwned="x"</x:script>' +
+        '<svg:svg xmlns:svg="http://www.w3.org/2000/svg"><svg:animate onbegin="window.pwned=\'anim\'"/></svg:svg>' +
+        '<p style="background:image-set(\'https://tracker.example/p.gif\' 1x)">i</p>', []);
+      const xml = new DOMParser().parseFromString(
+        '<html xmlns="http://www.w3.org/1999/xhtml" xmlns:svg="http://www.w3.org/2000/svg">' +
+        '<body onload="window.pwned=\'k\'" xml:base="https://tracker.example/"><p>k</p>' +
+        '<svg:use href="https://tracker.example/x.svg#y"/><svg:image href="https://tracker.example/i.svg"/>' +
+        '<?xml-stylesheet type="text/css" href="https://tracker.example/s.css"?></body></html>',
+        'application/xhtml+xml');
+      ThingsEpubWriter.cleanActive(xml.querySelector('body'));
+      return {html, xml:new XMLSerializer().serializeToString(xml)};
+    });
+    assert.doesNotMatch(sneaky.html, /onload|svg:script|x:script|svg:svg|xml:base|attributionsrc|tracker\.example|image-set/i, sneaky.html);
+    assert.match(sneaky.html, /Kept/); assert.match(sneaky.html, /src="p\.gif"/);
+    assert.doesNotMatch(sneaky.xml, /onload|xml:base|svg:use|svg:image|xml-stylesheet|tracker\.example/i, sneaky.xml);
+    assert.match(sneaky.xml, /<p>k<\/p>/);
+
     // 3. The reader path: a hostile EPUB chapter rebuilt for display, then
     //    actually put on the page. Nothing may run or be fetched.
     const shown = await page.evaluate(body => {
