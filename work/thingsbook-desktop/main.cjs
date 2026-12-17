@@ -38,19 +38,24 @@ function cancelSpeech(release=true){customGeneration++;if(speechJob){speechJob.k
 // explicit Chatterbox choice fails plainly instead of silently substituting Pocket, and
 // without Pocket the reader uses a clearly labelled device fallback.
 const PACK_VOICES=[
- ['pack-owner','Kevo (Gentle Bass)','Kevo - gentle bass.mp3'],
+ ['pack-owner','Kevo (Young & Deep)','Kevo - Young & deep.mp3'],
  ['pack-nath-british-calm','Nath (British & Calm)','Nath - engaging, british and calm.mp3'],
  ['pack-burt-deep-smooth','Burt (Deep, Smooth & Clear)','Burt - deep, smooth and clear.mp3'],
  ['pack-dav-movie-trailer','Dav (Movie Trailer Narrator)','Dav - movie trailer narrator.mp3'],
  ['pack-cart-rugged','Cart (Rich, Smooth & Rugged)','Cart - rich, smooth and rugged.mp3'],
  ['pack-bria-resonant','Bria (Deep, Resonant & Comforting)','Bria - deep, resonant and comforting.mp3'],
  ['pack-jean-audiobook','Jean (Audiobook Narrator)','Jean - audiobook narrator.mp3'],
- ['pack-aust-raspy','Aust (Deep, Raspy & Authentic)','Aust - deep, raspy and authentic.mp3'],
+ ['pack-aust-raspy','Aust (Deep, Raspy & Authentic)','Aust - deep, raspy and authentic.wav'],
  ['pack-bra-gentle','Bra (Gentle & Romantic)','Bra - romantic & gentle.mp3'],
  ['pack-lil-velvety','Lil (Velvety Actress)','Lil - velvety actress.mp3'],
  ['pack-seraf-sensual','Seraf (Melodic & Warm)','Seraf - sensual temptress.mp3'],
  ['pack-husky-bold','Husky (Engaging & Bold)','Husky, engaging and bold.mp3'],
  ['pack-grandpa','Grandpa (Wise & Gentle)','grandpa.mp3'],
+ ['pack-thili-espanol','Thili (Español · Cinematic Storyteller)','Thili - Español cinematic storyteller.mp3'],
+ ['pack-llive-espanol','Llive (Español · Friendly Southern Narrator)','Llive - Español friendly southern narrator.mp3'],
+ ['pack-rosa-espanol','Rosa (Español · Cozy, Soft & Intimate)','Rosa - Español cozy, soft and intimate.mp3'],
+ ['pack-yil-espanol','Yil (Español · Storyteller)','Yil - Español storyteller.mp3'],
+ ['pack-flo-espanol','Flo (Español · Polished & Confident · short sample)','Flo - Español polished and confident.mp3'],
 ];
 // Packaged: web/vendor/voice-pack beside this file. Development: the tracked app folder.
 function packSampleDir(){
@@ -190,7 +195,7 @@ async function start(){
    const allow=['index.html','style.css','app.js','reader.js','reader.css','pdf.worker.mjs'];
    if(!allow.includes(relative)&&!['vendor/','cmaps/','standard_fonts/','wasm/'].some(prefix=>relative.startsWith(prefix)))return new Response('Not found',{status:404});
    const target=path.resolve(root,relative);if(!target.startsWith(root+path.sep)||relative.includes('\\'))return new Response('Blocked',{status:403});
-   const mime=relative.endsWith('.css')?'text/css':/\.m?js$/.test(relative)?'text/javascript':relative.endsWith('.html')?'text/html':relative.endsWith('.wasm')?'application/wasm':relative.endsWith('.mp3')?'audio/mpeg':'application/octet-stream';
+   const mime=relative.endsWith('.css')?'text/css':/\.m?js$/.test(relative)?'text/javascript':relative.endsWith('.html')?'text/html':relative.endsWith('.wasm')?'application/wasm':relative.endsWith('.mp3')?'audio/mpeg':relative.endsWith('.wav')?'audio/wav':'application/octet-stream';
    const body=await fs.readFile(target);return new Response(request.method==='HEAD'?null:body,{headers:{'Content-Type':mime+(mime.startsWith('text/')?'; charset=utf-8':''),'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});
   }catch{return new Response('Not found',{status:404});}
  });

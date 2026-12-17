@@ -8,22 +8,27 @@ from pathlib import Path
 # voice model is installed, each pack voice is derived from its sample on first use and
 # reads in the real pack voice. The model itself is never downloaded here.
 PACK_SAMPLES = {
-    'pack-owner': 'Kevo - gentle bass.mp3',
+    'pack-owner': 'Kevo - Young & deep.mp3',
     'pack-nath-british-calm': 'Nath - engaging, british and calm.mp3',
     'pack-burt-deep-smooth': 'Burt - deep, smooth and clear.mp3',
     'pack-dav-movie-trailer': 'Dav - movie trailer narrator.mp3',
     'pack-cart-rugged': 'Cart - rich, smooth and rugged.mp3',
     'pack-bria-resonant': 'Bria - deep, resonant and comforting.mp3',
     'pack-jean-audiobook': 'Jean - audiobook narrator.mp3',
-    'pack-aust-raspy': 'Aust - deep, raspy and authentic.mp3',
+    'pack-aust-raspy': 'Aust - deep, raspy and authentic.wav',
     'pack-bra-gentle': 'Bra - romantic & gentle.mp3',
     'pack-lil-velvety': 'Lil - velvety actress.mp3',
     'pack-seraf-sensual': 'Seraf - sensual temptress.mp3',
     'pack-husky-bold': 'Husky, engaging and bold.mp3',
     'pack-grandpa': 'grandpa.mp3',
+    'pack-thili-espanol': 'Thili - Español cinematic storyteller.mp3',
+    'pack-llive-espanol': 'Llive - Español friendly southern narrator.mp3',
+    'pack-rosa-espanol': 'Rosa - Español cozy, soft and intimate.mp3',
+    'pack-yil-espanol': 'Yil - Español storyteller.mp3',
+    'pack-flo-espanol': 'Flo - Español polished and confident.mp3',
 }
 PACK_NAMES = {
-    'pack-owner': 'Kevo (Gentle Bass)',
+    'pack-owner': 'Kevo (Young & Deep)',
     'pack-nath-british-calm': 'Nath (British & Calm)',
     'pack-burt-deep-smooth': 'Burt (Deep, Smooth & Clear)',
     'pack-dav-movie-trailer': 'Dav (Movie Trailer Narrator)',
@@ -36,6 +41,11 @@ PACK_NAMES = {
     'pack-seraf-sensual': 'Seraf (Melodic & Warm)',
     'pack-husky-bold': 'Husky (Engaging & Bold)',
     'pack-grandpa': 'Grandpa (Wise & Gentle)',
+    'pack-thili-espanol': 'Thili (Español · Cinematic Storyteller)',
+    'pack-llive-espanol': 'Llive (Español · Friendly Southern Narrator)',
+    'pack-rosa-espanol': 'Rosa (Español · Cozy, Soft & Intimate)',
+    'pack-yil-espanol': 'Yil (Español · Storyteller)',
+    'pack-flo-espanol': 'Flo (Español · Polished & Confident · short sample)',
 }
 
 

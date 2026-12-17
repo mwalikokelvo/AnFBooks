@@ -1,0 +1,167 @@
+{
+ "version": 1,
+ "voices": [
+  {
+   "id": "owner",
+   "label": "Kevo (Young & Deep)",
+   "file": "Kevo - Young & deep.mp3",
+   "lang": "en",
+   "seconds": 4.08,
+   "sha256": "3edfe0991aa4f44393193566f6ea90dab57b40e9e8cfbecc4bce62185486070f",
+   "referenceQuality": "short"
+  },
+  {
+   "id": "nath-british-calm",
+   "label": "Nath (British & Calm)",
+   "file": "Nath - engaging, british and calm.mp3",
+   "lang": "en-GB",
+   "seconds": 5.69,
+   "sha256": "91dd97fed24c1e3a692e83cd7cbbebcb9f7827a9c7f397fedcb8b3b5991ad656",
+   "referenceQuality": "short"
+  },
+  {
+   "id": "burt-deep-smooth",
+   "label": "Burt (Deep, Smooth & Clear)",
+   "file": "Burt - deep, smooth and clear.mp3",
+   "lang": "en-US",
+   "seconds": 8.18,
+   "sha256": "197f9f69a7ae37ea84bb5dd586e5991d8a79f85a1dbfcc1a3683ea435a5382f4",
+   "referenceQuality": "fair"
+  },
+  {
+   "id": "dav-movie-trailer",
+   "label": "Dav (Movie Trailer Narrator)",
+   "file": "Dav - movie trailer narrator.mp3",
+   "lang": "en-US",
+   "seconds": 9.09,
+   "sha256": "ce679f359fb7fcca1b5ad73cdd0c13bad247c5a3207e9266d2d9c64ce348c814",
+   "referenceQuality": "fair"
+  },
+  {
+   "id": "cart-rugged",
+   "label": "Cart (Rich, Smooth & Rugged)",
+   "file": "Cart - rich, smooth and rugged.mp3",
+   "lang": "en-US",
+   "seconds": 14.05,
+   "sha256": "d7bbeaf8e046574ee626087bd26620f4daaf399eb860adeb0df9421a2741c950",
+   "referenceQuality": "good"
+  },
+  {
+   "id": "bria-resonant",
+   "label": "Bria (Deep, Resonant & Comforting)",
+   "file": "Bria - deep, resonant and comforting.mp3",
+   "lang": "en-US",
+   "seconds": 5.43,
+   "sha256": "504e87a80d98d538d02550071f74706c1c5ff6cf0f1b4dfe50794752f80ce818",
+   "referenceQuality": "short"
+  },
+  {
+   "id": "jean-audiobook",
+   "label": "Jean (Audiobook Narrator)",
+   "file": "Jean - audiobook narrator.mp3",
+   "lang": "en-US",
+   "seconds": 10.11,
+   "sha256": "005cfa2ec245c15c9579b5a7a0b1871db88ca5a35cfb9d84385d78ea90a0ad07",
+   "referenceQuality": "fair"
+  },
+  {
+   "id": "aust-raspy",
+   "label": "Aust (Deep, Raspy & Authentic)",
+   "file": "Aust - deep, raspy and authentic.wav",
+   "lang": "en-US",
+   "seconds": 4.08,
+   "sha256": "814dcad9a87761f2ed6ff1b16564349b5a71405374ce4b60e200d776da10db80",
+   "referenceQuality": "short"
+  },
+  {
+   "id": "bra-gentle",
+   "label": "Bra (Gentle & Romantic)",
+   "file": "Bra - romantic & gentle.mp3",
+   "lang": "en-US",
+   "seconds": 16.39,
+   "sha256": "919414fae5343340962660e794f52f8617efd35aed0898bd7bb8c209a603138b",
+   "referenceQuality": "good"
+  },
+  {
+   "id": "lil-velvety",
+   "label": "Lil (Velvety Actress)",
+   "file": "Lil - velvety actress.mp3",
+   "lang": "en-US",
+   "seconds": 3.07,
+   "sha256": "96524626a49f543d3c9968be070f22178418c2d360cc159a338355d048263c42",
+   "referenceQuality": "short"
+  },
+  {
+   "id": "seraf-sensual",
+   "label": "Seraf (Melodic & Warm)",
+   "file": "Seraf - sensual temptress.mp3",
+   "lang": "en-US",
+   "seconds": 5.43,
+   "sha256": "3e405e9fd32f2a4607b4bc416c94b6f4ea13ac4422e0890f1da5a50430ed7c71",
+   "referenceQuality": "short"
+  },
+  {
+   "id": "husky-bold",
+   "label": "Husky (Engaging & Bold)",
+   "file": "Husky, engaging and bold.mp3",
+   "lang": "en-US",
+   "seconds": 9.09,
+   "sha256": "1a3b0dae8b69bf4f27fb5ccb0195c5c690c26bd23b8f81579337898f617cfc6c",
+   "referenceQuality": "fair"
+  },
+  {
+   "id": "grandpa",
+   "label": "Grandpa (Wise & Gentle)",
+   "file": "grandpa.mp3",
+   "lang": "en-US",
+   "seconds": 12.62,
+   "sha256": "e09253de529f8b2a817af2e55c54979e1109954c89289c120b743f370012a8d5",
+   "referenceQuality": "good"
+  },
+  {
+   "id": "thili-espanol",
+   "label": "Thili (Español · Cinematic Storyteller)",
+   "file": "Thili - Español cinematic storyteller.mp3",
+   "lang": "es",
+   "seconds": 24.24,
+   "sha256": "4267d7eff8762d0ebd659d9bede43b2751149e5fca7e65fee6684d43ebff694f",
+   "referenceQuality": "good"
+  },
+  {
+   "id": "llive-espanol",
+   "label": "Llive (Español · Friendly Southern Narrator)",
+   "file": "Llive - Español friendly southern narrator.mp3",
+   "lang": "es",
+   "seconds": 23.72,
+   "sha256": "17e576379edb63aab7d9c920d748ce0909788ab046f2723371e9d5cbc00f3823",
+   "referenceQuality": "good"
+  },
+  {
+   "id": "rosa-espanol",
+   "label": "Rosa (Español · Cozy, Soft & Intimate)",
+   "file": "Rosa - Español cozy, soft and intimate.mp3",
+   "lang": "es",
+   "seconds": 20.61,
+   "sha256": "e2c9bc93441eb1aa5d2500253b835baaad25b58aa5d4e3ced0692e359c95a181",
+   "referenceQuality": "good"
+  },
+  {
+   "id": "yil-espanol",
+   "label": "Yil (Español · Storyteller)",
+   "file": "Yil - Español storyteller.mp3",
+   "lang": "es",
+   "seconds": 12.07,
+   "sha256": "803877734bd6a50c4a917ede80cfc0f91421fedafa915cadcf39bb765783b14d",
+   "referenceQuality": "good"
+  },
+  {
+   "id": "flo-espanol",
+   "label": "Flo (Español · Polished & Confident · short sample)",
+   "file": "Flo - Español polished and confident.mp3",
+   "lang": "es",
+   "seconds": 3.84,
+   "sha256": "3212bc529e05e3315f05684c33464854e8203834a51073fcf219549ad9edd6c1",
+   "referenceQuality": "short"
+  }
+ ]
+}

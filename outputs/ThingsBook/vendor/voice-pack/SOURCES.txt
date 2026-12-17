@@ -1,9 +1,20 @@
 Kevo voice pack
 ===============
 
-The same 13 recordings that AnF ships in windows/voice-pack/ (github.com/mwalikokelvo/AnF). The
-owner made or designed these voices and chose to publish all 13 with the apps (14 Nov 2026).
-"Kevo - gentle bass.mp3" is the owner's own voice.
+18 recordings: 13 English and 5 Español (Thili, Llive, Rosa, Yil, Flo), all files the user
+supplied and directed to ship with the app (the Español five and the Aust/Kevo corrections
+below on 17 Dec 2026). manifest.json pins every voice's id, label, file, language, seconds,
+SHA-256 and reference quality; a test checks the hashes against the shipped files.
+
+- Aust is the user's lossless original: PCM WAV (48 kHz mono, 4.08 s), which arrived wearing
+  an .mp3 name. It ships as .wav, and every loader keeps that extension (Android Chatterbox
+  parses PCM WAV directly; Pocket probes by extension). The earlier lossy MP3 transcode is gone.
+- Kevo's label is restored to the original "Young & Deep" (same bytes the repo called
+  "gentle bass").
+- The Español references are Spanish speech, so they are best for Spanish books; reading
+  another language through one may keep Spanish pronunciation. Flo's sample is only 3.84 s
+  and is labelled a short sample; Thili/Llive/Rosa run 20-24 s (the Chatterbox conditioning
+  path caps a sample at about 20 s).
 
 They are samples, not a speech engine. In AnF Books each one is a reading voice in the Voice
 list. On Android, the app can download the Chatterbox Nano voice model (MIT, ungated, about
@@ -13,6 +24,6 @@ in its real voice. The private voice pack (Android) and VoicePack folder (deskto
 same through Pocket TTS, whose weights are CC BY 4.0 but distributed behind accepted terms,
 so they arrive only through the owner's own private pack and are never downloaded or bundled
 by the app. Without a model, a pack voice falls back — clearly labelled in the reader before
-narration — to the installed device voice that best matches its accent and gender; the
-fallback is never presented as the pack voice. "Hear this voice" plays the recording. File
-names must match vendor/voice-pack.js.
+narration — to an installed device voice in the profile's own language (an Español voice never
+falls back to an English device voice); the fallback is never presented as the pack voice.
+"Hear this voice" plays the recording. File names must match vendor/voice-pack.js.

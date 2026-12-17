@@ -53,7 +53,7 @@ for (const [choice, status, suffix] of [
   ['chatterbox', pocketOnly, ' · device fallback'],
 ]) {
   const labels = pack.options(list, choice, status).map(v => v.label);
-  assert.equal(labels.length, 13);
+  assert.equal(labels.length, 18);
   assert(labels.every(label => label.startsWith('Kevo pack: ') && label.endsWith(suffix)),
     `${choice} labels end with ${suffix}: ${labels[0]}`);
   const ordered = pack.order(list, 'en', choice, status).filter(v => v.id.startsWith('pack:'));
