@@ -25,6 +25,7 @@ for (const url of [
   'https://github.com/mwalikokelvo/AnFBooks/issues/new?template=feature_request.md',
   'mailto:alwaysnforeverapps@gmail.com',
   'mailto:alwaysnforeverapps@gmail.com?subject=AnF%20Books%20feedback',
+  'https://openlibrary.org/works/OL123W', // borrow deep-link
 ]) assert.equal(isExternalLink(url), true, `${url} opens externally`);
 
 // Stays blocked: anything else, including lookalikes on the same hosts.
@@ -38,6 +39,11 @@ for (const url of [
   'http://ko-fi.com/alwaysnforever1',
   'mailto:someone-else@example.com',
   'mailto:alwaysnforeverapps@gmail.comx',
+  'https://openlibrary.org/works/OL123W?borrow=1',
+  'https://openlibrary.org/works/OL123W/extra',
+  'https://openlibrary.org/works/OL123M',
+  'https://openlibrary.org/account/login',
+  'https://openlibrary.org.evil.example/works/OL123W',
   'https://evil.example.com/',
   'thingsbook://library/',
   '',
@@ -78,6 +84,7 @@ assert.match(main, /else if\(!ownUrl\(url\)\)event\.preventDefault\(\);\}\);/, '
 // target=_blank taps reach onCreateWindow at all.
 const java = fs.readFileSync(path.join(__dirname, '../../outputs/ThingsBook/android/java/com/thingsbook/library/MainActivity.java'), 'utf8');
 for (const url of EXTERNAL_LINKS) assert(java.includes(`"${url}"`), `MainActivity allowlists ${url}`);
+assert(java.includes('url.matches("https://openlibrary\\\\.org/works/OL[1-9][0-9]{0,12}W")'), 'Android allowlists borrow work pages only');
 assert(java.includes('s.setSupportMultipleWindows(true);'), 'multiple windows enabled for target=_blank links');
 assert.match(java, /onCreateWindow\(WebView w,boolean dialog,boolean userGesture,android\.os\.Message resultMsg\)/, 'onCreateWindow handles new windows');
 // Android applies the same dot-segment / backslash block as the desktop allowlist.

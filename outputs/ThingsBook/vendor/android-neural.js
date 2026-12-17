@@ -1,9 +1,10 @@
 'use strict';
 // Android personal + Kevo pack voices bridge. Pack voices read in their real
-// voices once the Chatterbox Nano model is downloaded (about 496 MB, once,
-// checksum-pinned in the native code); until then the reader falls back to a
-// clearly labelled device voice. The download starts only from the button
-// below, after an honest warning, and can be cancelled and resumed.
+// voices through the selected engine: Auto is Pocket (private pack/model) first
+// when installed, else the downloadable Chatterbox Nano model (about 496 MB,
+// once, checksum-pinned in the native code), else a clearly labelled device
+// fallback. The download starts only from the button below, after an honest
+// warning, and can be cancelled and resumed.
 window.ThingsAndroidNeural = (() => {
   const native = window.ThingsBookAndroid;
   if (!native?.personalRequest) return null;
@@ -49,8 +50,8 @@ window.ThingsAndroidNeural = (() => {
     try { return JSON.parse(native.personalStatus()); } catch { return {}; }
   };
   const customVoices = async () => status().voices || [];
-  const streamCustom = async (text, voice, kind = 'prose') => {
-    const r = await call({action: 'synthesize', text, voice, kind});
+  const streamCustom = async (text, voice, kind = 'prose', engine) => {
+    const r = await call({action: 'synthesize', text, voice, kind, engine: engine || 'auto'});
     if (!/^[a-f0-9-]{36}$/.test(r.ticket || '')) throw Error('Invalid local audio segment.');
     return '/personal-audio?ticket=' + r.ticket;
   };
@@ -58,7 +59,7 @@ window.ThingsAndroidNeural = (() => {
     receive,
     customVoices,
     streamCustom,
-    warmCustom: voice => call({action: 'warm', voice: voice || ''}),
+    warmCustom: (voice, engine) => call({action: 'warm', voice: voice || '', engine: engine || 'auto'}),
     stopSpeech,
     releaseCustomStream: url => {
       try {
@@ -66,8 +67,8 @@ window.ThingsAndroidNeural = (() => {
         if (u.pathname === '/personal-audio') native.releasePersonal(u.searchParams.get('ticket') || '');
       } catch {}
     },
-    synthesizeCustom: async (text, voice, kind) => {
-      const url = await streamCustom(text, voice, kind);
+    synthesizeCustom: async (text, voice, kind, engine) => {
+      const url = await streamCustom(text, voice, kind, engine);
       try {
         return new Uint8Array(await (await fetch(url, {credentials: 'omit', cache: 'no-store'})).arrayBuffer());
       } finally {
@@ -75,6 +76,8 @@ window.ThingsAndroidNeural = (() => {
       }
     },
     chatterboxStatus: () => status().chatterbox || null,
+    // Both pack engines' installed states, for the selector labels and Auto routing.
+    packEngineStatus: () => { const s = status(); return {pocket: s.pocket || {installed: false}, chatterbox: s.chatterbox || {installed: false}}; },
     chatterboxProgress(done, total) {
       downloadDone = done;
       downloadTotal = total || downloadTotal;
@@ -94,7 +97,7 @@ window.ThingsAndroidNeural = (() => {
     if (!model) { downloadButton.hidden = true; return; }
     downloadButton.hidden = false;
     if (model.installed && !downloading) {
-      downloadButton.textContent = 'Real pack voices installed';
+      downloadButton.textContent = 'Real pack voices installed (Chatterbox)';
       downloadButton.disabled = true;
     } else if (downloading || model.downloading) {
       const total = downloadTotal || model.total || 0;
