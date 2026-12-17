@@ -39,6 +39,56 @@ async function main() {
     assert.ok(docx.compressed < 1024 * 1024, 'fixture is a real bomb');
     assert.equal(docx.mammothLoaded, false, 'mammoth never even loaded for a bomb');
 
+    // A lying Word header, through the real mammoth: document.xml's
+    // deflate stream really holds the valid document plus 64 MB of
+    // zeroes, while both headers declare only the valid length. A
+    // listing believes the declaration and JSZip would inflate the
+    // whole stream (and choke on the zeroes); unpacking through the
+    // guard inflates into a buffer of the declared size, so mammoth's
+    // re-zipped archive holds exactly the valid document and the book
+    // converts. Conversion succeeding is the proof the stream mammoth
+    // saw was the honest one.
+    const lying = await run(async () => {
+      const enc = t => new TextEncoder().encode(t);
+      const document_ = enc('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+        '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>' +
+        '<w:p><w:r><w:t>Honest harbour words.</w:t></w:r></w:p></w:body></w:document>');
+      const padded = new Uint8Array(document_.length + 64 * 1024 * 1024); padded.set(document_);
+      const bytes = ThingsArchiveLib.zipSync({
+        '[Content_Types].xml':enc('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+          '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
+          '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>' +
+          '<Default Extension="xml" ContentType="application/xml"/>' +
+          '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>'),
+        '_rels/.rels':enc('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+          '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+          '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>'),
+        'word/document.xml':padded}, {level:6});
+      // Lie in the local and central headers of document.xml alone.
+      const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+      let patched = 0;
+      for (let i = 0; i + 4 <= bytes.length; i++) {
+        const sig = view.getUint32(i, true);
+        const at = sig === 0x04034b50 ? [26, 30, 22] : sig === 0x02014b50 ? [28, 46, 24] : null;
+        if (!at) continue;
+        const name = new TextDecoder().decode(bytes.subarray(i + at[1], i + at[1] + view.getUint16(i + at[0], true)));
+        if (name === 'word/document.xml') { view.setUint32(i + at[2], document_.length, true); patched++; }
+      }
+      const out = {patched, compressed:bytes.length, declared:document_.length};
+      try {
+        const made = await ThingsDocx.toEPUB(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength),
+          {name:'lying.docx'});
+        out.parts = made.parts;
+        out.text = Object.values(ThingsArchiveLib.unzipSync(made.epub))
+          .map(b => new TextDecoder().decode(b)).join('\n').includes('Honest harbour words.');
+      } catch (e) { out.error = e.message; }
+      return out;
+    });
+    assert.equal(lying.patched, 2, 'both headers lie: ' + JSON.stringify(lying));
+    assert.ok(lying.compressed < 1024 * 1024 && lying.declared < 1024, 'a kilobyte declared over 64 MB');
+    assert.equal(lying.error, undefined, JSON.stringify(lying));
+    assert.equal(lying.text, true, 'mammoth converted the honest re-zip, not the lying stream');
+
     // Comics: one 41 MB page of zeroes, an SVG renamed .jpg, and a real
     // two-page comic that still converts.
     const cbz = await run(async () => {
@@ -108,14 +158,16 @@ async function main() {
       const legacy = chapter('<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.1//EN" "http://www.w3.org/TR/xhtml11/DTD/xhtml11.dtd">', 'Legacy');
       const evil = chapter('<!DOCTYPE html [<!ENTITY a "0123456789">]>', 'Evil');
       out.good = ReaderCore.epub(book([good, legacy])).chapters.map(c => c.title);
-      out.mixed = ReaderCore.epub(book([good, evil])).chapters.map(c => c.title);
+      const mixed = ReaderCore.epub(book([good, evil]));
+      out.mixed = mixed.chapters.map(c => c.title); out.skipped = mixed.skipped;
       try { ReaderCore.epub(book([evil])); } catch (e) { out.onlyEvil = e.message; }
       try { ReaderCore.epub(book([good], '<!DOCTYPE package [<!ENTITY a "x">]>')); } catch (e) { out.package = e.message; }
       return out;
     });
     assert.deepEqual(epub.good, ['Harbour', 'Legacy'], 'ordinary EPUB 3 and EPUB 2 DOCTYPE chapters open');
     assert.deepEqual(epub.mixed, ['Harbour'], 'declaring chapter skipped, book kept');
-    assert.match(epub.onlyEvil, /No readable chapters/);
+    assert.equal(epub.skipped, 1, 'and the skip is counted for the reader to say, not silent');
+    assert.match(epub.onlyEvil, /No readable chapters.*unsupported XML declarations/);
     assert.match(epub.package, /unsupported XML declarations/);
 
     // Nesting budgets, built node by node so no parser cap hides them.
@@ -146,7 +198,8 @@ async function main() {
 
     assert.equal(await page.evaluate(() => window.pwned), undefined, 'no payload ran');
     console.log('upload-import security browser: Word/comic zip bombs refused at the shipped caps ' +
-      '(mammoth never loaded), SVG page/cover refused, real comic and cover kept, FB2 and EPUB ' +
+      '(mammoth never loaded), a lying 64 MB Word header converted from the honest re-zip alone, ' +
+      'SVG page/cover refused, real comic and cover kept, FB2 and EPUB ' +
       'ENTITY refused with ordinary DOCTYPE chapters opening, nesting budgets, tab-in-scheme link out');
   } finally {
     await context.close().catch(() => {});

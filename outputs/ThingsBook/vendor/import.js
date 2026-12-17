@@ -5,12 +5,15 @@ window.ThingsImport = (() => {
   function member(data, name, limit) {
     let count = 0, total = 0;
     const files = ThingsArchiveLib.unzipSync(new Uint8Array(data), {filter: entry => {
-      if (++count > 6000 || entry.originalSize > 40 * 1024 * 1024 || (total += entry.originalSize) > 180 * 1024 * 1024)
+      // max(declared, stored): a stored entry is copied at `size` bytes
+      // whatever its header claims (see the guard in vendor/epub-writer.js).
+      const size = Math.max(entry.originalSize, entry.size);
+      if (++count > 6000 || !Number.isSafeInteger(size) || entry.originalSize < 0 || entry.size < 0 || size > 40 * 1024 * 1024 || (total += size) > 180 * 1024 * 1024)
         throw new Error('This EPUB is too large when unpacked.');
       if (entry.name.includes('\\') || entry.name.startsWith('/') || entry.name.split('/').includes('..'))
         throw new Error('This EPUB contains invalid file paths.');
       if (entry.name !== name) return false;
-      if (entry.originalSize > limit) throw new Error('The embedded metadata or cover is too large.');
+      if (size > limit) throw new Error('The embedded metadata or cover is too large.');
       return true;
     }});
     const bytes = files[name];

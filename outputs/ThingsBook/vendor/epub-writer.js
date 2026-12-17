@@ -20,6 +20,14 @@ const ThingsEpubWriter = (() => {
   // still opens. A separate compression-ratio cap would add nothing: the
   // unpacked-total cap already bounds a high-ratio bomb, without refusing
   // ordinary text, which legitimately compresses tenfold or more.
+  // The size judged is max(originalSize, size), never the declared
+  // unpacked size alone: fflate inflates a deflated entry into a buffer
+  // of originalSize, but a STORED entry is copied at `size` bytes
+  // whatever its header claims, and many central-directory entries may
+  // point at the same stored bytes — one small file, gigabytes of
+  // copies, every header swearing it unpacks to ten bytes. Counting
+  // the larger number in the filter refuses that before any copy; the
+  // after-check below only ever sees memory already spent.
   // keep(file) decides what is decompressed; listing (keep:() => false)
   // decompresses nothing. Returns {files, entries:[{name, size}]}.
   function unpack(zip, data, {label = 'This file', maxEntries = 6000, maxEntry = 40 * 1024 * 1024,
@@ -27,8 +35,9 @@ const ThingsEpubWriter = (() => {
     const entries = [], names = new Set(); let total = 0;
     const tooLarge = () => new Error(`${label} is too large when unpacked.`);
     const files = zip.unzipSync(data instanceof Uint8Array ? data : new Uint8Array(data), {filter:file => {
-      const size = file.originalSize;
-      if (entries.length >= maxEntries || !Number.isSafeInteger(size) || size < 0 || size > maxEntry || (total += size) > maxTotal) throw tooLarge();
+      const size = Math.max(file.originalSize, file.size);
+      if (entries.length >= maxEntries || !Number.isSafeInteger(file.originalSize) || !Number.isSafeInteger(file.size) ||
+          file.originalSize < 0 || file.size < 0 || size > maxEntry || (total += size) > maxTotal) throw tooLarge();
       if (file.name.length > 4096 || ['__proto__', 'constructor', 'prototype'].includes(file.name) ||
           (paths && (file.name.includes('\\') || file.name.startsWith('/') || file.name.split('/').includes('..'))))
         throw new Error(`${label} contains invalid file paths.`);
@@ -222,6 +231,12 @@ ${cover ? `<meta name="cover" content="${cover.id}"/>` : ''}<meta property="dcte
 <spine>${spine.map(id => `<itemref idref="${id}"/>`).join('')}</spine></package>`;
     entries['META-INF/container.xml'] = encoder.encode('<?xml version="1.0"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles></container>');
     entries['OEBPS/content.opf'] = encoder.encode(opf);
+    // The three files add() never saw count too: near the cap the package
+    // alone (one line per item) is hundreds of kilobytes the reader
+    // would add up and refuse, after the book was stored as good.
+    unpacked += entries.mimetype[0].length + entries['META-INF/container.xml'].length + entries['OEBPS/content.opf'].length;
+    if (entries['OEBPS/content.opf'].length > 40 * 1024 * 1024 || unpacked > 180 * 1024 * 1024)
+      throw new Error('This book is too large when unpacked for this reader.');
     return zip.zipSync(entries, {level:6});
   }
 

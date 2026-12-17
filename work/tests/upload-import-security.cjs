@@ -62,7 +62,7 @@ const enc = text => new TextEncoder().encode(text);
     for (const entry of entries) if (filter(entry)) files[entry.name] = bytes[entry.name] || new Uint8Array(entry.originalSize);
     return files;
   }});
-  const entry = (name, originalSize = 10) => ({name, originalSize});
+  const entry = (name, originalSize = 10, size = originalSize) => ({name, originalSize, size});
   assert.throws(() => unpack(fake([entry('a.jpg'), entry('a.jpg')]), new Uint8Array()), /duplicate/);
   assert.throws(() => unpack(fake([entry('__proto__')]), new Uint8Array()), /invalid file paths/);
   assert.equal({}.polluted, undefined);
@@ -77,6 +77,62 @@ const enc = text => new TextEncoder().encode(text);
   assert.throws(() => unpack(fake([entry('a.jpg', 1.5)]), new Uint8Array()), /too large/);
 }
 
+// --- Overlapping stored entries: the header is not the size ---
+// Hand-built, because no zip writer makes this: one stored blob, and
+// every central-directory entry pointing at it, each declaring it
+// unpacks to ten bytes. fflate copies a stored entry at its stored
+// `size`, so judging originalSize alone waves the whole thing through
+// and the copies are the bomb. Listing (keep:() => false) is asserted
+// on purpose: nothing is extracted, so a refusal there can only be
+// the filter counting max(originalSize, size) before any copy — the
+// after-check on extracted bytes sees an empty archive.
+function overlapping(names, {blob = 100000, size = blob, originalSize = 10} = {}) {
+  const chunks = [], push = bytes => chunks.push(bytes);
+  const head = (length, fill) => { const b = new Uint8Array(length), v = new DataView(b.buffer); fill(v, b); return b; };
+  push(head(31, (v, b) => { v.setUint32(0, 0x04034b50, true); v.setUint16(4, 20, true);
+    v.setUint32(18, size, true); v.setUint32(22, originalSize, true); v.setUint16(26, 1, true); b[30] = 120; }));
+  push(new Uint8Array(blob).fill(7));
+  const centralAt = chunks.reduce((n, c) => n + c.length, 0);
+  for (const name of names) {
+    const named = enc(name);
+    push(head(46 + named.length, (v, b) => { v.setUint32(0, 0x02014b50, true); v.setUint16(6, 20, true);
+      v.setUint32(20, size, true); v.setUint32(24, originalSize, true); v.setUint16(28, named.length, true);
+      b.set(named, 46); })); // method 0 (stored), local header at offset 0
+  }
+  const central = chunks.reduce((n, c) => n + c.length, 0) - centralAt;
+  push(head(22, v => { v.setUint32(0, 0x06054b50, true); v.setUint16(8, names.length, true);
+    v.setUint16(10, names.length, true); v.setUint32(12, central, true); v.setUint32(16, centralAt, true); }));
+  const out = new Uint8Array(chunks.reduce((n, c) => n + c.length, 0));
+  let at = 0; for (const c of chunks) { out.set(c, at); at += c.length; }
+  return out;
+}
+{
+  const five = overlapping(['p1.jpg', 'p2.jpg', 'p3.jpg', 'p4.jpg', 'p5.jpg']);
+  assert.ok(five.length < 101000, 'fixture is one blob, not five');
+  assert.equal(Object.values(zip.unzipSync(five)).reduce((n, b) => n + b.length, 0), 500000,
+    'the shipped fflate really does copy the blob five times at its stored size');
+  assert.throws(() => unpack(zip, five, {maxEntry:200000, maxTotal:300000, keep:() => false}),
+    /too large when unpacked/, 'overlapping total refused in the filter, before any copy');
+  assert.throws(() => unpack(zip, five, {maxEntry:200000, maxTotal:300000}), /too large when unpacked/);
+  assert.throws(() => unpack(zip, overlapping(['p1.jpg']), {maxEntry:50000, keep:() => false}),
+    /too large when unpacked/, 'one stored entry over the entry cap, header swearing ten bytes');
+  // Within the caps the shape itself is not banned: bytes are bytes.
+  assert.equal(unpack(zip, five, {maxEntry:200000, maxTotal:500000}).entries.length, 5);
+
+  // The reader's own archive door, at its shipped 40/180 MB numbers.
+  // The blob is tiny and the stored sizes lie upward: the filter must
+  // refuse on the numbers alone, before fflate copies anything.
+  const context = {window:{}, TextDecoder, Uint8Array, ThingsArchiveLib:zip}; vm.createContext(context);
+  vm.runInContext(read('reader.js').split('const ThingsReader')[0] + '\nglobalThis.ReaderCore = ReaderCore;', context);
+  const {archive} = context.ReaderCore;
+  assert.throws(() => archive(overlapping(['a.xhtml', 'b.xhtml', 'c.xhtml', 'd.xhtml', 'e.xhtml'],
+    {blob:1000, size:39 * 1024 * 1024})), /EPUB is too large when unpacked/, 'reader: overlapping total');
+  assert.throws(() => archive(overlapping(['a.xhtml'], {blob:1000, size:41 * 1024 * 1024})),
+    /EPUB is too large when unpacked/, 'reader: one stored entry over 40 MB');
+  assert.equal(archive(overlapping(['a.xhtml'], {blob:1000, size:1000, originalSize:1000}))['a.xhtml'].length,
+    1000, 'reader: an honest stored entry still opens');
+}
+
 // --- Converted books never exceed what the reader will unpack ---
 {
   const part = {path:'part0.xhtml', title:'One', xhtml:'<html><body><p>Hi.</p></body></html>'};
@@ -89,6 +145,23 @@ const enc = text => new TextEncoder().encode(text);
     resources:Array.from({length:5}, (_, i) => ({path:`res/${i}.jpg`, type:'image/jpeg', data:big}))}, fakeZip), /too large when unpacked/, 'converted total over 180 MB');
   assert.throws(() => build({title:'Many',
     parts:Array.from({length:5998}, (_, i) => ({path:`p${i}.xhtml`, title:'P', xhtml:'<p>x</p>'}))}, fakeZip), /too large when unpacked/, 'converted entry count');
+  // Mimetype, container and package are unpacked by the reader too, so
+  // a book whose items alone sit under 180 MB can still be one the
+  // reader refuses. Calibrated from a small build of the same book
+  // (same names, so the same package), then judged to the byte.
+  const names = Array.from({length:5}, (_, i) => `res/${i}.jpg`);
+  const book = sizes => ({title:'Edge', parts:[part],
+    resources:names.map((path, i) => ({path, type:'image/jpeg', data:sizes[i]}))});
+  const probe = build(book(names.map(() => new Uint8Array(1))), fakeZip);
+  const overhead = probe.mimetype[0].length + probe['META-INF/container.xml'].length + probe['OEBPS/content.opf'].length;
+  const fixed = probe['OEBPS/part0.xhtml'].length + probe['OEBPS/nav.xhtml'].length;
+  const full = new Uint8Array(40 * 1024 * 1024);
+  const rest = 180 * 1024 * 1024 - overhead - fixed - 4 * full.length;
+  assert.ok(rest > 0 && rest < full.length, 'calibration leaves one ordinary last entry');
+  assert.ok(build(book([full, full, full, full, new Uint8Array(rest)]), fakeZip),
+    'exactly 180 MB with the package counted still builds');
+  assert.throws(() => build(book([full, full, full, full, new Uint8Array(rest + 1)]), fakeZip),
+    /too large when unpacked/, 'one byte more: items under the cap, book over it');
 }
 
 // --- The reader's XML-declaration rule ---
@@ -145,6 +218,14 @@ async function shared() {
   assert.doesNotMatch(cbz, /unzipSync/, 'comics never unpack unchecked again');
   assert.ok(docx.indexOf('ThingsEpubWriter.unpack') < docx.indexOf('await load()'),
     'the Word archive is judged before mammoth is even loaded');
+  assert.doesNotMatch(docx, /unzipSync|keep:\(\) => false/,
+    'Word is unpacked through the guard, never listed-and-trusted or opened raw');
+  assert.match(docx, /zip\.zipSync\(files, \{level:0\}\)/, 'mammoth gets a re-zipped honest archive');
+  assert.match(docx, /arrayBuffer:honest\.buffer\.slice/, 'and only that archive');
+  for (const [name, source] of [['reader', read('reader.js')], ['import', read('vendor/import.js')],
+                                ['odt', read('vendor/odt.js')], ['guard', read('vendor/epub-writer.js')]])
+    assert.match(source, /Math\.max\((?:entry|file)\.originalSize, (?:entry|file)\.size\)/,
+      `${name} judges the larger of declared and stored size`);
   assert.match(fb2, /keep:\(\) => false/); assert.match(fb2, /ReaderCore\.unsafeXml\(decoded\)/);
   assert.match(read('vendor/import.js'), /names\.length>=10000/, 'format listing is entry-capped');
   assert.match(read('vendor/webdoc.js'), /depth > 1000/); assert.match(read('vendor/webdoc.js'), /ThingsEpubWriter\.safeUrl\(value, 'link'\)/);
@@ -159,6 +240,6 @@ async function shared() {
 }
 
 Promise.all([backup(), shared()]).then(() => console.log(
-  'upload-import security: zip bombs (ratio/total/entry/count/listing/lying header), duplicates and ' +
-  'prototype keys refused, converted-book cap, ENTITY/internal-subset rule with real EPUB DOCTYPEs kept, ' +
+  'upload-import security: zip bombs (ratio/total/entry/count/listing/lying header/overlapping stored, guard and reader), duplicates and ' +
+  'prototype keys refused, converted-book cap with the package counted to the byte, ENTITY/internal-subset rule with real EPUB DOCTYPEs kept, ' +
   'legacy-backup and shared-stream caps, wiring checked')).catch(e => { console.error(e); process.exit(1); });

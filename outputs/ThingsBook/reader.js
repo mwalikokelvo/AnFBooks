@@ -78,7 +78,12 @@ const ReaderCore = {
   archive(data) {
     let total = 0, count = 0;
     const files = ThingsArchiveLib.unzipSync(new Uint8Array(data),{filter:entry => {
-      if (++count > 6000 || entry.originalSize > 40 * 1024 * 1024 || (total += entry.originalSize) > 180 * 1024 * 1024) throw new Error('This EPUB is too large when unpacked.');
+      // max(declared unpacked, stored/compressed): fflate copies a stored
+      // entry at `size` bytes whatever the header claims, and overlapping
+      // entries can each claim ten bytes over the same large blob (the
+      // shared guard in vendor/epub-writer.js explains it in full).
+      const size = Math.max(entry.originalSize, entry.size);
+      if (++count > 6000 || !Number.isSafeInteger(size) || entry.originalSize < 0 || entry.size < 0 || size > 40 * 1024 * 1024 || (total += size) > 180 * 1024 * 1024) throw new Error('This EPUB is too large when unpacked.');
       if (entry.name.includes('\\') || entry.name.split('/').includes('..') || entry.name.startsWith('/')) throw new Error('This EPUB contains invalid file paths.');
       return !entry.name.endsWith('/');
     }});
@@ -110,11 +115,11 @@ const ReaderCore = {
     } catch {}
     // fragment: the spine position KOReader numbers this chapter by (its DocFragment[n] counts every spine item
     // in the manifest, non-linear and unreadable ones included).
-    const chapters = []; let spine = 0;
+    const chapters = []; let spine = 0, skipped = 0;
     for (const n of packageDoc.getElementsByTagName('*')) if (n.localName === 'itemref') {
       const item = manifest.get(n.getAttribute('idref')); if (!item) continue; spine++; if (n.getAttribute('linear') === 'no') continue;
       const path = ReaderCore.cleanPath(opfPath,item.getAttribute('href') || ''); if (!path || !files[path]) continue;
-      const source=decode(path);if(ReaderCore.unsafeXml(source))continue;let html=parser.parseFromString(source,'application/xhtml+xml');
+      const source=decode(path);if(ReaderCore.unsafeXml(source)){skipped++;continue;}let html=parser.parseFromString(source,'application/xhtml+xml');
       const bodyOf=doc=>[...doc.getElementsByTagName('*')].find(node=>node.localName.toLowerCase()==='body');
       if(html.getElementsByTagName('parsererror').length||!bodyOf(html))html=parser.parseFromString(source.replace(/<title(\s[^>]*)?\s*\/>/gi,'<title$1></title>'),'text/html');
       const body=bodyOf(html);if(!body)continue;
@@ -123,8 +128,8 @@ const ReaderCore = {
       const title=tocTitles.get(path)||heading?.textContent.replace(/\s+/g,' ').trim()||headTitle?.textContent.trim()||`Chapter ${chapters.length+1}`;
       chapters.push({path,title:title.slice(0,160),html,body,fragment:spine});
     }
-    if (!chapters.length) throw new Error('No readable chapters were found. This EPUB may be protected or damaged.');
-    return {files,chapters};
+    if (!chapters.length) throw new Error(skipped ? 'No readable chapters were found: this EPUB uses unsupported XML declarations.' : 'No readable chapters were found. This EPUB may be protected or damaged.');
+    return {files,chapters,skipped};
   },
   safeChapter(chapter, files, urls) {
     const host = document.createElement('article'); host.className = 'reading-article';
@@ -1239,7 +1244,7 @@ function addHighlight(){
       // an empty book.
       let text=decoded,smartSummary='';
       if(typeof ThingsReadAloudSmartImport!=='undefined'&&typeof ThingsReadAloudCleaner!=='undefined'){try{const smart=ThingsReadAloudSmartImport.smartImport(decoded,ThingsReadAloudCleaner);if(smart.text.trim()){text=smart.text;smartSummary=smart.summary;}}catch{}}
-      const paragraphs=ReaderCore.paragraphs(text);current.textChapters=[];for(let i=0;i<paragraphs.length;i+=40)current.textChapters.push(paragraphs.slice(i,i+40));if(!current.textChapters.length)current.textChapters=[['This file contains no text.']];current.count=current.textChapters.length;if(smartSummary)current.progress.smartImport=smartSummary;}for(let i=0;i<current.count;i++){const option=document.createElement('option');option.value=i;option.textContent=current.epub?current.epub.chapters[i].title:current.pdf?`Page ${i+1}`:`Part ${i+1}`;q('reader-location').append(option);}await showLocation(current.location,true);if(!book.progress?.updated&&current.progress.smartImport)say(current.progress.smartImport);
+      const paragraphs=ReaderCore.paragraphs(text);current.textChapters=[];for(let i=0;i<paragraphs.length;i+=40)current.textChapters.push(paragraphs.slice(i,i+40));if(!current.textChapters.length)current.textChapters=[['This file contains no text.']];current.count=current.textChapters.length;if(smartSummary)current.progress.smartImport=smartSummary;}for(let i=0;i<current.count;i++){const option=document.createElement('option');option.value=i;option.textContent=current.epub?current.epub.chapters[i].title:current.pdf?`Page ${i+1}`:`Part ${i+1}`;q('reader-location').append(option);}await showLocation(current.location,true);if(!book.progress?.updated&&current.progress.smartImport)say(current.progress.smartImport);if(current.epub?.skipped)say(`${current.epub.skipped} chapter${current.epub.skipped===1?' was':'s were'} skipped: unsupported XML declarations.`);
     // Restore the per-book narration state: the download status from the last
     // run, and the pronunciation dictionary into its editor. The download
     // row only exists on desktop, where the free voice lives.

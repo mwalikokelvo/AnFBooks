@@ -23,9 +23,11 @@ const ThingsDocx = (() => {
   }
 
   // Title, authors and language from docProps/core.xml, when present.
-  function properties(data, zip) {
+  // Reads the files the guard already unpacked — the original archive
+  // is never opened a second time, by anyone.
+  function properties(files) {
     try {
-      const files = zip.unzipSync(new Uint8Array(data), {filter:file => file.name === 'docProps/core.xml' && file.originalSize < 1024 * 1024});
+      if (!files['docProps/core.xml'] || files['docProps/core.xml'].length >= 1024 * 1024) return {};
       const text = new TextDecoder().decode(files['docProps/core.xml']);
       if (/<!\s*(?:DOCTYPE|ENTITY)/i.test(text)) return {};
       const doc = new DOMParser().parseFromString(text, 'application/xml'), value = name => [...doc.getElementsByTagName('*')].filter(n => n.localName === name).map(n => n.textContent.trim()).filter(Boolean);
@@ -34,12 +36,29 @@ const ThingsDocx = (() => {
   }
 
   async function toEPUB(data, {zip = globalThis.ThingsArchiveLib, name = ''} = {}) {
-    // Mammoth unzips internally with no caps of its own, so the archive is
-    // listed through the shared zip guard first (nothing decompressed
-    // here; OpenDocument's numbers, as a Word file is the same kind of
-    // document). A zip bomb is refused before mammoth ever sees it.
-    ThingsEpubWriter.unpack(zip, data, {label:'This Word document', maxEntries:10000,
-      maxEntry:60 * 1024 * 1024, maxTotal:300 * 1024 * 1024, paths:true, keep:() => false});
+    // Mammoth unzips internally (JSZip) with no caps of its own, and
+    // JSZip inflates a deflate stream to whatever it really holds — a
+    // header declaring a thousand bytes over a stream of gigabytes is
+    // believed by a listing and paid for by the phone. So listing is
+    // not enough: the archive is UNPACKED through the shared guard
+    // (fflate inflates into a buffer of the declared size and copies a
+    // stored entry at its stored size, both capped in the filter), then
+    // re-zipped from those bytes, and mammoth only ever sees that
+    // honest archive, whose headers are true by construction.
+    // OpenDocument's numbers, as a Word file is the same kind of
+    // document. Stored, not recompressed: the copy lives for one
+    // conversion and compression would only buy CPU. What this does
+    // not bound is inflate TIME on a lying stream (memory is capped;
+    // a hostile stream still takes as long as it takes to walk).
+    let files;
+    try { ({files} = ThingsEpubWriter.unpack(zip, data, {label:'This Word document', maxEntries:10000,
+      maxEntry:60 * 1024 * 1024, maxTotal:300 * 1024 * 1024, paths:true})); }
+    catch (e) { // The guard's own refusals stand; a corrupt archive or a
+      // compression method Word never writes gets the plain message
+      // mammoth's failure used to give, not fflate's wording.
+      if (/^This Word document (?:is too large|contains)/.test(e.message)) throw e;
+      throw new Error('This Word document could not be read. It may be damaged; try saving it again as .docx.'); }
+    const honest = zip.zipSync(files, {level:0});
     const mammoth = await load();
     const resources = [{path:'styles/docx.css', type:'text/css', data:STYLE}];
     const convertImage = mammoth.images.imgElement(async image => {
@@ -50,14 +69,14 @@ const ThingsDocx = (() => {
       return {src:path, ...(image.altText ? {alt:image.altText} : {})};
     });
     let result;
-    try { result = await mammoth.convertToHtml({arrayBuffer:data}, {convertImage}); }
+    try { result = await mammoth.convertToHtml({arrayBuffer:honest.buffer.slice(honest.byteOffset, honest.byteOffset + honest.byteLength)}, {convertImage}); }
     catch { throw new Error('This Word document could not be read. It may be damaged; try saving it again as .docx.'); }
 
     // Chapters start at each top-level heading; the table of contents uses h1 and h2.
     const body = new DOMParser().parseFromString(`<!doctype html><body>${result.value}</body>`, 'text/html').body;
     for (const img of body.querySelectorAll('img[src=""]')) img.replaceWith(Object.assign(body.ownerDocument.createElement('span'), {textContent:`[${img.getAttribute('alt')}]`}));
     for (const a of body.querySelectorAll('a[href]')) if (!/^(?:https?:|mailto:|#)/i.test(a.getAttribute('href'))) a.removeAttribute('href');
-    const meta = properties(data, zip);
+    const meta = properties(files);
     const fallback = meta.title || String(name).replace(/\.[^.]+$/, '') || 'Untitled';
     const {parts, toc} = ThingsEpubWriter.chapters(body, {fallback, stylesheets:['styles/docx.css']});
     if (!parts.length) throw new Error('This Word document has no readable text.');
