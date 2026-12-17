@@ -300,6 +300,34 @@ function whatWasIReading() {
 }
 window.whatWasIReading = whatWasIReading;
 
+// "What page am I on?" for the open or last book. Local only.
+function whatPageAmIOn() {
+  const book = lastBookInProgress();
+  if (!book || !book.pages) return 'No open book or page information available.';
+  const percent = book.progress?.percent || 0;
+  const page = Math.max(1, Math.round((percent / 100) * book.pages));
+  return `You are on page ${page}.`;
+}
+window.whatPageAmIOn = whatPageAmIOn;
+
+// "What book is this?" names the current book.
+function whatBookIsThis() {
+  const book = lastBookInProgress();
+  if (!book) return 'No book is open.';
+  const by = book.author && book.author !== 'Unknown author' ? ` by ${book.author}` : '';
+  return `This is ${book.title}${by}.`;
+}
+window.whatBookIsThis = whatBookIsThis;
+
+// "How far am I in this book?" percent through.
+function howFarAmIInThisBook() {
+  const book = lastBookInProgress();
+  if (!book) return 'No open book.';
+  const percent = Math.round(book.progress?.percent || 0);
+  return `You are ${percent} percent through this book.`;
+}
+window.howFarAmIInThisBook = howFarAmIInThisBook;
+
 // "What was this book about?" for the last in-progress book. The library
 // holds no description of a book, so this says so and reports only what it
 // actually knows: title, author, year, tags, progress, and the reader's
