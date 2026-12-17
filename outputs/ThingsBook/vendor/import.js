@@ -39,7 +39,7 @@ window.ThingsImport = (() => {
       // OpenDocument text (.odt): converted to EPUB on import.
       if(typeof ThingsOdt!=='undefined'&&ThingsOdt.isOdt(bytes))return 'ODT';
       // Zipped FictionBook (.fb2.zip, .fbz): exactly one .fb2 inside. Names are listed without extracting.
-      try{const names=[];ThingsArchiveLib.unzipSync(bytes,{filter:file=>{names.push(file.name);return false;}});if(names.filter(n=>/\.fb2$/i.test(n)).length===1)return 'FB2';
+      try{const names=[];ThingsArchiveLib.unzipSync(bytes,{filter:file=>{if(names.length>=10000||file.name.length>4096)throw new Error('Too many files in this archive.');names.push(file.name);return false;}});if(names.filter(n=>/\.fb2$/i.test(n)).length===1)return 'FB2';
       // Comic book archive (.cbz): only page images, plus an optional ComicInfo.xml.
       if(typeof ThingsComic!=='undefined'&&ThingsComic.pages(names))return 'CBZ';}catch{}
       throw new Error('This file does not appear to be an EPUB archive.');

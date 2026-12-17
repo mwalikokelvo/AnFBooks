@@ -18,6 +18,13 @@ const ReaderCore = {
     }
     if (rest) chunks.push(rest); return chunks;
   },
+  // XML declarations no book needs: an ENTITY, or a DOCTYPE with an
+  // internal subset (where entities live — the expansion/"billion laughs"
+  // surface). A bare DOCTYPE stays allowed on purpose: ordinary EPUB 2
+  // and 3 chapters carry one, DOMParser fetches no external DTD, and
+  // refusing it would break real books for no safety. Import metadata
+  // (container/package) is stricter still, in vendor/import.js.
+  unsafeXml(text) { return /<!\s*ENTITY\b|<!\s*DOCTYPE[^>\[]*\[/i.test(text); },
   cleanPath(base, relative) {
     let plain;try{plain=decodeURIComponent(relative.split('#')[0].split('?')[0]);}catch{return null;}
     if (/^(?:[a-z]+:|\/|\\)/i.test(plain) || plain.includes('\\')) return null;
@@ -79,10 +86,11 @@ const ReaderCore = {
   },
   epub(data) {
     const files = ReaderCore.archive(data), decode = path => { if (!files[path]) throw new Error('A required EPUB file is missing.');const bytes=files[path];const encoding=bytes[0]===255&&bytes[1]===254?'utf-16le':bytes[0]===254&&bytes[1]===255?'utf-16be':'utf-8';return new TextDecoder(encoding).decode(bytes); };
-    const parser = new DOMParser(), container = parser.parseFromString(decode('META-INF/container.xml'),'application/xml');
+    const safeXml = path => { const text = decode(path); if (ReaderCore.unsafeXml(text)) throw new Error('This EPUB uses unsupported XML declarations.'); return text; };
+    const parser = new DOMParser(), container = parser.parseFromString(safeXml('META-INF/container.xml'),'application/xml');
     const root = [...container.getElementsByTagName('*')].find(n => n.localName === 'rootfile');
     const opfPath = root?.getAttribute('full-path'); if (!opfPath || opfPath.split('/').includes('..')) throw new Error('The EPUB package is invalid.');
-    const packageDoc = parser.parseFromString(decode(opfPath),'application/xml');
+    const packageDoc = parser.parseFromString(safeXml(opfPath),'application/xml');
     const manifest = new Map(); for (const n of packageDoc.getElementsByTagName('*')) if (n.localName === 'item') manifest.set(n.getAttribute('id'),n);
     // Chapter names come from the book's table of contents (EPUB 3 nav, else the EPUB 2 NCX) when it
     // names that file; reading order is always the spine's, as the EPUB standard requires.
@@ -90,12 +98,12 @@ const ReaderCore = {
     try {
       const navItem = [...manifest.values()].find(n => (n.getAttribute('properties') || '').split(/\s+/).includes('nav')), navPath = navItem && ReaderCore.cleanPath(opfPath,navItem.getAttribute('href') || '');
       if (navPath && files[navPath]) {
-        const doc = parser.parseFromString(decode(navPath),'application/xhtml+xml'), navs = all(doc).filter(n => n.localName === 'nav');
+        const doc = parser.parseFromString(safeXml(navPath),'application/xhtml+xml'), navs = all(doc).filter(n => n.localName === 'nav');
         const toc = navs.find(n => /\btoc\b/.test(n.getAttribute('epub:type') || n.getAttributeNS?.('http://www.idpf.org/2007/ops','type') || '')) || navs[0];
         for (const a of toc ? all(toc).filter(n => n.localName === 'a') : []) { const target = ReaderCore.cleanPath(navPath,a.getAttribute('href') || ''), label = a.textContent.replace(/\s+/g,' ').trim(); if (target && label && !tocTitles.has(target)) tocTitles.set(target,label); }
       }
       const spine = all(packageDoc).find(n => n.localName === 'spine'), ncxItem = manifest.get(spine?.getAttribute('toc')) || [...manifest.values()].find(n => n.getAttribute('media-type') === 'application/x-dtbncx+xml'), ncxPath = !tocTitles.size && ncxItem && ReaderCore.cleanPath(opfPath,ncxItem.getAttribute('href') || '');
-      if (ncxPath && files[ncxPath]) for (const point of all(parser.parseFromString(decode(ncxPath),'application/xml')).filter(n => n.localName === 'navPoint')) {
+      if (ncxPath && files[ncxPath]) for (const point of all(parser.parseFromString(safeXml(ncxPath),'application/xml')).filter(n => n.localName === 'navPoint')) {
         const label = all(point).find(n => n.localName === 'text')?.textContent.replace(/\s+/g,' ').trim(), content = all(point).find(n => n.localName === 'content'), target = content && ReaderCore.cleanPath(ncxPath,content.getAttribute('src') || '');
         if (target && label && !tocTitles.has(target)) tocTitles.set(target,label);
       }
@@ -106,7 +114,7 @@ const ReaderCore = {
     for (const n of packageDoc.getElementsByTagName('*')) if (n.localName === 'itemref') {
       const item = manifest.get(n.getAttribute('idref')); if (!item) continue; spine++; if (n.getAttribute('linear') === 'no') continue;
       const path = ReaderCore.cleanPath(opfPath,item.getAttribute('href') || ''); if (!path || !files[path]) continue;
-      const source=decode(path);let html=parser.parseFromString(source,'application/xhtml+xml');
+      const source=decode(path);if(ReaderCore.unsafeXml(source))continue;let html=parser.parseFromString(source,'application/xhtml+xml');
       const bodyOf=doc=>[...doc.getElementsByTagName('*')].find(node=>node.localName.toLowerCase()==='body');
       if(html.getElementsByTagName('parsererror').length||!bodyOf(html))html=parser.parseFromString(source.replace(/<title(\s[^>]*)?\s*\/>/gi,'<title$1></title>'),'text/html');
       const body=bodyOf(html);if(!body)continue;
@@ -122,7 +130,12 @@ const ReaderCore = {
     const host = document.createElement('article'); host.className = 'reading-article';
     const allowed = new Set(['P','DIV','SECTION','ARTICLE','H1','H2','H3','H4','H5','H6','SPAN','EM','STRONG','B','I','U','BR','HR','UL','OL','LI','BLOCKQUOTE','PRE','CODE','TABLE','THEAD','TBODY','TR','TD','TH','SUP','SUB','FIGURE','FIGCAPTION','A']);
     const denied = new Set(['SCRIPT','STYLE','IFRAME','OBJECT','EMBED','FORM','INPUT','BUTTON','TEXTAREA','SELECT','LINK','META','SVG','MATH','AUDIO','VIDEO']);
-    function copy(node, parent) {
+    // Depth/node budget: a chapter nested thousands of elements deep is
+    // refused plainly instead of overflowing the stack. Real chapters
+    // sit far below both numbers.
+    let nodes = 0;
+    function copy(node, parent, depth = 0) {
+      if (depth > 1000 || ++nodes > 500000) throw new Error('This chapter is nested too deeply or has too many pieces to read safely.');
       if (node.nodeType === Node.TEXT_NODE) { parent.append(document.createTextNode(node.textContent)); return; }
       const tag=(node.localName||node.tagName||'').toUpperCase();
       if (node.nodeType !== Node.ELEMENT_NODE || denied.has(tag)) return;
@@ -136,7 +149,7 @@ const ReaderCore = {
       const id=node.getAttribute('id');if(id)next.id='epub-'+id;
       if (tag === 'A') { const href=node.getAttribute('href')||'';if(href.includes('#')&&!/^(?:[a-z]+:|\/\/)/i.test(href)){next.href=href.startsWith('#')?'#epub-'+href.slice(1):'#';next.onpointerenter=()=>window.ThingsResearch?.peek(href,chapter.path);next.onclick=e=>{e.preventDefault();if(window.ThingsResearch?.peek(href,chapter.path))return;if(href.startsWith('#'))host.querySelector(`[id="${CSS.escape('epub-'+href.slice(1))}"]`)?.scrollIntoView({block:'start'});};} }
 
-      for (const child of node.childNodes) copy(child,next); parent.append(next);
+      for (const child of node.childNodes) copy(child,next,depth + 1); parent.append(next);
     }
     for (const child of chapter.body.childNodes) copy(child,host);
     return host;

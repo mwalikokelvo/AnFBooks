@@ -34,6 +34,12 @@ const ThingsDocx = (() => {
   }
 
   async function toEPUB(data, {zip = globalThis.ThingsArchiveLib, name = ''} = {}) {
+    // Mammoth unzips internally with no caps of its own, so the archive is
+    // listed through the shared zip guard first (nothing decompressed
+    // here; OpenDocument's numbers, as a Word file is the same kind of
+    // document). A zip bomb is refused before mammoth ever sees it.
+    ThingsEpubWriter.unpack(zip, data, {label:'This Word document', maxEntries:10000,
+      maxEntry:60 * 1024 * 1024, maxTotal:300 * 1024 * 1024, paths:true, keep:() => false});
     const mammoth = await load();
     const resources = [{path:'styles/docx.css', type:'text/css', data:STYLE}];
     const convertImage = mammoth.images.imgElement(async image => {

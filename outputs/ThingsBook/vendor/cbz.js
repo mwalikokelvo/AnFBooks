@@ -8,6 +8,13 @@ const ThingsComic = (() => {
   const extension = name => name.split('.').pop().toLowerCase();
   const isPage = name => !name.endsWith('/') && !/(^|\/)(__MACOSX|\.)/.test(name) && IMAGES[extension(name)];
   const order = new Intl.Collator(undefined, {numeric:true, sensitivity:'base'});
+  // A page must really be a raster image, whatever its name claims (a
+  // script-bearing SVG renamed .jpg is refused); a PNG named .jpg, common
+  // in comics, still opens because any known raster magic is accepted.
+  const ascii = (bytes, at, text) => [...text].every((c, i) => bytes[at + i] === c.charCodeAt(0));
+  const isImage = b => (b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) ||
+    (b[0] === 0x89 && ascii(b, 1, 'PNG')) || ascii(b, 0, 'GIF8') ||
+    (ascii(b, 0, 'RIFF') && ascii(b, 8, 'WEBP')) || (ascii(b, 4, 'ftyp') && (ascii(b, 8, 'avif') || ascii(b, 8, 'avis')));
 
   // The archive's page images, or null when it is not a comic (anything else besides ComicInfo.xml).
   function pages(names) {
@@ -29,9 +36,12 @@ const ThingsComic = (() => {
   }
 
   function toEPUB(data, {zip = globalThis.ThingsArchiveLib, name = ''} = {}) {
-    const files = zip.unzipSync(new Uint8Array(data));
+    // Same unpacked caps as the reader (6,000 / 40 MB / 180 MB): before
+    // this, a 100 MB comic of zeroes decompressed to gigabytes unchecked.
+    const {files} = ThingsEpubWriter.unpack(zip, data, {label:'This comic'});
     const list = pages(Object.keys(files));
     if (!list) throw Object.assign(new Error('This archive is not a comic book: it should contain only page images.'), {code:'cbz'});
+    if (list.some(page => !isImage(files[page]))) throw Object.assign(new Error('A page in this comic is not a readable image.'), {code:'cbz'});
     const infoName = Object.keys(files).find(n => /(^|\/)ComicInfo\.xml$/i.test(n));
     const meta = infoName ? info(files[infoName]) : {};
     const title = meta.title || String(name).replace(/\.[^.]+$/, '') || 'Untitled comic';
