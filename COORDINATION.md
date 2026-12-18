@@ -895,3 +895,26 @@ deleting deployments, storage, or data; messages to other people.
   - Research: Existing progress data; no percent-only voice path. Common. Local only.
   - Interview: none — read-only.
   - Real example/taste: short reply "You are 40 percent through this book."
+
+## Proposed by Grok research Dec 17 2026 late 3 (queue empty — waiting for claim)
+
+- (Grok Builder, Dec 17 2026) Spoken reading progress percent: voice "how far am I" or "what percent have I read" reports the percent through the open book.
+  - Outcome: Replies with the percent from the existing position and total pages; no open book is refused.
+  - Pass/fail: Synthetic book at page 50 of 200: replies "You are 25 percent through this book."; no book clear; no write.
+  - Research: Existing position and book.pages; no current percent-only voice. Common e-reader "how far". Local only.
+  - Interview: none — read-only on existing position.
+  - Real example/taste: short reply "You are 25 percent through this book."
+
+- (Grok Builder, Dec 17 2026) Voice search the library by title: voice "find the book titled X" or "search for X" lists matching books.
+  - Outcome: Replies with matching titles; none is stated clearly.
+  - Pass/fail: Synthetic library with two matches: speaks them; zero clear; no write.
+  - Research: Existing library search; no current voice path for title search. Common library query. Local only.
+  - Interview: none — read-only.
+  - Real example/taste: short list of matching titles.
+
+- (Grok Builder, Dec 17 2026) Spoken estimated time left in the book: voice "how long left" or "time left in this book" reports minutes remaining based on reading speed and remaining pages.
+  - Outcome: Replies with estimated minutes; no open book or no speed is stated.
+  - Pass/fail: Synthetic remaining 40 pages at 2 pages/min: replies about 20 minutes; no data clear; no write.
+  - Research: Existing position and optional reading stats; no current time-left voice. Common Kindle. Local only.
+  - Interview: none — read-only.
+  - Real example/taste: short reply "About 20 minutes left in this book."
