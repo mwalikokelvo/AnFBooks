@@ -6,6 +6,50 @@ const ThingsEpubWriter = (() => {
   const encoder = new TextEncoder();
   const escape = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'}[c]));
 
+  // --- Shared zip guard (every archive a converter unpacks) ---
+  // The reader and EPUB import already capped entries / one entry / total
+  // declared unpacked size (6,000 / 40 MB / 180 MB); a comic, Word or
+  // FictionBook zip must not get a weaker door, because a 100 MB file of
+  // zeroes unpacks to gigabytes and the phone pays for it. Caps are judged
+  // in the fflate filter, before a kept entry is decompressed, and the
+  // bytes that actually came out are checked again in case a header lied.
+  // Duplicate names and object-prototype keys are refused. Nothing is ever
+  // written to a filesystem path (converters generate their own names), so
+  // traversal is only refused where the format promises clean paths
+  // (paths:true, Word); an old Windows-made comic with backslash names
+  // still opens. A separate compression-ratio cap would add nothing: the
+  // unpacked-total cap already bounds a high-ratio bomb, without refusing
+  // ordinary text, which legitimately compresses tenfold or more.
+  // The size judged is max(originalSize, size), never the declared
+  // unpacked size alone: fflate inflates a deflated entry into a buffer
+  // of originalSize, but a STORED entry is copied at `size` bytes
+  // whatever its header claims, and many central-directory entries may
+  // point at the same stored bytes — one small file, gigabytes of
+  // copies, every header swearing it unpacks to ten bytes. Counting
+  // the larger number in the filter refuses that before any copy; the
+  // after-check below only ever sees memory already spent.
+  // keep(file) decides what is decompressed; listing (keep:() => false)
+  // decompresses nothing. Returns {files, entries:[{name, size}]}.
+  function unpack(zip, data, {label = 'This file', maxEntries = 6000, maxEntry = 40 * 1024 * 1024,
+      maxTotal = 180 * 1024 * 1024, paths = false, keep = () => true} = {}) {
+    const entries = [], names = new Set(); let total = 0;
+    const tooLarge = () => new Error(`${label} is too large when unpacked.`);
+    const files = zip.unzipSync(data instanceof Uint8Array ? data : new Uint8Array(data), {filter:file => {
+      const size = Math.max(file.originalSize, file.size);
+      if (entries.length >= maxEntries || !Number.isSafeInteger(file.originalSize) || !Number.isSafeInteger(file.size) ||
+          file.originalSize < 0 || file.size < 0 || size > maxEntry || (total += size) > maxTotal) throw tooLarge();
+      if (file.name.length > 4096 || ['__proto__', 'constructor', 'prototype'].includes(file.name) ||
+          (paths && (file.name.includes('\\') || file.name.startsWith('/') || file.name.split('/').includes('..'))))
+        throw new Error(`${label} contains invalid file paths.`);
+      if (names.has(file.name)) throw new Error(`${label} contains duplicate files.`);
+      names.add(file.name); entries.push({name:file.name, size});
+      return keep(file);
+    }});
+    let actual = 0;
+    for (const bytes of Object.values(files)) if (bytes.length > maxEntry || (actual += bytes.length) > maxTotal) throw tooLarge();
+    return {files, entries};
+  }
+
   // --- Untrusted-content sanitizer (shared by every book converter) ---
   // Converted books are stored, backed up and may be opened in other
   // readers, so active content must not survive conversion even though
@@ -95,7 +139,12 @@ const ThingsEpubWriter = (() => {
         if (url) el.setAttribute(name, url); else el.removeAttribute(name);
       }
     };
-    const walk = node => {
+    // A book nested thousands of elements deep, or with millions of nodes,
+    // is a stack/memory attack, not reading matter: refuse it plainly
+    // instead of crashing the import. Ordinary books sit far below both.
+    let nodes = 0;
+    const walk = (node, depth = 0) => {
+      if (depth > 1000 || ++nodes > 500000) throw new Error('This book is nested too deeply or has too many pieces to read safely.');
       for (const child of [...node.childNodes]) {
         // Comments (conditional-comment tricks) and processing instructions
         // (<?xml-stylesheet?>) are never reading content.
@@ -103,7 +152,7 @@ const ThingsEpubWriter = (() => {
         if (child.nodeType !== 1) continue;
         if (ACTIVE.has(bare(child.localName)) || FOREIGN.has(child.namespaceURI)) { child.remove(); continue; }
         cleanAttrs(child);
-        walk(child);
+        walk(child, depth + 1);
       }
     };
     // The root's own attributes count: a book body can carry onload, a raw
@@ -158,7 +207,14 @@ const ThingsEpubWriter = (() => {
   function build(book, zip = globalThis.ThingsArchiveLib) {
     if (!book.parts?.length) throw new Error('The converted book has no readable text.');
     const items = [], entries = {mimetype:[encoder.encode('application/epub+zip'), {level:0}]};
-    const add = (path, type, data, properties) => { const id = `item${items.length}`; items.push({id, path, type, properties}); entries[`OEBPS/${path}`] = data instanceof Uint8Array ? data : encoder.encode(data); return id; };
+    // One choke point for every converter: never store a converted book
+    // this app's own reader would refuse to unpack (6,000 entries, 40 MB
+    // one entry, 180 MB total, container and package included).
+    let unpacked = 0;
+    const add = (path, type, data, properties) => { const bytes = data instanceof Uint8Array ? data : encoder.encode(data);
+      if (items.length >= 5997 || bytes.length > 40 * 1024 * 1024 || (unpacked += bytes.length) > 180 * 1024 * 1024)
+        throw new Error('This book is too large when unpacked for this reader.');
+      const id = `item${items.length}`; items.push({id, path, type, properties}); entries[`OEBPS/${path}`] = bytes; return id; };
     for (const resource of book.resources || []) add(resource.path, resource.type, resource.data, resource.properties);
     const spine = book.parts.map(part => add(part.path, 'application/xhtml+xml', part.xhtml));
     const list = nodes => nodes?.length ? `<ol>${nodes.map(n => `<li><a href="${escape(n.href)}">${escape(n.label || 'Untitled')}</a>${list(n.children)}</li>`).join('')}</ol>` : '';
@@ -175,9 +231,15 @@ ${cover ? `<meta name="cover" content="${cover.id}"/>` : ''}<meta property="dcte
 <spine>${spine.map(id => `<itemref idref="${id}"/>`).join('')}</spine></package>`;
     entries['META-INF/container.xml'] = encoder.encode('<?xml version="1.0"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles></container>');
     entries['OEBPS/content.opf'] = encoder.encode(opf);
+    // The three files add() never saw count too: near the cap the package
+    // alone (one line per item) is hundreds of kilobytes the reader
+    // would add up and refuse, after the book was stored as good.
+    unpacked += entries.mimetype[0].length + entries['META-INF/container.xml'].length + entries['OEBPS/content.opf'].length;
+    if (entries['OEBPS/content.opf'].length > 40 * 1024 * 1024 || unpacked > 180 * 1024 * 1024)
+      throw new Error('This book is too large when unpacked for this reader.');
     return zip.zipSync(entries, {level:6});
   }
 
-  return Object.freeze({build, xhtml, escape, chapters, safeUrl, cleanCss, cleanActive});
+  return Object.freeze({build, xhtml, escape, chapters, safeUrl, cleanCss, cleanActive, unpack});
 })();
 if (typeof module !== 'undefined') module.exports = ThingsEpubWriter;

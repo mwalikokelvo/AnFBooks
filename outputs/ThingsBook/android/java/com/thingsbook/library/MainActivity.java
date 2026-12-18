@@ -156,10 +156,22 @@ public class MainActivity extends Activity {
     if(web!=null)web.post(()->{if(!closing)web.evaluateJavascript("window.nativeSharedFiles && window.nativeSharedFiles()",null);});
   }
   // Streams one shared file to the page, once; the ticket is removed when it is used.
+  // Capped at the largest book import accepts (a 500 MB PDF): a declared size over
+  // the cap is refused outright, and the stream itself is cut off at the cap, so a
+  // sending app that lies about (or omits) the size cannot stream gigabytes into
+  // the page. The page caps its side too (vendor/shared-files.js).
+  private static final long MAX_SHARED_BYTES=500L*1024*1024;
+  private static final class CappedStream extends FilterInputStream{
+    private long left=MAX_SHARED_BYTES;
+    CappedStream(InputStream in){super(in);}
+    @Override public int read() throws IOException{int b=super.read();if(b>=0&&--left<0)throw new IOException("shared file too large");return b;}
+    @Override public int read(byte[] bytes,int offset,int length) throws IOException{int n=super.read(bytes,offset,length);if(n>0&&(left-=n)<0)throw new IOException("shared file too large");return n;}
+  }
   private WebResourceResponse sharedFile(String ticket){
     SharedFile f;synchronized(shared){f=ticket==null?null:shared.remove(ticket);}
     if(f==null||f.expires<System.currentTimeMillis())return BookCatalog.response(404,"text/plain",new byte[0]);
-    try{InputStream in=getContentResolver().openInputStream(f.uri);if(in==null)throw new IOException();Map<String,String> h=new HashMap<>();h.put("Cache-Control","no-store");h.put("X-Content-Type-Options","nosniff");return new WebResourceResponse("application/octet-stream",null,200,"OK",h,in);}
+    if(f.size>MAX_SHARED_BYTES)return BookCatalog.response(413,"text/plain","The shared file is too large.".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    try{InputStream in=getContentResolver().openInputStream(f.uri);if(in==null)throw new IOException();Map<String,String> h=new HashMap<>();h.put("Cache-Control","no-store");h.put("X-Content-Type-Options","nosniff");return new WebResourceResponse("application/octet-stream",null,200,"OK",h,new CappedStream(in));}
     catch(Exception e){return BookCatalog.response(410,"text/plain","The shared file could not be opened.".getBytes(java.nio.charset.StandardCharsets.UTF_8));}
   }
   private void notice(String text){runOnUiThread(()->{if(!closing)web.evaluateJavascript("window.nativeNotice && window.nativeNotice("+JSONObject.quote(text)+")",null);});}

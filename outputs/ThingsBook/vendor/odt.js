@@ -27,7 +27,7 @@ const ThingsOdt = (() => {
 
   // The ODF mimetype member, read without extracting anything else.
   function isOdt(bytes, zip = globalThis.ThingsArchiveLib) {
-    try { const files = zip.unzipSync(bytes, {filter:file => file.name === 'mimetype' && file.originalSize < 256}); return new TextDecoder().decode(files.mimetype || new Uint8Array()).trim() === MIME; }
+    try { const files = zip.unzipSync(bytes, {filter:file => file.name === 'mimetype' && Math.max(file.originalSize, file.size) < 256}); return new TextDecoder().decode(files.mimetype || new Uint8Array()).trim() === MIME; }
     catch { return false; }
   }
 
@@ -42,7 +42,11 @@ const ThingsOdt = (() => {
   function unpack(data, zip) {
     let count = 0, total = 0;
     return zip.unzipSync(new Uint8Array(data), {filter:file => {
-      if (++count > MAX_ENTRIES || file.originalSize > MAX_ENTRY || (total += file.originalSize) > MAX_TOTAL) throw new Error('This OpenDocument file is too large when unpacked.');
+      // max(declared, stored): fflate copies a stored entry at `size`
+      // bytes whatever its header claims, and overlapping entries can
+      // each claim ten bytes over one large blob (vendor/epub-writer.js).
+      const size = Math.max(file.originalSize, file.size);
+      if (++count > MAX_ENTRIES || !Number.isSafeInteger(size) || file.originalSize < 0 || file.size < 0 || size > MAX_ENTRY || (total += size) > MAX_TOTAL) throw new Error('This OpenDocument file is too large when unpacked.');
       if (file.name.includes('\\') || file.name.startsWith('/') || file.name.split('/').includes('..')) throw new Error('This OpenDocument file contains invalid file paths.');
       return /^(?:content|styles|meta)\.xml$|^META-INF\/manifest\.xml$|^Pictures\/[^/]+$/.test(file.name);
     }});

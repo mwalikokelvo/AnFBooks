@@ -21,6 +21,10 @@ const ThingsBackup = (() => {
   const FORMAT = 'ThingsBook encrypted backup';
   const MAGIC = 'ThingsBook encrypted backup v2\n';
   const LEGACY_LIMIT = 256 * 1024 * 1024; // JSON characters; half the browser string cap
+  // Read side: a version 1 file was one JSON string, so nothing this app
+  // ever wrote can pass the browser string cap. Anything larger is not a
+  // version 1 backup and is refused before it is read into memory whole.
+  const MAX_LEGACY_FILE = 512 * 1024 * 1024;
   const MAX_FRAME = 32 * 1024 * 1024; // a book frame holds its sealed metadata, including a cover
   const MAX_SEGMENT = 1024 * 1024 * 1024;
   const MAX_BOOKS = 100000;
@@ -180,7 +184,7 @@ const ThingsBackup = (() => {
   function readLegacy(value) {
     if (value?.format !== FORMAT || !Number.isInteger(value.version)) throw invalid();
     if (value.version > 2) throw newer();
-    if (value.version !== 1 || !Array.isArray(value.books)) throw invalid();
+    if (value.version !== 1 || !Array.isArray(value.books) || value.books.length > MAX_BOOKS) throw invalid();
     const config = unpackConfig(value.config);
     return finish(config, value.books.map(r => ({id:validId(r?.id), meta:unpack(r.meta), file:unpack(r.file)})));
   }
@@ -192,6 +196,7 @@ const ThingsBackup = (() => {
     if (head.length === MAGIC.length && head.every((b, i) => b === MAGIC.charCodeAt(i))) return readStream(file, lazy);
     let first = 0; while (first < head.length && (head[first] === 0x20 || head[first] === 0x0a || head[first] === 0x0d || head[first] === 0x09)) first++;
     if (head[first] !== 0x7b) throw invalid(); // version 1 is a JSON object
+    if (file.size > MAX_LEGACY_FILE) throw invalid();
     let value; try { value = JSON.parse(await file.text()); } catch { throw invalid(); }
     return readLegacy(value);
   }

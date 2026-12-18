@@ -64,14 +64,18 @@ const ThingsWebDoc = (() => {
   }
 
   // Rebuilds `source` (a node of an inert document) into `doc`, keeping only reading content.
-  function clean(source, doc, resources, state) {
+  function clean(source, doc, resources, state, depth = 0) {
+    // Depth/node budget, as in the reader: a page nested thousands deep
+    // is refused plainly instead of overflowing the stack.
+    if (depth > 1000) throw new Error('This document is nested too deeply to read safely.');
     const out = doc.createDocumentFragment();
     for (const node of source.childNodes) {
+      if (++state.nodes > 500000) throw new Error('This document has too many pieces to read safely.');
       if (node.nodeType === 3) { out.append(doc.createTextNode(node.data)); continue; }
       if (node.nodeType !== 1) continue;
       const tag = node.nodeName.toUpperCase();
       if (DROP.has(tag) || (state.chrome && /^(?:HEADER|FOOTER|ASIDE)$/.test(tag)) || node.hasAttribute('hidden') || node.getAttribute('aria-hidden') === 'true') continue;
-      if (!KEEP.has(tag)) { out.append(clean(node, doc, resources, state)); continue; } // unwrap, keep contents
+      if (!KEEP.has(tag)) { out.append(clean(node, doc, resources, state, depth + 1)); continue; } // unwrap, keep contents
       if (tag === 'IMG') {
         const image = bytesFromDataUrl(node.getAttribute('src') || '');
         const alt = (node.getAttribute('alt') || '').trim();
@@ -91,11 +95,14 @@ const ThingsWebDoc = (() => {
       for (const name of [...ATTRIBUTES['*'], ...(ATTRIBUTES[tag] || [])]) {
         const value = node.getAttribute(name);
         if (value == null || value.length > 2000) continue;
-        if (name === 'href' && !/^(?:https?:|mailto:|#)/i.test(value.trim())) continue;
+        // The shared address rule strips control characters before the
+        // scheme is judged ("java\tscript:" cannot walk through).
+        if (name === 'href') { const url = ThingsEpubWriter.safeUrl(value, 'link');
+          if (!url || !/^(?:https?:|mailto:|#)/i.test(url)) continue; el.setAttribute(name, url); continue; }
         if (name === 'id' && !/^[A-Za-z_][\w.-]*$/.test(value)) continue;
         el.setAttribute(name, value);
       }
-      el.append(clean(node, doc, resources, state));
+      el.append(clean(node, doc, resources, state, depth + 1));
       out.append(el);
     }
     return out;
@@ -158,7 +165,7 @@ const ThingsWebDoc = (() => {
     const articles = source.querySelectorAll('article');
     const root = articles.length === 1 ? articles[0] : source.querySelector('main, [role="main"]') || source.body;
     const out = document.implementation.createHTMLDocument('');
-    const resources = [{path:'styles/web.css', type:'text/css', data:STYLE}], state = {imageBytes:0, missingImages:0, chrome:root === source.body && kind === 'HTML'};
+    const resources = [{path:'styles/web.css', type:'text/css', data:STYLE}], state = {imageBytes:0, missingImages:0, nodes:0, chrome:root === source.body && kind === 'HTML'};
     out.body.append(clean(root, out, resources, state));
     flatten(out.body);
     // Headings get GitHub-style ids ("## Neap tides" → #neap-tides) so in-document links work.

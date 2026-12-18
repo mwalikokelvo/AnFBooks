@@ -11,10 +11,13 @@ const ThingsFB2 = (() => {
   // A zipped FictionBook holds exactly one .fb2 file.
   function unwrap(bytes, zip) {
     if (!(bytes[0] === 0x50 && bytes[1] === 0x4b)) return bytes;
-    const files = zip.unzipSync(bytes, {filter:file => /\.fb2$/i.test(file.name) && file.originalSize <= LIMIT});
-    const names = Object.keys(files);
-    if (names.length !== 1) throw failure('This archive does not contain exactly one FB2 book.');
-    return files[names[0]];
+    // Listed first, extracted second: before this every .fb2 in the zip
+    // was decompressed and only then counted, so many large entries were
+    // a memory bomb. The shared guard caps entries and unpacked size.
+    const limits = {label:'This FB2 archive', maxEntry:LIMIT, maxTotal:180 * 1024 * 1024};
+    const books = ThingsEpubWriter.unpack(zip, bytes, {...limits, keep:() => false}).entries.filter(e => /\.fb2$/i.test(e.name));
+    if (books.length !== 1) throw failure('This archive does not contain exactly one FB2 book.');
+    return ThingsEpubWriter.unpack(zip, bytes, {...limits, keep:file => file.name === books[0].name}).files[books[0].name];
   }
   // Same encoding handling as foliate's parser: UTF-8 unless the XML declaration names another.
   function parse(bytes) {
@@ -22,6 +25,7 @@ const ThingsFB2 = (() => {
     const declared = text.match(/^\s*<\?xml\s+version\s*=\s*["']1.\d+["']\s+encoding\s*=\s*["']([A-Za-z0-9._-]*)["']/)?.[1];
     let decoded = text;
     if (declared && declared.toLowerCase() !== 'utf-8') { try { decoded = new TextDecoder(declared).decode(bytes); } catch { throw failure(`This FB2 book uses an unsupported text encoding (${declared}).`); } }
+    if (ReaderCore.unsafeXml(decoded)) throw failure('This FB2 book uses unsupported XML declarations.');
     const doc = new DOMParser().parseFromString(decoded, 'application/xml');
     if (doc.getElementsByTagName('parsererror').length || doc.documentElement.localName !== 'FictionBook') throw failure('This FB2 book could not be read. Its XML may be damaged.');
     return doc;
