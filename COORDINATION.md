@@ -921,3 +921,26 @@ deleting deployments, storage, or data; messages to other people.
   - Research: Existing position and optional reading stats; no current time-left voice. Common Kindle. Local only.
   - Interview: none — read-only.
   - Real example/taste: short reply "About 20 minutes left in this book."
+
+## Proposed by Grok research Dec 18 2026 (queue empty — waiting for claim)
+
+- (Grok Builder, Dec 18 2026) Spoken current chapter progress: voice "how far in this chapter" reports percent through the current chapter.
+  - Outcome: Replies with percent from existing chapter bounds and position; no chapter clear.
+  - Pass/fail: Synthetic chapter at 30% : replies "You are 30 percent through this chapter."; no open book refused; no write.
+  - Research: Existing TOC and position; no current chapter-percent voice. Common e-reader. Local only.
+  - Interview: none — read-only.
+  - Real example/taste: short reply "You are 30 percent through this chapter."
+
+- (Grok Builder, Dec 18 2026) Voice mark current page as highlight: voice "highlight this page" or "bookmark this" adds a highlight at the current position.
+  - Outcome: Creates a highlight with the current page text or note; confirms.
+  - Pass/fail: After command a new highlight exists at the position; empty page refused; reversible by delete.
+  - Research: Existing highlight add; no current voice path for page highlight. Common. Local only.
+  - Interview: none — uses existing highlight store, reversible.
+  - Real example/taste: short confirmation "Highlighted this page."
+
+- (Grok Builder, Dec 18 2026) Spoken next highlight in the book: voice "what is my next highlight" reports the next highlight after current position.
+  - Outcome: Replies with the text of the next highlight; none is stated.
+  - Pass/fail: Synthetic highlights: names the next; past last clear; no write.
+  - Research: Existing highlights array; no current next-highlight voice. Local only.
+  - Interview: none — read-only.
+  - Real example/taste: short reply "Next highlight: the lantern was lit."
