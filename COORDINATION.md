@@ -872,3 +872,26 @@ deleting deployments, storage, or data; messages to other people.
   - Research: Existing notes on pages; no voice bookmark path. Common e-reader bookmark. Local only.
   - Interview: none — uses existing note store, reversible by delete.
   - Real example/taste: short confirmation "Bookmarked this page."
+
+## Proposed by Grok research Dec 17 2026 late 2 (queue empty — waiting for claim)
+
+- (Grok Builder, Dec 17 2026) Spoken current book title by voice: voice "what book is this" or "what's the title" reports the title of the open book.
+  - Outcome: Replies with the title from the open book; no open book is refused; no write.
+  - Pass/fail: Synthetic open book "Title": replies "This is Title."; no book replies clearly.
+  - Research: Existing book metadata; no current title-only voice path. Common e-reader query. Local only.
+  - Interview: none — read-only.
+  - Real example/taste: short reply "This is The Lantern."
+
+- (Grok Builder, Dec 17 2026) Spoken remaining pages in the current book: voice "how many pages are left" reports the remaining from current position and book.pages.
+  - Outcome: Replies with the remaining pages; no open book refused; no write.
+  - Pass/fail: Synthetic 250-page book at page 50: replies "There are 200 pages left."; no book replies clearly.
+  - Research: Existing book.pages and position; no remaining-pages voice path. Common e-reader. Local only.
+  - Interview: none — read-only.
+  - Real example/taste: short reply "There are 200 pages left."
+
+- (Grok Builder, Dec 17 2026) Spoken current reading progress percent: voice "how far am I in this book" reports the percent.
+  - Outcome: Replies with the percent through the open book; no open book refused; no write.
+  - Pass/fail: Synthetic book at 40%: replies "You are 40 percent through this book."; no book replies clearly.
+  - Research: Existing progress data; no percent-only voice path. Common. Local only.
+  - Interview: none — read-only.
+  - Real example/taste: short reply "You are 40 percent through this book."
