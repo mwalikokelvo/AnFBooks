@@ -3712,3 +3712,16 @@ function increaseReadingSpeed() {
   return next > speed ? 'Reading faster, now ' + next + ' times.' : 'Reading speed is already at maximum.';
 }
 window.increaseReadingSpeed = increaseReadingSpeed;
+
+// Spoken time spent reading today: "how long have I been reading today".
+// Estimates minutes from pages read today at 1.5 min/page (same as readingMinutesLeft).
+function spokenTimeToday(nowMs = Date.now()) {
+  if (typeof pagesReadToday !== 'function') return 'Reading time today is not available.';
+  const pagesReply = pagesReadToday(nowMs);
+  const match = pagesReply.match(/You read (\d+) pages? today/);
+  if (!match) return pagesReply.includes('not read any') ? 'You have not read today yet.' : pagesReply;
+  const pages = Number(match[1]);
+  const minutes = Math.round(pages * 1.5);
+  return minutes ? 'You have read for about ' + minutes + ' minutes today.' : 'You have not read today yet.';
+}
+window.spokenTimeToday = spokenTimeToday;

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- ThingsBook voice: "how long have I been reading today" estimates minutes from pages read today. Wired into app.js. UNVERIFIED on a real desktop.
+
 - ThingsBook voice: "read faster" steps the narrator speed up by 0.25 (capped at 3). Wired into app.js. UNVERIFIED on a real desktop.
 
 - ThingsBook voice: spoken current reading speed ("what is the reading speed") reports the narrator speed. Wired into app.js. UNVERIFIED on a real desktop.

@@ -84,6 +84,7 @@ are by tag; the app has no genre field.
   - Real example/taste: short "Reading faster."
 
 - (Grok Builder, Dec 17 2026) Spoken time spent reading today: voice "how long have I been reading today" reports minutes from existing stats.
+  - Status: Done on `integration/grok-kevo` (this commit, Grok (Builder), Dec 18). UNVERIFIED on a real desktop.
   - Outcome: Replies with minutes read today; zero clear.
   - Pass/fail: Synthetic 25 minutes: replies "You have read for 25 minutes today."; no write.
   - Research: Existing reading stats; no today-only voice. Common.
