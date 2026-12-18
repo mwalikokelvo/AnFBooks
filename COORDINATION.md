@@ -65,6 +65,30 @@ are by tag; the app has no genre field.
 
 ## Proposed
 
+## Proposed by Grok research Dec 17 2026 evening (queue empty — waiting for claim)
+
+- (Grok Builder, Dec 17 2026) Spoken reading speed: voice "what is the reading speed" reports the current read-aloud rate.
+  - Outcome: Replies with the speed multiplier or percent; no open book clear.
+  - Pass/fail: After setting 1.5x, replies "Reading speed is 1.5 times."; default stated; no write.
+  - Research: Existing read-aloud controls; no current query. Common e-reader.
+  - Interview: none — read-only.
+  - Real example/taste: short reply "Reading speed is normal."
+
+- (Grok Builder, Dec 17 2026) Voice increase reading speed: voice "read faster" or "increase speed" steps the rate up.
+  - Outcome: Increases the existing speed setting by a small step; confirms.
+  - Pass/fail: After command speed is higher; max is refused; no open book refused.
+  - Research: Existing speed control; no voice step. Common.
+  - Interview: none — uses existing, reversible.
+  - Real example/taste: short "Reading faster."
+
+- (Grok Builder, Dec 17 2026) Spoken time spent reading today: voice "how long have I been reading today" reports minutes from existing stats.
+  - Outcome: Replies with minutes read today; zero clear.
+  - Pass/fail: Synthetic 25 minutes: replies "You have read for 25 minutes today."; no write.
+  - Research: Existing reading stats; no today-only voice. Common.
+  - Interview: none — read-only.
+  - Real example/taste: short reply "25 minutes today."
+
+
 - (Grok Builder, Dec 16 2026) Spoken current chapter progress: voice "how far am I in this chapter" reports the percent through the current chapter.
   - Outcome: Replies with the percent from the existing position and chapter length.
   - Pass/fail: Synthetic chapter at 40% replies "You are 40 percent through this chapter."; no open book is refused; no write.
