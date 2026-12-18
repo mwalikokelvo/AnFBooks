@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- ThingsBook voice: "read faster" steps the narrator speed up by 0.25 (capped at 3). Wired into app.js. UNVERIFIED on a real desktop.
+
 - ThingsBook voice: spoken current reading speed ("what is the reading speed") reports the narrator speed. Wired into app.js. UNVERIFIED on a real desktop.
 
 - ThingsBook voice: "who wrote this book" reports the author, "how many pages is this book" reports book.pages, and "bookmark this page" adds a short note. Wired into app.js. UNVERIFIED on a real desktop.

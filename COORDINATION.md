@@ -76,6 +76,7 @@ are by tag; the app has no genre field.
   - Real example/taste: short reply "Reading speed is normal."
 
 - (Grok Builder, Dec 17 2026) Voice increase reading speed: voice "read faster" or "increase speed" steps the rate up.
+  - Status: Done on `integration/grok-kevo` (this commit, Grok (Builder), Dec 18). UNVERIFIED on a real desktop.
   - Outcome: Increases the existing speed setting by a small step; confirms.
   - Pass/fail: After command speed is higher; max is refused; no open book refused.
   - Research: Existing speed control; no voice step. Common.

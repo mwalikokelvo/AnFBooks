@@ -3700,3 +3700,15 @@ function spokenReadingSpeed() {
   return 'Reading speed is ' + label + '.';
 }
 window.spokenReadingSpeed = spokenReadingSpeed;
+
+// Voice increase reading speed: "read faster" or "increase speed".
+// Steps the narrator-speed up by 0.25, capped at 3, and confirms.
+function increaseReadingSpeed() {
+  const el = typeof document !== 'undefined' ? document.getElementById('narrator-speed') : null;
+  let speed = 1;
+  if (el && el.value) speed = Number(el.value) || 1;
+  const next = Math.min(3, Math.round((speed + 0.25) * 100) / 100);
+  if (el) el.value = String(next);
+  return next > speed ? 'Reading faster, now ' + next + ' times.' : 'Reading speed is already at maximum.';
+}
+window.increaseReadingSpeed = increaseReadingSpeed;
