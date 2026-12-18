@@ -3685,3 +3685,18 @@ function wireSwitchBook() {
     if (other) await readBook(other);
   });
 }
+
+// Spoken current reading speed: "what is the reading speed".
+// Reports the speed from the open reader's narrator-speed control, or the saved speed on the current book, or 1.
+function spokenReadingSpeed() {
+  const el = typeof document !== 'undefined' ? document.getElementById('narrator-speed') : null;
+  let speed = 1;
+  if (el && el.value) speed = Number(el.value) || 1;
+  else if (typeof books !== 'undefined' && books.length) {
+    const open = books.find(b => b && b.progress && b.progress.speed);
+    if (open) speed = open.progress.speed;
+  }
+  const label = speed === 1 ? 'normal' : (speed + ' times');
+  return 'Reading speed is ' + label + '.';
+}
+window.spokenReadingSpeed = spokenReadingSpeed;

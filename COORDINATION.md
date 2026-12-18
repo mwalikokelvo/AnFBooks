@@ -68,6 +68,7 @@ are by tag; the app has no genre field.
 ## Proposed by Grok research Dec 17 2026 evening (queue empty — waiting for claim)
 
 - (Grok Builder, Dec 17 2026) Spoken reading speed: voice "what is the reading speed" reports the current read-aloud rate.
+  - Status: Done on `integration/grok-kevo` (this commit, Grok (Builder), Dec 18). UNVERIFIED on a real desktop.
   - Outcome: Replies with the speed multiplier or percent; no open book clear.
   - Pass/fail: After setting 1.5x, replies "Reading speed is 1.5 times."; default stated; no write.
   - Research: Existing read-aloud controls; no current query. Common e-reader.
