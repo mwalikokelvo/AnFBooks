@@ -1,6 +1,8 @@
 # Changelog
 
 ## Unreleased
+- Reader: each highlight has a "Copy as study card" button that copies a JSON draft (highlight text, note, book title) to the clipboard. Covered by work/tests/copy-study-card.cjs. UNVERIFIED on a real desktop.
+
 - Reader: selected text in an EPUB shows a word count in the reader message (uses Intl.Segmenter when available). Covered by work/tests/selection-word-count.cjs. UNVERIFIED on a real desktop.
 
 - Library: re-scan metadata preserves custom title and author on older imports that lack a baseline; fills missing author when title is custom. Covered by work/tests/library-rescan-metadata.cjs. UNVERIFIED on a real desktop.

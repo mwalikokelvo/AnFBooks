@@ -258,6 +258,7 @@ Landed Dec 15 in #129 (all checks green, independent review findings fixed): ear
 - Real example/taste: A quiet “4 words” label in the existing tools, with desktop and narrow/mobile proof.
 
 ### 3. Copy one highlight as a draft study card
+- Status: Done on `integration/grok-kevo` (this commit, Grok (Builder), Dec 18). UNVERIFIED on a real desktop.
 - Outcome: An explicit action on an existing highlight copies plain text with a blank question line, the highlight as the answer, and its book title.
 - Pass/fail: One copy writes just the selected highlight and title; a failed copy reports failure; opening or dismissing the menu does not touch the clipboard or other highlights.
 - Research: The existing manual flashcard proposal and local highlight records; separate from the staged image quote card. Reuse supported native copy behavior or [the browser clipboard API](https://developer.mozilla.org/en-US/docs/Web/API/Clipboard/writeText) on an explicit action. Check clipboard availability in the installed shells.
