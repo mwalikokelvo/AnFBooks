@@ -1054,3 +1054,13 @@ deleting deployments, storage, or data; messages to other people.
   - Interview: none — read-only.
   - Real example/taste: short reply "You are reading The Lantern."
 
+
+## Proposed by Grok research Dec 19 2026 late (queue empty — waiting for claim)
+
+- (Grok Builder, Dec 19 2026) Spoken total pages in the current book: voice "how many pages in this book" reports the page count.
+  - Outcome: Replies with the number from the book metadata or page list; no book refused.
+  - Pass/fail: Synthetic 120 pages: replies "This book has 120 pages."; zero or missing clear.
+  - Research: Existing book.pages or length; no total-pages voice. Common e-reader. Local only.
+  - Interview: none — read-only.
+  - Real example/taste: short reply "This book has 120 pages."
+
