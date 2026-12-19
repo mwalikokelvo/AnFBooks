@@ -1064,3 +1064,13 @@ deleting deployments, storage, or data; messages to other people.
   - Interview: none — read-only.
   - Real example/taste: short reply "This book has 120 pages."
 
+
+## Proposed by Grok research Dec 19 2026 evening (queue empty — waiting for claim)
+
+- (Grok Builder, Dec 19 2026) Spoken reading progress percent for the whole book: voice "how far am I in this book" reports the percent through the book.
+  - Outcome: Replies with the percent from the saved position and total length; no book refused.
+  - Pass/fail: Synthetic at 35%: replies "You are 35 percent through this book."; no write.
+  - Research: Existing position and book length; chapter progress exists but not whole-book. Common e-reader. Local only.
+  - Interview: none — read-only.
+  - Real example/taste: short reply "You are 35 percent through this book."
+
