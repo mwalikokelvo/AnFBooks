@@ -573,6 +573,13 @@ function spokenFinishedCount() {
 }
 window.spokenFinishedCount = spokenFinishedCount;
 
+// "How many books am I reading?" in one sentence. From Grok.
+function spokenReadingCount() {
+  const n = books.filter(b => b.status === 'reading' || ((b.progress?.percent || 0) > 0 && (b.progress?.percent || 0) < 100)).length;
+  return n === 0 ? 'You are not currently reading any books.' : `You are reading ${n} book${n === 1 ? '' : 's'}.`;
+}
+window.spokenReadingCount = spokenReadingCount;
+
 // "Bookmark this page" adds a short note. From Grok.
 function voiceBookmarkPage() {
   const book = books.find(b => b.id === (recentBooks[0] || null)) || books.find(b => b.status === 'reading');
