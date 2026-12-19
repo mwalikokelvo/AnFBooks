@@ -1,6 +1,8 @@
 # Changelog
 
 ## Unreleased
+- Reader: selected text in an EPUB shows a word count in the reader message (uses Intl.Segmenter when available). Covered by work/tests/selection-word-count.cjs. UNVERIFIED on a real desktop.
+
 - Library: re-scan metadata preserves custom title and author on older imports that lack a baseline; fills missing author when title is custom. Covered by work/tests/library-rescan-metadata.cjs. UNVERIFIED on a real desktop.
 
 

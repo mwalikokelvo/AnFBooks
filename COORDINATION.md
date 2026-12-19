@@ -250,6 +250,7 @@ Landed Dec 15 in #129 (all checks green, independent review findings fixed): ear
 - Real example/taste: Use the invented title above against embedded “The Lantern Keeper” by “Ana Ruiz”; no real library or device data. Installed behavior remains unverified.
 
 ### 2. Show the word count of selected EPUB text
+- Status: Done on `integration/grok-kevo` (this commit, Grok (Builder), Dec 18). UNVERIFIED on a real desktop.
 - Outcome: In the existing text-selection tools, show the number of words selected, not an estimate for the whole book.
 - Pass/fail: Select “Un libro, dos páginas.” in a synthetic EPUB and see four words; clearing the selection removes the count and does not change the saved reading position.
 - Research: Toolbox typography/word-count proposal and the reader's existing text selection. [Intl.Segmenter](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Intl/Segmenter) distinguishes words from punctuation; keep any runtime fallback clearly bounded.
