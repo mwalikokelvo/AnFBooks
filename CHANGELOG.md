@@ -1,6 +1,8 @@
 # Changelog
 
 ## Unreleased
+- ThingsBook voice: "what did I highlight recently" speaks the three most recent highlights from the open book (or library). Covered by work/tests/recent-highlights-voice.cjs. UNVERIFIED on a real desktop.
+
 - ThingsBook voice: "how far am I in this chapter" reports the percent through the current chapter (from reader session location). Covered by work/tests/spoken-chapter-progress.cjs. UNVERIFIED on a real desktop.
 
 - Reader: each highlight has a "Copy as study card" button that copies a JSON draft (highlight text, note, book title) to the clipboard. Covered by work/tests/copy-study-card.cjs. UNVERIFIED on a real desktop.

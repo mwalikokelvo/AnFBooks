@@ -980,3 +980,12 @@ deleting deployments, storage, or data; messages to other people.
   - Research: Existing TOC and jump. Common e-reader voice navigation.
   - Interview: none — uses existing jump.
   - Real example/taste: the user's source-reading; short confirmation "Opened chapter 3."
+
+
+### List recent highlights by voice
+- Status: In flight (Grok Builder, Dec 18). UNVERIFIED on a real desktop.
+- Outcome: Replies with the text of the last three highlights.
+- Pass/fail: Synthetic three highlights: speaks them; zero is stated; no write.
+- Research: Existing highlights array. Alexa-like recap.
+- Interview: none — read-only.
+- Real example/taste: short list of the highlights.
