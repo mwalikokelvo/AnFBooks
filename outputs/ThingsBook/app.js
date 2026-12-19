@@ -566,6 +566,13 @@ function spokenLibraryCount() {
 }
 window.spokenLibraryCount = spokenLibraryCount;
 
+// "How many books have I finished?" in one sentence. From Grok.
+function spokenFinishedCount() {
+  const n = books.filter(b => b.status === 'finished' || (b.progress?.percent || 0) >= 100).length;
+  return n === 0 ? 'You have not finished any books yet.' : `You have finished ${n} book${n === 1 ? '' : 's'}.`;
+}
+window.spokenFinishedCount = spokenFinishedCount;
+
 // "Bookmark this page" adds a short note. From Grok.
 function voiceBookmarkPage() {
   const book = books.find(b => b.id === (recentBooks[0] || null)) || books.find(b => b.status === 'reading');
