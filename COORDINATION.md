@@ -998,3 +998,26 @@ deleting deployments, storage, or data; messages to other people.
 - Research: Existing TOC and jump. Common e-reader voice navigation.
 - Interview: none — uses existing jump.
 - Real example/taste: the user's source-reading; short confirmation "Opened chapter 3."
+
+## Proposed by Grok research Dec 19 2026 (queue empty — waiting for claim)
+
+- (Grok Builder, Dec 19 2026) Spoken current chapter progress as percentage: voice "how far am I in this chapter" reports the percent through the current chapter.
+  - Outcome: Replies with the percentage from the existing position and chapter length; no chapter is stated clearly.
+  - Pass/fail: Synthetic chapter of known length: matches the percent; empty book replies "No book is open."; no write.
+  - Research: Existing chapter progress calculation; no spoken percent. Common e-reader query.
+  - Interview: none — read-only on existing position.
+  - Real example/taste: the user's calm reading; short reply "You are 40 percent through this chapter."
+
+- (Grok Builder, Dec 19 2026) Spoken total reading time for the book: voice "how long have I been reading this" reports the accumulated time.
+  - Outcome: Replies with the time from the existing reading session tracker; zero is stated.
+  - Pass/fail: Synthetic session of 25 minutes: matches; no session replies "You have not started reading."; no write.
+  - Research: Existing session timer; no spoken total. Common reader feature.
+  - Interview: none — read-only.
+  - Real example/taste: short reply "You have been reading for 25 minutes."
+
+- (Grok Builder, Dec 19 2026) Spoken next chapter title: voice "what is the next chapter" names the following chapter without jumping.
+  - Outcome: Replies with the title from the TOC; last chapter is stated clearly.
+  - Pass/fail: Synthetic TOC: names the next; end of book replies "This is the last chapter."; no position change.
+  - Research: Existing TOC; no next-only query. Common.
+  - Interview: none — read-only.
+  - Real example/taste: short reply "Next is Chapter 4: The River."
