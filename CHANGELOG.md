@@ -1,6 +1,8 @@
 # Changelog
 
 ## Unreleased
+- ThingsBook voice: "go to the chapter titled X" returns a confirmation to open the matching chapter (voice layer performs the jump). Covered by work/tests/jump-to-named-chapter.cjs. UNVERIFIED on a real desktop.
+
 - ThingsBook voice: "what did I highlight recently" speaks the three most recent highlights from the open book (or library). Covered by work/tests/recent-highlights-voice.cjs. UNVERIFIED on a real desktop.
 
 - ThingsBook voice: "how far am I in this chapter" reports the percent through the current chapter (from reader session location). Covered by work/tests/spoken-chapter-progress.cjs. UNVERIFIED on a real desktop.

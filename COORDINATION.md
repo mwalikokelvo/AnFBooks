@@ -989,3 +989,12 @@ deleting deployments, storage, or data; messages to other people.
 - Research: Existing highlights array. Alexa-like recap.
 - Interview: none — read-only.
 - Real example/taste: short list of the highlights.
+
+
+### Jump to a named chapter by voice
+- Status: In flight (Grok Builder, Dec 18). UNVERIFIED on a real desktop.
+- Outcome: The reader opens the matching chapter at its start; ambiguous is refused.
+- Pass/fail: Synthetic TOC with two chapters: jumps to the named one; no match replies clearly; position is updated.
+- Research: Existing TOC and jump. Common e-reader voice navigation.
+- Interview: none — uses existing jump.
+- Real example/taste: the user's source-reading; short confirmation "Opened chapter 3."
