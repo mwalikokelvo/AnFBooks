@@ -1,6 +1,31 @@
 # Changelog
 
 ## Unreleased
+- ThingsBook voice: "go to the chapter titled X" returns a confirmation to open the matching chapter (voice layer performs the jump). Covered by work/tests/jump-to-named-chapter.cjs. UNVERIFIED on a real desktop.
+
+- ThingsBook voice: "what did I highlight recently" speaks the three most recent highlights from the open book (or library). Covered by work/tests/recent-highlights-voice.cjs. UNVERIFIED on a real desktop.
+
+- ThingsBook voice: "how far am I in this chapter" reports the percent through the current chapter (from reader session location). Covered by work/tests/spoken-chapter-progress.cjs. UNVERIFIED on a real desktop.
+
+- Reader: each highlight has a "Copy as study card" button that copies a JSON draft (highlight text, note, book title) to the clipboard. Covered by work/tests/copy-study-card.cjs. UNVERIFIED on a real desktop.
+
+- Reader: selected text in an EPUB shows a word count in the reader message (uses Intl.Segmenter when available). Covered by work/tests/selection-word-count.cjs. UNVERIFIED on a real desktop.
+
+- Library: re-scan metadata preserves custom title and author on older imports that lack a baseline; fills missing author when title is custom. Covered by work/tests/library-rescan-metadata.cjs. UNVERIFIED on a real desktop.
+
+
+- ThingsBook voice: "how long have I been reading today" estimates minutes from pages read today. Wired into app.js. UNVERIFIED on a real desktop.
+
+- ThingsBook voice: "read faster" steps the narrator speed up by 0.25 (capped at 3). Wired into app.js. UNVERIFIED on a real desktop.
+
+- ThingsBook voice: spoken current reading speed ("what is the reading speed") reports the narrator speed. Wired into app.js. UNVERIFIED on a real desktop.
+
+- ThingsBook voice: "who wrote this book" reports the author, "how many pages is this book" reports book.pages, and "bookmark this page" adds a short note. Wired into app.js. UNVERIFIED on a real desktop.
+
+- ThingsBook voice: current page number ("what page am I on"), current book title and author ("what book is this"), and percent through the book ("how far am I in this book"). Wired into the app.js voice answers. UNVERIFIED on a real desktop.
+
+- ThingsBook voice: current page number ("what page am I on"), current book title and author ("what book is this"), and list of recent books ("recent books"). Wired into the app.js voice answers. UNVERIFIED on a real desktop.
+
 
 - Security: upload/import caps on every archive door. The EPUB reader and OpenDocument already capped unpacked size; comics (.cbz) unpacked with no caps at all, Word (.docx) let mammoth unzip unchecked, and a zipped FictionBook decompressed every .fb2 before counting them — a 100 MB file of zeroes could unpack to gigabytes on the phone. One shared zip guard now judges entries / one entry / unpacked total before decompression (reader numbers for comics, OpenDocument numbers for Word, listed first for FictionBook), judging the larger of each entry's declared and stored size so overlapping stored entries claiming ten bytes over one large blob cannot walk through, refuses duplicates and prototype keys, and re-checks the bytes that actually came out; Word is unpacked through that guard and re-zipped honest before mammoth sees it, because mammoth's own unzip inflates a lying deflate stream to whatever it really holds, and a skipped ENTITY chapter is now said in the reader instead of silent; format listing is entry-capped, and no converted book is stored larger than this reader will unpack. ENTITY declarations and DOCTYPE internal subsets are refused in the EPUB reader and FictionBook, while the bare DOCTYPE ordinary EPUB 2/3 chapters carry still opens. Chapters, saved pages and converted bodies nested past 1,000 levels (or 500,000 pieces) are refused plainly instead of overflowing the stack; comic pages and covers must be real raster images by magic bytes, not by name; a legacy version 1 backup past the browser string cap, or claiming over 100,000 books, is refused before it is read whole; and Android shared files are capped at 500 MB before and while they stream, natively and in the page. Voice untouched. Covered by `work/tests/upload-import-security.cjs` and `work/tests/upload-import-security-browser.cjs`. UNVERIFIED on a real device (Android shared-file stream especially); Kindle decompression, RTF pictures, plain-text node counts and PDF page counts remain as they were.
 

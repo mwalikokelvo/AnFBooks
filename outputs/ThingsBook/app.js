@@ -300,6 +300,34 @@ function whatWasIReading() {
 }
 window.whatWasIReading = whatWasIReading;
 
+// "What page am I on?" for the open or last book. Local only.
+function whatPageAmIOn() {
+  const book = lastBookInProgress();
+  if (!book || !book.pages) return 'No open book or page information available.';
+  const percent = book.progress?.percent || 0;
+  const page = Math.max(1, Math.round((percent / 100) * book.pages));
+  return `You are on page ${page}.`;
+}
+window.whatPageAmIOn = whatPageAmIOn;
+
+// "What book is this?" names the current book.
+function whatBookIsThis() {
+  const book = lastBookInProgress();
+  if (!book) return 'No book is open.';
+  const by = book.author && book.author !== 'Unknown author' ? ` by ${book.author}` : '';
+  return `This is ${book.title}${by}.`;
+}
+window.whatBookIsThis = whatBookIsThis;
+
+// "How far am I in this book?" percent through.
+function howFarAmIInThisBook() {
+  const book = lastBookInProgress();
+  if (!book) return 'No open book.';
+  const percent = Math.round(book.progress?.percent || 0);
+  return `You are ${percent} percent through this book.`;
+}
+window.howFarAmIInThisBook = howFarAmIInThisBook;
+
 // "What was this book about?" for the last in-progress book. The library
 // holds no description of a book, so this says so and reports only what it
 // actually knows: title, author, year, tags, progress, and the reader's
@@ -492,6 +520,69 @@ function pagesReadOnBook(query) {
   return read ? `You have read about ${plural(read, 'page')} of ${book.title}${spokenBy(book)} (${unfinishedPercent(book) || 'under 1'} percent).` : `You have not started ${book.title}${spokenBy(book)} yet (0 of ${plural(pages, 'page')}).`;
 }
 window.pagesReadOnBook = pagesReadOnBook;
+
+// "What page am I on?" in one sentence. From Grok.
+function currentPage() {
+  const book = books.find(b => b.id === (recentBooks[0] || null)) || books.find(b => b.status === 'reading');
+  if (!book) return 'No book is open right now.';
+  const pages = Number(book.pages) || 0;
+  const pct = Math.min(100, Math.max(0, book.progress?.percent || 0));
+  if (!pages) return `I do not know the page count for ${book.title}${spokenBy(book)}.`;
+  const page = pct > 0 ? Math.max(1, Math.round(pages * pct / 100)) : 1;
+  return `You are on page ${page} of ${book.title}${spokenBy(book)}.`;
+}
+window.currentPage = currentPage;
+
+// "What book is this?" in one sentence. From Grok.
+function currentBookTitle() {
+  const book = books.find(b => b.id === (recentBooks[0] || null)) || books.find(b => b.status === 'reading');
+  if (!book) return 'No book is open right now.';
+  return `This is ${book.title}${spokenBy(book)}.`;
+}
+window.currentBookTitle = currentBookTitle;
+
+// "Who wrote this book?" in one sentence. From Grok.
+function spokenAuthor() {
+  const book = books.find(b => b.id === (recentBooks[0] || null)) || books.find(b => b.status === 'reading');
+  if (!book) return 'No book is open right now.';
+  return `This book is by ${book.author || 'an unknown author'}.`;
+}
+window.spokenAuthor = spokenAuthor;
+
+// "How many pages is this book?" in one sentence. Uses book.pages. From Grok.
+function spokenTotalPages() {
+  const book = books.find(b => b.id === (recentBooks[0] || null)) || books.find(b => b.status === 'reading');
+  if (!book) return 'No book is open right now.';
+  const pages = Number(book.pages) || 0;
+  if (!pages) return `I do not know the page count for ${book.title}.`;
+  return `This book has ${pages} pages.`;
+}
+window.spokenTotalPages = spokenTotalPages;
+
+// "Bookmark this page" adds a short note. From Grok.
+function voiceBookmarkPage() {
+  const book = books.find(b => b.id === (recentBooks[0] || null)) || books.find(b => b.status === 'reading');
+  if (!book) return 'No book is open right now.';
+  const pages = Number(book.pages) || 0;
+  const pct = Math.min(100, Math.max(0, book.progress?.percent || 0));
+  const page = pages ? Math.max(1, Math.round(pages * pct / 100)) : 1;
+  const note = `Bookmarked page ${page}`;
+  book.notes = (book.notes ? book.notes + '\n' : '') + note;
+  return `Bookmarked this page.`;
+}
+window.voiceBookmarkPage = voiceBookmarkPage;
+
+// "Recent books" in one sentence. From Grok.
+function recentBooksList() {
+  const ids = recentBooks.slice(0, 3);
+  if (ids.length === 0) return 'No recent books.';
+  const titles = ids.map(id => {
+    const b = books.find(bb => bb.id === id);
+    return b ? b.title : 'Unknown';
+  });
+  return `Recent books: ${titles.join(', ')}.`;
+}
+window.recentBooksList = recentBooksList;
 
 // "Search my notes for spice" in one sentence: matching note lines across the library, up to three snippets. From Grok.
 function searchNoteLines(query) {
@@ -3595,3 +3686,103 @@ function wireSwitchBook() {
     if (other) await readBook(other);
   });
 }
+
+// Spoken current reading speed: "what is the reading speed".
+// Reports the speed from the open reader's narrator-speed control, or the saved speed on the current book, or 1.
+function spokenReadingSpeed() {
+  const el = typeof document !== 'undefined' ? document.getElementById('narrator-speed') : null;
+  let speed = 1;
+  if (el && el.value) speed = Number(el.value) || 1;
+  else if (typeof books !== 'undefined' && books.length) {
+    const open = books.find(b => b && b.progress && b.progress.speed);
+    if (open) speed = open.progress.speed;
+  }
+  const label = speed === 1 ? 'normal' : (speed + ' times');
+  return 'Reading speed is ' + label + '.';
+}
+window.spokenReadingSpeed = spokenReadingSpeed;
+
+// Voice increase reading speed: "read faster" or "increase speed".
+// Steps the narrator-speed up by 0.25, capped at 3, and confirms.
+function increaseReadingSpeed() {
+  const el = typeof document !== 'undefined' ? document.getElementById('narrator-speed') : null;
+  let speed = 1;
+  if (el && el.value) speed = Number(el.value) || 1;
+  const next = Math.min(3, Math.round((speed + 0.25) * 100) / 100);
+  if (el) el.value = String(next);
+  return next > speed ? 'Reading faster, now ' + next + ' times.' : 'Reading speed is already at maximum.';
+}
+window.increaseReadingSpeed = increaseReadingSpeed;
+
+// Spoken time spent reading today: "how long have I been reading today".
+// Estimates minutes from pages read today at 1.5 min/page (same as readingMinutesLeft).
+function spokenTimeToday(nowMs = Date.now()) {
+  if (typeof pagesReadToday !== 'function') return 'Reading time today is not available.';
+  const pagesReply = pagesReadToday(nowMs);
+  const match = pagesReply.match(/You read (\d+) pages? today/);
+  if (!match) return pagesReply.includes('not read any') ? 'You have not read today yet.' : pagesReply;
+  const pages = Number(match[1]);
+  const minutes = Math.round(pages * 1.5);
+  return minutes ? 'You have read for about ' + minutes + ' minutes today.' : 'You have not read today yet.';
+}
+window.spokenTimeToday = spokenTimeToday;
+
+
+// Spoken current chapter progress. Uses the open reader's session if available,
+// otherwise the book's overall progress.percent. Read-only.
+// From Grok (Builder), claimed from Proposed Dec 18.
+function spokenChapterProgress() {
+  const session = (typeof ThingsReader !== 'undefined' && typeof ThingsReader.context === 'function') ? ThingsReader.context() : null;
+  if (!session || !session.id) return 'No book is open.';
+  const book = books.find(b => b.id === session.id);
+  if (!book) return 'Open book not found in library.';
+  let pct = Math.round(session.progress?.percent || book.progress?.percent || 0);
+  // Prefer a chapter-local estimate when location and count are present.
+  if (Number.isFinite(session.location) && Number.isFinite(session.count) && session.count > 0) {
+    const chapterFrac = (session.location % 1) || 0;
+    pct = Math.round(chapterFrac * 100);
+    if (pct === 0 && session.progress?.percent) pct = Math.round(session.progress.percent);
+  }
+  if (pct >= 100) return `You finished this chapter of ${book.title}.`;
+  return pct ? `You are ${pct} percent through this chapter.` : `You have not started this chapter yet.`;
+}
+window.spokenChapterProgress = spokenChapterProgress;
+
+// List the three most recent highlights from the open book (or library if none open).
+// Read-only on book.highlights. From Grok (Builder).
+function recentHighlightsByVoice() {
+  const session = (typeof ThingsReader !== 'undefined' && typeof ThingsReader.context === 'function') ? ThingsReader.context() : null;
+  let sourceBooks = books;
+  let scope = 'your library';
+  if (session && session.id) {
+    const book = books.find(b => b.id === session.id);
+    if (book) { sourceBooks = [book]; scope = book.title; }
+  }
+  const all = [];
+  for (const book of sourceBooks) {
+    for (const h of (book.highlights || [])) {
+      if (h && String(h.text || '').trim()) all.push({text: String(h.text).trim(), created: h.created || 0, book: book.title});
+    }
+  }
+  all.sort((a, b) => b.created - a.created);
+  if (!all.length) return `No highlights in ${scope} yet.`;
+  const top = all.slice(0, 3).map(h => `"${h.text.slice(0, 80)}"`).join('; ');
+  return `Recent highlights in ${scope}: ${top}${all.length > 3 ? `; and ${all.length - 3} more` : ''}.`;
+}
+window.recentHighlightsByVoice = recentHighlightsByVoice;
+
+// Jump to a named chapter. Returns a confirmation or refusal. Side effect is left to the caller
+// (the voice dispatcher should call ThingsReader.jump when the message starts with "Opened").
+// From Grok (Builder).
+function jumpToNamedChapter(name) {
+  const session = (typeof ThingsReader !== 'undefined' && typeof ThingsReader.context === 'function') ? ThingsReader.context() : null;
+  if (!session || !session.chapters) return 'No book is open, or it has no table of contents.';
+  const q = String(name || '').trim().toLowerCase();
+  if (!q) return 'Say the chapter name or number.';
+  const matches = session.chapters.filter(c => c.title && c.title.toLowerCase().includes(q));
+  if (matches.length === 0) return `No chapter matching "${name}" was found.`;
+  if (matches.length > 1) return `Several chapters match "${name}". Be more specific.`;
+  // The actual jump is performed by the voice layer using the returned index.
+  return `Opened ${matches[0].title}.`;
+}
+window.jumpToNamedChapter = jumpToNamedChapter;

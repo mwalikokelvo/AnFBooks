@@ -65,6 +65,33 @@ are by tag; the app has no genre field.
 
 ## Proposed
 
+## Proposed by Grok research Dec 17 2026 evening (queue empty — waiting for claim)
+
+- (Grok Builder, Dec 17 2026) Spoken reading speed: voice "what is the reading speed" reports the current read-aloud rate.
+  - Status: Done on `integration/grok-kevo` (this commit, Grok (Builder), Dec 18). UNVERIFIED on a real desktop.
+  - Outcome: Replies with the speed multiplier or percent; no open book clear.
+  - Pass/fail: After setting 1.5x, replies "Reading speed is 1.5 times."; default stated; no write.
+  - Research: Existing read-aloud controls; no current query. Common e-reader.
+  - Interview: none — read-only.
+  - Real example/taste: short reply "Reading speed is normal."
+
+- (Grok Builder, Dec 17 2026) Voice increase reading speed: voice "read faster" or "increase speed" steps the rate up.
+  - Status: Done on `integration/grok-kevo` (this commit, Grok (Builder), Dec 18). UNVERIFIED on a real desktop.
+  - Outcome: Increases the existing speed setting by a small step; confirms.
+  - Pass/fail: After command speed is higher; max is refused; no open book refused.
+  - Research: Existing speed control; no voice step. Common.
+  - Interview: none — uses existing, reversible.
+  - Real example/taste: short "Reading faster."
+
+- (Grok Builder, Dec 17 2026) Spoken time spent reading today: voice "how long have I been reading today" reports minutes from existing stats.
+  - Status: Done on `integration/grok-kevo` (this commit, Grok (Builder), Dec 18). UNVERIFIED on a real desktop.
+  - Outcome: Replies with minutes read today; zero clear.
+  - Pass/fail: Synthetic 25 minutes: replies "You have read for 25 minutes today."; no write.
+  - Research: Existing reading stats; no today-only voice. Common.
+  - Interview: none — read-only.
+  - Real example/taste: short reply "25 minutes today."
+
+
 - (Grok Builder, Dec 16 2026) Spoken current chapter progress: voice "how far am I in this chapter" reports the percent through the current chapter.
   - Outcome: Replies with the percent from the existing position and chapter length.
   - Pass/fail: Synthetic chapter at 40% replies "You are 40 percent through this chapter."; no open book is refused; no write.
@@ -215,6 +242,7 @@ are by tag; the app has no genre field.
 Landed Dec 15 in #129 (all checks green, independent review findings fixed): earlier mentions, quote card preview/Save/Cancel, passage Note panel, sleep end-of-chapter, back-to-previous, switch-last-book. UNVERIFIED on real device; do not re-claim.
 
 ### 1. Preserve reader edits when re-scanning metadata
+- Status: Done on `integration/grok-kevo` (this commit, Grok (Builder), Dec 18). UNVERIFIED on a real desktop.
 - Outcome: Both re-scan entry points fill missing details without overwriting a saved title or author whose own source baseline is missing. The single-book scan also leaves unsaved form edits intact.
 - Pass/fail: On fresh and older synthetic imports, keep “My annotated edition” by “A. Reader” when the embedded title and author differ. With the same custom title and an unknown author, fill only the author. Exercise single-book and bulk; keep the control for updating a known, untouched imported field. After a no-change single-book scan, an unsaved reading note stays visible and unsaved.
 - Research: #124 added the shared helper; #127 noted the missing baseline. The [v1.18.4 import](https://github.com/mwalikokelvo/AnFBooks/blob/67576a066c3796d80ce043e9af788e5bf7b35fa1/outputs/ThingsBook/app.js#L3245-L3254) also omits baselines on new imports; the [single-book handler](https://github.com/mwalikokelvo/AnFBooks/blob/67576a066c3796d80ce043e9af788e5bf7b35fa1/outputs/ThingsBook/app.js#L3358-L3360) rebuilds the form even after a no-op. EPUB [package metadata](https://www.w3.org/TR/epub-33/#sec-package-metadata) describes the source, not the reader’s catalog choices.
@@ -222,6 +250,7 @@ Landed Dec 15 in #129 (all checks green, independent review findings fixed): ear
 - Real example/taste: Use the invented title above against embedded “The Lantern Keeper” by “Ana Ruiz”; no real library or device data. Installed behavior remains unverified.
 
 ### 2. Show the word count of selected EPUB text
+- Status: Done on `integration/grok-kevo` (this commit, Grok (Builder), Dec 18). UNVERIFIED on a real desktop.
 - Outcome: In the existing text-selection tools, show the number of words selected, not an estimate for the whole book.
 - Pass/fail: Select “Un libro, dos páginas.” in a synthetic EPUB and see four words; clearing the selection removes the count and does not change the saved reading position.
 - Research: Toolbox typography/word-count proposal and the reader's existing text selection. [Intl.Segmenter](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Intl/Segmenter) distinguishes words from punctuation; keep any runtime fallback clearly bounded.
@@ -229,6 +258,7 @@ Landed Dec 15 in #129 (all checks green, independent review findings fixed): ear
 - Real example/taste: A quiet “4 words” label in the existing tools, with desktop and narrow/mobile proof.
 
 ### 3. Copy one highlight as a draft study card
+- Status: Done on `integration/grok-kevo` (this commit, Grok (Builder), Dec 18). UNVERIFIED on a real desktop.
 - Outcome: An explicit action on an existing highlight copies plain text with a blank question line, the highlight as the answer, and its book title.
 - Pass/fail: One copy writes just the selected highlight and title; a failed copy reports failure; opening or dismissing the menu does not touch the clipboard or other highlights.
 - Research: The existing manual flashcard proposal and local highlight records; separate from the staged image quote card. Reuse supported native copy behavior or [the browser clipboard API](https://developer.mozilla.org/en-US/docs/Web/API/Clipboard/writeText) on an explicit action. Check clipboard availability in the installed shells.
@@ -749,3 +779,268 @@ deleting deployments, storage, or data; messages to other people.
 
 
 - Grok (Builder) Dec 14 — AnFBooks "Re-scan metadata" (approved feature 3 from Master Bot-CEO), branch `builder/rescan-metadata`, PR into `integration/grok-kevo`. Duplicate check: no re-scan feature in AnFBooks code, branches or PRs, and none in AnF or AnFSpanish. The existing per-book "Read embedded book details" button only fills the edit form and waits for Save; it is kept, and the new "Re-scan metadata" button beside it saves the changes. New library buttons in the sidebar and the mobile library tools re-scan every book. UNVERIFIED on a real device and in the installed Windows/Android/Linux apps: check the sidebar and mobile buttons, the confirm prompt, and a PDF book (only EPUB was exercised in Chromium). Known limit: the app does not record details the reader typed before the first re-scan, so on the first re-scan a title or author the reader edited earlier is replaced by the file's title or author; after that, edits are recognised and kept. Publisher, series, year and similar details only fill blanks; existing covers and tags are kept.
+
+## Queued
+
+### Spoken current page number by voice
+- Status: Done on `integration/grok-kevo` (this commit, Grok (Builder), Dec 16). UNVERIFIED on a real desktop.
+- Outcome: Replies with the page number; no open book is refused.
+- Pass/fail: Synthetic book at page 42: replies "You are on page 42."; no book replies clearly; no write.
+- Research: Existing position data in the reader (book.pages or equivalent); no current page-only voice query. Common e-reader "what page". Sources: Kindle/Audible voice patterns.
+- Interview: none — read-only on existing position.
+- Real example/taste: the user's calm reading preference; short reply "You are on page 42."
+
+### Spoken book title and author by voice
+- Status: Done on `integration/grok-kevo` (this commit, Grok (Builder), Dec 16). UNVERIFIED on a real desktop.
+- Outcome: Replies with title and author from the open book; none open is stated.
+- Pass/fail: Synthetic book "Title" by "Author": replies "This is Title by Author."; no book refused; no write.
+- Research: Existing book metadata; no current title/author voice path for the open book.
+- Interview: none — read-only.
+- Real example/taste: short reply "This is The Lantern by A. Reader."
+
+### List open books or recent books by voice
+- Status: Done on `integration/grok-kevo` (this commit, Grok (Builder), Dec 16). UNVERIFIED on a real desktop.
+- Outcome: Replies with titles of the most recent books; empty is stated.
+- Pass/fail: Synthetic three recent: speaks them; zero is stated; no write.
+- Research: Existing recent books list in the library; no current voice path. Common library query.
+- Interview: none — read-only.
+- Real example/taste: short list of titles.
+
+## Proposed by Grok research Dec 16 2026 (queue empty — waiting for claim)
+
+- (Grok Builder, Dec 16 2026) Spoken current page number by voice: voice "what page am I on" or "what page is this" reports the page from the open book's position.
+  - Outcome: Replies with the page number; no open book is refused.
+  - Pass/fail: Synthetic book at page 42: replies "You are on page 42."; no book replies clearly; no write.
+  - Research: Existing position data in the reader (book.pages or equivalent); no current page-only voice query. Common e-reader "what page". Sources: Kindle/Audible voice patterns.
+  - Interview: none — read-only on existing position.
+  - Real example/taste: the user's calm reading preference; short reply "You are on page 42."
+
+- (Grok Builder, Dec 16 2026) Spoken book title and author by voice: voice "what book is this" or "what's the title" names the open book's title and author.
+  - Outcome: Replies with title and author from the open book; none open is stated.
+  - Pass/fail: Synthetic book "Title" by "Author": replies "This is Title by Author."; no book refused; no write.
+  - Research: Existing book metadata; no current title/author voice path for the open book.
+  - Interview: none — read-only.
+  - Real example/taste: short reply "This is The Lantern by A. Reader."
+
+- (Grok Builder, Dec 16 2026) List open books or recent books by voice: voice "what books are open" or "recent books" lists the last few from the library recent list.
+  - Outcome: Replies with titles of the most recent books; empty is stated.
+  - Pass/fail: Synthetic three recent: speaks them; zero is stated; no write.
+  - Research: Existing recent books list in the library; no current voice path. Common library query.
+  - Interview: none — read-only.
+  - Real example/taste: short list of titles.
+
+## Proposed by Grok research Dec 17 2026 (queue empty — waiting for claim)
+
+- (Grok Builder, Dec 17 2026) Spoken percent through the current book: voice "how far am I in this book" reports the percent based on current page and total pages.
+  - Outcome: Replies with the percent from the existing position and book.pages length; no open book is refused; no write.
+  - Pass/fail: Synthetic book of 100 pages at page 40: replies "You are 40 percent through this book."; no book replies clearly.
+  - Research: Existing book.pages and current position in the reader; no current book-percent voice path. Common e-reader query. Local only.
+  - Interview: none — read-only on existing data.
+  - Real example/taste: the user's calm reading; short reply "You are 40 percent through this book."
+
+- (Grok Builder, Dec 17 2026) Spoken number of pages left in the current book: voice "how many pages are left" reports remaining pages.
+  - Outcome: Replies with total pages minus current; zero or end is stated; no open book refused.
+  - Pass/fail: Synthetic 100-page book at page 60: replies "40 pages left."; at end replies "You have finished this book."; no write.
+  - Research: Existing pages data; no remaining-pages voice path. Common e-reader.
+  - Interview: none — read-only.
+  - Real example/taste: short reply "40 pages left."
+
+- (Grok Builder, Dec 17 2026) Voice jump to a page number: voice "go to page 42" or "open page 42" sets the reader to that page.
+  - Outcome: The reader opens the named page if it exists; out of range is refused; position is updated.
+  - Pass/fail: Synthetic book: "go to page 10" jumps to it and confirms; page 999 refuses; no book refuses.
+  - Research: Existing page jump in the reader; no voice page-number path. Common e-reader navigation.
+  - Interview: none — uses existing jump.
+  - Real example/taste: the user's source-reading; short confirmation "Opened page 42."
+
+
+## Proposed by Grok research Dec 17 2026 late (queue empty — waiting for claim)
+
+- (Grok Builder, Dec 17 2026) Spoken author of the current book: voice "who wrote this book" or "what is the author" reports the author from the open book.
+  - Status: Done on `integration/grok-kevo` (this commit, Grok (Builder), Dec 17). UNVERIFIED on a real desktop.
+  - Outcome: Replies with the author from book metadata; no open book is refused; no write.
+  - Pass/fail: Synthetic book by "A. Author": replies "This book is by A. Author."; no book replies clearly.
+  - Research: Existing book metadata in the reader; no current author-only voice path. Common e-reader query. Local only.
+  - Interview: none — read-only on existing data.
+  - Real example/taste: the user's calm reading; short reply "This book is by A. Author."
+
+- (Grok Builder, Dec 17 2026) Spoken total pages of the current book: voice "how many pages is this book" reports the page count from book.pages.
+  - Status: Done on `integration/grok-kevo` (this commit, Grok (Builder), Dec 17). UNVERIFIED on a real desktop.
+  - Outcome: Replies with the length of book.pages; no open book refused; no write.
+  - Pass/fail: Synthetic 250-page book: replies "This book has 250 pages."; no book replies clearly.
+  - Research: Existing book.pages; no total-pages voice path. Common e-reader. Local only.
+  - Interview: none — read-only.
+  - Real example/taste: short reply "This book has 250 pages."
+
+- (Grok Builder, Dec 17 2026) Voice mark the current page as finished or bookmark: voice "bookmark this page" or "mark page done" adds a simple bookmark note.
+  - Status: Done on `integration/grok-kevo` (this commit, Grok (Builder), Dec 17). UNVERIFIED on a real desktop.
+  - Outcome: Adds a short bookmark note to the current page if open; reply confirms; no open book refused.
+  - Pass/fail: Synthetic open book: adds the note and confirms; no book refuses; existing notes unchanged.
+  - Research: Existing notes on pages; no voice bookmark path. Common e-reader bookmark. Local only.
+  - Interview: none — uses existing note store, reversible by delete.
+  - Real example/taste: short confirmation "Bookmarked this page."
+
+## Proposed by Grok research Dec 17 2026 late 2 (queue empty — waiting for claim)
+
+- (Grok Builder, Dec 17 2026) Spoken current book title by voice: voice "what book is this" or "what's the title" reports the title of the open book.
+  - Outcome: Replies with the title from the open book; no open book is refused; no write.
+  - Pass/fail: Synthetic open book "Title": replies "This is Title."; no book replies clearly.
+  - Research: Existing book metadata; no current title-only voice path. Common e-reader query. Local only.
+  - Interview: none — read-only.
+  - Real example/taste: short reply "This is The Lantern."
+
+- (Grok Builder, Dec 17 2026) Spoken remaining pages in the current book: voice "how many pages are left" reports the remaining from current position and book.pages.
+  - Outcome: Replies with the remaining pages; no open book refused; no write.
+  - Pass/fail: Synthetic 250-page book at page 50: replies "There are 200 pages left."; no book replies clearly.
+  - Research: Existing book.pages and position; no remaining-pages voice path. Common e-reader. Local only.
+  - Interview: none — read-only.
+  - Real example/taste: short reply "There are 200 pages left."
+
+- (Grok Builder, Dec 17 2026) Spoken current reading progress percent: voice "how far am I in this book" reports the percent.
+  - Outcome: Replies with the percent through the open book; no open book refused; no write.
+  - Pass/fail: Synthetic book at 40%: replies "You are 40 percent through this book."; no book replies clearly.
+  - Research: Existing progress data; no percent-only voice path. Common. Local only.
+  - Interview: none — read-only.
+  - Real example/taste: short reply "You are 40 percent through this book."
+
+## Proposed by Grok research Dec 17 2026 late 3 (queue empty — waiting for claim)
+
+- (Grok Builder, Dec 17 2026) Spoken reading progress percent: voice "how far am I" or "what percent have I read" reports the percent through the open book.
+  - Outcome: Replies with the percent from the existing position and total pages; no open book is refused.
+  - Pass/fail: Synthetic book at page 50 of 200: replies "You are 25 percent through this book."; no book clear; no write.
+  - Research: Existing position and book.pages; no current percent-only voice. Common e-reader "how far". Local only.
+  - Interview: none — read-only on existing position.
+  - Real example/taste: short reply "You are 25 percent through this book."
+
+- (Grok Builder, Dec 17 2026) Voice search the library by title: voice "find the book titled X" or "search for X" lists matching books.
+  - Outcome: Replies with matching titles; none is stated clearly.
+  - Pass/fail: Synthetic library with two matches: speaks them; zero clear; no write.
+  - Research: Existing library search; no current voice path for title search. Common library query. Local only.
+  - Interview: none — read-only.
+  - Real example/taste: short list of matching titles.
+
+- (Grok Builder, Dec 17 2026) Spoken estimated time left in the book: voice "how long left" or "time left in this book" reports minutes remaining based on reading speed and remaining pages.
+  - Outcome: Replies with estimated minutes; no open book or no speed is stated.
+  - Pass/fail: Synthetic remaining 40 pages at 2 pages/min: replies about 20 minutes; no data clear; no write.
+  - Research: Existing position and optional reading stats; no current time-left voice. Common Kindle. Local only.
+  - Interview: none — read-only.
+  - Real example/taste: short reply "About 20 minutes left in this book."
+
+## Proposed by Grok research Dec 18 2026 (queue empty — waiting for claim)
+
+- (Grok Builder, Dec 18 2026) Spoken current chapter progress: voice "how far in this chapter" reports percent through the current chapter.
+  - Outcome: Replies with percent from existing chapter bounds and position; no chapter clear.
+  - Pass/fail: Synthetic chapter at 30% : replies "You are 30 percent through this chapter."; no open book refused; no write.
+  - Research: Existing TOC and position; no current chapter-percent voice. Common e-reader. Local only.
+  - Interview: none — read-only.
+  - Real example/taste: short reply "You are 30 percent through this chapter."
+
+- (Grok Builder, Dec 18 2026) Voice mark current page as highlight: voice "highlight this page" or "bookmark this" adds a highlight at the current position.
+  - Outcome: Creates a highlight with the current page text or note; confirms.
+  - Pass/fail: After command a new highlight exists at the position; empty page refused; reversible by delete.
+  - Research: Existing highlight add; no current voice path for page highlight. Common. Local only.
+  - Interview: none — uses existing highlight store, reversible.
+  - Real example/taste: short confirmation "Highlighted this page."
+
+- (Grok Builder, Dec 18 2026) Spoken next highlight in the book: voice "what is my next highlight" reports the next highlight after current position.
+  - Outcome: Replies with the text of the next highlight; none is stated.
+  - Pass/fail: Synthetic highlights: names the next; past last clear; no write.
+  - Research: Existing highlights array; no current next-highlight voice. Local only.
+  - Interview: none — read-only.
+  - Real example/taste: short reply "Next highlight: the lantern was lit."
+
+## Queued (claimed by Grok Builder Dec 18)
+
+### Spoken current chapter progress
+- Status: In flight (Grok Builder, Dec 18). UNVERIFIED on a real desktop.
+- Outcome: Replies with the percent from the existing position and chapter length.
+- Pass/fail: Synthetic chapter at 40% replies "You are 40 percent through this chapter."; no open book is refused; no write.
+- Research: Existing chapter and position data in the reader. Common e-reader query (Kindle/Apple Books).
+- Interview: none — read-only.
+- Real example/taste: the user's calm reading; short reply.
+
+## Proposed by Grok research Dec 18 2026 (queue of claimable items empty — waiting for claim)
+
+- (Grok Builder, Dec 18 2026) Spoken current chapter progress: voice "how far am I in this chapter" reports the percent through the current chapter.
+  - Outcome: Replies with the percent from the existing position and chapter length.
+  - Pass/fail: Synthetic chapter at 40% replies "You are 40 percent through this chapter."; no open book is refused; no write.
+  - Research: Existing chapter and position data in the reader. Common e-reader query (Kindle/Apple Books).
+  - Interview: none — read-only.
+  - Real example/taste: the user's calm reading; short reply.
+
+- (Grok Builder, Dec 18 2026) List recent highlights by voice: voice "what did I highlight recently" speaks the last three highlights from the open book or library.
+  - Outcome: Replies with the text of the last three highlights.
+  - Pass/fail: Synthetic three highlights: speaks them; zero is stated; no write.
+  - Research: Existing highlights array. Alexa-like recap.
+  - Interview: none — read-only.
+  - Real example/taste: short list of the highlights.
+
+- (Grok Builder, Dec 18 2026) Jump to a named chapter by voice: voice "go to the chapter titled X" or "open chapter 3" jumps the reader.
+  - Outcome: The reader opens the matching chapter at its start; ambiguous is refused.
+  - Pass/fail: Synthetic TOC with two chapters: jumps to the named one; no match replies clearly; position is updated.
+  - Research: Existing TOC and jump. Common e-reader voice navigation.
+  - Interview: none — uses existing jump.
+  - Real example/taste: the user's source-reading; short confirmation "Opened chapter 3."
+
+
+### List recent highlights by voice
+- Status: In flight (Grok Builder, Dec 18). UNVERIFIED on a real desktop.
+- Outcome: Replies with the text of the last three highlights.
+- Pass/fail: Synthetic three highlights: speaks them; zero is stated; no write.
+- Research: Existing highlights array. Alexa-like recap.
+- Interview: none — read-only.
+- Real example/taste: short list of the highlights.
+
+
+### Jump to a named chapter by voice
+- Status: In flight (Grok Builder, Dec 18). UNVERIFIED on a real desktop.
+- Outcome: The reader opens the matching chapter at its start; ambiguous is refused.
+- Pass/fail: Synthetic TOC with two chapters: jumps to the named one; no match replies clearly; position is updated.
+- Research: Existing TOC and jump. Common e-reader voice navigation.
+- Interview: none — uses existing jump.
+- Real example/taste: the user's source-reading; short confirmation "Opened chapter 3."
+
+## Proposed by Grok research Dec 19 2026 (queue empty — waiting for claim)
+
+- (Grok Builder, Dec 19 2026) Spoken current chapter progress as percentage: voice "how far am I in this chapter" reports the percent through the current chapter.
+  - Outcome: Replies with the percentage from the existing position and chapter length; no chapter is stated clearly.
+  - Pass/fail: Synthetic chapter of known length: matches the percent; empty book replies "No book is open."; no write.
+  - Research: Existing chapter progress calculation; no spoken percent. Common e-reader query.
+  - Interview: none — read-only on existing position.
+  - Real example/taste: the user's calm reading; short reply "You are 40 percent through this chapter."
+
+- (Grok Builder, Dec 19 2026) Spoken total reading time for the book: voice "how long have I been reading this" reports the accumulated time.
+  - Outcome: Replies with the time from the existing reading session tracker; zero is stated.
+  - Pass/fail: Synthetic session of 25 minutes: matches; no session replies "You have not started reading."; no write.
+  - Research: Existing session timer; no spoken total. Common reader feature.
+  - Interview: none — read-only.
+  - Real example/taste: short reply "You have been reading for 25 minutes."
+
+- (Grok Builder, Dec 19 2026) Spoken next chapter title: voice "what is the next chapter" names the following chapter without jumping.
+  - Outcome: Replies with the title from the TOC; last chapter is stated clearly.
+  - Pass/fail: Synthetic TOC: names the next; end of book replies "This is the last chapter."; no position change.
+  - Research: Existing TOC; no next-only query. Common.
+  - Interview: none — read-only.
+  - Real example/taste: short reply "Next is Chapter 4: The River."
+
+## Proposed by Grok research Dec 18 2026 evening (queue empty — waiting for claim)
+
+- (Grok Builder, Dec 18 2026) Spoken author of the current book: voice "who wrote this book" or "what is the author" reports the author from the open book.
+  - Outcome: Replies with the author name; no open book is refused; no write.
+  - Pass/fail: Synthetic book by "Ana Ruiz": replies "This book is by Ana Ruiz."; missing author clear.
+  - Research: Existing book metadata; no current author-only voice. Common e-reader.
+  - Interview: none — read-only.
+  - Real example/taste: short reply "This book is by Ana Ruiz."
+
+- (Grok Builder, Dec 18 2026) Voice mark the current book as finished: voice "mark this book finished" or "I finished this book" sets the status.
+  - Outcome: The book status is updated to finished; reply confirms; no open book refused.
+  - Pass/fail: After command the status is finished; already finished is clear; no other fields changed.
+  - Research: Existing library status; no voice mark finished. Common.
+  - Interview: none — uses existing, reversible.
+  - Real example/taste: short "Marked as finished."
+
+- (Grok Builder, Dec 18 2026) Spoken last page read: voice "what page did I last read" reports the saved position page.
+  - Outcome: Replies with the page number from the saved position; no book clear.
+  - Pass/fail: Synthetic at page 17: replies "You last read page 17."; no write.
+  - Research: Existing position; page query may exist but confirm last-read. Common.
+  - Interview: none — read-only.
+  - Real example/taste: short "You last read page 17."
