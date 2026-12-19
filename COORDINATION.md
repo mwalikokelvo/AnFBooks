@@ -948,6 +948,16 @@ deleting deployments, storage, or data; messages to other people.
   - Interview: none — read-only.
   - Real example/taste: short reply "Next highlight: the lantern was lit."
 
+## Queued (claimed by Grok Builder Dec 18)
+
+### Spoken current chapter progress
+- Status: In flight (Grok Builder, Dec 18). UNVERIFIED on a real desktop.
+- Outcome: Replies with the percent from the existing position and chapter length.
+- Pass/fail: Synthetic chapter at 40% replies "You are 40 percent through this chapter."; no open book is refused; no write.
+- Research: Existing chapter and position data in the reader. Common e-reader query (Kindle/Apple Books).
+- Interview: none — read-only.
+- Real example/taste: the user's calm reading; short reply.
+
 ## Proposed by Grok research Dec 18 2026 (queue of claimable items empty — waiting for claim)
 
 - (Grok Builder, Dec 18 2026) Spoken current chapter progress: voice "how far am I in this chapter" reports the percent through the current chapter.

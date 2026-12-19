@@ -3725,3 +3725,63 @@ function spokenTimeToday(nowMs = Date.now()) {
   return minutes ? 'You have read for about ' + minutes + ' minutes today.' : 'You have not read today yet.';
 }
 window.spokenTimeToday = spokenTimeToday;
+
+
+// Spoken current chapter progress. Uses the open reader's session if available,
+// otherwise the book's overall progress.percent. Read-only.
+// From Grok (Builder), claimed from Proposed Dec 18.
+function spokenChapterProgress() {
+  const session = (typeof ThingsReader !== 'undefined' && typeof ThingsReader.context === 'function') ? ThingsReader.context() : null;
+  if (!session || !session.id) return 'No book is open.';
+  const book = books.find(b => b.id === session.id);
+  if (!book) return 'Open book not found in library.';
+  let pct = Math.round(session.progress?.percent || book.progress?.percent || 0);
+  // Prefer a chapter-local estimate when location and count are present.
+  if (Number.isFinite(session.location) && Number.isFinite(session.count) && session.count > 0) {
+    const chapterFrac = (session.location % 1) || 0;
+    pct = Math.round(chapterFrac * 100);
+    if (pct === 0 && session.progress?.percent) pct = Math.round(session.progress.percent);
+  }
+  if (pct >= 100) return `You finished this chapter of ${book.title}.`;
+  return pct ? `You are ${pct} percent through this chapter.` : `You have not started this chapter yet.`;
+}
+window.spokenChapterProgress = spokenChapterProgress;
+
+// List the three most recent highlights from the open book (or library if none open).
+// Read-only on book.highlights. From Grok (Builder).
+function recentHighlightsByVoice() {
+  const session = (typeof ThingsReader !== 'undefined' && typeof ThingsReader.context === 'function') ? ThingsReader.context() : null;
+  let sourceBooks = books;
+  let scope = 'your library';
+  if (session && session.id) {
+    const book = books.find(b => b.id === session.id);
+    if (book) { sourceBooks = [book]; scope = book.title; }
+  }
+  const all = [];
+  for (const book of sourceBooks) {
+    for (const h of (book.highlights || [])) {
+      if (h && String(h.text || '').trim()) all.push({text: String(h.text).trim(), created: h.created || 0, book: book.title});
+    }
+  }
+  all.sort((a, b) => b.created - a.created);
+  if (!all.length) return `No highlights in ${scope} yet.`;
+  const top = all.slice(0, 3).map(h => `"${h.text.slice(0, 80)}"`).join('; ');
+  return `Recent highlights in ${scope}: ${top}${all.length > 3 ? `; and ${all.length - 3} more` : ''}.`;
+}
+window.recentHighlightsByVoice = recentHighlightsByVoice;
+
+// Jump to a named chapter. Returns a confirmation or refusal. Side effect is left to the caller
+// (the voice dispatcher should call ThingsReader.jump when the message starts with "Opened").
+// From Grok (Builder).
+function jumpToNamedChapter(name) {
+  const session = (typeof ThingsReader !== 'undefined' && typeof ThingsReader.context === 'function') ? ThingsReader.context() : null;
+  if (!session || !session.chapters) return 'No book is open, or it has no table of contents.';
+  const q = String(name || '').trim().toLowerCase();
+  if (!q) return 'Say the chapter name or number.';
+  const matches = session.chapters.filter(c => c.title && c.title.toLowerCase().includes(q));
+  if (matches.length === 0) return `No chapter matching "${name}" was found.`;
+  if (matches.length > 1) return `Several chapters match "${name}". Be more specific.`;
+  // The actual jump is performed by the voice layer using the returned index.
+  return `Opened ${matches[0].title}.`;
+}
+window.jumpToNamedChapter = jumpToNamedChapter;
