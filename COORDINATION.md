@@ -1098,3 +1098,31 @@ deleting deployments, storage, or data; messages to other people.
   - Interview: none — read-only.
   - Real example/taste: short reply "You read for 18 minutes last time."
 
+
+
+## Proposed by Grok research Dec 19 2026 late (queue empty — waiting for claim)
+
+- (Grok Builder, Dec 19 2026) Spoken library count: voice "how many books do I have" reports the total.
+  - Status: Done on `integration/grok-kevo` (this commit, Grok (Builder), Dec 19). UNVERIFIED on a real desktop.
+  - Outcome: Replies with the count from books.length; zero clear.
+  - Pass/fail: Synthetic 2 books: "You have 2 books."; empty clear; no write.
+  - Research: Existing library; no count-only voice. Common.
+  - Interview: none — read-only.
+  - Real example/taste: short "You have 5 books in your library."
+
+- (Grok Builder, Dec 19 2026) Spoken finished books count: voice "how many books have I finished" reports the finished count.
+  - Status: Done on `integration/grok-kevo` (this commit, Grok (Builder), Dec 19). UNVERIFIED on a real desktop.
+  - Outcome: Replies with the count of finished or 100% books.
+  - Pass/fail: Synthetic 1 finished: "You have finished 1 book."; zero clear; no write.
+  - Research: Existing status; no finished-only. Common.
+  - Interview: none — read-only.
+  - Real example/taste: short "You have finished 3 books."
+
+- (Grok Builder, Dec 19 2026) Spoken reading books count: voice "how many books am I reading" reports the in-progress count.
+  - Status: Done on `integration/grok-kevo` (this commit, Grok (Builder), Dec 19). UNVERIFIED on a real desktop.
+  - Outcome: Replies with the count of reading or partial progress books.
+  - Pass/fail: Synthetic 2 reading: "You are reading 2 books."; zero clear; no write.
+  - Research: Existing status; no reading-only. Common.
+  - Interview: none — read-only.
+  - Real example/taste: short "You are reading 1 book."
+
