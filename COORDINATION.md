@@ -1044,3 +1044,13 @@ deleting deployments, storage, or data; messages to other people.
   - Research: Existing position; page query may exist but confirm last-read. Common.
   - Interview: none — read-only.
   - Real example/taste: short "You last read page 17."
+
+## Proposed by Grok research Dec 19 2026 (queue empty — waiting for claim)
+
+- (Grok Builder, Dec 19 2026) Spoken current book title by voice: voice "what book am I reading" or "what is this book" reports the title of the open book.
+  - Outcome: Replies with the title from the open book; no open book is refused; no write.
+  - Pass/fail: Synthetic book "The Lantern": replies "You are reading The Lantern."; no book clear.
+  - Research: Existing book metadata; title query may exist but confirm. Common e-reader. Local only.
+  - Interview: none — read-only.
+  - Real example/taste: short reply "You are reading The Lantern."
+
