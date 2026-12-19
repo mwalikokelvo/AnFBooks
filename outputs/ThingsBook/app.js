@@ -559,6 +559,13 @@ function spokenTotalPages() {
 }
 window.spokenTotalPages = spokenTotalPages;
 
+// "How many books do I have?" in one sentence. From Grok.
+function spokenLibraryCount() {
+  const n = books.length;
+  return n === 0 ? 'Your library is empty.' : `You have ${n} book${n === 1 ? '' : 's'} in your library.`;
+}
+window.spokenLibraryCount = spokenLibraryCount;
+
 // "Bookmark this page" adds a short note. From Grok.
 function voiceBookmarkPage() {
   const book = books.find(b => b.id === (recentBooks[0] || null)) || books.find(b => b.status === 'reading');
