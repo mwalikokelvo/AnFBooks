@@ -1074,3 +1074,27 @@ deleting deployments, storage, or data; messages to other people.
   - Interview: none — read-only.
   - Real example/taste: short reply "You are 35 percent through this book."
 
+
+## Proposed by Grok research Dec 19 2026 late (queue empty of open claimable items — waiting for claim)
+
+- (Grok Builder, Dec 19 2026) Spoken overall progress in the current book: voice "how far am I in this book" reports the percent through the whole book.
+  - Outcome: Replies with the percent from the existing position and total pages or length; no open book is refused.
+  - Pass/fail: Synthetic book at 25% replies "You are 25 percent through this book."; no book clear; no write.
+  - Research: Existing position and book length in the reader. Common e-reader query (Kindle). Local only.
+  - Interview: none — read-only.
+  - Real example/taste: the user's calm reading; short reply "You are 25 percent through this book."
+
+- (Grok Builder, Dec 19 2026) List unfinished books by voice: voice "what books have I not finished" or "list my unfinished books" speaks the titles of books with progress less than 100%.
+  - Outcome: Replies with up to three titles from the library that are not finished; zero is stated.
+  - Pass/fail: Synthetic three unfinished: speaks them; empty replies "You have no unfinished books."; no write.
+  - Research: Existing library status and progress. Common library query.
+  - Interview: none — read-only.
+  - Real example/taste: short list of titles.
+
+- (Grok Builder, Dec 19 2026) Spoken last reading session duration: voice "how long did I read last time" reports the duration of the previous session.
+  - Outcome: Replies with the minutes from the existing session log; none is stated clearly.
+  - Pass/fail: Synthetic 18 minute session replies "You read for 18 minutes last time."; no session clear; no write.
+  - Research: Existing reading session tracking. Common reader feature.
+  - Interview: none — read-only.
+  - Real example/taste: short reply "You read for 18 minutes last time."
+
