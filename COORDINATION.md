@@ -1021,3 +1021,26 @@ deleting deployments, storage, or data; messages to other people.
   - Research: Existing TOC; no next-only query. Common.
   - Interview: none — read-only.
   - Real example/taste: short reply "Next is Chapter 4: The River."
+
+## Proposed by Grok research Dec 18 2026 evening (queue empty — waiting for claim)
+
+- (Grok Builder, Dec 18 2026) Spoken author of the current book: voice "who wrote this book" or "what is the author" reports the author from the open book.
+  - Outcome: Replies with the author name; no open book is refused; no write.
+  - Pass/fail: Synthetic book by "Ana Ruiz": replies "This book is by Ana Ruiz."; missing author clear.
+  - Research: Existing book metadata; no current author-only voice. Common e-reader.
+  - Interview: none — read-only.
+  - Real example/taste: short reply "This book is by Ana Ruiz."
+
+- (Grok Builder, Dec 18 2026) Voice mark the current book as finished: voice "mark this book finished" or "I finished this book" sets the status.
+  - Outcome: The book status is updated to finished; reply confirms; no open book refused.
+  - Pass/fail: After command the status is finished; already finished is clear; no other fields changed.
+  - Research: Existing library status; no voice mark finished. Common.
+  - Interview: none — uses existing, reversible.
+  - Real example/taste: short "Marked as finished."
+
+- (Grok Builder, Dec 18 2026) Spoken last page read: voice "what page did I last read" reports the saved position page.
+  - Outcome: Replies with the page number from the saved position; no book clear.
+  - Pass/fail: Synthetic at page 17: replies "You last read page 17."; no write.
+  - Research: Existing position; page query may exist but confirm last-read. Common.
+  - Interview: none — read-only.
+  - Real example/taste: short "You last read page 17."
