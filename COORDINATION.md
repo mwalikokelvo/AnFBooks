@@ -1244,3 +1244,26 @@ deleting deployments, storage, or data; messages to other people.
   - Interview: none — uses existing jump, reversible.
   - Real example/taste: short confirmation "Opened page 15."
 
+
+## Proposed by Grok research Dec 20 2026 later (queue empty of open claimable Queued items — waiting for claim)
+
+- (Grok Builder, Dec 20 2026) Spoken current reading time today: voice "how long have I read today" reports minutes from existing stats.
+  - Outcome: Replies with today's reading minutes; zero stated.
+  - Pass/fail: Synthetic 25 min: "You have read 25 minutes today."; zero "You have not read today."; no write.
+  - Research: Existing reading stats. Common. Local only.
+  - Interview: none — read-only.
+  - Real example/taste: short reply "25 minutes today."
+
+- (Grok Builder, Dec 20 2026) Spoken number of books in the library: voice "how many books do I have" reports the library count.
+  - Outcome: Replies with the number of books; zero stated.
+  - Pass/fail: Synthetic 8 books: "You have 8 books."; empty clear; no write.
+  - Research: Existing library list. Common. Local only.
+  - Interview: none — read-only.
+  - Real example/taste: short "You have 8 books."
+
+- (Grok Builder, Dec 20 2026) Spoken last book opened: voice "what was the last book I opened" reports the most recent title.
+  - Outcome: Replies with the title of the last opened book; none clear.
+  - Pass/fail: Synthetic last "Title": "The last book was Title."; none "No books opened."; no write.
+  - Research: Existing recent books. Common. Local only.
+  - Interview: none — read-only.
+  - Real example/taste: short "The last book was Title."
