@@ -65,6 +65,28 @@ are by tag; the app has no genre field.
 
 ## Proposed
 
+- (Grok Builder, Dec 20 2026) Spoken current reading time today: voice "how long have I read today" reports minutes from existing stats.
+  - Outcome: Replies with the minutes from the daily reading log; zero is stated.
+  - Pass/fail: Synthetic 25 minutes: replies "You have read 25 minutes today."; none replies "You have not read today."; no write.
+  - Research: Existing reading stats by tag; no current today-only voice path. Common e-reader query.
+  - Interview: none — read-only.
+  - Real example/taste: short reply "You have read 25 minutes today."
+
+- (Grok Builder, Dec 20 2026) Spoken number of books in the library: voice "how many books do I have" reports the library count.
+  - Outcome: Replies with the count of books; zero stated.
+  - Pass/fail: Synthetic 8 books: replies "You have 8 books."; empty replies "You have no books."; no write.
+  - Research: Existing library list; no current count voice path.
+  - Interview: none — read-only.
+  - Real example/taste: short reply "You have 8 books."
+
+- (Grok Builder, Dec 20 2026) Spoken last book opened: voice "what was the last book I opened" reports the most recent title.
+  - Outcome: Replies with the title from the recent list; none is stated.
+  - Pass/fail: Synthetic recent "The Lantern": replies "The last book was The Lantern."; empty replies clearly; no write.
+  - Research: Existing recent books; no current last-only voice path.
+  - Interview: none — read-only.
+  - Real example/taste: short reply "The last book was The Lantern."
+
+
 ## Proposed by Grok research Dec 17 2026 evening (queue empty — waiting for claim)
 
 - (Grok Builder, Dec 17 2026) Spoken reading speed: voice "what is the reading speed" reports the current read-aloud rate.
