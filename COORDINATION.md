@@ -1219,3 +1219,28 @@ deleting deployments, storage, or data; messages to other people.
   - Research: Existing position and speed data. Common e-reader. Local only.
   - Interview: none — read-only calculation.
   - Real example/taste: short reply "About 2 hours left."
+
+
+## Proposed by Grok research Dec 20 2026 late (queue empty of open claimable Queued items — waiting for claim)
+
+- (Grok Builder, Dec 20 2026) Spoken current page number: voice "what page am I on" or "what page is this" reports the current page from the open book.
+  - Outcome: Replies with the page number from the existing position; no open book is refused.
+  - Pass/fail: Synthetic book at page 42 replies "You are on page 42."; empty is clear; no write.
+  - Research: Existing page/position data in the reader. Common e-reader query. Local only.
+  - Interview: none — read-only.
+  - Real example/taste: the user's calm reading; short reply "Page 42."
+
+- (Grok Builder, Dec 20 2026) Spoken total pages in the current book: voice "how many pages in this book" reports the length.
+  - Outcome: Replies with the total pages from the book data; no open book refused.
+  - Pass/fail: Synthetic 300-page book replies "This book has 300 pages."; no write.
+  - Research: Existing book.pages or length. Common query. Local only.
+  - Interview: none — read-only.
+  - Real example/taste: short reply "300 pages."
+
+- (Grok Builder, Dec 20 2026) Jump to a page by voice: voice "go to page 15" or "open page 15" jumps the reader to that page.
+  - Outcome: The reader opens the named page; out of range is refused clearly; position updates.
+  - Pass/fail: Synthetic book jumps to page 15; page 0 or beyond end refuses; no other change.
+  - Research: Existing page jump if any; common e-reader voice navigation. Local only.
+  - Interview: none — uses existing jump, reversible.
+  - Real example/taste: short confirmation "Opened page 15."
+
