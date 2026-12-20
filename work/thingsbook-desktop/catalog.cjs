@@ -19,6 +19,8 @@ function allowed(value){
   if(/^\/trending\/(?:daily|weekly)\.json$/.test(u.pathname))return params(u,['limit'])&&(!u.searchParams.has('limit')||/^(?:[1-9]|1\d|20)$/.test(u.searchParams.get('limit')));
   return false;}
  if(u.hostname==='covers.openlibrary.org'){return !u.search&&/^\/b\/id\/[1-9]\d{0,12}-M\.jpg$/.test(u.pathname);}
+ if(u.hostname==='openstax.org')return (u.pathname==='/apps/cms/api/books/'&&u.search==='?format=json')||(u.pathname==='/apps/cms/api/v2/pages/30/'&&!u.search);
+ if(u.hostname==='assets.openstax.org')return !u.search&&/^\/oscms-prodcms\/media\/documents\/[A-Za-z0-9][A-Za-z0-9._-]*\.pdf$/.test(u.pathname);
  if(u.hostname==='archive.org'){const m=u.pathname.match(/^\/download\/([A-Za-z0-9][A-Za-z0-9._-]{0,100})\/([A-Za-z0-9][A-Za-z0-9._-]{0,100})_djvu\.txt$/);return !u.search&&!!m&&m[1]===m[2];}
  return false;
  }catch{return false;}
@@ -69,7 +71,7 @@ async function feedHostResolvesPublic(url,lookup){
  const answers=await resolve(host);
  return answers.length>0&&answers.every(a=>!privateAddress(a.address));
 }
-function kind(value){const u=new URL(value);if(!allowed(value))return 'feed';if(u.pathname.includes('.opds')||u.pathname.startsWith('/feeds/atom/'))return 'feed';if(u.hostname==='gutendex.com'||u.hostname==='openlibrary.org')return 'json';if(u.pathname.endsWith('.jpg'))return 'image';return 'file';}
+function kind(value){const u=new URL(value);if(!allowed(value))return 'feed';if(u.pathname.includes('.opds')||u.pathname.startsWith('/feeds/atom/'))return 'feed';if(u.hostname==='gutendex.com'||u.hostname==='openlibrary.org'||u.hostname==='openstax.org')return 'json';if(u.pathname.endsWith('.jpg'))return 'image';return 'file';}
 async function handle(request,fetcher,lookup){
  const headers={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'};
  try{const outer=new URL(request.url);if(request.method!=='GET'||outer.searchParams.size!==1||!outer.searchParams.has('url'))return new Response('Blocked',{status:403,headers});
@@ -77,7 +79,7 @@ async function handle(request,fetcher,lookup){
  const controller=new AbortController(),abort=()=>controller.abort();request.signal?.addEventListener('abort',abort,{once:true});const timer=setTimeout(abort,45000);
  try{for(let hop=0;hop<5;hop++){
   if(feedMode&&!(await feedHostResolvesPublic(url,lookup)))throw Error('Blocked feed host');
-  const response=await fetcher(url,{method:'GET',redirect:'manual',credentials:'omit',cache:'no-store',signal:controller.signal,headers:{'Accept':'application/rss+xml, application/atom+xml, application/xml, text/xml, application/json, application/epub+zip, text/plain, image/jpeg','User-Agent':'ThingsBook/1.18.5 (user-initiated free catalog reader; contact alwaysnforeverapps@gmail.com)'}});
+  const response=await fetcher(url,{method:'GET',redirect:'manual',credentials:'omit',cache:'no-store',signal:controller.signal,headers:{'Accept':'application/rss+xml, application/atom+xml, application/xml, text/xml, application/json, application/epub+zip, text/plain, image/jpeg, application/pdf','User-Agent':'ThingsBook/1.18.5 (user-initiated free catalog reader; contact alwaysnforeverapps@gmail.com)'}});
   if([301,302,303,307,308].includes(response.status)){const location=response.headers.get('location');await response.body?.cancel();url=new URL(location,url).href;if(feedMode?!allowedAny(url):!allowed(url))throw Error('Blocked redirect');continue;}
   if(!response.ok){await response.body?.cancel();return new Response('The catalog is unavailable. Try again later.',{status:502,headers});}
   const k=feedMode?'feed':kind(url),limit=feedMode?2*1024*1024:(k==='feed'||k==='json')?2*1024*1024:k==='image'?2*1024*1024:32*1024*1024;

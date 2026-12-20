@@ -30,6 +30,8 @@ final class BookCatalog {
    if(path.matches("/trending/(?:daily|weekly)\\.json")){Map<String,String> p=params(u,"limit");if(p==null)return false;String lim=p.get("limit");return lim==null||lim.matches("(?:[1-9]|1\\d|20)");}
    return false;}
   if("covers.openlibrary.org".equals(host))return u.getRawQuery()==null&&path.matches("/b/id/[1-9]\\d{0,12}-M\\.jpg");
+  if("openstax.org".equals(host))return ("/apps/cms/api/books/".equals(path)&&"format=json".equals(u.getRawQuery()))||("/apps/cms/api/v2/pages/30/".equals(path)&&u.getRawQuery()==null);
+  if("assets.openstax.org".equals(host))return u.getRawQuery()==null&&path.matches("/oscms-prodcms/media/documents/[A-Za-z0-9][A-Za-z0-9._-]*\\.pdf");
   if("archive.org".equals(host)){java.util.regex.Matcher m=java.util.regex.Pattern.compile("^/download/([A-Za-z0-9][A-Za-z0-9._-]{0,100})/([A-Za-z0-9][A-Za-z0-9._-]{0,100})_djvu\\.txt$").matcher(path);return u.getRawQuery()==null&&m.matches()&&m.group(1).equals(m.group(2));}
   return false;
  }catch(Exception e){return false;}}
@@ -71,7 +73,7 @@ final class BookCatalog {
    return true;
   }catch(Exception e){return false;}
  }
- private static String kind(String value){try{if(!allowed(value))return "feed";URI u=new URI(value);String path=u.getRawPath();if(path.contains(".opds")||path.startsWith("/feeds/atom/"))return "feed";if("gutendex.com".equals(u.getHost())||"openlibrary.org".equals(u.getHost()))return "json";if(path.endsWith(".jpg"))return "image";return "file";}catch(Exception e){return "file";}}
+ private static String kind(String value){try{if(!allowed(value))return "feed";URI u=new URI(value);String path=u.getRawPath();if(path.contains(".opds")||path.startsWith("/feeds/atom/"))return "feed";if("gutendex.com".equals(u.getHost())||"openlibrary.org".equals(u.getHost())||"openstax.org".equals(u.getHost()))return "json";if(path.endsWith(".jpg"))return "image";return "file";}catch(Exception e){return "file";}}
  static WebResourceResponse response(int code,String mime,byte[] bytes){Map<String,String> h=new HashMap<>();h.put("Cache-Control","no-store");h.put("X-Content-Type-Options","nosniff");return new WebResourceResponse(mime,"UTF-8",code,code==200?"OK":"Unavailable",h,new ByteArrayInputStream(bytes));}
  static WebResourceResponse fetch(Uri outer){
   String value=outer.getQueryParameter("url");if(outer.getQueryParameterNames().size()!=1||value==null||!allowedAny(value))return response(403,"text/plain",new byte[0]);boolean feedMode=!allowed(value);
@@ -79,7 +81,7 @@ final class BookCatalog {
   try{for(int hop=0;hop<5;hop++){
    if((feedMode?!allowedAny(value):!allowed(value))||System.currentTimeMillis()>deadline)throw new IOException();
    if(feedMode&&!feedHostResolvesPublic(value))throw new IOException();
-   HttpURLConnection c=(HttpURLConnection)new URL(value).openConnection();c.setInstanceFollowRedirects(false);c.setConnectTimeout(15000);c.setReadTimeout(15000);c.setUseCaches(false);c.setRequestProperty("User-Agent","ThingsBook/1.18.5 (user-initiated free catalog reader; contact alwaysnforeverapps@gmail.com)");c.setRequestProperty("Accept","application/rss+xml, application/atom+xml, application/xml, text/xml, application/json, application/epub+zip, text/plain, image/jpeg");
+   HttpURLConnection c=(HttpURLConnection)new URL(value).openConnection();c.setInstanceFollowRedirects(false);c.setConnectTimeout(15000);c.setReadTimeout(15000);c.setUseCaches(false);c.setRequestProperty("User-Agent","ThingsBook/1.18.5 (user-initiated free catalog reader; contact alwaysnforeverapps@gmail.com)");c.setRequestProperty("Accept","application/rss+xml, application/atom+xml, application/xml, text/xml, application/json, application/epub+zip, text/plain, image/jpeg, application/pdf");
    try{int status=c.getResponseCode();if(Arrays.asList(301,302,303,307,308).contains(status)){String location=c.getHeaderField("Location");if(location==null)throw new IOException();value=new URL(new URL(value),location).toString();continue;}if(status!=200)throw new IOException();
     String kind=feedMode?"feed":kind(value);int limit=feedMode?2*1024*1024:"file".equals(kind)?32*1024*1024:2*1024*1024;if(c.getContentLengthLong()>limit)throw new IOException();
     try(InputStream in=c.getInputStream();ByteArrayOutputStream out=new ByteArrayOutputStream()){byte[] buffer=new byte[32768];try{int read;while((read=in.read(buffer))!=-1){if(System.currentTimeMillis()>deadline||out.size()+read>limit)throw new IOException();out.write(buffer,0,read);}return response(200,"feed".equals(kind)?"application/atom+xml":"json".equals(kind)?"application/json":"image".equals(kind)?"image/jpeg":"application/octet-stream",out.toByteArray());}finally{Arrays.fill(buffer,(byte)0);}}

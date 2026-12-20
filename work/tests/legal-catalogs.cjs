@@ -114,6 +114,40 @@ for (const u of [
   'https://evil.example/book.epub'
 ]) assert(!allowed(u), u);
 
+// OpenStax: live openly licensed textbooks only, own asset host only.
+const osFixture = { books: [
+  { id: 873, slug: 'books/additive-manufacturing-essentials', book_state: 'live', title: 'Additive Manufacturing Essentials',
+    subjects: ['Science', 'Business'], pdf_url: 'https://assets.openstax.org/oscms-prodcms/media/documents/Additive_Manufacturing_Essentials_-_WEB.pdf' },
+  { id: 2, slug: 'books/old', book_state: 'retired', title: 'Retired Book', subjects: [],
+    pdf_url: 'https://assets.openstax.org/oscms-prodcms/media/documents/Old.pdf' },
+  { id: 3, slug: 'books/evil', book_state: 'live', title: 'Evil Host', subjects: [],
+    pdf_url: 'https://evil.example/oscms-prodcms/media/documents/Evil.pdf' },
+  { id: 4, slug: 'books/escape', book_state: 'live', title: 'Path Escape', subjects: [],
+    pdf_url: 'https://assets.openstax.org/oscms-prodcms/media/documents/../secret.pdf' }
+]};
+const os = L.parseOpenStax(osFixture, '');
+assert.equal(os.books.length, 1, 'retired, foreign-host and path-escape titles dropped');
+assert.equal(os.books[0].format, 'PDF');
+assert.equal(os.books[0].id, 'additive-manufacturing-essentials');
+assert.match(os.books[0].note, /openly licensed textbook/);
+assert.equal(L.parseOpenStax(osFixture, 'science').books.length, 1, 'subject search');
+assert.equal(L.parseOpenStax(osFixture, 'zzzz').books.length, 0);
+assert(allowed(L.OPENSTAX_BOOKS));
+assert(allowed('https://openstax.org/apps/cms/api/v2/pages/30/'), 'official redirect target');
+assert(allowed(os.books[0].downloadUrl));
+for (const u of ['https://openstax.org/apps/cms/api/books/?format=html',
+  'https://openstax.org/apps/cms/api/v2/pages/31/',
+  'https://openstax.org/account/',
+  'https://assets.openstax.org/oscms-prodcms/media/documents/Book.pdf?token=x',
+  'https://assets.openstax.org/oscms-prodcms/media/images/cover.pdf',
+  'https://assets.openstax.org.evil.example/oscms-prodcms/media/documents/Book.pdf'])
+  assert(!allowed(u), u);
+// Android allowlist stays in step with the desktop one.
+{
+  const java = fs.readFileSync(path.resolve(__dirname, '../../outputs/ThingsBook/android/java/com/thingsbook/library/BookCatalog.java'), 'utf8');
+  assert(java.includes('openstax.org') && java.includes('assets.openstax.org') && java.includes('/apps/cms/api/v2/pages/30/'));
+}
+
 // Proxy: JSON content type, credentials omitted, blocked host never fetched.
 (async () => {
   const req = u => new Request('https://app.local/catalog?url=' + encodeURIComponent(u));
