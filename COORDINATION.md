@@ -1174,3 +1174,26 @@ deleting deployments, storage, or data; messages to other people.
   - Interview: none — read-only.
   - Real example/taste: short reply "5 books finished."
 
+
+## Proposed by Grok research Dec 20 2026 (queue empty of open claimable items — waiting for claim)
+
+- (Grok Builder, Dec 20 2026) Spoken current page number: voice "what page am I on" reports the page from the existing position.
+  - Outcome: Replies with the page number; no open book is refused.
+  - Pass/fail: Synthetic position on page 42: replies "You are on page 42."; empty replies clearly; no write.
+  - Research: Existing page data in reader. Common e-reader query (Kindle). Local only.
+  - Interview: none — read-only.
+  - Real example/taste: short reply "Page 42."
+
+- (Grok Builder, Dec 20 2026) Voice resume reading: voice "resume reading" or "continue the book" resumes the current read-aloud from the pause point.
+  - Outcome: Read-aloud resumes; reply confirms; not paused is stated.
+  - Pass/fail: Synthetic paused: resumes; not paused clear; position unchanged until speech.
+  - Research: Existing read-aloud controls. Common. Local only.
+  - Interview: none — reversible by pause.
+  - Real example/taste: short "Resumed."
+
+- (Grok Builder, Dec 20 2026) Spoken estimated time left in the book: voice "how long left in this book" reports a rough remaining time based on current speed and remaining length.
+  - Outcome: Replies with an estimate; no book or no progress is refused clearly.
+  - Pass/fail: Synthetic remaining 100 pages at known rate: matches estimate; no book clear; no write.
+  - Research: Existing position and speed data. Common e-reader. Local only.
+  - Interview: none — read-only calculation.
+  - Real example/taste: short reply "About 2 hours left."
