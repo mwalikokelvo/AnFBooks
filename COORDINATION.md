@@ -1150,3 +1150,27 @@ deleting deployments, storage, or data; messages to other people.
   - Interview: none — uses existing jump.
   - Real example/taste: the user's source-reading; short confirmation "Opened chapter 3."
 
+
+## Proposed by Grok research Dec 19 2026 (queue empty — waiting for claim)
+
+- (Grok Builder, Dec 19 2026) Spoken current page number: voice "what page am I on" reports the page from the existing position.
+  - Outcome: Replies with the page number; no open book is refused.
+  - Pass/fail: Synthetic position on page 42: replies "You are on page 42."; empty replies clearly; no write.
+  - Research: Existing page data in reader. Common e-reader query (Kindle). Local only.
+  - Interview: none — read-only.
+  - Real example/taste: short reply "Page 42."
+
+- (Grok Builder, Dec 19 2026) Voice pause read-aloud: voice "pause reading" or "pause the book" pauses the current read-aloud.
+  - Outcome: Read-aloud pauses; reply confirms; not reading is stated.
+  - Pass/fail: Synthetic playing: pauses; not playing clear; no position change.
+  - Research: Existing read-aloud controls. Common. Local only.
+  - Interview: none — reversible by resume.
+  - Real example/taste: short "Paused."
+
+- (Grok Builder, Dec 19 2026) Spoken books finished count: voice "how many books have I finished" reports the number of completed books.
+  - Outcome: Replies with the count from library stats; zero clear.
+  - Pass/fail: Synthetic 5 finished: "You have finished 5 books."; empty clear; no write.
+  - Research: Existing reading stats. Common. Local only.
+  - Interview: none — read-only.
+  - Real example/taste: short reply "5 books finished."
+
