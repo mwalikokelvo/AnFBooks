@@ -3,7 +3,8 @@
    Ebooks (public new-releases Atom feed; the full OPDS feed needs a
    Patrons Circle login, so it is not used), and Open Library (search +
    trending shelf; direct download only for public-domain scans, borrowable
-   titles deep-link to Open Library and are never downloaded here). Pure parsing/URL code
+   titles deep-link to Open Library and are never downloaded here), and
+   OpenStax (free openly licensed textbooks, PDF). Pure parsing/URL code
    so it can be fixture-tested in Node; the UI lives in providers.js. */
 (function (root, factory) {
   const api = factory();
@@ -158,5 +159,32 @@
     return { books: works.slice(0, 20).map(parseOpenLibraryDoc).filter(Boolean), more: false };
   }
 
-  return { plainError, gutendexSearchUrl, parseGutendex, SE_FEED, standardEbooksDownloadUrl, parseStandardEbooks, openLibrarySearchUrl, openLibraryTrendingUrl, openLibraryWorkUrl, parseOpenLibrary, parseOpenLibraryTrending };
+  // --- OpenStax free textbooks (official CMS books API) ---
+  // Peer-reviewed, openly licensed college textbooks, free as PDF from
+  // OpenStax's own asset host. Only live titles; deprecated/retired and
+  // any non-OpenStax PDF host are dropped. Per-title licences vary, so
+  // the note says openly licensed, not one licence for all. Some PDFs
+  // exceed the 32 MB catalog cap and fail with that plain error.
+  const OPENSTAX_BOOKS = 'https://openstax.org/apps/cms/api/books/?format=json';
+  function parseOpenStax(json, query) {
+    const q = clean(query, MAX_QUERY).toLowerCase();
+    const books = [];
+    for (const b of (Array.isArray(json && json.books) ? json.books : []).slice(0, 200)) {
+      if (!b || b.book_state !== 'live' || !b.title) continue;
+      if (!/^https:\/\/assets\.openstax\.org\/oscms-prodcms\/media\/documents\/[A-Za-z0-9][A-Za-z0-9._-]*\.pdf$/.test(String(b.pdf_url || ''))) continue;
+      const title = clean(b.title);
+      const subjects = (Array.isArray(b.subjects) ? b.subjects : []).map(v => clean(v, 40)).filter(Boolean).slice(0, 3);
+      if (q && !(title + ' ' + subjects.join(' ')).toLowerCase().includes(q)) continue;
+      const slug = String(b.slug || '').match(/^books\/([a-z0-9-]+)$/);
+      books.push({
+        source: 'openstax', id: slug ? slug[1] : String(b.id || title), title,
+        author: 'OpenStax', language: '', format: 'PDF', downloadUrl: b.pdf_url,
+        coverUrl: '', note: 'OpenStax \u00b7 free openly licensed textbook' + (subjects.length ? ' \u00b7 ' + subjects.join(', ') : '')
+      });
+      if (books.length >= 80) break;
+    }
+    return { books, more: false };
+  }
+
+  return { plainError, gutendexSearchUrl, parseGutendex, SE_FEED, standardEbooksDownloadUrl, parseStandardEbooks, openLibrarySearchUrl, openLibraryTrendingUrl, openLibraryWorkUrl, parseOpenLibrary, parseOpenLibraryTrending, OPENSTAX_BOOKS, parseOpenStax };
 });
