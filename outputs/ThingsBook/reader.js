@@ -1372,12 +1372,12 @@ function addHighlight(){
     nodes.forEach((node, idx) => {
       const notes = (session.highlights || []).filter(h => h.location === session.location && h.paragraph === idx && h.note);
       if (!notes.length) return;
-      const wrap = document.createElement('div'); wrap.className = 'passage-note-wrap'; wrap.style.cssText='position:relative;height:0;text-align:right';
+      const wrap = document.createElement('div'); wrap.className = 'passage-note-wrap'; wrap.style.cssText='position:relative;text-align:right;margin:-.5em 0 .6em';
       const btn = document.createElement('button');
       btn.type = 'button'; btn.className = 'passage-note-btn secondary';
       btn.textContent = notes.length > 1 ? `Notes (${notes.length})` : 'Note';
       btn.setAttribute('aria-label', 'Open note for this passage'); btn.setAttribute('aria-expanded', 'false');
-      const panel = document.createElement('div'); panel.className = 'passage-note-panel'; panel.hidden = true; panel.style.cssText='position:absolute;right:0;z-index:6;background:var(--surface,#fff);color:inherit;border:1px solid currentColor;border-radius:.5rem;padding:.5rem;max-width:min(24rem,90vw);text-align:left';
+      const panel = document.createElement('div'); panel.className = 'passage-note-panel'; panel.hidden = true; panel.style.cssText='position:absolute;right:0;z-index:6;background:var(--paper,#fff);color:var(--ink,#243b33);border:1px solid currentColor;border-radius:.5rem;padding:.5rem;max-width:min(24rem,90vw);text-align:left';
       notes.forEach((n, i) => { const line = document.createElement('p'); line.textContent = notes.length > 1 ? `${i+1}. ${n.note}` : n.note; panel.append(line); });
       const close = document.createElement('button'); close.type='button'; close.className='secondary'; close.textContent='Close note';
       close.onclick = (e) => { e.stopPropagation(); panel.hidden = true; btn.setAttribute('aria-expanded','false'); btn.focus(); };
