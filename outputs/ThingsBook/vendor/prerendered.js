@@ -149,6 +149,11 @@ if (typeof module !== 'undefined') module.exports = ThingsPrerenderedCore;
 if (typeof document !== 'undefined') window.ThingsPrerendered = (() => {
   const core = ThingsPrerenderedCore;
   let items = [], current = null, objectUrl = null, savedAt = 0, busyImport = false;
+  // A lock invalidates every load/play still decrypting, so nothing private
+  // can render over the locked screen. `switching` suppresses position
+  // saves while a new source loads, whose timeupdate/pause at 0 would
+  // otherwise overwrite the destination book's saved place.
+  let generation = 0, switching = false;
 
   const dialog = el('dialog'); dialog.id = 'audiobook-dialog'; dialog.setAttribute('aria-labelledby', 'audiobook-title');
   const heading = el('div', 'dialog-heading');
@@ -205,13 +210,14 @@ if (typeof document !== 'undefined') window.ThingsPrerendered = (() => {
   const announce = () => window.dispatchEvent(new CustomEvent('anf:voice-signal', {detail: signal()}));
 
   async function load() {
-    items = [];
-    if (!key || !db?.objectStoreNames.contains('audiobooks')) return items;
-    const vaultKey = key;
+    if (!key || !db?.objectStoreNames.contains('audiobooks')) { items = []; return items; }
+    const vaultKey = key, mine = generation, found = [];
     for (const record of await request(db.transaction('audiobooks').objectStore('audiobooks').getAll())) {
-      try { const meta = await ThingsVault.readJSON(record.meta, vaultKey); if (meta.id === record.id) items.push({...meta, chunks: record.chunks}); } catch {}
+      try { const meta = await ThingsVault.readJSON(record.meta, vaultKey); if (meta.id === record.id) found.push({...meta, chunks: record.chunks}); } catch {}
+      if (key !== vaultKey || mine !== generation) return items;
     }
-    return items.sort((a, b) => (b.lastPlayed || b.added) - (a.lastPlayed || a.added));
+    if (key !== vaultKey || mine !== generation) return items;
+    return items = found.sort((a, b) => (b.lastPlayed || b.added) - (a.lastPlayed || a.added));
   }
 
   function render() {
@@ -298,7 +304,7 @@ if (typeof document !== 'undefined') window.ThingsPrerendered = (() => {
   }
 
   async function savePosition() {
-    if (!current || !key) return;
+    if (!current || !key || switching) return;
     const vaultKey = key, item = current;
     item.position = audio.ended ? 0 : Math.max(0, audio.currentTime || 0);
     item.speed = Number(speed.value) || 1; item.lastPlayed = Date.now(); savedAt = item.position;
@@ -310,18 +316,20 @@ if (typeof document !== 'undefined') window.ThingsPrerendered = (() => {
 
   async function playItem(id) {
     if (!key) throw new Error('Open your library first.');
+    if (typeof ThingsReader !== 'undefined') ThingsReader.stop();
     if (current?.id === id && objectUrl) { await audio.play(); return; }
     const item = items.find(x => x.id === id);
     if (!item) throw new Error('That audiobook is no longer here.');
     await savePosition().catch(() => {});
     say('Decrypting on this device…');
-    const vaultKey = key, mime = item.kind === 'mp3' ? 'audio/mpeg' : 'audio/mp4';
+    const vaultKey = key, mine = generation, resume = item.position || 0, mime = item.kind === 'mp3' ? 'audio/mpeg' : 'audio/mp4';
     let blob = new Blob([], {type: mime});
     for (let index = 0; index < item.chunks.count; index++) {
       blob = new Blob([blob, await ThingsChunks.piece({id: item.id, chunks: item.chunks}, vaultKey,
         i => request(db.transaction('audiochunks').objectStore('audiochunks').get([item.id, i])), index)], {type: mime});
-      if (key !== vaultKey) return;
+      if (key !== vaultKey || mine !== generation) return;
     }
+    switching = true;
     if (objectUrl) URL.revokeObjectURL(objectUrl);
     objectUrl = URL.createObjectURL(blob); current = item; savedAt = item.position || 0;
     const truth = core.truthLabel(item);
@@ -337,11 +345,15 @@ if (typeof document !== 'undefined') window.ThingsPrerendered = (() => {
     speed.value = String(item.speed || 1); if (!speed.value) speed.value = '1';
     playerBox.hidden = false;
     audio.src = objectUrl; audio.playbackRate = Number(speed.value) || 1;
-    await new Promise((resolve, reject) => {
-      audio.onloadedmetadata = resolve;
-      audio.onerror = () => reject(new Error('This device could not play that audio file. An AAC .m4b from the render tool is the safe form; nothing was relabelled or substituted.'));
-    });
-    audio.currentTime = core.resumeAt(item.position, audio.duration);
+    try {
+      await new Promise((resolve, reject) => {
+        audio.onloadedmetadata = resolve;
+        audio.onerror = () => reject(new Error('This device could not play that audio file. An AAC .m4b from the render tool is the safe form; nothing was relabelled or substituted.'));
+      });
+    } catch (error) { switching = false; throw error; }
+    if (key !== vaultKey || mine !== generation) { switching = false; return; }
+    audio.currentTime = core.resumeAt(resume, audio.duration);
+    switching = false;
     syncChapter();
     await audio.play();
     say('Playing offline. Closing this dialog keeps it playing; Audiobooks brings the controls back.');
@@ -377,15 +389,19 @@ if (typeof document !== 'undefined') window.ThingsPrerendered = (() => {
   };
 
   async function stop() {
+    generation++;
     await savePosition().catch(() => {});
-    audio.pause(); audio.removeAttribute('src'); audio.load();
+    switching = false; audio.pause(); audio.removeAttribute('src'); audio.load();
     if (objectUrl) URL.revokeObjectURL(objectUrl);
     objectUrl = null; current = null; items = []; playerBox.hidden = true;
     list.replaceChildren(); say(''); if (dialog.open) dialog.close();
   }
   async function open() {
     if (!key) { toast('Open your library first.'); return; }
-    await load(); render(); if (!dialog.open) dialog.showModal();
+    const vaultKey = key, mine = generation;
+    await load();
+    if (key !== vaultKey || mine !== generation) return;
+    render(); if (!dialog.open) dialog.showModal();
   }
   return {open, clear: stop, isPlaying: () => !!current && !audio.paused && !audio.ended, signal, importFiles, play: playItem, load};
 })();

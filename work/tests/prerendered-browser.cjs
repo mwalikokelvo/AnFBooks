@@ -100,6 +100,17 @@ async function main() {
     list = await page.textContent('#audiobook-list');
     assert.match(list, /Unknown narrator \(imported audio\)/);
 
+    // Switching books never overwrites the destination's saved place with
+    // the source-change events at zero (independent review finding).
+    const shelf = await page.evaluate(() => window.ThingsPrerendered.load());
+    const verified = shelf.find(i => i.receipt.verified), unknown = shelf.find(i => !i.receipt.verified);
+    assert.ok(verified.position > 2);
+    await page.evaluate(id => window.ThingsPrerendered.play(id), unknown.id);
+    await page.waitForFunction(() => !document.getElementById('audiobook-audio').paused, null, {timeout: 30000});
+    await page.evaluate(id => window.ThingsPrerendered.play(id), verified.id);
+    await page.waitForFunction(() => { const a = document.getElementById('audiobook-audio'); return !a.paused && a.currentTime > 2; }, null, {timeout: 30000});
+    await page.evaluate(() => document.getElementById('audiobook-audio').pause());
+
     // A renamed non-audio file is refused plainly.
     await page.setInputFiles('#audiobook-files', {name: 'book.m4b', mimeType: 'audio/mp4', buffer: Buffer.from('PK\x03\x04 not audio')});
     await page.waitForFunction(() => document.getElementById('audiobook-status').textContent.includes('not M4B/M4A or MP3'), null, {timeout: 10000});
