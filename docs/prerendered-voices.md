@@ -105,21 +105,66 @@ chapter files. The engine command is the user's template with `{text}`,
   back 15s / forward 30s, position saved from playback events (no polling).
   Closing the dialog keeps it playing.
 
+## Pick a voice for your own book (narration jobs)
+
+"Narrate with…" in a library book's details lists every voice in the pack
+the app already knows (all 18, each with its language and the original
+sample to hear; an honest empty state when no pack is in the install) and
+makes a job for that book and voice. Chapter text comes from the stored
+book itself with the reader's parsers — EPUB spine chapters through the
+sanitizer, PDF pages ten at a time (recognized text where a page has no
+text layer), plain text by its headings or in parts; a comic or an
+unrecognized scan is refused plainly. The pace shown is the measured VM
+rate, 11.15 seconds a word for VoxCPM2 on CPU, with a laptop's pace
+labelled unverified — a novel is days of computer time, and the dialog
+says so before anything is queued.
+
+The journey, with no cloud and no guessed progress:
+
+1. **Export the job package** (`.anf-job.json`): chapter text and SHA-256
+   checksums, the picked voice, and the render command. It warns first
+   that the file holds the book's full text unencrypted; the user carries
+   it themselves. It contains no voice sample and no model.
+2. **Render chapter-first** on the user's computer:
+   `prerender.py --job-package … --engine-name VoxCPM2 --reference <local
+   sample> --engine-cmd … --out-dir … --max-chapters 1`. Chapters render
+   in order into one `.m4b` plus receipt each, checkpoints and the
+   narrator-change refusal reused, a status file beside them saying what
+   is queued, rendering and rendered. A tampered package fails its
+   checksums before any rendering.
+3. **Bring chapters back** through Narration jobs. A chapter attaches to
+   the right job only by job id and chapter checksum, with the receipt
+   verified against the exact audio and the voice the job picked; a
+   mismatched receipt attaches nothing and names nobody, and receiptless
+   audio cannot join a job (Audiobooks still takes it as Unknown
+   narrator). Chapter one plays while the rest renders.
+
+States are only ever what is known: queued here, package exported,
+rendering/rendered from the tool's own status file, ready when the
+verified file is in the app. Another voice is a new job beside the first,
+never an overwrite; deleting a job leaves finished chapters in
+Audiobooks. Job records (titles, hashes, states — never text) are sealed
+with the library key, cleared on lock and on backup restore, and are not
+in the encrypted backup. Transport is manual by design for now: the user
+moves the package and the chapters (cable, drive, whatever they trust).
+
 ## Honest limits and deferred
 
 - **Device UNVERIFIED.** Proven in Chromium and unit tests only; Android
   AAC/M4B playback, background/lock-screen playback, large-file decrypt
   memory on a cheap phone, and the user's ears on a full chapter are all
   still owed. No release without the user's tap.
-- Whole-book render time is the real cost: at the Dec 20 clip rate a book is
-  a long background job. Chapter-at-a-time rendering (render chapter 1,
-  listen while the rest renders) is the natural next slice; the checkpoint
-  design already allows it, the one-command flow does not yet offer it.
-- Not yet: EPUB straight into the tool (export/prepare chapter text first),
-  sleep timer and bookmarks in the audiobook player, media-session/lock
-  screen controls for audiobooks, audiobooks in the encrypted backup,
-  attaching a render to its library book, MP3 chapter marks, natural
-  annunciation polish in the engine settings.
+- Whole-book render time is the real cost: at the measured VM pace (11.15s
+  a word) a novel is days of computer time. Chapter-first jobs make that
+  livable — chapter one in hours, the rest behind it — but they do not
+  make the model fast, and a laptop's real pace is UNVERIFIED.
+- Not yet: automatic transport between phone and computer (the package
+  and chapters move by hand), sleep timer and bookmarks in the audiobook
+  player, media-session/lock screen controls for audiobooks, audiobooks
+  and jobs in the encrypted backup, MP3 chapter marks, natural
+  annunciation polish in the engine settings. A protected PDF cannot be
+  extracted here, and PDF chapter boundaries are pages, not the book's
+  own chapters.
 - Receipt verification proves the file is the one the tool rendered with
   those settings. It cannot prove a model sounded like Burt — only the
   user's ears do that, which is why the clip approval came first.

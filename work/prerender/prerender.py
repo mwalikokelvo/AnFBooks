@@ -35,6 +35,18 @@ Example:
       --job ~/renders/my-book-burt --out ~/renders/My-Book.m4b
 
 Rerun the same command to resume. --dry-run only counts the work.
+
+A book already in the app is easier: "Narrate with…" in its details picks
+any pack voice and exports an .anf-job.json (chapter text and checksums,
+no sample, no model). Then, chapter-first:
+
+  python3 work/prerender/prerender.py --job-package My-Book-Burt.anf-job.json \
+      --engine-name VoxCPM2 --reference ~/voices/burt-reference.wav \
+      --engine-cmd 'python3 ~/voxcpm/render.py --text {text} --out {out} --reference {reference}' \
+      --out-dir ~/renders/my-book-burt --max-chapters 1
+
+Each chapter lands as its own .m4b plus receipt, with a status file beside
+them; bring chapter one back to the app and listen while the rest renders.
 """
 import argparse
 import hashlib
@@ -260,24 +272,170 @@ def assemble(args, job, plan, receipts):
     return out, receipt_path, receipt
 
 
+JOB_SCHEMA = "anf-narration-job/1"
+STATUS_SCHEMA = "anf-narration-status/1"
+
+
+def slug(value, fallback="chapter"):
+    cleaned = re.sub(r"[^\w]+", "-", str(value), flags=re.UNICODE).strip("-_")
+    return cleaned[:60] or fallback
+
+
+def chapter_rendered(out, package, chapter):
+    """A chapter counts as rendered only when its receipt still pins the
+    exact audio bytes and this job's exact chapter text."""
+    receipt_path = out.with_name(out.stem + ".anf-receipt.json")
+    if not out.exists() or not receipt_path.exists():
+        return False
+    try:
+        receipt = json.loads(receipt_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    job = receipt.get("job") or {}
+    return (receipt.get("schema") == SCHEMA and job.get("id") == package["jobId"]
+            and job.get("chapterIndex") == chapter["index"]
+            and job.get("chapterSha256") == chapter["sha256"]
+            and receipt.get("audio", {}).get("bytes") == out.stat().st_size
+            and receipt.get("audio", {}).get("sha256") == sha256_file(out))
+
+
+def render_package(args):
+    """Render an app narration job, chapter-first.
+
+    The package (exported by AnF Books, "Narrate with…") carries the book's
+    chapter text, the picked pack voice and checksums — never a voice
+    sample or a model. You supply your local reference recording and engine
+    command here. Chapters render in order, each into its own .m4b with a
+    receipt naming this job and chapter, so chapter one can go back to the
+    phone while the rest still renders. A status file says plainly what is
+    queued, rendering and rendered; the app never has to guess. Rerun the
+    same command to resume: finished chunks and chapters are not re-done,
+    and a changed narrator/engine/reference against the same checkpoint
+    folder is refused, exactly as in the one-book flow.
+    """
+    try:
+        package = json.loads(Path(args.job_package).read_text(encoding="utf-8"))
+    except (OSError, ValueError) as error:
+        raise SystemExit(f"That job package cannot be read: {error}")
+    if package.get("schema") != JOB_SCHEMA or not package.get("jobId"):
+        raise SystemExit("That file is not an AnF Books narration job package (anf-narration-job/1).")
+    chapters = package.get("chapters") or []
+    if not chapters or [c.get("index") for c in chapters] != list(range(len(chapters))):
+        raise SystemExit("The job package's chapters are missing or out of order; export it again from the app.")
+    for chapter in chapters:
+        if not isinstance(chapter.get("text"), str) or sha256_bytes(chapter["text"].encode()) != chapter.get("sha256"):
+            raise SystemExit(f"Chapter {chapter.get('index', '?')} does not match its checksum; the package was changed or damaged. Export it again.")
+    narrator = package.get("narrator") or {}
+    if not narrator.get("label") or not narrator.get("id"):
+        raise SystemExit("The job package names no narrator; export it again from the app.")
+    if not args.engine_name:
+        raise SystemExit("--engine-name is needed (the engine you are really running, e.g. VoxCPM2), so the receipt never guesses.")
+    if not args.reference or not Path(args.reference).is_file():
+        raise SystemExit("--reference must be your local copy of the picked voice's sample "
+                         f"({narrator.get('referenceFile') or 'named in the package'}). It is hashed, never copied.")
+    if not args.dry_run and not args.engine_cmd:
+        raise SystemExit("--engine-cmd is needed to render (your local model command). --dry-run works without it.")
+    book_title = (package.get("book") or {}).get("title") or "Audiobook"
+    args.narrator, args.narrator_id = narrator["label"], narrator["id"]
+    identity = job_identity(args, sha256_file(args.reference))
+    identity.update({"narrationJob": package["jobId"],
+                     "chaptersSha256": sha256_bytes("\n".join(c["sha256"] for c in chapters).encode())})
+    identity["hash"] = sha256_bytes(json.dumps(
+        {k: v for k, v in identity.items() if k != "hash"}, sort_keys=True).encode())
+    out_dir = Path(args.out_dir or ".")
+    job = Path(args.job) if args.job else out_dir / f"checkpoints-{package['jobId'][:8]}"
+    wanted = chapters[:args.max_chapters] if args.max_chapters > 0 else chapters
+    words = sum(len(c["text"].split()) for c in chapters)
+    print(f"{book_title} — {args.narrator}: {len(chapters)} chapters, about {words} words; "
+          f"rendering {len(wanted)} this run, in order. At the measured VM pace (11.15s a word) "
+          f"the whole book is about {words * 11.15 / 3600:.1f} hours; this computer's pace is unverified.")
+    if args.dry_run:
+        if (job / "job.json").exists():
+            open_job(job, identity)
+        return 0
+    open_job(job, identity)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    names = {c["index"]: out_dir / f"{c['index'] + 1:03d}-{slug(c['title'])}.m4b" for c in chapters}
+    states = {c["index"]: "rendered" if chapter_rendered(names[c["index"]], package, c) else "queued"
+              for c in chapters}
+    status_path = out_dir / f"{slug(book_title, 'book')}-{slug(args.narrator, 'voice')}.anf-status.json"
+
+    def write_status():
+        write_json(status_path, {
+            "schema": STATUS_SCHEMA, "jobId": package["jobId"], "title": book_title,
+            "narrator": {"label": args.narrator, "id": args.narrator_id}, "engine": args.engine_name,
+            "updatedAt": datetime.now(timezone.utc).isoformat(),
+            "chapters": [{"index": c["index"], "title": c["title"], "state": states[c["index"]],
+                          "audio": names[c["index"]].name if states[c["index"]] == "rendered" else None}
+                         for c in chapters]})
+
+    write_status()
+    for chapter in wanted:
+        out = names[chapter["index"]]
+        if states[chapter["index"]] == "rendered":
+            print(f"Chapter {chapter['index'] + 1}/{len(chapters)} already rendered: {out.name}")
+            continue
+        states[chapter["index"]] = "rendering"
+        write_status()
+        chunks = [(text, sha256_bytes((identity["hash"] + "\n" + text).encode()))
+                  for text in chunk_text(chapter["text"], args.chunk_chars)]
+        receipts = {}
+        for text, chunk_hash in chunks:
+            done = chunk_done(job / "chunks" / f"{chunk_hash}.wav", job / "chunks" / f"{chunk_hash}.json", chunk_hash)
+            if done:
+                receipts[chunk_hash] = done
+        missing = [(t, h) for t, h in chunks if h not in receipts]
+        print(f"Chapter {chapter['index'] + 1}/{len(chapters)}: {chapter['title']} "
+              f"({len(chunks)} chunks, {len(missing)} to render)…", flush=True)
+        for number, (text, chunk_hash) in enumerate(missing, 1):
+            print(f"  Rendering chunk {number}/{len(missing)} ({len(text)} characters)…", flush=True)
+            receipts[chunk_hash] = render_chunk(args, text, chunk_hash,
+                                                job / "chunks" / f"{chunk_hash}.wav",
+                                                job / "chunks" / f"{chunk_hash}.json")
+        args.title, args.out = f"{book_title} — {chapter['title']}", str(out)
+        _, receipt_path, receipt = assemble(args, job, [(chapter["title"], chunks)], receipts)
+        receipt["job"] = {"id": package["jobId"], "bookId": (package.get("book") or {}).get("id"),
+                          "chapterIndex": chapter["index"], "chapterTitle": chapter["title"],
+                          "chapterSha256": chapter["sha256"]}
+        write_json(receipt_path, receipt)
+        states[chapter["index"]] = "rendered"
+        write_status()
+        print(f"  Done: {out.name} + {receipt_path.name} — bring both back to AnF Books and listen "
+              "while the rest renders.")
+    print(f"Status: {status_path} ({sum(1 for s in states.values() if s == 'rendered')} of "
+          f"{len(chapters)} chapters rendered). Rerun the same command to continue; "
+          "the app attaches chapters by job and checksum, and names the narrator only on a verified receipt.")
+    return 0
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--input", required=True, help="a .txt/.md book with # chapter headings, or a folder of chapter files")
-    parser.add_argument("--title", required=True)
-    parser.add_argument("--narrator", required=True, help="who the receipt will name, e.g. Burt")
+    parser.add_argument("--input", default="", help="a .txt/.md book with # chapter headings, or a folder of chapter files")
+    parser.add_argument("--title", default="")
+    parser.add_argument("--narrator", default="", help="who the receipt will name, e.g. Burt")
     parser.add_argument("--narrator-id", default="")
-    parser.add_argument("--engine-name", required=True, help="e.g. VoxCPM2")
+    parser.add_argument("--engine-name", default="", help="e.g. VoxCPM2")
     parser.add_argument("--engine-detail", default="", help="e.g. 'dry, original reference, no echo'")
     parser.add_argument("--engine-cmd", default="", help="template with {text} {out} {reference}")
     parser.add_argument("--reference", default="", help="your local reference recording; hashed, never copied")
-    parser.add_argument("--job", required=True, help="checkpoint folder for this one render")
-    parser.add_argument("--out", required=True, help="the finished .m4b")
+    parser.add_argument("--job", default="", help="checkpoint folder for this one render")
+    parser.add_argument("--out", default="", help="the finished .m4b")
     parser.add_argument("--chunk-chars", type=int, default=350)
     parser.add_argument("--bitrate", default="64k")
     parser.add_argument("--dry-run", action="store_true", help="count chapters/chunks and what is already done; render nothing")
+    parser.add_argument("--job-package", default="", help="an .anf-job.json exported by AnF Books (Narrate with…): renders its chapters in order, one .m4b + receipt each")
+    parser.add_argument("--out-dir", default="", help="where job-package chapters and the status file go")
+    parser.add_argument("--max-chapters", type=int, default=0, help="job-package only: render only the first N chapters this run (1 = chapter one first)")
     args = parser.parse_args(argv)
     if args.chunk_chars < 40:
         raise SystemExit("--chunk-chars is too small to read naturally.")
+    if args.job_package:
+        return render_package(args)
+    missing_args = [name for name, value in [("--input", args.input), ("--title", args.title),
+                    ("--narrator", args.narrator), ("--engine-name", args.engine_name),
+                    ("--job", args.job), ("--out", args.out)] if not value]
+    if missing_args:
+        raise SystemExit("Needed without --job-package: " + ", ".join(missing_args))
     if not args.dry_run and not args.engine_cmd:
         raise SystemExit("--engine-cmd is needed to render (your local model command). --dry-run works without it.")
     reference_hash = sha256_file(args.reference) if args.reference else ""
