@@ -13,8 +13,8 @@ function node(id) {
   if (!nodes.has(id)) nodes.set(id, {value:'', textContent:'', hidden:false, disabled:false, required:false, open:false, files:[], classList:{add(){},remove(){},toggle(){}}, replaceChildren(){}, focus(){}, reset(){}, close(){}, showModal(){}});
   return nodes.get(id);
 }
-const memory = {settings:new Map(), books:new Map(), chunks:new Map(), staging:new Map(), ocr:new Map()};
-const compound = name => name === 'chunks' || name === 'staging' || name === 'ocr';
+const memory = {settings:new Map(), books:new Map(), chunks:new Map(), staging:new Map(), ocr:new Map(), audiobooks:new Map(), audiochunks:new Map()};
+const compound = name => name === 'chunks' || name === 'staging' || name === 'ocr' || name === 'audiochunks';
 const storeKey = (name, key) => compound(name) ? JSON.stringify(key) : key;
 const inRange = (name, key, range) => compound(name) && JSON.parse(key)[0] === range.lower[0];
 const fakeDb = {transaction(stores, mode) { let pending = 0;
