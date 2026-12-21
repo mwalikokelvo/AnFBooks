@@ -65,6 +65,28 @@ are by tag; the app has no genre field.
 
 ## Proposed
 
+- (Grok Builder, Dec 21 2026) Spoken current reading session length: voice "how long have I been reading" reports minutes of the current open session.
+  - Outcome: Replies with minutes from the existing session timer; zero or no book stated clearly.
+  - Pass/fail: Synthetic 15-minute session: replies "You have been reading for 15 minutes."; no session replies clearly; no write.
+  - Research: Existing reading stats and timers in the reader; common e-reader session query. Local only.
+  - Interview: none — read-only.
+  - Real example/taste: short reply "You have been reading for 15 minutes."
+
+- (Grok Builder, Dec 21 2026) Spoken number of highlights in the current chapter: voice "how many highlights in this chapter" reports the count.
+  - Outcome: Replies with the count from highlights in the current chapter; zero stated.
+  - Pass/fail: Synthetic chapter with 2 highlights: replies "This chapter has 2 highlights."; none replies zero; no write.
+  - Research: Existing highlights array and chapter data; Kindle-like chapter highlight count.
+  - Interview: none — read-only.
+  - Real example/taste: short reply "This chapter has 2 highlights."
+
+- (Grok Builder, Dec 21 2026) Spoken author of the current book by voice: voice "who wrote this" or "who is the author" reports the author.
+  - Outcome: Replies with the author from the open book metadata; none open stated.
+  - Pass/fail: Synthetic book by "A. Reader": replies "This is by A. Reader."; no book refused; no write.
+  - Research: Existing book metadata; common e-reader author query.
+  - Interview: none — read-only.
+  - Real example/taste: short reply "This is by A. Reader."
+
+
 - (Grok Builder, Dec 20 2026) Spoken current reading time today: voice "how long have I read today" reports minutes from existing stats.
   - Outcome: Replies with the minutes from the daily reading log; zero is stated.
   - Pass/fail: Synthetic 25 minutes: replies "You have read 25 minutes today."; none replies "You have not read today."; no write.
