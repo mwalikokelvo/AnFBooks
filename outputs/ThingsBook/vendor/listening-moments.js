@@ -87,18 +87,21 @@ if (typeof document !== 'undefined' && typeof window !== 'undefined') {
   const bar = document.querySelector('.narrator-bar');
   if (bar && window.localStorage) {
     const store = ThingsListeningMoments.createStore(window.localStorage);
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.className = 'secondary';
-    button.id = 'narrator-moments';
-    button.textContent = '☾ Moments';
-    button.setAttribute('aria-expanded', 'false');
+    const existing = document.querySelector('#narrator-moments');
+    const button = existing || document.createElement('button');
+    if (!existing) {
+      button.type = 'button';
+      button.className = 'secondary';
+      button.id = 'narrator-moments';
+      button.textContent = '☾ Moments';
+      button.setAttribute('aria-expanded', 'false');
+    }
     const panel = document.createElement('section');
     panel.id = 'listening-moments';
     panel.hidden = true;
     panel.setAttribute('aria-label', 'Listening moments');
     panel.style.cssText = 'border-top:1px solid var(--line,#ccc);padding:10px 0;font-size:12px;max-height:46vh;overflow:auto';
-    bar.append(button);
+    if (!existing) bar.append(button);
     bar.after(panel);
 
     const currentBook = () => window.ThingsReader?.context?.() || null;

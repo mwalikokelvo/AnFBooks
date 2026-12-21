@@ -88,9 +88,11 @@ const T0 = 1_700_000_000_000;
 // reader resume path is the shared saved-place jump bookmarks already use.
 {
   const html = fs.readFileSync(path.join(root, 'outputs/ThingsBook/index.html'), 'utf8');
-  assert.ok(html.includes('vendor/listening-moments.js'), 'moments script ships in index.html');
+  assert.ok(!html.includes('vendor/listening-moments.js'), 'moments script is not eager (performance budget)');
+  assert.ok(html.includes('id="narrator-moments"'), 'Moments button ships in index.html');
   const reader = fs.readFileSync(path.join(root, 'outputs/ThingsBook/reader.js'), 'utf8');
-  assert.ok(reader.includes('window.ThingsMoments?.note?.()'), 'reader narration events record moments');
+  assert.ok(reader.includes("s.src='vendor/listening-moments.js'"), 'reader lazy-loads moments on first use');
+  assert.ok(reader.includes('momentsNote();'), 'reader narration events record moments');
   assert.ok(reader.includes('resumeAt:async(item)=>{await jumpToSavedPlace(item);await playPause();}'),
     'resume reuses the saved-place jump, then plays');
   assert.ok(reader.includes('jump.onclick=()=>{jumpToSavedPlace(item);};'), 'bookmarks use the same jump');
