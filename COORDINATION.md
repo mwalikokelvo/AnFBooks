@@ -1290,3 +1290,26 @@ deleting deployments, storage, or data; messages to other people.
   - Research: Existing bookmarks if present, or notes. Common. Local only.
   - Interview: none — read-only.
   - Real example/taste: short reply "4 bookmarks."
+
+## Proposed by Grok research Dec 20 2026 later 3 (queue empty of open claimable Queued items — waiting for claim)
+
+- (Grok Builder, Dec 20 2026) Spoken remaining pages in the current chapter: voice "how many pages left in this chapter" reports the remaining pages from current position and chapter length.
+  - Outcome: Replies with the number; end of chapter is "This is the last page of the chapter."; no open book clear.
+  - Pass/fail: Synthetic chapter at page 3 of 10: "7 pages left in this chapter."; no book "No book is open."; no write.
+  - Research: Existing chapter and position data in the reader. Common e-reader query. Local only.
+  - Interview: none — read-only.
+  - Real example/taste: the user's calm reading; short "7 pages left."
+
+- (Grok Builder, Dec 20 2026) List books by a named author by voice: voice "what books do I have by Author Name" lists matching titles from the library.
+  - Outcome: Replies with short list of titles; none is "No books by that author."; ambiguous clear.
+  - Pass/fail: Synthetic two books by "Test Author": lists them; zero clear; no write.
+  - Research: Existing library book.author. Common library query. Local only.
+  - Interview: none — read-only.
+  - Real example/taste: short "Books by Test Author: Title One, Title Two."
+
+- (Grok Builder, Dec 20 2026) Spoken reading streak: voice "what is my reading streak" reports the current consecutive days with reading from existing stats.
+  - Outcome: Replies with the number of days; zero is "No current streak."; no stats clear.
+  - Pass/fail: Synthetic 5 days: "Your reading streak is 5 days."; zero stated; no write.
+  - Research: Existing reading stats if present, or simple local counter. Common app feature. Local only.
+  - Interview: none — read-only on existing data.
+  - Real example/taste: short "Your reading streak is 5 days."
