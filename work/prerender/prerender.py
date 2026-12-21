@@ -317,13 +317,13 @@ def render_package(args):
         package = json.loads(Path(args.job_package).read_text(encoding="utf-8"))
     except (OSError, ValueError) as error:
         raise SystemExit(f"That job package cannot be read: {error}")
-    if package.get("schema") != JOB_SCHEMA or not package.get("jobId"):
+    if package.get("schema") != JOB_SCHEMA or not re.fullmatch(r"[A-Za-z0-9-]{8,80}", str(package.get("jobId") or "")):
         raise SystemExit("That file is not an AnF Books narration job package (anf-narration-job/1).")
     chapters = package.get("chapters") or []
     if not chapters or [c.get("index") for c in chapters] != list(range(len(chapters))):
         raise SystemExit("The job package's chapters are missing or out of order; export it again from the app.")
     for chapter in chapters:
-        if not isinstance(chapter.get("text"), str) or sha256_bytes(chapter["text"].encode()) != chapter.get("sha256"):
+        if not isinstance(chapter.get("title"), str) or not isinstance(chapter.get("text"), str) or sha256_bytes(chapter["text"].encode()) != chapter.get("sha256"):
             raise SystemExit(f"Chapter {chapter.get('index', '?')} does not match its checksum; the package was changed or damaged. Export it again.")
     narrator = package.get("narrator") or {}
     if not narrator.get("label") or not narrator.get("id"):

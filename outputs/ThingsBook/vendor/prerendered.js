@@ -478,10 +478,13 @@ if (typeof document !== 'undefined') window.ThingsPrerendered = (() => {
   async function loadJobs() {
     jobs = [];
     if (!key) return jobs;
+    const vaultKey = key, mine = generation;
     try {
       const record = await request(db.transaction('settings').objectStore('settings').get('narration-jobs'));
-      if (record) { const value = await ThingsVault.readJSON(record, key); if (Array.isArray(value?.jobs)) jobs = value.jobs; }
+      if (key !== vaultKey || mine !== generation) return jobs = [];
+      if (record) { const value = await ThingsVault.readJSON(record, vaultKey); if (Array.isArray(value?.jobs)) jobs = value.jobs; }
     } catch { jobs = []; } // sealed under an old key (a restore): no jobs are claimed
+    if (key !== vaultKey || mine !== generation) jobs = [];
     return jobs;
   }
   async function saveJobs() {
@@ -497,6 +500,7 @@ if (typeof document !== 'undefined') window.ThingsPrerendered = (() => {
   // narrate, and says so instead of queueing silence.
   async function extractChapters(book) {
     if (extracted?.bookId === book.id) return extracted.chapters;
+    const mine = generation;
     let found = [];
     if (book.format === 'PDF') {
       const source = await bookSource(book.id);
@@ -539,6 +543,7 @@ if (typeof document !== 'undefined') window.ThingsPrerendered = (() => {
     for (const [index, chapter] of found.entries())
       chapters.push({index, title: String(chapter.title || `Chapter ${index + 1}`).slice(0, 160), text: chapter.text,
         words: core.wordsOf(chapter.text), sha256: await hashText(chapter.text)});
+    if (mine !== generation) throw new Error('The library closed while reading this book; nothing was kept.');
     extracted = {bookId: book.id, chapters};
     return chapters;
   }
@@ -547,11 +552,13 @@ if (typeof document !== 'undefined') window.ThingsPrerendered = (() => {
     if (!key) { toast('Open your library first.'); return; }
     const book = books.find(b => b.id === id);
     if (!book) { toast('That book is no longer in your library.'); return; }
+    const mine = generation;
     $('detail-dialog')?.close();
     jobBody.replaceChildren(); jobSay(`Reading “${book.title}” on this device…`);
     if (!jobDialog.open) jobDialog.showModal();
     let chapters;
-    try { chapters = await extractChapters(book); } catch (error) { jobSay(error.message); return; }
+    try { chapters = await extractChapters(book); } catch (error) { if (mine === generation) jobSay(error.message); return; }
+    if (mine !== generation) return; // locked while reading: no title or text reappears
     const profiles = window.ThingsVoicePack?.profiles || [];
     const words = chapters.reduce((n, c) => n + c.words, 0);
     jobSay('');
@@ -664,11 +671,15 @@ if (typeof document !== 'undefined') window.ThingsPrerendered = (() => {
         if (checked.ok) { audioFile = candidate; break; }
       }
       if (!checked.ok) { notes.push(`The receipt did not match the audio for “${chapter.title}”, so no narrator is claimed and nothing was attached.`); continue; }
-      if (checked.narratorId !== job.voice.id) { notes.push(`“${chapter.title}” was rendered by a different voice than this job picked; nothing was attached.`); continue; }
+      if (checked.narratorId !== job.voice.id || checked.narrator !== core.shortName(job.voice.name)) { notes.push(`“${chapter.title}” was rendered by a different voice than this job picked; nothing was attached.`); continue; }
       used.add(audioFile);
-      const meta = await importFiles([audioFile, file], {jobId: job.id, bookId: job.bookId, chapterIndex: chapter.index});
-      chapter.state = 'ready'; chapter.audiobookId = meta.id;
-      notes.push(`Ready: “${chapter.title}” — ${core.truthLabel(meta).narrator}.`);
+      // One bad chapter never loses the others: earlier chapters in this
+      // batch stay ready and are still saved below.
+      try {
+        const meta = await importFiles([audioFile, file], {jobId: job.id, bookId: job.bookId, chapterIndex: chapter.index});
+        chapter.state = 'ready'; chapter.audiobookId = meta.id;
+        notes.push(`Ready: “${chapter.title}” — ${core.truthLabel(meta).narrator}.`);
+      } catch (error) { notes.push(`“${chapter.title}” could not be added: ${error.message}`); }
     }
     if (audios.some(f => !used.has(f))) notes.push('Audio with no matching verified receipt was not attached to any job. Add it under Audiobooks if you want it as Unknown narrator.');
     await saveJobs();
@@ -677,7 +688,9 @@ if (typeof document !== 'undefined') window.ThingsPrerendered = (() => {
 
   async function openJobs() {
     if (!key) { toast('Open your library first.'); return; }
+    const mine = generation;
     await load(); await loadJobs();
+    if (mine !== generation) { jobs = []; return; } // locked while loading: nothing private renders or stays
     let repaired = false;
     for (const job of jobs) for (const chapter of job.chapters)
       if (chapter.state === 'ready' && !items.some(i => i.id === chapter.audiobookId)) { chapter.state = 'rendered'; delete chapter.audiobookId; repaired = true; }

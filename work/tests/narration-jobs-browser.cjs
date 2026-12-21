@@ -7,6 +7,7 @@
  * overwrite. The narrator line stays true at every step. */
 let chromium; try { ({chromium} = require('playwright')); } catch { console.log('SKIP: Playwright is not installed.'); process.exit(0); }
 const assert = require('node:assert');
+const crypto = require('node:crypto');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -136,10 +137,31 @@ async function main() {
     await page.waitForFunction(() => document.getElementById('narration-status').textContent.includes('no narrator is claimed'), null, {timeout: 30000});
     assert.match(await body(), /1 of 3 chapters ready/, 'a mismatched receipt never becomes ready');
 
-    // The true files finish the book, and it all survives a reload.
+    // A receipt naming someone else (right id, wrong label) attaches nothing.
+    const relabelled = JSON.parse(fs.readFileSync(out('002-The-Crossing.anf-receipt.json'), 'utf8'));
+    relabelled.narrator.label = 'Mallory';
+    fs.writeFileSync(path.join(tmp, 'tampered', 'relabelled.json'), JSON.stringify(relabelled));
+    await page.setInputFiles('#narration-files', [out('002-The-Crossing.m4b'), path.join(tmp, 'tampered', 'relabelled.json')]);
+    await page.waitForFunction(() => document.getElementById('narration-status').textContent.includes('different voice'), null, {timeout: 30000});
+    assert.match(await body(), /1 of 3 chapters ready/);
+
+    // One bad chapter in a batch (verified receipt, not audio) never loses
+    // the good chapter beside it.
+    const fakeAudio = Buffer.from('not audio at all, whatever the receipt says');
+    fs.writeFileSync(path.join(tmp, 'tampered', 'fake.m4b'), fakeAudio);
+    const fakeReceipt = JSON.parse(fs.readFileSync(out('003-Home.anf-receipt.json'), 'utf8'));
+    fakeReceipt.audio = {file: 'fake.m4b', bytes: fakeAudio.length,
+      sha256: crypto.createHash('sha256').update(fakeAudio).digest('hex')};
+    fs.writeFileSync(path.join(tmp, 'tampered', 'fake.json'), JSON.stringify(fakeReceipt));
     await page.setInputFiles('#narration-files',
       [out('002-The-Crossing.m4b'), out('002-The-Crossing.anf-receipt.json'),
-       out('003-Home.m4b'), out('003-Home.anf-receipt.json')]);
+       path.join(tmp, 'tampered', 'fake.m4b'), path.join(tmp, 'tampered', 'fake.json')]);
+    await page.waitForFunction(() => document.getElementById('narration-body').textContent.includes('2 of 3 chapters ready'), null, {timeout: 30000});
+    assert.match(await note(), /could not be added/);
+
+    // The true file finishes the book, and it all survives a reload.
+    await page.setInputFiles('#narration-files',
+      [out('003-Home.m4b'), out('003-Home.anf-receipt.json')]);
     await page.waitForFunction(() => document.getElementById('narration-body').textContent.includes('3 of 3 chapters ready'), null, {timeout: 30000});
     await page.reload();
     await page.waitForFunction(() => typeof db !== 'undefined' && !!db, null, {timeout: 20000});
@@ -170,6 +192,19 @@ async function main() {
     await page.evaluate(() => { $('upload-dialog').close(); return window.ThingsPrerendered.narrate(books.find(b => b.format === 'EPUB').id); });
     await page.waitForSelector('#narration-voices button[data-voice]', {timeout: 20000});
     assert.match(await body(), /[1-9]\d* chapters or parts · about [\d,]+ words/);
+
+    // A lock mid-load wins: pending narration work renders no title after it.
+    const raced = await page.evaluate(async () => {
+      const pending = window.ThingsPrerendered.openJobs();
+      await window.ThingsPrerendered.clear();
+      await pending;
+      const pending2 = window.ThingsPrerendered.narrate(books[0].id);
+      await window.ThingsPrerendered.clear();
+      await pending2;
+      return {body: document.getElementById('narration-body').textContent,
+        open: document.getElementById('narration-dialog').open, jobs: window.ThingsPrerendered.jobs().length};
+    });
+    assert.deepStrictEqual(raced, {body: '', open: false, jobs: 0}, 'nothing private reappears after a lock');
 
     // Locking clears jobs from memory like everything private.
     await page.evaluate(() => lock());

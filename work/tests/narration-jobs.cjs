@@ -136,5 +136,13 @@ try {
     {encoding: 'utf8'});
   assert.notStrictEqual(result.status, 0);
   assert.match(result.stderr + result.stdout, /checksum/);
+  // A crafted job id cannot steer the checkpoint folder outside --out-dir.
+  fs.writeFileSync(path.join(tmp, 'evil.anf-job.json'), JSON.stringify({...pack, jobId: '/../../elsewhere'}));
+  result = spawnSync(python, [path.join(root, 'work/prerender/prerender.py'),
+    '--job-package', path.join(tmp, 'evil.anf-job.json'), '--engine-name', 'VoxCPM2',
+    '--reference', path.join(tmp, 'reference.wav'), '--out-dir', path.join(tmp, 'out3'), '--dry-run'],
+    {encoding: 'utf8'});
+  assert.notStrictEqual(result.status, 0);
+  assert.match(result.stderr + result.stdout, /not an AnF Books narration job/);
   console.log('narration jobs: OK');
 } finally { fs.rmSync(tmp, {recursive: true, force: true}); }
