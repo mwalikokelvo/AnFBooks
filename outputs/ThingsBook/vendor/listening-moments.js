@@ -34,7 +34,7 @@ const ThingsListeningMoments = (() => {
 
   // Prune: past MAX_AGE_MS, then oldest past the per-book and total caps.
   function prune(moments, now) {
-    let kept = moments.filter(m => now - m.at <= MAX_AGE_MS);
+    let kept = moments.filter(m => m.at <= now && now - m.at <= MAX_AGE_MS);
     const byBook = new Map();
     for (const m of kept) byBook.set(m.bookId, (byBook.get(m.bookId) || 0) + 1);
     kept = kept.filter(m => {
@@ -71,8 +71,8 @@ const ThingsListeningMoments = (() => {
     }
 
     const list = (bookId, now = Date.now()) => { const kept = prune(load(), now); save(kept); return kept.filter(m => !bookId || m.bookId === bookId); };
-    function remove(id) { save(load().filter(m => m.id !== id)); }
-    function clear(bookId) { save(bookId ? load().filter(m => m.bookId !== bookId) : []); }
+    function remove(id, now = Date.now()) { save(prune(load(), now).filter(m => m.id !== id)); }
+    function clear(bookId, now = Date.now()) { save(bookId ? prune(load(), now).filter(m => m.bookId !== bookId) : []); }
     return { record, list, remove, clear };
   }
 
@@ -140,6 +140,7 @@ if (typeof document !== 'undefined' && typeof window !== 'undefined') {
         resume.style.cssText = 'flex:1;text-align:left;min-width:0';
         resume.textContent = fmtTime(moment.at) + ' · ' + (book.pdf ? 'Page ' : 'Chapter ') + (moment.location + 1);
         resume.onclick = async () => {
+          if (currentBook()?.id !== moment.bookId) { render(); return; }
           panel.hidden = true;
           button.setAttribute('aria-expanded', 'false');
           try { await window.ThingsReader.resumeAt({ ...moment }); }
