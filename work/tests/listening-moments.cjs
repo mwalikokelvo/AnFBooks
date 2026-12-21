@@ -100,5 +100,7 @@ const T0 = 1_700_000_000_000;
   assert.ok(!/fetch\(|XMLHttpRequest|WebSocket|sendBeacon/.test(source), 'moments never leave the device');
   assert.ok(!source.includes('setInterval'), 'no polling loop');
   assert.ok(!source.includes('progress.listening'), 'moments are not stored in the book record');
+  assert.ok(!source.includes('snippet'), 'no book text stored in plaintext localStorage');
+  assert.ok(!/title:\s*book\.title/.test(source), 'no book title stored in plaintext localStorage');
 }
 console.log('PASS: listening moments recorded locally, resume in-chunk, capped/pruned/deletable');

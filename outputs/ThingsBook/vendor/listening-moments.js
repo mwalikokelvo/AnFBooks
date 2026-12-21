@@ -2,7 +2,9 @@
 // Fell-asleep moments: while narration plays, its place is kept every 30s
 // so the listener can tap the last moment they remember and resume there.
 // Local storage only — never in the book record, so never synced, backed
-// up, or shipped. Capped, pruned, and deletable from the panel.
+// up, or shipped. No title or book text is stored (plaintext storage must
+// not bypass the encrypted library); only book id, time, and place.
+// Capped, pruned, and deletable from the panel.
 const ThingsListeningMoments = (() => {
   const STORAGE_KEY = 'thingsbook.listeningMoments.v1';
   const INTERVAL_MS = 30000;          // one moment per 30s of listening
@@ -21,14 +23,12 @@ const ThingsListeningMoments = (() => {
     return {
       id: text(raw.id, 80) || bookId + ':' + at,
       bookId,
-      title: text(raw.title, 120),
       session: Number.isFinite(Number(raw.session)) && Number(raw.session) > 0 ? Number(raw.session) : at,
       at,
       location: integer(raw.location),
       paragraph: integer(raw.paragraph),
       chunk: integer(raw.chunk),
       character: integer(raw.character),
-      snippet: String(raw.snippet == null ? '' : raw.snippet).trim().slice(0, 160),
     };
   }
 
@@ -70,7 +70,7 @@ const ThingsListeningMoments = (() => {
       save(prune(moments, now)); return moment;
     }
 
-    const list = (bookId, now = Date.now()) => prune(load(), now).filter(m => !bookId || m.bookId === bookId);
+    const list = (bookId, now = Date.now()) => { const kept = prune(load(), now); save(kept); return kept.filter(m => !bookId || m.bookId === bookId); };
     function remove(id) { save(load().filter(m => m.id !== id)); }
     function clear(bookId) { save(bookId ? load().filter(m => m.bookId !== bookId) : []); }
     return { record, list, remove, clear };
@@ -138,12 +138,11 @@ if (typeof document !== 'undefined' && typeof window !== 'undefined') {
         resume.type = 'button';
         resume.className = 'secondary';
         resume.style.cssText = 'flex:1;text-align:left;min-width:0';
-        resume.textContent = fmtTime(moment.at) + ' · ' + (book.pdf ? 'Page ' : 'Chapter ') + (moment.location + 1) +
-          (moment.snippet ? ' — ' + moment.snippet : '');
+        resume.textContent = fmtTime(moment.at) + ' · ' + (book.pdf ? 'Page ' : 'Chapter ') + (moment.location + 1);
         resume.onclick = async () => {
           panel.hidden = true;
           button.setAttribute('aria-expanded', 'false');
-          try { await window.ThingsReader.resumeAt({ ...moment, text: moment.snippet }); }
+          try { await window.ThingsReader.resumeAt({ ...moment }); }
           catch (error) { heading.textContent = error.message || 'Could not resume there.'; panel.hidden = false; }
         };
         const remove = document.createElement('button');
@@ -189,13 +188,11 @@ if (typeof document !== 'undefined' && typeof window !== 'undefined') {
       if (!book || !window.ThingsReader.isSpeaking()) return null;
       const place = window.ThingsReader.narrationPlace?.();
       if (!place) return null;
-      const node = document.querySelector('#reader-content .reader-passage[data-passage="' + place.paragraph + '"]');
       lastNoteAt = Date.now();
       return store.record({
-        bookId: book.id, title: book.title,
+        bookId: book.id,
         location: place.location, paragraph: place.paragraph,
         chunk: place.chunk, character: place.character,
-        snippet: node ? node.textContent : '',
       });
     }
     document.addEventListener('visibilitychange', () => { if (document.hidden) recordNow(); });
