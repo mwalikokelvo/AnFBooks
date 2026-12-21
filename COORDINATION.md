@@ -1267,3 +1267,26 @@ deleting deployments, storage, or data; messages to other people.
   - Research: Existing recent books. Common. Local only.
   - Interview: none — read-only.
   - Real example/taste: short "The last book was Title."
+
+## Proposed by Grok research Dec 20 2026 later 2 (queue empty of open claimable Queued items — waiting for claim)
+
+- (Grok Builder, Dec 20 2026) Spoken current reading speed: voice "what is the reading speed" reports the current read-aloud rate.
+  - Outcome: Replies with the speed setting; default clear.
+  - Pass/fail: Synthetic 1.2x: "Reading speed is 1.2 times."; no book clear; no write.
+  - Research: Existing read-aloud controls in ThingsBook. Common e-reader. Local only.
+  - Interview: none — read-only.
+  - Real example/taste: short reply "Speed is 1.2 times normal."
+
+- (Grok Builder, Dec 20 2026) Set reading speed by voice: voice "set reading speed to 1.5" or "faster" adjusts the read-aloud rate and confirms.
+  - Outcome: Speed changes within valid range; invalid refused; reply confirms.
+  - Pass/fail: Synthetic sets to 1.5; 3.0 refuses; position unchanged.
+  - Research: Existing speed setter. Common. Local only.
+  - Interview: none — reversible.
+  - Real example/taste: short "Reading speed set to 1.5."
+
+- (Grok Builder, Dec 20 2026) Spoken number of bookmarks in the current book: voice "how many bookmarks" reports the count.
+  - Outcome: Replies with the bookmark count; zero stated; no open book refused.
+  - Pass/fail: Synthetic 4: "This book has 4 bookmarks."; empty clear; no write.
+  - Research: Existing bookmarks if present, or notes. Common. Local only.
+  - Interview: none — read-only.
+  - Real example/taste: short reply "4 bookmarks."
