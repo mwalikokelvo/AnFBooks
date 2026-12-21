@@ -1,6 +1,6 @@
 'use strict';
 const $ = id => document.getElementById(id);
-const DB_NAME = 'thingsbook-encrypted-v1', DB_VERSION = 4;
+const DB_NAME = 'thingsbook-encrypted-v1', DB_VERSION = 5;
 // PDFs are streamed at import and opened by byte range, so they may be larger; other formats are
 // still read whole when imported and opened.
 const MAX_FILE = 100 * 1024 * 1024, MAX_PDF = 500 * 1024 * 1024;
@@ -213,10 +213,10 @@ function gateState() {
   $('cancel-restore').hidden = !pendingBackup;
   $('gate-error').textContent = ''; $('password').value = ''; $('confirm-password').value = '';
 }
-function resetIdle() { if (!key) return; clearTimeout(idleTimer); idleTimer = setTimeout(() => { if (busy || (typeof ThingsReader !== 'undefined' && ThingsReader.isSpeaking())) resetIdle(); else { lock(); toast('Library closed after 15 minutes of inactivity. Open it to continue.'); } },15 * 60 * 1000); }
+function resetIdle() { if (!key) return; clearTimeout(idleTimer); idleTimer = setTimeout(() => { if (busy || (typeof ThingsReader !== 'undefined' && ThingsReader.isSpeaking()) || window.ThingsPrerendered?.isPlaying()) resetIdle(); else { lock(); toast('Library closed after 15 minutes of inactivity. Open it to continue.'); } },15 * 60 * 1000); }
 async function closeReader() { if (typeof ThingsReader !== 'undefined') await ThingsReader.close(); window.ThingsKosync?.closed(); $('reader-content').replaceChildren(); if (readerUrl) URL.revokeObjectURL(readerUrl); readerUrl = null; }
 async function lock() {
-  pauseImport();window.ThingsBackground?.clear();window.ThingsProviders?.clear();window.ThingsDiscovery?.clear();window.ThingsReadingSources?.clear();window.ThingsReaderGestures?.reset();window.ThingsPrivacy?.show();window.ThingsNativeSearch?.clear();if(typeof ThingsReader!=='undefined')ThingsReader.stop();window.ThingsBookDesktop?.stopSpeech?.();window.ThingsBookAndroid?.stopSpeech?.();
+  pauseImport();try{await window.ThingsPrerendered?.clear();}catch{}window.ThingsBackground?.clear();window.ThingsProviders?.clear();window.ThingsDiscovery?.clear();window.ThingsReadingSources?.clear();window.ThingsReaderGestures?.reset();window.ThingsPrivacy?.show();window.ThingsNativeSearch?.clear();if(typeof ThingsReader!=='undefined')ThingsReader.stop();window.ThingsBookDesktop?.stopSpeech?.();window.ThingsBookAndroid?.stopSpeech?.();
   if(busy){if(!pendingLock)pendingLock=new Promise(resolve=>{const retry=()=>{if(busy){setTimeout(retry,100);return;}pendingLock=null;lock().then(resolve);};setTimeout(retry,100);});return pendingLock;}
   busy = true; try { await closeReader(); window.ThingsKosync?.clear(); await metadataQueue; document.querySelectorAll('dialog[open]').forEach(d => d.close()); key = null; clearTimeout(searchTimer);searchTimer=null;libraryNeedsRender=false;storagePreview++; $('upload-storage').textContent=''; $('backup-storage').textContent=''; $('import-status').textContent=''; $('upload-error').textContent=''; $('import-progress').hidden=true; books = []; shelves = []; activeBook = null;window.ThingsSanctuary?.locked(); $('backup-recovery').value = ''; $('book-detail').replaceChildren(); $('shelves').replaceChildren(); $('shelf-nav').replaceChildren(); $('continue-reading').replaceChildren(); $('upload-form').reset(); $('search').value = ''; clearTimeout(idleTimer); $('app').hidden = true; $('gate').hidden = false; gateState();window.ThingsPrivacy?.hide(); (hasDeviceAccess && !pendingBackup ? $('unlock-button') : $('password')).focus(); } catch {window.ThingsPrivacy?.failed(); toast('Could not save your reading position. Retry locking after checking free space.'); } finally { busy = false; } }
 async function unlock(event) {
@@ -254,8 +254,8 @@ async function unlock(event) {
       if (saveAccess) remembered = await ThingsDeviceAccess.remember(password,candidateKey,Array.from(source.check.iv).join(','));
       // Reopening an already remembered library is read-only: low disk space
       // must not prevent access merely because another key write would fail.
-      if (saveAccess || pendingBackup) await transaction(pendingBackup ? ['settings','books','chunks','staging','ocr'] : ['settings'], tx => {
-        if (pendingBackup) swapStaged(tx,pendingBackup);
+      if (saveAccess || pendingBackup) await transaction(pendingBackup ? ['settings','books','chunks','staging','ocr','audiobooks','audiochunks'] : ['settings'], tx => {
+        if (pendingBackup) { swapStaged(tx,pendingBackup); tx.objectStore('audiobooks').clear(); tx.objectStore('audiochunks').clear(); }
         tx.objectStore('settings').put(updated,'vault'); tx.objectStore('settings').put(remembered,'device-access');
       });
       pendingBackup = null; config = updated; key = candidateKey; shelves = decodedShelves; books = decodedBooks;
@@ -3536,8 +3536,8 @@ async function restoreFile(file) { if (!file || busy) return; busy = true; try {
 } catch (e) { toast(e?.code === 'newer' || e?.code === 'truncated' ? e.message : 'This is not a valid AnF Books encrypted backup.'); } finally { busy = false; $('backup-file').value = ''; } }
 async function init() {
   try { if (!crypto.subtle || !window.indexedDB) throw new Error('Use Start AnF Books.cmd to open this app at its localhost address.');
-    // Version 2 adds the "chunks" store, version 3 "staging" and version 4 "ocr"; existing settings and books are untouched.
-    const opening = indexedDB.open(DB_NAME,DB_VERSION); opening.onupgradeneeded = () => { if(!opening.result.objectStoreNames.contains('settings'))opening.result.createObjectStore('settings');if(!opening.result.objectStoreNames.contains('books'))opening.result.createObjectStore('books',{keyPath:'id'});if(!opening.result.objectStoreNames.contains('chunks'))opening.result.createObjectStore('chunks',{keyPath:['book','index']});if(!opening.result.objectStoreNames.contains('staging'))opening.result.createObjectStore('staging',{keyPath:['book','index']});if(!opening.result.objectStoreNames.contains('ocr'))opening.result.createObjectStore('ocr',{keyPath:['book','page']}); }; db = await request(opening); db.onversionchange = () => { db.close(); location.reload(); }; config = await request(db.transaction('settings').objectStore('settings').get('vault')); hasDeviceAccess = !!(config && await request(db.transaction('settings').objectStore('settings').get('device-access'))); gateState();
+    // Version 2 adds the "chunks" store, version 3 "staging" and version 4 "ocr", version 5 the pre-rendered audiobook stores; existing settings and books are untouched.
+    const opening = indexedDB.open(DB_NAME,DB_VERSION); opening.onupgradeneeded = () => { if(!opening.result.objectStoreNames.contains('settings'))opening.result.createObjectStore('settings');if(!opening.result.objectStoreNames.contains('books'))opening.result.createObjectStore('books',{keyPath:'id'});if(!opening.result.objectStoreNames.contains('chunks'))opening.result.createObjectStore('chunks',{keyPath:['book','index']});if(!opening.result.objectStoreNames.contains('staging'))opening.result.createObjectStore('staging',{keyPath:['book','index']});if(!opening.result.objectStoreNames.contains('ocr'))opening.result.createObjectStore('ocr',{keyPath:['book','page']});if(!opening.result.objectStoreNames.contains('audiobooks'))opening.result.createObjectStore('audiobooks',{keyPath:'id'});if(!opening.result.objectStoreNames.contains('audiochunks'))opening.result.createObjectStore('audiochunks',{keyPath:['book','index']}); }; db = await request(opening); db.onversionchange = () => { db.close(); location.reload(); }; config = await request(db.transaction('settings').objectStore('settings').get('vault')); hasDeviceAccess = !!(config && await request(db.transaction('settings').objectStore('settings').get('device-access'))); gateState();
   } catch(e) { $('gate-error').textContent = e.message || 'Browser storage is unavailable. Use a normal browser window.'; $('unlock-button').disabled = true; return; }
   $('unlock-form').addEventListener('submit',unlock); $('lock').onclick = lock;
   $('cancel-restore').onclick = () => { if (!busy) { pendingBackup = null; gateState(); } };
