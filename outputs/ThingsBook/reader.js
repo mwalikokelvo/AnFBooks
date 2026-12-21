@@ -1121,8 +1121,11 @@ function setSleep(){clearTimeout(sleepTimer);if(typeof clearInterval==='function
     dlg.append(img, note, save, ' ', cancel); document.body.append(dlg); dlg.showModal();
   };content.append(card);
   const study = document.createElement('button');study.type='button';study.className='secondary';study.textContent='Copy as study card';study.onclick=async()=>{
-    const draft = {es: item.text, en: item.note || '', source: session.title + (session.author ? ' — ' + session.author : ''), created: Date.now()};
-    try { await navigator.clipboard.writeText(JSON.stringify(draft, null, 2)); say('Draft study card copied to clipboard.'); } catch { say('Could not copy the study card.'); }
+    // A neutral manual draft only: blank question, the highlight, the book
+    // title. The saved private note is never copied, and no language is
+    // implied — the highlight may be in any language.
+    const draft = 'Question: \nAnswer: ' + (item.text || '') + '\nSource: ' + (session.title || '');
+    try { await navigator.clipboard.writeText(draft); say('Draft study card copied to clipboard.'); } catch { say('Could not copy the study card.'); }
   };content.append(study);
   const copyQuote = document.createElement('button');copyQuote.type='button';copyQuote.className='secondary';copyQuote.textContent='Copy quote';copyQuote.onclick=async()=>{
     try { await navigator.clipboard.writeText(item.text || ''); say('Quote copied.'); } catch { say('Could not copy the quote.'); }
