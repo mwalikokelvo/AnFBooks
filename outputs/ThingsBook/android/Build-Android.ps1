@@ -28,27 +28,12 @@ Check-Step 'Android resources'
 Check-Step 'Android package'
 & (Join-Path $jdkBin 'jar.exe') uf (Join-Path $BuildRoot 'unsigned.apk') -C $BuildRoot assets
 Check-Step 'Android assets'
-# ONNX Runtime Android (real Kevo pack voices): same pinned AAR work/build-apps.py uses.
-$ortRoot = Join-Path $workspaceRoot 'work/android-ort-cache/1.32.0'
-$ortClasses = Join-Path $ortRoot 'classes.jar'
-if (!(Test-Path -LiteralPath $ortClasses)) {
-  $ortAar = Join-Path $workspaceRoot 'work/android-ort-cache/onnxruntime-android-1.32.0.aar'
-  New-Item -ItemType Directory -Force -Path (Split-Path -Parent $ortAar) | Out-Null
-  Invoke-WebRequest -Uri 'https://repo1.maven.org/maven2/com/microsoft/onnxruntime/onnxruntime-android/1.32.0/onnxruntime-android-1.32.0.aar' -OutFile $ortAar
-  if ((Get-FileHash -LiteralPath $ortAar -Algorithm SHA256).Hash.ToLower() -ne '8e8dbb412ed4939675a157702f0c1e3621b436a645af7f7244536ac20bfad628') { throw 'ONNX Runtime Android AAR checksum mismatch.' }
-  Expand-Archive -LiteralPath $ortAar -DestinationPath $ortRoot -Force
-}
 $sources = @(Get-ChildItem -LiteralPath (Join-Path $PSScriptRoot 'java/com/thingsbook/library') -Filter '*.java' | ForEach-Object FullName)
-& (Join-Path $jdkBin 'javac.exe') -encoding UTF-8 --release 8 -classpath "$platform;$ortClasses" -d (Join-Path $BuildRoot 'classes') @sources
+& (Join-Path $jdkBin 'javac.exe') -encoding UTF-8 --release 8 -classpath $platform -d (Join-Path $BuildRoot 'classes') @sources
 Check-Step 'Android Java'
 & (Join-Path $jdkBin 'jar.exe') cf (Join-Path $BuildRoot 'classes.jar') -C (Join-Path $BuildRoot 'classes') .
 Check-Step 'Android classes'
-& (Join-Path $buildTools 'd8.bat') --release --min-api 26 --lib $platform --output (Join-Path $BuildRoot 'dex') (Join-Path $BuildRoot 'classes.jar') $ortClasses
-Check-Step 'Android bytecode'
-New-Item -ItemType Directory -Force -Path (Join-Path $BuildRoot 'lib/arm64-v8a') | Out-Null
-Copy-Item -LiteralPath (Join-Path $ortRoot 'jni/arm64-v8a/libonnxruntime.so'),(Join-Path $ortRoot 'jni/arm64-v8a/libonnxruntime4j_jni.so') -Destination (Join-Path $BuildRoot 'lib/arm64-v8a') -Force
-# Stored (uf0), not deflated, so Android can load ONNX Runtime straight from the APK.
-& (Join-Path $jdkBin 'jar.exe') uf0 (Join-Path $BuildRoot 'unsigned.apk') -C $BuildRoot lib
+& (Join-Path $buildTools 'd8.bat') --release --min-api 26 --lib $platform --output (Join-Path $BuildRoot 'dex') (Join-Path $BuildRoot 'classes.jar')
 Check-Step 'Android bytecode'
 & (Join-Path $jdkBin 'jar.exe') uf (Join-Path $BuildRoot 'unsigned.apk') -C (Join-Path $BuildRoot 'dex') classes.dex
 Check-Step 'Android bytecode packaging'

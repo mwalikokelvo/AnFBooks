@@ -74,12 +74,13 @@ window.ThingsAndroidNeural = (() => {
     packEngineStatus: () => { const s = status(); return {pocket: s.pocket || {installed: false}}; },
   };
 
+  const bar = document.querySelector('.narrator-bar');
   const settings = document.createElement('button');
   settings.type = 'button';
   settings.className = 'secondary';
   settings.textContent = 'Install private Android voices';
   settings.onclick = () => { ThingsReader.stop(); native.choosePersonalPack(); };
-  bar.append(settings);
+  bar?.append(settings);
   window.nativePersonalPackResult = message => {
     window.nativeNotice?.(message);
     window.nativeSpeechReady?.();

@@ -77,6 +77,35 @@ assert.match(bridge, /packEngineStatus:/, 'bridge exposes Pocket state');
 assert.match(bridge, /pocket: s\.pocket/, 'bridge pocket state');
 assert.doesNotMatch(bridge, /chatterbox|downloadChatterbox|496 MB/i, 'no removed-engine download in the bridge');
 
+// The bridge must actually load on Android (executing it, not just matching
+// text): a missing narrator-bar declaration once threw here and killed every
+// Pocket/personal voice on the phone.
+{
+  const appended = [];
+  const barEl = {append: el => appended.push(el)};
+  const bridgeWindow = {
+    ThingsBookAndroid: {
+      personalRequest() {}, cancelPersonal() {},
+      personalStatus: () => JSON.stringify({voices: [], pocket: {installed: true}}),
+      choosePersonalPack() {},
+    },
+  };
+  vm.runInNewContext(bridge, {
+    window: bridgeWindow,
+    document: {
+      querySelector: sel => sel === '.narrator-bar' ? barEl : null,
+      createElement: () => ({}),
+    },
+    crypto: require('node:crypto').webcrypto,
+    setTimeout, clearTimeout, URL,
+  });
+  assert(bridgeWindow.ThingsAndroidNeural, 'bridge assigns ThingsAndroidNeural on load');
+  assert.equal(bridgeWindow.ThingsAndroidNeural.packEngineStatus().pocket.installed, true,
+    'bridge reports Pocket installed state');
+  assert.equal(appended.length, 1, 'install-private-voices button lands in the narrator bar');
+  assert.equal(appended[0].textContent, 'Install private Android voices');
+}
+
 const java = read(app, 'android/java/com/thingsbook/library/PersonalVoices.java');
 assert.match(java, /pocketInstalled\(\)\{return SUPPORTED&&pack\.installed\(\);\}/, 'Pocket installed state');
 assert.match(java, /put\("pocket",new JSONObject\(\)\.put\("installed",pocketInstalled\(\)\)\)/, 'status pocket');

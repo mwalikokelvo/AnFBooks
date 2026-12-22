@@ -206,8 +206,8 @@ by the checklist below. Error monitoring: §7 (local only).
 3. **Read** — open, resume at the exact place, chapters, search (PDF text
    included), bookmarks, highlights, notes, citations, flashcards, OCR for
    scans. Position survives restart and upgrade.
-4. **Listen** — read aloud with device, Piper or pack voices (Auto / Pocket /
-   Pocket where installed, pre-rendered audiobooks), spoken-word highlight, speed, sleep timer,
+4. **Listen** — read aloud with device, Piper or pack voices (Auto / Pocket
+   where installed, pre-rendered audiobooks), spoken-word highlight, speed, sleep timer,
    screen-off continuation. A missing engine warns and labels the fallback;
    it never silently substitutes another voice as the pack voice.
 5. **Ask** — about the open book (local, cited, spoiler-safe) or about the
