@@ -34,3 +34,17 @@
 .tag-row{display:flex;gap:8px;overflow-x:auto;margin:-14px 0 24px;padding-bottom:4px}.tag-row[hidden]{display:none}.tag-chip{flex:none;display:flex;align-items:center;gap:7px;padding:7px 12px;border-radius:999px;background:#eef2ea;color:#4d5a50;font-size:12px;white-space:nowrap}.tag-chip b{font-size:10px;background:#d6dfd1;padding:2px 6px;border-radius:5px}.tag-chip:hover,.tag-chip.active{background:#dee5d9;color:#254b39}.tag-chip.active{box-shadow:inset 0 0 0 1px #254b39}
 #audiobook-dialog{width:min(640px,94vw)}#audiobook-list{max-height:38vh;overflow:auto}.audiobook-row{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--line)}.audiobook-row>div{flex:1;min-width:0}.audiobook-row p{margin:2px 0 0}.audiobook-row button{flex-shrink:0}#audiobook-player{padding:12px 0;border-bottom:1px solid var(--line)}#audiobook-audio{width:100%}.audiobook-controls{display:flex;flex-wrap:wrap;gap:10px;align-items:end;margin-top:8px}.audiobook-controls label{display:flex;flex-direction:column;gap:4px;font-size:12px}.audiobook-controls select{max-width:280px}
 #narration-dialog{width:min(640px,94vw)}#narration-voices{max-height:46vh;overflow:auto;margin:8px 0}.narration-chapters{max-height:34vh;overflow:auto}.narration-job{padding:12px 0;border-top:1px solid var(--line)}#narration-create{margin-top:10px}
+
+/* Auto-update glass panel: dark-tinted frost, solid where blur is unavailable. */
+.update-panel{position:fixed;right:20px;bottom:20px;z-index:120;width:min(380px,calc(100vw - 32px));padding:24px;border-radius:18px;color:#f3efe2;background:rgba(24,44,36,.92);border:1px solid rgba(212,190,140,.45);box-shadow:0 24px 70px rgba(10,25,18,.45);animation:arrive .3s ease both}
+@supports ((backdrop-filter:blur(14px)) or (-webkit-backdrop-filter:blur(14px))){.update-panel{background:rgba(24,44,36,.72);backdrop-filter:blur(14px) saturate(1.2);-webkit-backdrop-filter:blur(14px) saturate(1.2)}}
+@media(prefers-reduced-transparency:reduce){.update-panel{background:#182c24;backdrop-filter:none;-webkit-backdrop-filter:none}}
+.update-panel h2{font-size:24px;margin-bottom:8px}
+.update-panel .eyebrow{color:#d4be8c;margin-bottom:10px}
+.update-meta{font-size:12px;color:#cfd8c8;margin-bottom:10px}
+.update-notes{font-size:13px;line-height:1.65;color:#e8e4d4;max-height:150px;overflow:auto}
+.update-status{font-size:12px;line-height:1.6;color:#d4be8c;margin-top:12px;min-height:0}
+.update-progress{width:100%;height:8px;margin-top:8px;accent-color:#d4be8c}
+.update-actions{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:16px}
+.update-actions .text-button{color:#cfd8c8}
+@media(max-width:720px){.update-panel{right:16px;left:16px;bottom:16px;width:auto}}

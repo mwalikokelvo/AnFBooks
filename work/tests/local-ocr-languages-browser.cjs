@@ -14,9 +14,14 @@ async function run() {
   try {
     const context = await browser.newContext({serviceWorkers:'block'});
     const external = [];
+    // The one sanctioned external request: the auto-update check (launch + 6h).
+    // It is aborted here like everything else; anything beyond it still fails.
+    const updateChecks = [];
     await context.route(/^https?:\/\//, route => {
       if (new URL(route.request().url()).origin === 'http://127.0.0.1:8765') return route.continue();
-      external.push(route.request().url());
+      if (route.request().url() === 'https://api.github.com/repos/mwalikokelvo/AnFBooks/releases/latest')
+        updateChecks.push(route.request().url());
+      else external.push(route.request().url());
       return route.abort();
     });
     const page = await context.newPage();
@@ -71,6 +76,7 @@ async function run() {
     await page.evaluate(() => closeReader());
     await page.waitForFunction(() => document.querySelector('#ocr-language').value === 'eng');
     assert.deepEqual(external, []);
+    assert.ok(updateChecks.length <= 1, 'at most the one launch update check');
     console.log('PASS bundled English, Spanish and Kiswahili recognition, reader reset and zero external requests');
   } finally { await browser.close(); await server.stop(); }
 }
