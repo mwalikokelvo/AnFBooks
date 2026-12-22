@@ -4,6 +4,7 @@ contextBridge.exposeInMainWorld('ThingsBookDesktop',{
  version:'1.19.0',
  platform:process.platform,
  kosync:value=>ipcRenderer.invoke('thingsbook:kosync',value),
+ saveUpdate:(name,bytes,sha256)=>ipcRenderer.invoke('thingsbook:save-update',{name,bytes,sha256}),
  protectAccess:secret=>ipcRenderer.invoke('thingsbook:protect-access',secret),
  revealAccess:wrapped=>ipcRenderer.invoke('thingsbook:reveal-access',wrapped),
  nativeCoreStatus:()=>ipcRenderer.invoke('thingsbook:core-status'),
