@@ -1027,7 +1027,7 @@ deleting deployments, storage, or data; messages to other people.
 
 
 ### List recent highlights by voice
-- Status: In flight (Grok Builder, Dec 18). UNVERIFIED on a real desktop.
+- Status: Done on \`integration/grok-kevo\` (this commit, Grok (Builder), Dec 21). UNVERIFIED on a real desktop.
 - Outcome: Replies with the text of the last three highlights.
 - Pass/fail: Synthetic three highlights: speaks them; zero is stated; no write.
 - Research: Existing highlights array. Alexa-like recap.
