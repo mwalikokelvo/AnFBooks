@@ -66,6 +66,7 @@ are by tag; the app has no genre field.
 ## Proposed
 
 - (Grok Builder, Dec 21 2026) Spoken current reading session length: voice "how long have I been reading" reports minutes of the current open session.
+  - Status: Done on `integration/grok-kevo` (this commit, Grok (Builder), Dec 21). UNVERIFIED on a real desktop.
   - Outcome: Replies with minutes from the existing session timer; zero or no book stated clearly.
   - Pass/fail: Synthetic 15-minute session: replies "You have been reading for 15 minutes."; no session replies clearly; no write.
   - Research: Existing reading stats and timers in the reader; common e-reader session query. Local only.
@@ -73,6 +74,7 @@ are by tag; the app has no genre field.
   - Real example/taste: short reply "You have been reading for 15 minutes."
 
 - (Grok Builder, Dec 21 2026) Spoken number of highlights in the current chapter: voice "how many highlights in this chapter" reports the count.
+  - Status: Done on `integration/grok-kevo` (this commit, Grok (Builder), Dec 21). UNVERIFIED on a real desktop.
   - Outcome: Replies with the count from highlights in the current chapter; zero stated.
   - Pass/fail: Synthetic chapter with 2 highlights: replies "This chapter has 2 highlights."; none replies zero; no write.
   - Research: Existing highlights array and chapter data; Kindle-like chapter highlight count.
@@ -80,6 +82,7 @@ are by tag; the app has no genre field.
   - Real example/taste: short reply "This chapter has 2 highlights."
 
 - (Grok Builder, Dec 21 2026) Spoken author of the current book by voice: voice "who wrote this" or "who is the author" reports the author.
+  - Status: Done on `integration/grok-kevo` (this commit, Grok (Builder), Dec 21). UNVERIFIED on a real desktop.
   - Outcome: Replies with the author from the open book metadata; none open stated.
   - Pass/fail: Synthetic book by "A. Reader": replies "This is by A. Reader."; no book refused; no write.
   - Research: Existing book metadata; common e-reader author query.

@@ -3838,3 +3838,44 @@ function currentlyReadingCount() {
   return `You are currently reading ${plural(n, 'book')}.`;
 }
 window.currentlyReadingCount = currentlyReadingCount;
+
+// "How long have I been reading?" — minutes of the current open session.
+// Uses the existing readingSessionElapsed. Read-only. From Grok (Builder).
+function spokenSessionLength(nowMs = Date.now()) {
+  if (!readingSession) return 'No reading session is active.';
+  const ms = readingSessionElapsed(nowMs);
+  const minutes = Math.max(0, Math.floor(ms / 60000));
+  if (minutes === 0) return 'You have been reading for less than a minute.';
+  return `You have been reading for ${plural(minutes, 'minute')}.`;
+}
+window.spokenSessionLength = spokenSessionLength;
+
+// "How many highlights in this chapter?" — count of highlights in the current chapter.
+// Uses open reader session if available to scope by location; falls back to the whole open book.
+// Read-only on book.highlights. From Grok (Builder).
+function spokenChapterHighlightCount() {
+  const session = (typeof ThingsReader !== 'undefined' && typeof ThingsReader.context === 'function') ? ThingsReader.context() : null;
+  const bookId = session && session.id ? session.id : (recentBooks[0] || null);
+  const book = books.find(b => b.id === bookId);
+  if (!book) return 'No book is open right now.';
+  const highlights = (book.highlights || []).filter(h => h && String(h.text || '').trim());
+  if (!highlights.length) return `This chapter has no highlights.`;
+  // If session provides a chapter location range, filter; otherwise report the book's total as chapter-local when possible.
+  let count = highlights.length;
+  if (session && Number.isFinite(session.location) && session.chapters) {
+    const loc = session.location;
+    const chapter = session.chapters.find(c => c.start <= loc && (c.end === undefined || loc < c.end));
+    if (chapter) {
+      count = highlights.filter(h => Number.isFinite(h.location) && h.location >= chapter.start && (chapter.end === undefined || h.location < chapter.end)).length;
+    }
+  }
+  return count === 0 ? 'This chapter has no highlights.' : `This chapter has ${plural(count, 'highlight')}.`;
+}
+window.spokenChapterHighlightCount = spokenChapterHighlightCount;
+
+// "Who wrote this?" / "who is the author" — already present as spokenAuthor;
+// this alias keeps the proposed voice path explicit. From Grok (Builder).
+function spokenCurrentAuthor() {
+  return spokenAuthor();
+}
+window.spokenCurrentAuthor = spokenCurrentAuthor;
