@@ -3806,3 +3806,35 @@ function jumpToNamedChapter(name) {
   return `Opened ${matches[0].title}.`;
 }
 window.jumpToNamedChapter = jumpToNamedChapter;
+
+// "How many pages are left in this book?" in one sentence. From Grok.
+function remainingPagesInCurrentBook() {
+  const book = books.find(b => b.id === (recentBooks[0] || null)) || books.find(b => b.status === 'reading');
+  if (!book) return 'No book is open right now.';
+  const pages = Number(book.pages) || 0;
+  const pct = Math.min(100, Math.max(0, book.progress?.percent || 0));
+  if (!pages) return `I do not know the page count for ${book.title}${spokenBy(book)}.`;
+  const remaining = Math.max(0, pages - Math.round(pages * pct / 100));
+  if (remaining === 0) return `You have finished ${book.title}${spokenBy(book)}.`;
+  return `There are about ${plural(remaining, 'page')} left in ${book.title}${spokenBy(book)}.`;
+}
+window.remainingPagesInCurrentBook = remainingPagesInCurrentBook;
+
+// "What was the last book I finished?" in one sentence. From Grok.
+function lastFinishedBook() {
+  const finished = books.filter(b => b.status === 'finished' || (b.progress?.percent || 0) >= 100)
+    .sort((a, b) => (b.finishedAt || b.lastRead || 0) - (a.finishedAt || a.lastRead || 0));
+  if (!finished.length) return 'You have not finished any books yet.';
+  const book = finished[0];
+  return `The last book you finished is ${book.title}${spokenBy(book)}.`;
+}
+window.lastFinishedBook = lastFinishedBook;
+
+// "How many books am I currently reading?" in one sentence. From Grok.
+function currentlyReadingCount() {
+  const reading = books.filter(b => b.status === 'reading' || (b.progress?.percent || 0) > 0 && (b.progress?.percent || 0) < 100);
+  const n = reading.length;
+  if (n === 0) return 'You are not currently reading any books.';
+  return `You are currently reading ${plural(n, 'book')}.`;
+}
+window.currentlyReadingCount = currentlyReadingCount;

@@ -1335,3 +1335,27 @@ deleting deployments, storage, or data; messages to other people.
   - Research: Existing reading stats if present, or simple local counter. Common app feature. Local only.
   - Interview: none — read-only on existing data.
   - Real example/taste: short "Your reading streak is 5 days."
+
+
+## Proposed by Grok research Dec 21 2026 (queue empty — waiting for claim)
+
+- (Grok Builder, Dec 21 2026) Spoken remaining pages in the current book: voice "how many pages are left in this book" reports the remaining pages from progress.
+  - Outcome: Replies with the number; finished is stated; no open book clear.
+  - Pass/fail: Synthetic book 100 pages at 40%: "There are about 60 pages left..."; finished clear; no write.
+  - Research: Existing book.pages and progress.percent. Common e-reader query. Local only.
+  - Interview: none — read-only.
+  - Real example/taste: short "60 pages left."
+
+- (Grok Builder, Dec 21 2026) Spoken the last finished book: voice "what was the last book I finished" reports the most recently finished title.
+  - Outcome: Replies with the title; none finished is stated.
+  - Pass/fail: Synthetic finished book: names it; empty clear; no write.
+  - Research: Existing finished status and finishedAt. Common. Local only.
+  - Interview: none.
+  - Real example/taste: short "The last book you finished is ..."
+
+- (Grok Builder, Dec 21 2026) Spoken number of books currently reading: voice "how many books am I currently reading" reports the count.
+  - Outcome: Replies with the number; zero is stated.
+  - Pass/fail: Synthetic 2 reading: "You are currently reading 2 books."; zero clear; no write.
+  - Research: Existing status === 'reading'. Common. Local only.
+  - Interview: none.
+  - Real example/taste: short "2 books."
