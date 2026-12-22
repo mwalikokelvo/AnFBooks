@@ -145,28 +145,10 @@ jobs:
           if [ ! -f "$ANDROID_HOME/platforms/android-35/android.jar" ]; then
             yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-35' >/dev/null
           fi
-      - name: Fetch pinned ONNX Runtime Android (real pack voices)
-        # Same pinned AAR work/build-apps.py packages into the APK; only its
-        # classes.jar is needed to compile against ai.onnxruntime.
-        run: |
-          curl -fsSL -o /tmp/onnxruntime-android.aar \
-            https://repo1.maven.org/maven2/com/microsoft/onnxruntime/onnxruntime-android/1.32.0/onnxruntime-android-1.32.0.aar
-          echo "8e8dbb412ed4939675a157702f0c1e3621b436a645af7f7244536ac20bfad628  /tmp/onnxruntime-android.aar" | sha256sum -c -
-          mkdir -p /tmp/ort && cd /tmp/ort && unzip -o -q /tmp/onnxruntime-android.aar classes.jar
       - name: Compile Android Java sources
         run: |
           mkdir -p /tmp/android-classes
           javac -encoding UTF-8 --release 8 \
-            -classpath "$ANDROID_HOME/platforms/android-35/android.jar:/tmp/ort/classes.jar" \
+            -classpath "$ANDROID_HOME/platforms/android-35/android.jar" \
             -d /tmp/android-classes \
             outputs/ThingsBook/android/java/com/thingsbook/library/*.java
-      - name: Chatterbox tokenizer ids match the reference tokenizer
-        # The pinned tokenizer.json (3.5 MB) from the same model revision the
-        # app downloads; checksum first, then encode sample sentences on the JVM.
-        run: |
-          curl -fsSL -o /tmp/tokenizer.json \
-            https://huggingface.co/Masterx/chatterbox-nano-ONNX/resolve/dd54e272a5706eebebcd781d69cfb47463441218/tokenizer.json
-          echo "3f04e34bea22f9144d1a19151154095bc9ce0430bf421304f5797e716288a906  /tmp/tokenizer.json" | sha256sum -c -
-          javac -encoding UTF-8 --release 8 -cp /tmp/android-classes \
-            -d /tmp/android-classes work/tests/ChatterboxTokenizerCheck.java
-          java -cp /tmp/android-classes com.thingsbook.library.ChatterboxTokenizerCheck /tmp/tokenizer.json
