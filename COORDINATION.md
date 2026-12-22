@@ -1385,3 +1385,26 @@ deleting deployments, storage, or data; messages to other people.
   - Research: Existing status field. Common. Local only.
   - Interview: none — read-only.
   - Real example/taste: short reply "Yes, you have finished this book."
+
+## Proposed by Grok research Dec 22 2026 evening (queue empty of open claimable Queued items — waiting for claim)
+
+- (Grok Builder, Dec 22 2026) Spoken remaining pages in the current book: voice "how many pages left" or "pages remaining" reports remaining pages from current position and total.
+  - Outcome: Replies with remaining count; no open book clear; finished is zero.
+  - Pass/fail: Synthetic at page 100 of 320: "220 pages left."; finished "You have finished this book."; no book refused; no write.
+  - Research: Existing book.pages and position. Common e-reader query. Local only.
+  - Interview: none — read-only.
+  - Real example/taste: short reply "220 pages left."
+
+- (Grok Builder, Dec 22 2026) Spoken estimated reading time left: voice "how long left to read" or "time left in this book" reports a simple estimate based on pages and a fixed rate.
+  - Outcome: Replies with approximate minutes; no open book clear.
+  - Pass/fail: Synthetic remaining 40 pages at 1 page/min: "About 40 minutes left."; no book clear; no write.
+  - Research: Existing position data. Common reader feature. Local calculation only.
+  - Interview: none — read-only.
+  - Real example/taste: short reply "About 40 minutes left."
+
+- (Grok Builder, Dec 22 2026) Spoken current chapter progress: voice "how far in this chapter" reports percentage or pages into the current chapter from TOC.
+  - Outcome: Replies with progress in chapter; no TOC uses page fallback; no book clear.
+  - Pass/fail: Synthetic mid-chapter: "You are halfway through this chapter."; no book clear; no write.
+  - Research: Existing TOC and position. Common. Local only.
+  - Interview: none — read-only.
+  - Real example/taste: short reply "You are halfway through this chapter."
