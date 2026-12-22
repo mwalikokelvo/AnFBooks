@@ -55,8 +55,8 @@ assert.equal(flo.referenceQuality, 'short');
 assert.match(flo.label, /short sample/, 'Flo short reference is in the label, not buried');
 assert(es.filter(v => v.id !== 'flo-espanol').every(v => v.seconds >= 12), 'the other four are 12-24 s');
 
-// Aust: lossless PCM WAV original (48 kHz mono s16le, 4.08 s), parsed the way the
-// Android Chatterbox loader parses it; no MP3 transcode left anywhere.
+// Aust: lossless PCM WAV original (48 kHz mono s16le, 4.08 s); no MP3
+// transcode left anywhere.
 const aust = fs.readFileSync(path.join(dir, 'Aust - deep, raspy and authentic.wav'));
 let fmt = null, data = null;
 for (let at = 12; at + 8 <= aust.length;) {
@@ -72,12 +72,9 @@ let peak = 0;
 for (let i = 0; i + 1 < data.bytes; i += 2) peak = Math.max(peak, Math.abs(aust.readInt16LE(data.at + i)));
 assert(peak > 1000, 'Aust WAV carries real speech, not silence');
 assert(!fs.existsSync(path.join(dir, 'Aust - deep, raspy and authentic.mp3')), 'lossy Aust transcode gone');
-const chatterbox = read(app, 'android/java/com/thingsbook/library/ChatterboxEngine.java');
-assert.match(chatterbox, /decodePcmWav\(mp3\)/, 'Chatterbox tries the PCM WAV parser first');
-assert.match(chatterbox, /format != 1 \|\| bits != 16/, 'only plain 16-bit PCM, else device codec');
 const java = read(app, 'android/java/com/thingsbook/library/PersonalVoices.java');
-assert.equal((java.match(/endsWith\("\.wav"\)\?"\.wav":".mp3"/g) || []).length, 2,
-  'Android cache keeps the real extension for Pocket probing and Chatterbox');
+assert.equal((java.match(/endsWith\("\.wav"\)\?"\.wav":".mp3"/g) || []).length, 1,
+  'Android cache keeps the real extension for Pocket probing');
 assert.match(read(app, 'android/java/com/thingsbook/library/MainActivity.java'),
   /endsWith\("\.wav"\)\?"audio\/wav"/, 'Android preview serves WAV as audio');
 assert.match(read(root, 'work/thingsbook-desktop/main.cjs'),
@@ -102,7 +99,7 @@ assert.equal(pack.resolve('pack:thili-espanol', [voices[0]]), 'unavailable',
   'no Spanish device voice: unavailable, never an English substitute');
 assert.equal(pack.resolve('pack:cart-rugged', [voices[1]]), 'unavailable',
   'and the reverse for English pack voices');
-const neither = {pocket: {installed: false}, chatterbox: {installed: false}};
+const neither = {pocket: {installed: false}};
 const labels = pack.options(voices, 'auto', neither);
 assert.equal(labels.length, 18);
 assert(labels.every(v => v.label.endsWith(' · device fallback')),
@@ -110,7 +107,7 @@ assert(labels.every(v => v.label.endsWith(' · device fallback')),
 assert.match(labels.find(v => v.id === 'pack:flo-espanol').label, /Español.*short sample\) · device fallback$/);
 assert(!pack.neuralAvailable('pack:thili-espanol', voices), 'device voices never claim the clone');
 assert.equal(pack.neuralId('pack:thili-espanol'), 'custom:pack-thili-espanol',
-  'the clone route is the existing Pocket/Chatterbox engine, per voice');
+  'the clone route is the Pocket engine, per voice');
 
 console.log('PASS Español pack: 18 hash-pinned voices, Aust lossless WAV loadable end to end, ' +
   'Kevo Young & Deep, same-language warned fallback only, Flo short sample labelled');

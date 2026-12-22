@@ -79,7 +79,6 @@ public class MainActivity extends Activity {
     receive(getIntent());
     web=new WebView(this);setContentView(web);
     personal=new PersonalVoices(this,(id,value,error)->runOnUiThread(()->{if(closing)return;try{if("pack-import".equals(id)){web.evaluateJavascript("window.nativePersonalPackResult && window.nativePersonalPackResult("+JSONObject.quote(error==null?"Private personal voices installed. Select one from Voice.":error)+")",null);}else{String result=new JSONObject().put(error==null?"value":"error",error==null?value:error).toString();web.evaluateJavascript("window.ThingsAndroidNeural && window.ThingsAndroidNeural.receive("+JSONObject.quote(id)+","+JSONObject.quote(result)+")",null);}}catch(Exception ignored){}}));
-    personal.setDownloadProgress((done,total)->runOnUiThread(()->{if(!closing)web.evaluateJavascript("window.ThingsAndroidNeural && window.ThingsAndroidNeural.chatterboxProgress("+done+","+total+")",null);}));
     web.setOnApplyWindowInsetsListener((v,insets)->{v.setPadding(insets.getSystemWindowInsetLeft(),insets.getSystemWindowInsetTop(),insets.getSystemWindowInsetRight(),insets.getSystemWindowInsetBottom());return insets;});
     WebSettings s=web.getSettings();s.setJavaScriptEnabled(true);s.setDomStorageEnabled(true);
     s.setMediaPlaybackRequiresUserGesture(false); // Narration continues after the original Play tap expires.
