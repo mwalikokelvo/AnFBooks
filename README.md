@@ -30,12 +30,13 @@ ThingsBook as before, and your library, backups and voice pack carry over.
 - **Helps you study:** bookmarks, highlights, notes, search across books (PDF text included),
   offline text recognition for scans, cross-book links, comparisons, flashcards and citations.
 - **Answers questions about your library** for a voice assistant or a script, in one sentence each: reading streaks and time, pages and books by day, week, month, year, tag, author or shelf, series progress, ratings, what to read next, and more. Everything is worked out on the device from your own library.
-- **Finds new books:** Project Gutenberg and OPDS catalogues.
+- **Finds new books:** Project Gutenberg, Open Library, OpenStax and OPDS catalogues, plus
+  reading sources and feeds you add. Borrowing and paid posts stay at the source.
 
 ## Install
 
 Download the latest Windows EXE or Android APK from the
-[Releases page](https://github.com/mwalikokelvo/ThingsBook/releases). Each release lists checksums.
+[Releases page](https://github.com/mwalikokelvo/AnFBooks/releases). Each release lists checksums.
 
 On Android, install the new APK over the existing app. Do not uninstall first: that deletes the
 private library on the phone. Update every device before moving a library with a backup.
@@ -72,8 +73,10 @@ python work\release.py 1.16.0            # add --push to push main and the tag
 
 Pushing a `v<version>` tag also builds and publishes the release on GitHub
 (`.github/workflows/release.yml`). The APK is built only when the repository holds the original
-signing key as secrets. Personal voice packs are never bundled into a GitHub build, because the
-repository and its releases are public.
+signing key as secrets. The 18 pack voice samples the user supplied and directed to ship are
+in the repository and builds (hash-pinned in `outputs/ThingsBook/vendor/voice-pack/`); the
+private Pocket model pack is never bundled into a GitHub build, because the repository and
+its releases are public.
 
 ## Where things are
 
@@ -92,9 +95,14 @@ tests, the Tests workflow and a check in the app are all green.
 ## Privacy
 
 - Libraries and credentials stay on the device unless you export or download something yourself.
-- No analytics or tracking. The app only contacts servers you set up (catalogues, a KOReader sync
-  server) or sign in to.
-- No private books, backups, recordings, voice packs or signing keys are in this repository.
+- No analytics or tracking. Network calls are the ones you can see: catalogues and feeds you
+  open, a KOReader sync server you set up, an optional per-question cloud answer only when you
+  opt in with your own key, and a GitHub latest-release check on launch and every 6 hours
+  (one GET, no telemetry; the update itself downloads only when you tap). The 1.19.0 build
+  predates that check, so it starts with the next release.
+- No private books, backups or signing keys are in this repository. The only recordings in it
+  are the 18 pack voice samples the user directed to ship; the private Pocket model pack and
+  the user's library never are.
 
 ## License
 
