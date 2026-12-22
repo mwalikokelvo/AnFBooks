@@ -2318,19 +2318,9 @@ function resolveChapterTarget(session, chapter) {
   return {index: at, label: `chapter ${at + 1}, "${titles[at].title}"`};
 }
 
-// "Jump to chapter 5" / "jump to the chapter called The Prophet" — move the
-// reader to a chapter by voice, through the reader's real jump path
-// (reader.js: ThingsReader.jump stops narration, opens the location and
-// reveals the first passage). From Grok (grok/books-voice-controls-2026,
-// voice-controls.js: jumpToChapter — a stub that returned "Jumped to chapter
-// N" without calling anything; the #41 landing noted the reader had no
-// gotoChapter to jump to, but ThingsReader.jump is the real one: the location
-// is the 0-based chapter index for EPUBs and text books, the page index for
-// PDFs). With no book named it jumps in the book already open in the reader,
-// or the book in progress when nothing is open; naming another book opens it
-// first. Keep the synchronous voice reply; resolve only after the open, and
-// show any clarification in the reader's live status instead of guessing.
-// A single argument is the chapter: jumpToChapter(5) jumps in the open book.
+// Existing voice command: use the reader's real jump, with one argument
+// meaning a chapter in the current book. After opening another book, report
+// lookup errors in its live status rather than blocking the voice reply.
 function jumpToChapter(query, chapter) {
   if (chapter === undefined) { chapter = query; query = ''; }
   const q = String(query || '').trim();
