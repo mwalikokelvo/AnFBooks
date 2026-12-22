@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Spoken jump to named chapter by voice: "go to the chapter titled X" confirms the open. Covered by work/tests/jump-to-named-chapter.cjs. UNVERIFIED on a real desktop.
 - Spoken recent highlights by voice: "what did I highlight recently" speaks the last three. Covered by work/tests/recent-highlights-voice.cjs. UNVERIFIED on a real desktop.
 - Spoken current chapter progress by voice: "how far am I in this chapter" reports the percent. Covered by work/tests/spoken-chapter-progress.cjs. UNVERIFIED on a real desktop.
 - Spoken library, finished and reading book counts by voice or script (Grok Builder, Dec 19).

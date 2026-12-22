@@ -1036,7 +1036,7 @@ deleting deployments, storage, or data; messages to other people.
 
 
 ### Jump to a named chapter by voice
-- Status: In flight (Grok Builder, Dec 18). UNVERIFIED on a real desktop.
+- Status: Done on \`integration/grok-kevo\` (this commit, Grok (Builder), Dec 21). UNVERIFIED on a real desktop.
 - Outcome: The reader opens the matching chapter at its start; ambiguous is refused.
 - Pass/fail: Synthetic TOC with two chapters: jumps to the named one; no match replies clearly; position is updated.
 - Research: Existing TOC and jump. Common e-reader voice navigation.
