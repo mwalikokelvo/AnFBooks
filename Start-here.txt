@@ -1,53 +1,30 @@
-AnF Books 1.16.0 - start here
+AnF Books 1.19.0 - start here
 
 AnF Books was called ThingsBook up to 1.15.1. It is the same app: update over it as usual, and your
 library, backups and voice pack carry over. Releases up to 1.15.1 keep the old file names.
 
-Windows: AnF-Books-Independent-1.16.0.exe
-Android: AnF-Books-Android-1.16.0.apk
-Both are on the GitHub Releases page with checksums. Update Android over the existing
+Windows: AnF-Books-Independent-1.19.0.exe
+Android: AnF-Books-Android-1.19.0.apk
+Linux: AnF-Books-Linux-1.19.0.tar.gz
+All are on the GitHub Releases page with SHA256SUMS. Update Android over the existing
 installation; do not uninstall or clear app data, because that removes the private on-device
 library. Keep your existing private voice pack. The APK is signed with the original key.
 Full history of every version: CHANGELOG.md.
 
-What 1.16.0 adds (details in CHANGELOG.md):
-- The new name, AnF Books, on Windows, Android and in the release file names.
-- The Kevo voice pack: AnF's 13 voices in Voice ("Kevo pack: ..."), each read with the best-matching
-  device voice, with "Hear this voice" to play its recording.
-- KOReader sync of EPUB and PDF reading positions through a Progress sync server you choose.
-- Book tooltips show when a book was last read; a "Has file" name sort; "What was I reading?" for a
-  voice assistant or script.
+What 1.19.0 adds (details in CHANGELOG.md):
+- The downloadable Chatterbox voice engine is removed (owner's call). The 18 pack samples are
+  unchanged byte for byte. Pack voices read through Pocket when the private pack is installed,
+  through pre-rendered audiobooks (Narrate with...), or through the clearly labelled
+  device-voice fallback - never a silent substitute.
+- Listening moments: your place is kept every 30 seconds on this device only; tap the last
+  remembered moment in the narrator bar to resume there.
+- Narrate with...: pick any of the 18 pack voices for a book in your library, render it
+  chapter-first on your own computer, and play chapter one while the rest renders. The render
+  model never runs on the phone and nothing is uploaded.
+- Pre-rendered audiobooks play offline with chapter resume; a narrator is named only when its
+  receipt matches the exact file imported, otherwise it stays "Unknown narrator".
+- Security and speed: upload/import size caps on every archive door, one shared sanitizer for
+  converted books, and the PDF engine now loads on first use instead of every start.
 
-What 1.14.3 added:
-- Long listening with the screen off: a PDF page that was being drawn when the screen turned off
-  now opens, and on Windows the PC no longer suspends AnF Books while reading aloud.
-- 1.14.2: PDFs keep reading past a page end with the screen off (Android); "Keep reading in
-  background" is on by default (turn it off in Voice); Details in the reader heading edits a
-  book's title and author; chapter names come from the table of contents.
-- 1.14.1: turning the page no longer stops reading aloud; personal voices start faster after the
-  first time (Windows) and say dates and numbers as words; cleaner PDF text; clean titles and
-  authors in the library; a Study tab and a side panel for Tools on wide screens.
-- 1.14.0: books already in the library are not imported twice; RTF import; Open with AnF Books on
-  Android.
-- 1.13.0: Kindle (MOBI/AZW3), Word, OpenDocument, FictionBook, comic (.cbz), Markdown and
-  web-page import; PDFs up to 500 MB (other formats 100 MB); library search covers PDF text;
-  recognized scan text is kept; faster, lighter storage and backups.
-
-Updating from 1.12.5 or earlier: your library is converted in the background. Going back to
-1.12.5 afterwards does not open books stored as pieces, and 1.12.5 cannot restore version 2
-backups. Update every device before moving a library.
-
-Limits: DRM-protected books are refused, never decrypted. Legacy .doc and password-protected
-documents need a usable copy saved first. A malformed or protected book can still require a usable
-original. Scan clarity affects OCR accuracy and recognition delay. Android saves at most 1 GB per
-export, which also caps backup size there.
-
-Not finished: native Android UI/storage/search migration, semantic search, private sync, precise
-EPUB CFI annotations, human voice review, and the remaining Unified v5 requirements.
-
-Verification: the portable regression suite (node work/run-tests.cjs) and the Rust core tests can be run on any computer (CI may be unavailable). This file does not claim physical-device or installed-release acceptance; check the GitHub
-release notes for what was verified on a given build.
-
-Building from source: see "Build" and "Making a release" in README.md. Do not overwrite verified
-releases. No private libraries, recordings, voice models, backups or signing material are in this
-repository.
+UNVERIFIED until tried on a real device and heard by the user: pack voices on the phone,
+listening moments, pre-rendered playback, and a laptop render's pace. Issues #107/#108 stay open.
