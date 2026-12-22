@@ -2328,9 +2328,8 @@ function resolveChapterTarget(session, chapter) {
 // is the 0-based chapter index for EPUBs and text books, the page index for
 // PDFs). With no book named it jumps in the book already open in the reader,
 // or the book in progress when nothing is open; naming another book opens it
-// first (the resumeReading pattern: the open is fire-and-forget and the reply
-// says what is happening, because the chapter can only resolve once the book
-// is open — the reader clamps an out-of-range number to the last chapter).
+// first. Keep the synchronous voice reply; resolve only after the open, and
+// show any clarification in the reader's live status instead of guessing.
 // A single argument is the chapter: jumpToChapter(5) jumps in the open book.
 function jumpToChapter(query, chapter) {
   if (chapter === undefined) { chapter = query; query = ''; }
@@ -2363,9 +2362,10 @@ function jumpToChapter(query, chapter) {
       const open = (typeof ThingsReader !== 'undefined' && typeof ThingsReader.context === 'function') ? ThingsReader.context() : null;
       if (!open || open.id !== book.id) return;
       const target = resolveChapterTarget(open, chapter);
-      if (!target.error && typeof ThingsReader.jump === 'function') { try { const done = ThingsReader.jump(target.index); if (done && typeof done.catch === 'function') done.catch(() => {}); } catch {} }
+      if (target.error) { $('reader-message').textContent = target.error; return; }
+      if (typeof ThingsReader.jump === 'function') { try { const done = ThingsReader.jump(target.index); if (done && typeof done.catch === 'function') done.catch(() => {}); } catch {} }
     }).catch(() => {});
-    return `Opening ${book.title}${spokenBy(book)} — jumping to ${what} once it opens.`;
+    return `Opening ${book.title}${spokenBy(book)} to look for ${what}.`;
   }
 }
 window.jumpToChapter = jumpToChapter;

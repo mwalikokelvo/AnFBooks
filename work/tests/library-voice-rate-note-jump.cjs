@@ -36,8 +36,9 @@ const epubSession = (id = 'b1', location = 0) => ({
 });
 const pdfSession = (id = 'b3', location = 0) => ({id, location, count: 40, pdf: {}});
 
-function run(books, session = null) {
+function run(books, session = null, openedSessions = {}) {
   const patches = [], jumps = [], opens = [];
+  const readerMessage = {textContent: ''};
   let current = session;
   const sessionsById = {'b1': epubSession('b1'), 'b2': epubSession('b2'), 'b3': pdfSession('b3')};
   const context = {
@@ -48,11 +49,12 @@ function run(books, session = null) {
       context: () => current,
       jump: async index => { jumps.push(index); },
     },
-    readBook: id => { opens.push(id); current = sessionsById[id] || null; return Promise.resolve(); },
+    $: id => { assert.equal(id, 'reader-message'); return readerMessage; },
+    readBook: id => { opens.push(id); current = openedSessions[id] || sessionsById[id] || null; return Promise.resolve(); },
   };
   vm.createContext(context);
   vm.runInContext(code + line('window.jumpToChapter = jumpToChapter;'), context);
-  return {call: expr => vm.runInContext(expr, context), patches, jumps, opens, setSession: s => { current = s; }};
+  return {call: expr => vm.runInContext(expr, context), patches, jumps, opens, readerMessage, setSession: s => { current = s; }};
 }
 
 // --- rateBook: a real rating write, never an in-place mutation. ---
@@ -179,31 +181,56 @@ const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 (async () => {
   // No book open, a book named: opens it first, then jumps once it is open.
   t = run(library(), null);
-  assert.equal(t.call('jumpToChapter("dune", 5)'), 'Opening Dune by Frank Herbert — jumping to chapter 5 once it opens.');
+  assert.equal(t.call('jumpToChapter("dune", 5)'), 'Opening Dune by Frank Herbert to look for chapter 5.');
   await sleep(10);
   assert.deepEqual(t.opens, ['b1']);
   assert.deepEqual(t.jumps, [4], 'the jump ran after the open, against the opened session');
 
   // No book open and none named: the book in progress opens instead.
   t = run(library(), null);
-  assert.equal(t.call('jumpToChapter("", 2)'), 'Opening Dune by Frank Herbert — jumping to chapter 2 once it opens.');
+  assert.equal(t.call('jumpToChapter("", 2)'), 'Opening Dune by Frank Herbert to look for chapter 2.');
   await sleep(10);
   assert.deepEqual(t.opens, ['b1']);
   assert.deepEqual(t.jumps, [1]);
 
   // A PDF named while nothing is open: the reply says page, not chapter.
   t = run(library(), null);
-  assert.equal(t.call('jumpToChapter("Short", 3)'), 'Opening Short by Someone — jumping to page 3 once it opens.');
+  assert.equal(t.call('jumpToChapter("Short", 3)'), 'Opening Short by Someone to look for page 3.');
   await sleep(10);
   assert.deepEqual(t.opens, ['b3']);
   assert.deepEqual(t.jumps, [2]);
 
   // Naming a different book than the open one opens that book instead.
   t = run(library(), epubSession('b1', 0));
-  assert.equal(t.call('jumpToChapter("Neuromancer", 2)'), 'Opening Neuromancer by William Gibson — jumping to chapter 2 once it opens.');
+  assert.equal(t.call('jumpToChapter("Neuromancer", 2)'), 'Opening Neuromancer by William Gibson to look for chapter 2.');
   await sleep(10);
   assert.deepEqual(t.opens, ['b2']);
   assert.deepEqual(t.jumps, [1]);
+
+  // Opened asynchronously: the exported voice call stays synchronous, but an
+  // ambiguous title is reported in the reader's live status once the TOC loads.
+  const openDune = titled('Prelude', 'The Prophet Returns', 'The Prophet');
+  t = run(library(), null, {b1: openDune});
+  assert.equal(t.call('window.jumpToChapter("Dune", "prophet")'), 'Opening Dune by Frank Herbert to look for the chapter called "prophet".');
+  await sleep(10);
+  assert.deepEqual(t.opens, ['b1']);
+  assert.deepEqual(t.jumps, []);
+  assert.equal(t.readerMessage.textContent, 'Several chapters match "prophet". Say the chapter number or a more specific title.');
+
+  const other = {...openDune, id: 'b2'};
+  t = run(library(), epubSession('b1'), {b2: other});
+  assert.equal(t.call('window.jumpToChapter("Neuromancer", "missing")'), 'Opening Neuromancer by William Gibson to look for the chapter called "missing".');
+  await sleep(10);
+  assert.deepEqual(t.opens, ['b2']);
+  assert.deepEqual(t.jumps, []);
+  assert.equal(t.readerMessage.textContent, 'No chapter matching "missing" in this book.');
+
+  t = run(library(), epubSession('b1'), {b2: other});
+  assert.equal(t.call('window.jumpToChapter("Neuromancer", "The Prophet")'), 'Opening Neuromancer by William Gibson to look for the chapter called "The Prophet".');
+  await sleep(10);
+  assert.deepEqual(t.opens, ['b2']);
+  assert.deepEqual(t.jumps, [2], 'the exact title still jumps after the other book opens');
+  assert.equal(t.readerMessage.textContent, '');
 
   // Nothing open and nothing in progress: say so instead of guessing.
   t = run([], null);
