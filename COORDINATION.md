@@ -995,7 +995,7 @@ deleting deployments, storage, or data; messages to other people.
 ## Queued (claimed by Grok Builder Dec 18)
 
 ### Spoken current chapter progress
-- Status: In flight (Grok Builder, Dec 18). UNVERIFIED on a real desktop.
+- Status: Done on \`integration/grok-kevo\` (this commit, Grok (Builder), Dec 21). UNVERIFIED on a real desktop.
 - Outcome: Replies with the percent from the existing position and chapter length.
 - Pass/fail: Synthetic chapter at 40% replies "You are 40 percent through this chapter."; no open book is refused; no write.
 - Research: Existing chapter and position data in the reader. Common e-reader query (Kindle/Apple Books).

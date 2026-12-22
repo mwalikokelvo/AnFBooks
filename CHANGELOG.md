@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Spoken current chapter progress by voice: "how far am I in this chapter" reports the percent. Covered by work/tests/spoken-chapter-progress.cjs. UNVERIFIED on a real desktop.
 - Spoken library, finished and reading book counts by voice or script (Grok Builder, Dec 19).
 - ThingsBook voice: "go to the chapter titled X" returns a confirmation to open the matching chapter (voice layer performs the jump). Covered by work/tests/jump-to-named-chapter.cjs. UNVERIFIED on a real desktop.
 
