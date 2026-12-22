@@ -102,9 +102,13 @@ interfaces, all user-initiated:
   user's own key, only to allowed providers or the user's loopback gateway,
   providers that train on prompts refused for book text, key never stored:
   `outputs/ThingsBook/vendor/ask-book.js`, test `ask-book` (cloud mocked).
-- **Voice models** — on-tap, SHA-256-pinned model download for the original
-  pack voices, warned before download, nothing uploaded (`CHANGELOG.md`
-  1.18.5); personal voice packs are never bundled in a public build.
+- **Voice models** — the downloadable Chatterbox engine was removed in
+  1.19.0 (owner's call; see `CHANGELOG.md`). Pack voices read through Pocket
+  when the user's private model pack is installed, through pre-rendered
+  audiobooks (`docs/prerendered-voices.md`), or through the clearly labelled
+  device-voice fallback. The 18 directed-to-ship pack samples are in the
+  repo, hash-pinned; the private Pocket model pack is never bundled in a
+  public build.
 - **Email / storage services** — N/A. No mail backend, no cloud storage;
   feedback and backups are things the user sends or copies themselves.
 - **API keys** — bring-your-own only, entered in the app, never committed,
