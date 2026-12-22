@@ -1,16 +1,15 @@
 'use strict';
 // The Kevo voice pack: the 18 voices in the pack (13 English, 5 Español) (vendor/voice-pack/, see SOURCES.txt). The recordings
 // are samples, not a speech engine. When a local voice model is installed — on Android the
-// downloadable Chatterbox Nano model (MIT, about 496 MB once, checksum-pinned, cloned from the
-// sample on the phone) or the private voice pack, on desktop the VoicePack folder — a pack voice
+// private voice pack, on desktop the VoicePack folder — a pack voice
 // reads in its real voice through the personal-voice engine ("custom:pack-<id>"). Without a model,
 // a pack voice falls back — clearly labelled in the reader before narration — to the installed
 // device voice (Windows, Android or browser) that best matches its accent and gender; that fallback
 // is never presented as the pack voice. "Hear this voice" plays the recording. A pack choice is
 // stored as "pack:<id>" and resolved each time narration starts. The pack engine is selectable:
-// Auto (Pocket first when installed, else Chatterbox, else the warned device fallback), Pocket, or
-// Chatterbox. Choosing an engine that is not installed never silently substitutes the other engine;
-// it warns and uses the labelled device fallback, and the picker label names what will speak.
+// Auto (Pocket when installed, else the warned device fallback) or Pocket. Choosing Pocket when it
+// is not installed warns and uses the labelled device fallback, and the picker label names what
+// will speak. A saved choice from an older version that named a removed engine reads as Auto.
 (function () {
   const PROFILES = [
     {id:'owner', pitch:0.85, rate:0.95, name:'Kevo (Young & Deep)', file:'Kevo - Young & deep.mp3', accent:'en', gender:'male'},
@@ -47,24 +46,20 @@
   // pack voices switches the actual voice, not a pitch/rate tweak of one device voice.
   const neuralId = id => { const p = profile(id); return p ? 'custom:pack-' + p.id : null; };
   const neuralAvailable = (id, options) => { const neural = neuralId(id); return !!neural && (options || []).some(o => o.id === neural); };
-  const engineChoice = value => ['pocket', 'chatterbox'].includes(value) ? value : 'auto';
+  const engineChoice = value => value === 'pocket' ? 'pocket' : 'auto';
   const engineInstalled = (status, name) => { const value = status?.[name]; return value === true || value?.installed === true; };
-  // The engine that will actually speak a pack voice: 'pocket', 'chatterbox', or 'device'
-  // (the labelled fallback). An explicit choice that is not installed resolves to 'device',
-  // never to the other engine behind the user's back.
+  // The engine that will actually speak a pack voice: 'pocket' or 'device'
+  // (the labelled fallback). An explicit Pocket choice that is not installed resolves
+  // to 'device', never to a substitute behind the user's back.
   function resolveEngine(choice, status) {
-    const chosen = engineChoice(choice);
-    if (chosen !== 'auto') return engineInstalled(status, chosen) ? chosen : 'device';
-    if (engineInstalled(status, 'pocket')) return 'pocket';
-    if (engineInstalled(status, 'chatterbox')) return 'chatterbox';
-    return 'device';
+    return engineInstalled(status, 'pocket') ? 'pocket' : 'device';
   }
-  const engineLabel = (choice, status) => { const engine = resolveEngine(choice, status); return engine === 'pocket' ? 'Pocket' : engine === 'chatterbox' ? 'Chatterbox' : 'device fallback'; };
+  const engineLabel = (choice, status) => resolveEngine(choice, status) === 'pocket' ? 'Pocket' : 'device fallback';
   // Honest warning when the chosen engine cannot speak; null when it can (or Auto can).
   function engineWarning(choice, status) {
     const chosen = engineChoice(choice);
     if (chosen === 'auto' || engineInstalled(status, chosen)) return null;
-    return (chosen === 'pocket' ? 'Pocket' : 'Chatterbox') + ' is not installed on this device, so it cannot read this pack voice.';
+    return 'Pocket is not installed on this device, so it cannot read this pack voice.';
   }
 
   // Picks the device voice for a pack voice: the profile's own language only (an Español

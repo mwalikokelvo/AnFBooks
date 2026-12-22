@@ -56,8 +56,8 @@ assert.match(reader, /startsWith\('custom:'\)\|\|neuralPackVoice\(\)\)return 100
 assert.match(reader, /chosen\.startsWith\('pack:'\)&&!neuralPackVoice\(\)\?\(window\.ThingsVoicePack\?\.delivery/,
   'pitch/rate delivery only on the device fallback, never the real voice');
 assert.match(reader, /audio\.playbackRate=rate;/, 'user speed still applies to neural audio');
-assert.match(reader, /'Reading in '\+profile\.name\+' \('.*'Pocket'.*'Chatterbox'/, 'status names the real pack voice and its engine');
-assert.match(reader, /fallback — not the real pack voice;.*download the real pack voices, about 496 MB once/,
+assert.match(reader, /'Reading in '\+profile\.name\+' \(Pocket\)\.'/ , 'status names the real pack voice and its engine');
+assert.match(reader, /fallback — not the real pack voice;.*install the private voice pack, or pre-render/,
   'fallback is labelled, says it is not the real voice, and what the real voice needs');
 assert.match(reader, /packFallbackWarnedFor!==fallbackKey\)\{packFallbackWarnedFor=fallbackKey;say\(packFallbackMessage/,
   'fallback warning is shown before narration starts, once per chosen pack voice and engine');

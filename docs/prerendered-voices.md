@@ -38,7 +38,7 @@ This is the honest shape of the feature, not a trimmed one:
   the narrator bar) imports the `.m4b`, encrypts it with the library key,
   and plays it with chapters, resume, speed and skip. No engine runs.
 
-Live Pocket/Chatterbox pack voices and the labelled device fallback stay as
+Live Pocket pack voices and the labelled device fallback stay as
 they were for reading anything *now*; pre-rendered is for a book worth
 rendering properly.
 
