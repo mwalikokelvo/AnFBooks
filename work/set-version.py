@@ -42,6 +42,8 @@ SPOTS = [
     ('outputs/ThingsBook/android/Build-Android.ps1', r"(\[string\]\$Version = ')(?P<v>[0-9.]+)(')", lambda v: v, 1),
     ('outputs/ThingsBook/android/Build-Android.ps1', r'(\[int\]\$VersionCode = )(?P<v>\d+)(\n)', lambda v: str(code(v)), 1),
     ('outputs/ThingsBook/index.html', r'(<span>AnF Books )(?P<v>[0-9.]+)( ·)', lambda v: v, 1),
+    # The app-version meta the update check reads (vendor/update-check.js).
+    ('outputs/ThingsBook/index.html', r'(<meta name="app-version" content=")(?P<v>[0-9.]+)(">)', lambda v: v, 1),
 ]
 
 

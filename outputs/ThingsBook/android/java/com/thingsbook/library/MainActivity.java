@@ -58,6 +58,19 @@ public class MainActivity extends Activity {
   }
   private void openExternal(String url){try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(url)));}catch(Exception ignored){}}
   private volatile EncryptedTransfer staged;
+  // Auto-update install session (verified in the page, re-verified here while writing).
+  private android.content.pm.PackageInstaller.Session updateSession;
+  private OutputStream updateOut;private java.security.MessageDigest updateDigest;
+  private String updateSha;private long updateSize,updateWritten;
+  private final android.content.BroadcastReceiver installReceiver=new android.content.BroadcastReceiver(){
+    @Override public void onReceive(android.content.Context c,Intent i){
+      int status=i.getIntExtra(android.content.pm.PackageInstaller.EXTRA_STATUS,-1);
+      if(status==android.content.pm.PackageInstaller.STATUS_PENDING_USER_ACTION){
+        Intent confirm=(Intent)i.getParcelableExtra(Intent.EXTRA_INTENT);
+        if(confirm!=null){confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);try{startActivity(confirm);}catch(Exception ignored){}}
+      }else if(status==android.content.pm.PackageInstaller.STATUS_SUCCESS)notice("Update installed. Reopen AnF Books to use the new version.");
+      else if(status!=android.content.pm.PackageInstaller.STATUS_PENDING_USER_ACTION)notice("Android did not install the update. Your current version and library are unchanged.");
+    }};
   private final LocalFiles localFiles = new LocalFiles();
   private boolean transfer;
   private String transferName, transferMime, transferMode;
@@ -72,6 +85,9 @@ public class MainActivity extends Activity {
 
   @Override public void onCreate(Bundle state) {
     super.onCreate(state);current=new java.lang.ref.WeakReference<>(this);
+    android.content.IntentFilter installFilter=new android.content.IntentFilter("com.thingsbook.library.UPDATE_INSTALL");
+    if(android.os.Build.VERSION.SDK_INT>=33)registerReceiver(installReceiver,installFilter,android.content.Context.RECEIVER_NOT_EXPORTED);
+    else registerReceiver(installReceiver,installFilter);
     // Screenshots and screen recording stay allowed: the user needs them for visual bug reports (#108).
     // Remove interrupted staging files; new transfers contain only ciphertext.
     File[] old=getCacheDir().listFiles();
@@ -233,6 +249,45 @@ public class MainActivity extends Activity {
       });return true;
     }
     @JavascriptInterface public synchronized void cancelTransfer(){transfer=false;if(staged!=null)staged.close();staged=null;}
+    // Auto-update: the page sends an APK it already checksum-verified, only after the
+    // user's tap. It installs over this app (same signing key); never an uninstall.
+    @JavascriptInterface public synchronized boolean beginUpdateInstall(String name,long size,String sha256){
+      if(updateSession!=null||name==null||!name.matches("AnF-Books-Android-\\d+\\.\\d+\\.\\d+\\.apk")||size<=0||size>500L*1024*1024||sha256==null||!sha256.matches("[0-9a-f]{64}"))return false;
+      if(!getPackageManager().canRequestPackageInstalls()){
+        runOnUiThread(()->{try{startActivity(new Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,Uri.parse("package:"+getPackageName())));}catch(Exception ignored){}notice("Allow AnF Books to install updates, then tap Update now again.");});
+        return false;
+      }
+      try{
+        android.content.pm.PackageInstaller installer=getPackageManager().getPackageInstaller();
+        android.content.pm.PackageInstaller.SessionParams params=new android.content.pm.PackageInstaller.SessionParams(android.content.pm.PackageInstaller.SessionParams.MODE_FULL_INSTALL);
+        params.setAppPackageName(getPackageName());params.setSize(size);
+        updateSession=installer.openSession(installer.createSession(params));
+        updateOut=updateSession.openWrite("update.apk",0,size);
+        updateDigest=java.security.MessageDigest.getInstance("SHA-256");
+        updateSha=sha256;updateSize=size;updateWritten=0;return true;
+      }catch(Exception e){cancelUpdateInstall();return false;}
+    }
+    @JavascriptInterface public synchronized boolean writeUpdateChunk(String data){
+      if(updateSession==null||updateOut==null||data==null||data.length()>140000)return false;
+      try{byte[] bytes=Base64.decode(data,Base64.NO_WRAP);updateWritten+=bytes.length;if(updateWritten>updateSize)throw new IOException();updateDigest.update(bytes);updateOut.write(bytes);return true;}
+      catch(Exception e){cancelUpdateInstall();return false;}
+    }
+    @JavascriptInterface public synchronized boolean finishUpdateInstall(){
+      if(updateSession==null||updateOut==null)return false;
+      try{
+        updateOut.flush();updateSession.fsync(updateOut);updateOut.close();updateOut=null;
+        StringBuilder hex=new StringBuilder();for(byte b:updateDigest.digest())hex.append(String.format("%02x",b));
+        if(updateWritten!=updateSize||!hex.toString().equals(updateSha)){cancelUpdateInstall();notice("The update checksum did not match, so nothing was installed.");return false;}
+        Intent status=new Intent("com.thingsbook.library.UPDATE_INSTALL").setPackage(getPackageName());
+        android.app.PendingIntent pending=android.app.PendingIntent.getBroadcast(MainActivity.this,7,status,android.app.PendingIntent.FLAG_UPDATE_CURRENT|android.app.PendingIntent.FLAG_MUTABLE);
+        updateSession.commit(pending.getIntentSender());updateSession.close();updateSession=null;return true;
+      }catch(Exception e){cancelUpdateInstall();return false;}
+    }
+    @JavascriptInterface public synchronized void cancelUpdateInstall(){
+      try{if(updateOut!=null)updateOut.close();}catch(Exception ignored){}
+      try{if(updateSession!=null){updateSession.abandon();updateSession.close();}}catch(Exception ignored){}
+      updateOut=null;updateSession=null;updateDigest=null;updateSha=null;updateSize=0;updateWritten=0;
+    }
   }
   @Override protected void onActivityResult(int request,int result,Intent data){
     super.onActivityResult(request,result,data);
@@ -250,5 +305,5 @@ public class MainActivity extends Activity {
   }
   @Override protected void onResume(){super.onResume();stopped=false;if(web!=null)web.evaluateJavascript("window.nativeSpeechReady && window.nativeSpeechReady()",null);}
   @Override protected void onStop(){super.onStop();stopped=true;if(!backgroundRunning&&picker==null&&!personalPicker&&staged==null&&!pdfActive&&web!=null){if(personal!=null)personal.stop(true);web.evaluateJavascript("window.nativeLock && window.nativeLock()",null);}}
-  @Override protected void onDestroy(){closing=true;try{unregisterReceiver(noisy);}catch(Exception ignored){}if(audioManager!=null&&speechFocus!=null)audioManager.abandonAudioFocusRequest(speechFocus);stopService(new Intent(this,ListeningService.class));if(current.get()==this)current.clear();if(personal!=null)personal.close();syncWorker.shutdownNow();if(picker!=null)picker.onReceiveValue(null);localFiles.cancelTransfer();if(speech!=null){speech.stop();speech.shutdown();}if(web!=null)web.destroy();super.onDestroy();}
+  @Override protected void onDestroy(){closing=true;try{unregisterReceiver(noisy);}catch(Exception ignored){}try{unregisterReceiver(installReceiver);}catch(Exception ignored){}localFiles.cancelUpdateInstall();if(audioManager!=null&&speechFocus!=null)audioManager.abandonAudioFocusRequest(speechFocus);stopService(new Intent(this,ListeningService.class));if(current.get()==this)current.clear();if(personal!=null)personal.close();syncWorker.shutdownNow();if(picker!=null)picker.onReceiveValue(null);localFiles.cancelTransfer();if(speech!=null){speech.stop();speech.shutdown();}if(web!=null)web.destroy();super.onDestroy();}
 }
