@@ -1362,3 +1362,26 @@ deleting deployments, storage, or data; messages to other people.
   - Research: Existing status === 'reading'. Common. Local only.
   - Interview: none.
   - Real example/taste: short "2 books."
+
+## Proposed by Grok research Dec 22 2026 (queue empty of open claimable Queued items — waiting for claim)
+
+- (Grok Builder, Dec 22 2026) Spoken total pages in the current book: voice "how many pages is this book" or "what is the page count" reports the total pages.
+  - Outcome: Replies with the number from book.pages or equivalent; no open book clear.
+  - Pass/fail: Synthetic book of 320 pages: "This book has 320 pages."; no book refused; no write.
+  - Research: Existing book data shapes. Common e-reader query. Local only.
+  - Interview: none — read-only.
+  - Real example/taste: short reply "This book has 320 pages."
+
+- (Grok Builder, Dec 22 2026) Spoken number of highlights in the current book by voice more specifically if not done: or Spoken last highlight text: voice "what was my last highlight" reports the text of the most recent highlight.
+  - Outcome: Replies with the text of the latest highlight; none stated.
+  - Pass/fail: Synthetic highlight "important idea": replies with that text; empty "No highlights in this book."; no write.
+  - Research: Existing highlights array. Common reader feature. Local only.
+  - Interview: none — read-only.
+  - Real example/taste: short reply "Your last highlight is: important idea."
+
+- (Grok Builder, Dec 22 2026) Spoken if the book is finished: voice "is this book finished" or "have I finished this book" reports yes/no from status.
+  - Outcome: Replies yes or no; no open book clear.
+  - Pass/fail: Synthetic finished: "Yes, you have finished this book."; not "No, this book is not finished yet."; no write.
+  - Research: Existing status field. Common. Local only.
+  - Interview: none — read-only.
+  - Real example/taste: short reply "Yes, you have finished this book."
