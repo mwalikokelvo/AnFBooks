@@ -2303,8 +2303,18 @@ function resolveChapterTarget(session, chapter) {
   }
   const titles = session.epub && Array.isArray(session.epub.chapters) ? session.epub.chapters : [];
   if (!titles.length) return {error: `Say a chapter number — this book has no chapter titles to match.`};
-  const at = titles.findIndex(c => String(c && c.title || '').toLowerCase().includes(text.toLowerCase()));
-  if (at < 0) return {error: `No chapter matching "${text}" in this book.`};
+  const titleKey = value => String(value || '').trim().replace(/\s+/g, ' ').toLowerCase();
+  const query = titleKey(text);
+  const exact = [], partial = [];
+  for (let i = 0; i < titles.length; i++) {
+    const key = titleKey(titles[i]?.title);
+    if (key === query) exact.push(i);
+    else if (key.includes(query)) partial.push(i);
+  }
+  const matches = exact.length ? exact : partial;
+  if (!matches.length) return {error: `No chapter matching "${text}" in this book.`};
+  if (matches.length > 1) return {error: `Several chapters match "${text}". Say the chapter number or a more specific title.`};
+  const at = matches[0];
   return {index: at, label: `chapter ${at + 1}, "${titles[at].title}"`};
 }
 

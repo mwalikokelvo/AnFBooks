@@ -41,6 +41,7 @@ function run(books, session = null) {
   let current = session;
   const sessionsById = {'b1': epubSession('b1'), 'b2': epubSession('b2'), 'b3': pdfSession('b3')};
   const context = {
+    window: {},
     books,
     updateBook: (id, patch) => { patches.push(JSON.parse(JSON.stringify({id, patch}))); return Promise.resolve(); },
     ThingsReader: {
@@ -50,7 +51,7 @@ function run(books, session = null) {
     readBook: id => { opens.push(id); current = sessionsById[id] || null; return Promise.resolve(); },
   };
   vm.createContext(context);
-  vm.runInContext(code, context);
+  vm.runInContext(code + line('window.jumpToChapter = jumpToChapter;'), context);
   return {call: expr => vm.runInContext(expr, context), patches, jumps, opens, setSession: s => { current = s; }};
 }
 
@@ -132,6 +133,29 @@ assert.deepEqual(t.jumps, [1]);
 t = run(library(), epubSession('b1', 1));
 assert.equal(t.call('jumpToChapter("", 2)'), 'Already on chapter 2 of Dune by Frank Herbert.');
 assert.deepEqual(t.jumps, []);
+
+// A later exact title outranks an earlier partial match. Call the shipped voice export.
+const titled = (...titles) => ({...epubSession('b1', 0), count: titles.length, epub: {chapters: titles.map(title => ({title}))}});
+t = run(library(), titled('The Prophet Returns', 'The Prophet', 'A New Dawn'));
+assert.equal(t.call('window.jumpToChapter("the   PROPHET")'), 'Jumping to chapter 2, "The Prophet" of Dune by Frank Herbert.');
+assert.deepEqual(t.jumps, [1]);
+assert.deepEqual(t.opens, []);
+
+t = run(library(), titled('The Prophet Returns', 'The Prophet', 'A New Dawn'));
+assert.equal(t.call('window.jumpToChapter("new dawn")'), 'Jumping to chapter 3, "A New Dawn" of Dune by Frank Herbert.');
+assert.deepEqual(t.jumps, [2], 'one partial match still moves the reader');
+
+t = run(library(), titled('Prelude', 'The Prophet Returns', 'The Prophet'));
+assert.equal(t.call('window.jumpToChapter("prophet")'), 'Several chapters match "prophet". Say the chapter number or a more specific title.');
+assert.deepEqual(t.jumps, [], 'an ambiguous partial name never moves the reader');
+assert.deepEqual(t.opens, []);
+assert.deepEqual(t.patches, []);
+
+t = run(library(), titled('Prelude', 'Interlude', 'INTERLUDE'));
+assert.equal(t.call('window.jumpToChapter("Interlude")'), 'Several chapters match "Interlude". Say the chapter number or a more specific title.');
+assert.deepEqual(t.jumps, [], 'duplicate exact names need a number');
+assert.equal(t.call('window.jumpToChapter(3)'), 'Jumping to chapter 3 of Dune by Frank Herbert.');
+assert.deepEqual(t.jumps, [2], 'the clarified number still takes the reader to the right chapter');
 
 // A PDF jumps by page, not chapter.
 t = run(library(), pdfSession('b3', 0));
