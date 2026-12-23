@@ -143,3 +143,5 @@ body.reader-active{overflow:hidden}
 .highlight-of-day{border:1px solid #e3dccb;border-radius:9px;background:#f6f1e4;padding:16px 22px;margin:-14px 0 30px}.highlight-of-day .eyebrow{margin:0 0 8px}.highlight-of-day blockquote{font:17px/1.5 Georgia;margin:0;white-space:pre-line}.highlight-of-day p{font-size:11px;margin:8px 0;color:var(--muted)}.highlight-of-day .recall-prompt{font-size:14px;color:inherit}.highlight-of-day .recall-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}.highlight-of-day .recall-actions button{min-height:44px}
 
 #reader-recall-source{white-space:pre-wrap;overflow-wrap:anywhere;margin-top:8px}
+
+.passage-timeline{border-top:1px solid var(--border,#ddd);margin-top:12px;padding-top:10px}.passage-timeline h3{margin:0 0 4px;font-size:14px}.timeline-row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:8px 0}.timeline-row button,.passage-timeline>button{min-height:44px}#timeline-scrub{width:100%;min-height:44px}.timeline-track{display:flex;gap:10px;padding:6px 0;border-top:1px dashed var(--border,#ddd);font-size:13px}.timeline-track strong{min-width:76px}.timeline-track span{overflow-wrap:anywhere}
