@@ -35,7 +35,10 @@
 #audiobook-dialog{width:min(640px,94vw)}#audiobook-list{max-height:38vh;overflow:auto}.audiobook-row{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--line)}.audiobook-row>div{flex:1;min-width:0}.audiobook-row p{margin:2px 0 0}.audiobook-row button{flex-shrink:0}#audiobook-player{padding:12px 0;border-bottom:1px solid var(--line)}#audiobook-audio{width:100%}.audiobook-controls{display:flex;flex-wrap:wrap;gap:10px;align-items:end;margin-top:8px}.audiobook-controls label{display:flex;flex-direction:column;gap:4px;font-size:12px}.audiobook-controls select{max-width:280px}
 #narration-dialog{width:min(640px,94vw)}#narration-voices{max-height:46vh;overflow:auto;margin:8px 0}.narration-chapters{max-height:34vh;overflow:auto}.narration-job{padding:12px 0;border-top:1px solid var(--line)}#narration-create{margin-top:10px}
 
-/* A manual, non-blocking check below the library footer. */
+/* Launch update notice (native-pushed, metadata only) + manual check. */
+.release-notice{position:fixed;left:16px;right:16px;bottom:16px;z-index:60;max-width:520px;margin:0 auto;padding:16px;border:1px solid var(--line);border-radius:14px;background:var(--paper,#f8f6ee);color:var(--ink);box-shadow:0 8px 30px #0003}
+.release-notice p{margin:0 0 12px;line-height:1.45}
+.release-notice .secondary{display:inline-flex;align-items:center;justify-content:center;min-height:44px;margin-right:8px}
 .release-check{margin-top:12px;text-align:center;color:var(--ink)}
 .release-check .secondary{display:inline-flex;align-items:center;justify-content:center;min-height:44px}
 .release-check a:focus-visible{outline:2px solid var(--green);outline-offset:3px}

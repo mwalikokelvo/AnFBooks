@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const { EventEmitter } = require('node:events');
 const fs = require('node:fs'), path = require('node:path');
 const { readRelease, metadataHandler } = require('../thingsbook-desktop/release-metadata.cjs');
-const { message } = require('../../outputs/ThingsBook/vendor/update-check.js');
+const { message, shouldPop } = require('../../outputs/ThingsBook/vendor/update-check.js');
 
 const stable = { tag_name: 'v1.20.0', draft: false, prerelease: false, body: 'ignored', assets: [{ name: 'ignored.exe' }] };
 function mocked({ status = 200, body = JSON.stringify(stable), headers, stall, fail } = {}) {
@@ -74,6 +74,18 @@ async function main() {
   for (const latest of ['1.19.0','1.18.9']) assert.match(message('1.19.0', latest), /does not list/);
   for (const latest of [null,'0.9.0-rc', '1.20.0\n', {}, '9999999.0.0']) assert.match(message('1.19.0',latest), /Could not check/);
 
+  // Launch notice pops only for a newer version the user has not snoozed/skipped.
+  const now = 1_800_000_000_000;
+  assert.equal(shouldPop('1.19.0','1.20.0',null,now), true);
+  assert.equal(shouldPop('1.19.0','1.19.0',null,now), false);
+  assert.equal(shouldPop('1.19.0','1.18.9',null,now), false);
+  assert.equal(shouldPop('1.19.0',null,null,now), false);
+  assert.equal(shouldPop('1.19.0','1.20.0',{version:'1.20.0',until:now+1},now), false, 'Later snoozes');
+  assert.equal(shouldPop('1.19.0','1.20.0',{version:'1.20.0',until:now-1},now), true, 'snooze expires');
+  assert.equal(shouldPop('1.19.0','1.20.0',{version:'1.20.0',skip:true},now), false, 'Skip hides that version');
+  assert.equal(shouldPop('1.19.0','1.21.0',{version:'1.20.0',skip:true},now), true, 'a newer version pops again');
+  assert.equal(shouldPop('1.19.0','1.20.0',{version:'1.20.0',until:'soon'},now), true, 'malformed snooze never hides');
+
   const src = f => fs.readFileSync(path.resolve(__dirname, '../..', f), 'utf8');
   const main = src('work/thingsbook-desktop/main.cjs'), preload = src('work/thingsbook-desktop/preload.cjs');
   const android = src('outputs/ThingsBook/android/java/com/thingsbook/library/MainActivity.java');
@@ -85,6 +97,14 @@ async function main() {
   assert.match(android, /https"\.equals\(u\.getScheme\(\)\)\|\|!"appassets\.androidplatform\.net"\.equals\(u\.getHost\(\)\)\)return blocked\(\)/);
   assert.match(android, /ReleaseMetadata\.stableVersion\(release\.opt\("draft"\),release\.opt\("prerelease"\),release\.opt\("tag_name"\)\)/);
   assert.doesNotMatch(main+preload+android+manifest+html, /thingsbook:save-update|REQUEST_INSTALL_PACKAGES|beginUpdateInstall|api\.github\.com|release-assets\.githubusercontent\.com/);
-  console.log('Windows/Linux mocked native GET, caller binding and bounded failures; Android wire and installer removal: OK');
+  // Launch notice: native starts it once, renderer only receives; no polling.
+  const renderer = src('outputs/ThingsBook/vendor/update-check.js');
+  assert.match(main, /readRelease\(\)\.then\(version=>\{[\s\S]*?thingsbook:release-notice/);
+  assert.match(preload, /onReleaseNotice:handler=>ipcRenderer\.on\('thingsbook:release-notice'/);
+  assert.match(android, /onPageFinished[\s\S]*?!launchReleaseChecked[\s\S]*?checkRelease\(true\)/);
+  assert.match(android, /ThingsUpdateAndroidAuto/);
+  assert.doesNotMatch(main+renderer, /setInterval/, 'launch check must not poll');
+  assert.doesNotMatch(renderer, /fetch\(|XMLHttpRequest/, 'renderer never requests the release itself');
+  console.log('Windows/Linux mocked native GET, caller binding and bounded failures; Android wire, launch notice and installer removal: OK');
 }
 main().catch(error=>{console.error(error);process.exitCode=1;});

@@ -5,6 +5,7 @@ contextBridge.exposeInMainWorld('ThingsBookDesktop',{
  platform:process.platform,
  kosync:value=>ipcRenderer.invoke('thingsbook:kosync',value),
  checkRelease:()=>navigator.userActivation.isActive ? ipcRenderer.invoke('thingsbook:check-release') : null,
+ onReleaseNotice:handler=>ipcRenderer.on('thingsbook:release-notice',(_event,version)=>handler(version)),
  protectAccess:secret=>ipcRenderer.invoke('thingsbook:protect-access',secret),
  revealAccess:wrapped=>ipcRenderer.invoke('thingsbook:reveal-access',wrapped),
  nativeCoreStatus:()=>ipcRenderer.invoke('thingsbook:core-status'),

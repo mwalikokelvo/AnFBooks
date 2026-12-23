@@ -43,7 +43,7 @@ async function test(mode, size, color) {
       window.ThingsBookDesktop={version:'1.19.0',platform:'linux',voices:async()=>[],customVoices:async()=>[],checkRelease(){
         window.updateFixture.calls++;
         return new Promise(resolve=>{window.updateFixture.settle=resolve;});
-      }};
+      },onReleaseNotice(handler){window.updateFixture.notice=handler;}};
     });
     await page.route('**/*',async route=>{
       const url=new URL(route.request().url());
@@ -83,6 +83,41 @@ async function test(mode, size, color) {
       await answer(value);
       await page.waitForFunction(text=>document.querySelector('.release-check [role=status]').textContent.includes(text),expected);
     }
+    // Launch notice: native pushes a version; only a newer, un-snoozed one pops.
+    const fireNotice=value=>page.evaluate(({android,value})=>{
+      if (android) window.ThingsUpdateAndroidAuto(value);
+      else window.updateFixture.notice(value);
+    },{android,value});
+    const notice=page.locator('.release-notice');
+    await fireNotice('1.19.0');
+    assert.equal(await notice.count(),0,'current version never pops');
+    await fireNotice(null);
+    assert.equal(await notice.count(),0,'failed launch check stays silent');
+    await fireNotice('1.20.0');
+    await notice.waitFor({state:'visible'});
+    assert.match(await notice.textContent(),/1\.20\.0 is available/);
+    for (const name of ['Later','Skip this version']) {
+      const b=notice.getByRole('button',{name});
+      assert.equal(await b.evaluate(n=>{const r=n.getBoundingClientRect();
+        return r.height>=44 && r.left>=0 && r.right<=innerWidth;}),true,name+' is a 44px in-viewport control');
+    }
+    if (shots) {
+      fs.mkdirSync(shots,{recursive:true});
+      await page.screenshot({path:path.join(shots,`${size}-${color}-notice.png`)});
+    }
+    const later=notice.getByRole('button',{name:'Later'});
+    if (android) await later.tap(); else await later.click();
+    await notice.waitFor({state:'hidden'});
+    await fireNotice('1.20.0');
+    assert.equal(await notice.isVisible(),false,'Later snoozes that version');
+    await fireNotice('1.21.0');
+    await notice.waitFor({state:'visible'});
+    assert.match(await notice.textContent(),/1\.21\.0 is available/);
+    const skip=notice.getByRole('button',{name:'Skip this version'});
+    if (android) await skip.tap(); else await skip.click();
+    await notice.waitFor({state:'hidden'});
+    await fireNotice('1.21.0');
+    assert.equal(await notice.isVisible(),false,'Skip hides that version');
     // The shipped shelf brand link adds a same-document fragment; test the real click.
     await page.locator('a.brand').click();
     await page.waitForURL(origin + '/#');
