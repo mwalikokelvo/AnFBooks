@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Spoken whether the current book is finished: "is this book finished" reports yes or no. Covered by work/tests/spoken-is-finished.test.cjs. UNVERIFIED on a real desktop.
 - Spoken current reading session length: "how long have I been reading" reports minutes of the open session. Covered by work/tests/spoken-session-length.test.cjs. UNVERIFIED on a real desktop.
 - Spoken number of highlights in the current chapter: "how many highlights in this chapter" reports the count. Covered by work/tests/spoken-chapter-highlights.test.cjs. UNVERIFIED on a real desktop.
 - Spoken current book author by voice: "who wrote this" reports the author (alias of existing spokenAuthor). Covered by work/tests/spoken-current-author.test.cjs. UNVERIFIED on a real desktop.

@@ -3875,6 +3875,16 @@ window.spokenChapterHighlightCount = spokenChapterHighlightCount;
 
 // "Who wrote this?" / "who is the author" — already present as spokenAuthor;
 // this alias keeps the proposed voice path explicit. From Grok (Builder).
+
+// "Is this book finished?" in one sentence. From Grok.
+function spokenIsFinished() {
+  const book = books.find(b => b.id === (recentBooks[0] || null)) || books.find(b => b.status === 'reading');
+  if (!book) return 'No book is open right now.';
+  const finished = book.status === 'finished' || (book.progress?.percent || 0) >= 100;
+  return finished ? `Yes, you have finished ${book.title}.` : `No, you have not finished ${book.title} yet.`;
+}
+window.spokenIsFinished = spokenIsFinished;
+
 function spokenCurrentAuthor() {
   return spokenAuthor();
 }
