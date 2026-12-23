@@ -6,6 +6,8 @@
 
 - Release info: Android, Windows, and Linux check GitHub's latest stable version only when you choose “Check GitHub for a newer release” in the library. There is no background request, installer, or browser download. Synthetic transport and browser tests cover the check; packaged-device behaviour remains UNVERIFIED and the #164 release hold remains in place.
 
+- Reader: in Tools → Notes, EPUB chapter recall lets you try one sentence and optionally compare it with a short excerpt from that chapter. Nothing is saved or graded, and reading and narration never wait for an answer. Packaged-device behavior is UNVERIFIED.
+
 ## 1.19.0 — 2026-12-22
 
 - Catalogs: OpenStax free textbooks shelf (#155, merged 2026-12-20; this line was missing from the release notes and is restored here). Official OpenStax titles only, narrow allowlists, size cap and consent gate before download. Covered by `work/tests/legal-catalogs.cjs`. UNVERIFIED on a real device.
