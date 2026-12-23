@@ -187,7 +187,10 @@ async function main() {
   // "no voice" error. The Windows voice answers after 1 s; the click must reach the
   // Windows narration path, not the "No offline narrator" error.
   // Fresh page, so no voice is cached from the earlier reading: with the free voice
-  // already known, the click would rightly start with it instead of waiting.
+  // already known, the click would rightly start with it instead of waiting. The
+  // saved voice is the Windows one (a saved pack sample would now rightly refuse:
+  // pack voices never narrate live, Dec 23, 2026 truth gate).
+  await page.evaluate(([id]) => updateBook(id, book => ({progress: {...book.progress, voice: 'windows:win-voice-1', voiceChosen: true}})), [epub]);
   await page.reload();
   await page.waitForFunction(() => typeof db !== 'undefined' && !!db, null, {timeout:20000});
   await page.evaluate(() => { $('password').value = $('confirm-password').value = 'Narration test password 1'; return unlock({preventDefault(){}}); });
