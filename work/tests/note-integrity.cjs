@@ -27,6 +27,15 @@ assert.ok(r.flags.some(f => f.kind === 'uncited-claim'));
 r = N.checkNote('Recall rose by 12% in the trial (Okafor, 2021).', { title: 'Trial report', page: '7' }, '');
 assert.equal(r.flags.length, 0, 'cited claim with source+page: no flags');
 
+r = N.checkNote(QUOTE.slice(0, -1) + ' (Keeper, 2024).', { title: 'Synthetic source' }, '');
+assert.ok(r.flags.some(f => f.kind === 'missing-page'), 'an author/year citation is not a page');
+r = N.checkNote(QUOTE.slice(0, -1) + ' (Keeper, 2024, p. 8).', { title: 'Synthetic source' }, '');
+assert.ok(!r.flags.some(f => f.kind === 'missing-page'), 'real page cue accepted');
+r = N.checkNote('Research shows 80% of readers remember stories. A different trial mentions sunlight (Keeper, 2024).', {}, '');
+assert.ok(r.flags.some(f => f.kind === 'uncited-claim' && f.sentence === 1), 'unrelated next citation cannot clear first evidence');
+r = N.checkNote('“A long synthetic quotation has two separate sentences. The final sentence contains the closing quote.”', {}, '');
+assert.ok(r.flags.some(f => f.kind === 'uncited-quote' && f.evidence.includes('closing quote')), 'multi-sentence quotation retained');
+assert.doesNotMatch(N.checkReference('doi:10.12/synthetic').reason, /invented|fabricated/i);
 assert.equal(N.checkReference('doi:10.1234/abcd.2021').ok, true);
 assert.equal(N.checkReference('doi:10.12/invented').ok, false);
 assert.equal(N.checkReference('arXiv:2401.01234').ok, true);
@@ -47,8 +56,9 @@ assert.match(N.receipt(N.checkNote('The cat sat.', { title: 'Notes', page: '1' }
 const index = fs.readFileSync(path.join(root, 'outputs/ThingsBook/index.html'), 'utf8');
 assert.doesNotMatch(index, /note-integrity/, 'integrity loads on first reader open, not eagerly (eager-JS budget)');
 const listeningUi = fs.readFileSync(path.join(root, 'outputs/ThingsBook/vendor/listening-ui.js'), 'utf8');
-assert.match(listeningUi, /vendor\/note-integrity\.js/);
-assert.match(listeningUi, /vendor\/note-integrity-ui\.js/);
+assert.match(listeningUi, /reader-note-tools\.mjs/);
+const lazy = fs.readFileSync(path.join(root, 'outputs/ThingsBook/vendor/reader-note-tools.mjs'), 'utf8');
+assert.match(lazy, /loadPair\('note-integrity\.js', 'note-integrity-ui\.js'\)/);
 const ui = fs.readFileSync(path.join(root, 'outputs/ThingsBook/vendor/note-integrity-ui.js'), 'utf8');
 assert.match(ui, /reader-notes/);
 assert.match(ui, /Use this book’s saved notes/);
