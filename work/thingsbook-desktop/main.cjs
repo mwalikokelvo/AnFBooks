@@ -10,7 +10,7 @@ const kosync=require('./kosync.cjs');
 const {findPiper,findVoiceModel,synthesizeWithPiper}=require('./piper-engine.cjs');
 const {isExternalLink}=require('./external-links.cjs');
 const {createFileStore}=require('./readaloud-file-store.cjs');
-const {metadataHandler}=require('./release-metadata.cjs');
+const {metadataHandler,readRelease}=require('./release-metadata.cjs');
 const coreName=process.platform==='win32'?'thingsbook-core.exe':'thingsbook-core';
 const nativeCore=new NativeCore(app.isPackaged?path.join(process.resourcesPath,coreName):path.join(__dirname,'native',coreName));
 protocol.registerSchemesAsPrivileged([{scheme:'thingsbook',privileges:{standard:true,secure:true,supportFetchAPI:true,stream:true,corsEnabled:true}}]);
@@ -215,6 +215,13 @@ async function start(){
  window.on('closed',()=>{cancelSpeech();keepAwake(false);window=null;app.quit();});
  window.once('ready-to-show',()=>{if(!process.env.THINGSBOOK_TEST_HIDDEN)window.show();});
  await window.loadURL(ORIGIN+'/');
+ // One launch notice check, started by native code only: fixed GitHub
+ // metadata endpoint, no polling, no download or installer. A failure or a
+ // current version stays silent; the manual check below the footer remains.
+ if(!process.env.THINGSBOOK_SMOKE_RESULT)readRelease().then(version=>{
+  if(version&&window&&!window.isDestroyed()&&ownUrl(window.webContents.getURL()))
+   window.webContents.send('thingsbook:release-notice',version);
+ }).catch(()=>{});
  if(!process.env.THINGSBOOK_SMOKE_RESULT)customVoices().then(voices=>voices[0]&&warmVoice(voices[0].id)).catch(()=>{});
  if(process.env.THINGSBOOK_SMOKE_RESULT){
   try{const result=await window.webContents.executeJavaScript(`(async()=>({secure:isSecureContext,storage:!!window.indexedDB,crypto:!!crypto.subtle,desktop:!!window.ThingsBookDesktop,pdf:await ThingsReader.pdfEngine().then(()=>typeof ThingsReaderLib!=='undefined'&&!!ThingsReaderLib.pdfjs).catch(()=>false),epub:typeof ThingsArchiveLib!=='undefined',title:document.title,version:window.ThingsBookDesktop.version}))()`);

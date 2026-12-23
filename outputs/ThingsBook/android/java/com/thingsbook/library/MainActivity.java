@@ -58,10 +58,13 @@ public class MainActivity extends Activity {
   }
   private void openExternal(String url){try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(url)));}catch(Exception ignored){}}
   private volatile EncryptedTransfer staged;
-  private boolean checkingRelease;
+  private boolean checkingRelease,manualReleaseWanted;
+  private static boolean launchReleaseChecked;
   private final java.util.concurrent.ExecutorService releaseWorker=java.util.concurrent.Executors.newSingleThreadExecutor();
-  private void checkRelease() {
-    if (closing || checkingRelease) return;
+  private void checkRelease() { checkRelease(false); }
+  private void checkRelease(boolean launch) {
+    if (closing) return;
+    if (checkingRelease) { if (!launch) manualReleaseWanted=true; return; }
     checkingRelease=true;
     releaseWorker.execute(() -> {
       String version=null;
@@ -75,9 +78,12 @@ public class MainActivity extends Activity {
       final String result=version;
       runOnUiThread(() -> {
         checkingRelease=false;
-        if (!closing && web!=null && ReleaseMetadata.isLibrary(web.getUrl()))
-          web.evaluateJavascript("window.ThingsUpdateAndroid && window.ThingsUpdateAndroid(" +
-            (result==null ? "null" : JSONObject.quote(result)) + ")",null);
+        boolean manual=manualReleaseWanted; manualReleaseWanted=false;
+        if (!closing && web!=null && ReleaseMetadata.isLibrary(web.getUrl())) {
+          String arg=result==null ? "null" : JSONObject.quote(result);
+          if (launch) web.evaluateJavascript("window.ThingsUpdateAndroidAuto && window.ThingsUpdateAndroidAuto("+arg+")",null);
+          if (manual || !launch) web.evaluateJavascript("window.ThingsUpdateAndroid && window.ThingsUpdateAndroid("+arg+")",null);
+        }
       });
     });
   }
@@ -108,6 +114,13 @@ public class MainActivity extends Activity {
     s.setAllowFileAccess(false);s.setAllowContentAccess(true);s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);s.setSupportMultipleWindows(true);
     web.addJavascriptInterface(localFiles,"ThingsBookAndroid");
     web.setWebViewClient(new WebViewClient(){
+      // One launch notice check per process, started by native code only:
+      // fixed GitHub metadata endpoint, no polling, no download/installer.
+      @Override public void onPageFinished(WebView w,String url){
+        if(w==web && !launchReleaseChecked && ReleaseMetadata.isLibrary(url)){
+          launchReleaseChecked=true; checkRelease(true);
+        }
+      }
       @Override public boolean shouldOverrideUrlLoading(WebView w,WebResourceRequest r){
         String url=r.getUrl().toString();
         if(ReleaseMetadata.ACTION.equals(url)){
