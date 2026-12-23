@@ -50,10 +50,10 @@ assert.equal(pack.narrationRefusal('android:en'), null);
 const reader = read(app, 'reader.js');
 assert.match(reader, /function packRefusal\(\)/);
 assert.match(reader, /chosen\.startsWith\('custom:pack-'\)/);
-assert.match(reader, /const refusal=packRefusal\(\);if\(refusal\)\{stop\(\);say\(refusal\);return;\}/);
+assert.match(reader, /const refusal=packRefusal\(\);if\(refusal\)\{stop\(\);sayVoiceNotice\(refusal\);return;\}/);
 assert.doesNotMatch(reader, /neuralPackVoice|packEngine|packDelivery|packFallback|narrator-pack-engine/);
 assert.match(reader, /sampleUrl\(q\('narrator-voice'\)\.value\)/, 'preview uses the sample file');
-assert.match(reader, /if\(playing&&paused\)\{const refusal=packRefusal\(\);if\(refusal\)\{stop\(\);say\(refusal\);return;\}/,
+assert.match(reader, /if\(playing&&paused\)\{const refusal=packRefusal\(\);if\(refusal\)\{stop\(\);sayVoiceNotice\(refusal\);return;\}/,
   'paused resume refuses under a pack name instead of finishing the chunk');
 assert.match(reader, /\(pending\|\|choice\|\|''\)\.startsWith\('custom:pack-'\)/,
   'saved clone choice is migrated in renderVoiceOptions, not kept pending');

@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Pack voice notices now show the complete preview-only Read/Resume guidance in narrow and desktop readers. When a saved live pack voice is retired, the reader names the selected fallback or says no offline narrator is available; sample previews and narration engines are unchanged.
 
 - Voice truth gate: pack voices no longer narrate live. The user's ears (Dec 23, 2026) found the live pack voices "nothing close to the originals" — what actually spoke under a pack name was a Pocket clone when the private model was installed, else a pitch/rate-tweaked device voice. Both routes are retired from the reader: pack entries are sample previews only ("Hear this voice" plays the original recording; all 18 shipped samples hash-match the curated originals), Read aloud under a pack name (including a saved `custom:pack-…` choice) refuses plainly and names the next step, the pack-engine selector is gone, and the default voice is never a pack sample. Pack narration is only pre-rendered audio (Narrate with…, VoxCPM2 on the user's computer) imported with a verified receipt; device voices remain available under their own names. Covered by `work/tests/pack-voice-engine.cjs`, `kevo-voice-pack.cjs`, `real-pack-voices.cjs` and `espanol-pack-voices.cjs`. UNVERIFIED on a real device and by the user's ears (#107/#108 stay open); no release in this change.
 
