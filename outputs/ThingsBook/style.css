@@ -44,3 +44,5 @@
 .release-check a:focus-visible{outline:2px solid var(--green);outline-offset:3px}
 .release-check [aria-disabled="true"]{opacity:.65;cursor:wait}
 .release-check p{margin:8px 0 0;line-height:1.45}
+
+.syllabus-planner{border:1px solid #d9e0d1;border-radius:9px;background:#fbfaf5;padding:16px 22px;margin:-14px 0 30px}.syllabus-planner h2{margin:4px 0 8px;font:20px Georgia}.syllabus-planner textarea{width:100%;box-sizing:border-box;margin:10px 0}.syllabus-planner ul{margin:8px 0;padding-left:18px}.syllabus-planner li{margin:6px 0;line-height:1.45}.syllabus-planner button{min-height:44px}.syllabus-planner li label{display:flex;gap:8px;align-items:flex-start}.syllabus-planner input[type=checkbox]{width:auto;flex:none;margin-top:3px}.syllabus-planner input[type=number]{width:90px}
