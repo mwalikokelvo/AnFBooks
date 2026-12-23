@@ -2,7 +2,7 @@
 /* Note & source integrity panel, inside "Bookmarks, highlights &
    notes". Paste a note you plan to quote (or pull this book's saved
    notes in), record source + page, and get sentence-level evidence:
-   uncited quotes, missing page/source, invented-looking references.
+   uncited quotes, missing page/source, reference-format cues.
    Local only; the limits banner shows before any result. Nothing
    here judges who wrote a sentence. */
 (function () {
@@ -31,28 +31,60 @@
 
     const status = el('p', 'fine'); status.setAttribute('role', 'status');
     const out = el('pre', 'integrity-output'); out.hidden = true;
-    let lastReceipt = '';
+    let lastReceipt = '', owner = null, receiptInputs = null, generation = 0;
+    const dialog = document.getElementById('reader-dialog');
+    const fields = [note, source, page, references];
+    const live = () => {
+      const session = reader()?.context?.();
+      return session && !session.disposing && !session.loading && dialog?.open &&
+        !window.ThingsNoteIntegrityLocked && typeof pendingLock !== 'undefined' && !pendingLock &&
+        typeof key !== 'undefined' && key &&
+        !document.getElementById('app')?.inert ? session : null;
+    };
+    const invalidate = () => {
+      generation++; lastReceipt = ''; receiptInputs = null;
+      out.textContent = ''; out.hidden = true; status.textContent = '';
+    };
+    const clear = () => {
+      invalidate(); owner = null;
+      fields.forEach(field => field.value = '');
+    };
+    const bind = () => {
+      const current = live();
+      if (!current || (owner && owner !== current)) { clear(); return null; }
+      owner = current;
+      return current;
+    };
+    fields.forEach(field => field.addEventListener('input', () => {
+      if (bind()) invalidate();
+    }));
+    window.ThingsNoteIntegrity = { clear };
 
     const useSaved = el('button', 'secondary', 'Use this book’s saved notes');
     useSaved.type = 'button';
     useSaved.onclick = () => {
-      const session = reader()?.context?.();
+      const session = bind();
+      if (!session) return;
+      invalidate();
       const items = [...(session?.highlights || []), ...(session?.bookmarks || [])]
         .map(h => [h.text, h.note].filter(Boolean).join(' — ')).filter(Boolean);
       if (!items.length) { status.textContent = 'No saved notes or highlights in this book yet.'; return; }
-      note.value = items.join('\n');
-      const book = session?.book;
-      if (book && !source.value) source.value = [book.title, book.author].filter(Boolean).join(' — ');
+      note.value = items.join('\n').slice(0, note.maxLength);
+      source.value = [session.title, session.author === 'Unknown author' ? '' : session.author].filter(Boolean).join(' — ').slice(0, source.maxLength);
+      page.value = ''; references.value = '';
       status.textContent = items.length + ' saved item(s) loaded locally. Add the page for any quote.';
     };
 
     const check = el('button', 'primary', 'Check note (local, evidence only)');
     check.type = 'button';
     check.onclick = () => {
+      if (!bind()) return;
+      invalidate();
       if (!note.value.trim()) { status.textContent = 'Paste a note first, or load this book’s saved notes.'; return; }
       const report = window.NoteIntegrity.checkNote(note.value,
         { title: source.value, page: page.value }, references.value);
       lastReceipt = window.NoteIntegrity.receipt(report, new Date().toISOString().slice(0, 10));
+      receiptInputs = fields.map(field => field.value);
       out.textContent = lastReceipt; out.hidden = false;
       status.textContent = report.flags.length
         ? report.flags.length + ' flag(s) to look at — evidence above, not a verdict.'
@@ -62,23 +94,25 @@
     const copy = el('button', 'secondary', 'Copy receipt');
     copy.type = 'button';
     copy.onclick = async () => {
-      if (!lastReceipt) { status.textContent = 'Run the check first.'; return; }
-      try { await navigator.clipboard.writeText(lastReceipt); status.textContent = 'Receipt copied — limits travel with it.'; }
-      catch { status.textContent = 'Copy failed; select the receipt text above instead.'; }
+      if (!bind()) return;
+      if (!lastReceipt || !receiptInputs || fields.some((field, i) => field.value !== receiptInputs[i])) {
+        invalidate(); status.textContent = 'Run the check first.'; return;
+      }
+      const ticket = generation, current = owner;
+      try {
+        await navigator.clipboard.writeText(lastReceipt);
+        if (live() === current && generation === ticket) status.textContent = 'Receipt copied — limits travel with it.';
+      } catch {
+        if (live() === current && generation === ticket) status.textContent = 'Copy failed; select the receipt text above instead.';
+      }
     };
 
     const row = el('div', 'row'); row.append(useSaved, check, copy);
     box.append(note, source, page, references, row, status, out);
     host.append(box);
 
-    // Privacy lifecycle, same as the timeline panel: pasted notes and
-    // the receipt blank when the reader closes or the passage empties,
-    // so a hidden dialog never retains the previous book's text.
-    const clear = () => {
-      note.value = ''; source.value = ''; page.value = ''; references.value = '';
-      out.textContent = ''; out.hidden = true; status.textContent = ''; lastReceipt = '';
-    };
-    const dialog = document.getElementById('reader-dialog');
+    // Reader close/lock invalidate synchronously before any awaited save;
+    // observers also clear on an emptied passage, hidden dialog or pagehide.
     if (dialog) new MutationObserver(() => { if (!dialog.open) clear(); })
       .observe(dialog, { attributes: true, attributeFilter: ['open'] });
     const content = document.getElementById('reader-content');

@@ -73,8 +73,9 @@ const index = fs.readFileSync(path.join(root, 'outputs/ThingsBook/index.html'), 
 const ui = fs.readFileSync(path.join(root, 'outputs/ThingsBook/vendor/passage-timeline-ui.js'), 'utf8');
 assert.doesNotMatch(index, /passage-timeline/, 'timeline loads on first reader open, not eagerly');
 const listeningUi = fs.readFileSync(path.join(root, 'outputs/ThingsBook/vendor/listening-ui.js'), 'utf8');
-assert.match(listeningUi, /vendor\/passage-timeline\.js/);
-assert.match(listeningUi, /vendor\/passage-timeline-ui\.js/);
+assert.match(listeningUi, /reader-note-tools\.mjs/);
+const noteTools = fs.readFileSync(path.join(root, 'outputs/ThingsBook/vendor/reader-note-tools.mjs'), 'utf8');
+assert.match(noteTools, /loadPair\('passage-timeline\.js', 'passage-timeline-ui\.js'\)/);
 assert.match(ui, /reader-notes/);
 assert.match(ui, /anfbooks\.timeline-blueprint/);
 assert.match(ui, /resumeAt/);
