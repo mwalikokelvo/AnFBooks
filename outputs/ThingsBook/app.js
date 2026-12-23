@@ -168,6 +168,17 @@ window.ThingsPronunciation={
   async load(){return config?.pronunciationDictionary||[];},
   async save(entries){await saveLibrarySettings({pronunciationDictionary:entries});},
 };
+// Syllabus reading planner: the approved plan (titles, dates, sessions)
+// is sealed with the library key before it touches the settings record —
+// never plaintext storage, which must not bypass the encrypted library.
+// Preview/proposal state lives only in the planner module's memory;
+// this bridge is called only after the user approves, or to load/remove
+// an already-approved plan.
+window.ThingsSyllabusStore={
+  async load(){ if(!key||!config?.syllabusPlanSealed) return null; return readJSON(config.syllabusPlanSealed); },
+  async save(plan){ if(!key) throw new Error('Open your library first.'); await saveLibrarySettings({syllabusPlanSealed:await sealJSON(plan)}); },
+  async clear(){ if(!key) throw new Error('Open your library first.'); await saveLibrarySettings({syllabusPlanSealed:null}); },
+};
 // Shelf lifecycle: renaming changes only the name, deleting moves the shelf's books to another shelf
 // and never deletes a book. Removing the last shelf creates the default shelf a new library starts with.
 const DEFAULT_SHELF_NAME = 'My collection';
@@ -218,7 +229,7 @@ async function closeReader() { if (typeof ThingsReader !== 'undefined') await Th
 async function lock() {
   pauseImport();try{await window.ThingsPrerendered?.clear();}catch{}window.ThingsBackground?.clear();window.ThingsProviders?.clear();window.ThingsDiscovery?.clear();window.ThingsReadingSources?.clear();window.ThingsReaderGestures?.reset();window.ThingsPrivacy?.show();window.ThingsNativeSearch?.clear();if(typeof ThingsReader!=='undefined')ThingsReader.stop();window.ThingsBookDesktop?.stopSpeech?.();window.ThingsBookAndroid?.stopSpeech?.();
   if(busy){if(!pendingLock)pendingLock=new Promise(resolve=>{const retry=()=>{if(busy){setTimeout(retry,100);return;}pendingLock=null;lock().then(resolve);};setTimeout(retry,100);});return pendingLock;}
-  busy = true; try { await closeReader(); window.ThingsKosync?.clear(); await metadataQueue; document.querySelectorAll('dialog[open]').forEach(d => d.close()); key = null; clearTimeout(searchTimer);searchTimer=null;libraryNeedsRender=false;storagePreview++; $('upload-storage').textContent=''; $('backup-storage').textContent=''; $('import-status').textContent=''; $('upload-error').textContent=''; $('import-progress').hidden=true; books = []; shelves = []; activeBook = null;window.ThingsSanctuary?.locked(); $('backup-recovery').value = ''; $('book-detail').replaceChildren(); $('shelves').replaceChildren(); $('shelf-nav').replaceChildren(); $('continue-reading').replaceChildren(); $('upload-form').reset(); $('search').value = ''; clearTimeout(idleTimer); $('app').hidden = true; $('gate').hidden = false; gateState();window.ThingsPrivacy?.hide(); (hasDeviceAccess && !pendingBackup ? $('unlock-button') : $('password')).focus(); } catch {window.ThingsPrivacy?.failed(); toast('Could not save your reading position. Retry locking after checking free space.'); } finally { busy = false; } }
+  busy = true; try { await closeReader(); window.ThingsKosync?.clear(); await metadataQueue; document.querySelectorAll('dialog[open]').forEach(d => d.close()); key = null; clearTimeout(searchTimer);searchTimer=null;libraryNeedsRender=false;storagePreview++; $('upload-storage').textContent=''; $('backup-storage').textContent=''; $('import-status').textContent=''; $('upload-error').textContent=''; $('import-progress').hidden=true; books = []; shelves = []; activeBook = null;window.ThingsSanctuary?.locked(); $('backup-recovery').value = ''; $('book-detail').replaceChildren(); $('shelves').replaceChildren(); $('shelf-nav').replaceChildren(); $('continue-reading').replaceChildren(); $('upload-form').reset(); $('search').value = ''; clearTimeout(idleTimer); $('app').hidden = true; $('gate').hidden = false; gateState();window.ThingsPrivacy?.hide();window.ThingsSyllabusPlanner?.reset?.(); (hasDeviceAccess && !pendingBackup ? $('unlock-button') : $('password')).focus(); } catch {window.ThingsPrivacy?.failed(); toast('Could not save your reading position. Retry locking after checking free space.'); } finally { busy = false; } }
 async function unlock(event) {
   event.preventDefault(); if (busy) return; busy = true; $('unlock-button').disabled = true; $('gate-error').textContent = '';
   try {
@@ -3247,6 +3258,8 @@ function render() {
     actions.append(hide, fuzzy, kept, open);
     dailyHost.append(el('p','eyebrow','HIGHLIGHT OF THE DAY'), quote, prompt, el('p','', `${daily.book.title || 'Untitled'}${daily.book.author ? ' · ' + daily.book.author : ''}`), actions, el('p','highlight-count', highlightCounts(tagFilter)));
   } else if (notesOnly) dailyHost.append(el('p','highlight-count', highlightCounts(tagFilter)));
+  if (window.ThingsSyllabusPlanner) window.ThingsSyllabusPlanner.refresh?.();
+  else if (!window.__syllabusPlannerLoading) { window.__syllabusPlannerLoading = true; const sc = document.createElement('script'); sc.src = 'vendor/syllabus-planner.js'; sc.onload = () => window.ThingsSyllabusPlanner?.refresh?.(); document.head.append(sc); }
   const current = shelves.find(s => s.id === filter), statusView = STATUS_VIEWS[filter]; $('location').textContent = current?.name || statusView?.name || 'All books'; $('library-heading').textContent = current?.name || statusView?.name || 'Your bookshelf'; $('result-count').textContent = books.length ? `${found.length} ${found.length === 1 ? 'book' : 'books'}${tagName ? ` tagged ${tagName}` : ''} · a little world of your own` : 'A collection that grows with you';
   renderTagRow(tags);
   $('all-books').classList.toggle('active',filter === 'all'); for (const status of Object.keys(STATUS_VIEWS)) $(`${status}-filter`).classList.toggle('active',filter === status);
