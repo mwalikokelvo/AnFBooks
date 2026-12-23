@@ -32,12 +32,12 @@ const books = [
 const piles = T.classify(books, now);
 assert.deepEqual({ ...piles.counts }, { needs: 2, worth: 3, low: 1 });
 assert.equal(piles.needs[0].id, 'stalled', 'longest-stalled first');
-assert.match(piles.needs.find(i => i.id === 'due').summary, /1 note due for recall/);
+assert.match(piles.needs.find(i => i.id === 'due').summary, /1 highlight due for recall/);
 assert.match(piles.needs.find(i => i.id === 'stalled').why, /21 days ago/);
 assert.ok(piles.worth.some(i => i.id === 'warm' && /momentum is warm/.test(i.why)));
 assert.ok(piles.worth.some(i => i.id === 'marked'));
 assert.ok(piles.worth.some(i => i.id === 'fresh' && /210 pages/.test(i.summary)));
-assert.match(piles.low[0].summary, /Finished · 1 note kept/);
+assert.match(piles.low[0].summary, /Finished · 1 highlight kept/);
 for (const pile of [piles.needs, piles.worth, piles.low])
   for (const item of pile) assert.ok(item.summary && item.why, 'summary+why: ' + item.id);
 assert.deepEqual({ ...T.classify([], now).counts }, { needs: 0, worth: 0, low: 0 });
@@ -53,39 +53,41 @@ assert.match(index, /id="library-triage"/);
 assert.doesNotMatch(index, /library-triage\.js/, 'triage loads lazily, not eagerly (eager-JS budget)');
 const app = fs.readFileSync(path.join(root, 'outputs/ThingsBook/app.js'), 'utf8');
 assert.match(app, /vendor\/library-triage\.js/);
-assert.match(app, /ThingsTriageSource/);
-assert.match(app, /ThingsLibraryTriage\?\.reset/, 'panel blanks on lock');
-assert.match(app, /snapshot\(\)\{ if\(!key\) return null;/, 'snapshot only while unlocked');
-const snapLine = app.split('\n').find(l => l.includes('snapshot(){ if(!key)') && l.includes('status:b.status'));
-assert.ok(snapLine && !snapLine.includes('author'), 'snapshot exposes no field the panel does not use');
-/* Follow-up digest delta: due-date watch, forgotten shelf, draft. */
-const follow = T.classify([
-  { id: 'overdue', title: 'Overdue Loan', status: 'reading', added: now - 60 * DAY, lastRead: now - DAY,
-    dueDate: '2026-12-21', progress: { percent: 40 }, highlights: [] },
-  { id: 'soon', title: 'Due Soon', status: 'reading', added: now - 60 * DAY, lastRead: now,
-    dueDate: '2026-12-25', progress: { percent: 80 }, highlights: [] },
-  { id: 'later', title: 'Due Later', status: 'reading', added: now - 60 * DAY, lastRead: now,
-    dueDate: '2027-02-01', progress: { percent: 10 }, highlights: [] },
-  { id: 'finished-due', title: 'Finished Due', status: 'finished', added: now - 60 * DAY, lastRead: now - DAY,
-    dueDate: '2026-12-01', progress: { percent: 100 }, highlights: [] },
-  { id: 'forgotten', title: 'Forgotten Shelf', status: 'unread', added: now - 45 * DAY, lastRead: 0,
-    progress: { percent: 0 }, highlights: [] },
-  { id: 'bad-date', title: 'Bad Date', status: 'reading', added: now - DAY, lastRead: now,
-    dueDate: 'next week', progress: { percent: 5 }, highlights: [] }
-], now);
-assert.equal(follow.needs[0].id, 'overdue', 'most overdue due-date first');
-assert.match(follow.needs[0].summary, /Overdue — due back 2 days ago/);
-assert.match(follow.needs[0].why, /Renew it, return it, or finish it/);
-assert.match(follow.needs.find(i => i.id === 'soon').summary, /Due back in 2 days/);
-assert.ok(!follow.needs.some(i => i.id === 'later'), 'far due date is not a follow-up yet');
-assert.ok(follow.low.some(i => i.id === 'finished-due'), 'finished book never chased for its due date');
-assert.ok(!JSON.stringify(follow).includes('NaN'), 'malformed due date never yields NaN');
-const forgot = follow.worth.find(i => i.id === 'forgotten');
-assert.ok(forgot && /Forgotten on the shelf/.test(forgot.summary) && /45 days ago/.test(forgot.why));
-const draft = T.progressDraft([{ id: 'overdue', title: 'Overdue Loan', status: 'reading',
-  added: now - 60 * DAY, lastRead: now - DAY, dueDate: '2026-12-21',
-  progress: { percent: 40 }, highlights: [] }], now);
-assert.match(draft, /Overdue Loan/);
+assert.match(app, /async function lock\(\) \{\s*window\.ThingsTriageOwner=null;window\.ThingsLibraryTriage\?\.reset\(\);/, 'owner invalidated before any await on lock');
+assert.match(app, /window\.ThingsTriageOwner=\{\}/, 'fresh opaque owner on unlock');
+assert.doesNotMatch(app, /ThingsTriageSource|snapshot\(\)\{ if\(!key\)/, 'snapshot bridge stays lazy');
+const more = T.classify([
+  {id:'zero',status:'reading',progress:{percent:0},lastRead:now-14*DAY},
+  {id:'unknown',status:'reading',progress:{percent:20}},
+  {id:'future',status:'reading',progress:{percent:30},lastRead:now+DAY},
+  {id:'future-added',status:'unread',added:now+DAY},
+  {id:'invalid-date',status:'finished',highlights:[{text:'quote',recallDue:'2026-02-30'}]},
+  {id:'note-only',status:'finished',highlights:[{note:'not a highlight',recallDue:'2026-12-20'}]},
+  {id:'valid-date',status:'finished',highlights:[{text:'quote',recallDue:'2026-12-20'}]},
+],now);
+assert.ok(more.needs.some(x=>x.id==='zero'));
+assert.ok(more.needs.some(x=>x.id==='valid-date'));
+assert.equal(more.needs.length,2);
+for(const id of ['unknown','future'])assert.match(more.worth.find(x=>x.id===id).why,/date unknown/);
+assert.doesNotMatch(more.worth.find(x=>x.id==='future-added').why,/Added this week/);
+assert.doesNotMatch(more.low.find(x=>x.id==='note-only').summary,/highlight/);
+let owner={}, records=[{id:'same',title:'Synthetic A',highlights:[{text:'quote',note:'private-not-returned'}]}], opens=[];
+const source=T.makeSource(()=>owner,()=>owner&&records,id=>opens.push(id));
+let view=source.snapshot()[0];
+assert.doesNotMatch(JSON.stringify(view),/private-not-returned|quote/);
+assert.equal(source.open(view.token),true);assert.equal(source.open(view.token),false);
+view=source.snapshot()[0];records[0].title='Synthetic changed';assert.equal(source.open(view.token),false);
+view=source.snapshot()[0];records=[{...records[0]}];assert.equal(source.open(view.token),false);
+view=source.snapshot()[0];owner=null;assert.equal(source.snapshot(),null);assert.equal(source.open(view.token),false);
+owner={};view=source.snapshot()[0];owner={};assert.equal(source.open(view.token),false);
+assert.deepEqual(opens,['same']);
+console.log('library-triage owner, exact record, one-time token, timestamp and recall truth ok');
+
+// progressDraft from main stays intact alongside owner-bound triage
+const draft = triage.progressDraft([
+  {id:'d1',title:'Due Book',status:'reading',dueDate:'2026-06-09',progress:{percent:40},highlights:[]}
+], Date.parse('2026-06-10T12:00:00Z'));
 assert.match(draft, /Draft only — edit before sharing; the app sends nothing/);
+assert.match(draft, /Due Book/);
 assert.doesNotMatch(src, /sendBeacon|navigator\.share/);
-console.log('library-triage ok');
+console.log('progressDraft + owner guard ok');

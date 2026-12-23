@@ -14,11 +14,16 @@
   const days = n => n === 1 ? '1 day' : n + ' days';
   const dayKey = t => { const d = new Date(t); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }; // local day, same as recallDue
 
-  /* books: [{id,title,status,added,lastRead,pages,dueDate,
-              progress:{percent},highlights:[{has,recallDue}]}]
-     dueDate ('YYYY-MM-DD', optional) is the reading due date set in
-     Book details; this panel only watches it — renewing or finishing
-     stays the user's own action outside the app. */
+  const validTime = (t, now) => typeof t === 'number' && Number.isFinite(t) && t > 0 && t <= now;
+  function validDay(day) {
+    if (typeof day !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(day)) return false;
+    const [y,m,d] = day.split('-').map(Number);
+    const date = new Date(0); date.setUTCFullYear(y,m-1,d);
+    return date.getUTCFullYear() === y && date.getUTCMonth() === m-1 && date.getUTCDate() === d;
+  }
+  const hasHighlight = h => !!(h && (h.has === true || (typeof h.text === 'string' && h.text.trim())));
+  /* Minimal local snapshot; no note text is copied into the view. */
+  /* dueDate ('YYYY-MM-DD', optional) is watched read-only; nothing renews itself. */
   function classify(books, now) {
     now = typeof now === 'number' ? now : Date.now();
     const today = dayKey(now);
@@ -26,12 +31,16 @@
     for (const b of books || []) {
       if (!b || typeof b !== 'object' || !b.id) continue;
       const title = b.title || 'Untitled';
-      const pct = Math.max(0, Math.min(100, Number(b.progress?.percent) || 0));
-      const finished = b.status === 'finished' || pct >= 100;
-      const highlights = (b.highlights || []).filter(h => h && (h.has || String(h.text || '').trim() || String(h.note || '').trim()));
-      const dueNotes = highlights.filter(h => /^\d{4}-\d{2}-\d{2}$/.test(h.recallDue || '') && h.recallDue <= today);
-      const staleDays = b.lastRead ? Math.floor((now - b.lastRead) / DAY) : null;
-      const dueOffset = (!finished && /^\d{4}-\d{2}-\d{2}$/.test(b.dueDate || ''))
+      const raw = b.progress?.percent;
+      const pct = typeof raw === 'number' && Number.isFinite(raw) && raw >= 0 && raw <= 100 ? raw : null;
+      const reading = b.status === 'reading' || (pct !== null && pct > 0);
+      const finished = b.status === 'finished' || pct === 100;
+      const highlights = (b.highlights || []).filter(hasHighlight);
+      const dueNotes = highlights.filter(h => validDay(h.recallDue) && h.recallDue <= today);
+      const staleDays = validTime(b.lastRead, now) ? Math.floor((now - b.lastRead) / DAY) : null;
+      const opened = validTime(b.lastRead, now) ? b.lastRead : 0;
+      const added = validTime(b.added, now) ? b.added : 0;
+      const dueOffset = (!finished && validDay(b.dueDate))
         ? Math.round((Date.parse(b.dueDate + 'T12:00:00Z') - Date.parse(today + 'T12:00:00Z')) / DAY) : null;
       if (dueOffset !== null && dueOffset <= 3) {
         piles.needs.push({ id: b.id, title,
@@ -42,37 +51,37 @@
           sort: 10000 - dueOffset });
       } else if (dueNotes.length) {
         piles.needs.push({ id: b.id, title,
-          summary: dueNotes.length + (dueNotes.length === 1 ? ' note' : ' notes') + ' due for recall',
+          summary: dueNotes.length + (dueNotes.length === 1 ? ' highlight' : ' highlights') + ' due for recall',
           why: 'You asked to remember ' + (dueNotes.length === 1 ? 'this passage' : 'these passages') +
             ' and the day has come', sort: dueNotes.length });
-      } else if (!finished && pct > 0 && staleDays !== null && staleDays >= 14) {
+      } else if (!finished && reading && staleDays !== null && staleDays >= 14) {
         piles.needs.push({ id: b.id, title,
-          summary: 'Reading stalled at ' + pct + '%',
+          summary: pct === null ? 'Reading stalled — progress unknown' : 'Reading stalled at ' + pct + '%',
           why: 'Last opened ' + days(staleDays) + ' ago — a page today keeps the thread', sort: staleDays });
-      } else if (!finished && pct > 0) {
+      } else if (!finished && reading) {
         piles.worth.push({ id: b.id, title,
-          summary: 'In progress — ' + pct + '% through',
-          why: staleDays === 0 ? 'Opened today; momentum is warm' :
-            'Last opened ' + days(Math.max(1, staleDays || 1)) + ' ago', sort: -(b.lastRead || 0) });
+          summary: pct === null ? 'In progress — percentage unknown' : 'In progress — ' + pct + '% through',
+          why: staleDays === null ? 'Last opened date unknown' : staleDays === 0 ? 'Opened within the last day; momentum is warm' :
+            'Last opened ' + days(staleDays) + ' ago', sort: -opened });
       } else if (!finished && highlights.length) {
         piles.worth.push({ id: b.id, title,
-          summary: highlights.length + (highlights.length === 1 ? ' saved note' : ' saved notes') + ', not started',
-          why: 'You marked passages before starting — worth a look before they cool', sort: -(b.added || 0) });
-      } else if (!finished && !b.lastRead && b.added && now - b.added >= 30 * DAY) {
-        const shelfDays = Math.floor((now - b.added) / DAY);
+          summary: highlights.length + (highlights.length === 1 ? ' saved highlight' : ' saved highlights') + ', not started',
+          why: 'You marked passages before starting — worth a look before they cool', sort: -added });
+      } else if (!finished && !opened && added && now - added >= 30 * DAY) {
+        const shelfDays = Math.floor((now - added) / DAY);
         piles.worth.push({ id: b.id, title,
           summary: 'Forgotten on the shelf — never opened',
           why: 'Added ' + days(shelfDays) + ' ago and not opened yet; a first page today, or let it go guilt-free',
-          sort: -(b.added || 0) });
+          sort: -added });
       } else if (!finished) {
         piles.worth.push({ id: b.id, title,
           summary: 'To read' + (b.pages ? ' · ' + b.pages + ' pages' : ''),
-          why: b.added && now - b.added < 7 * DAY ? 'Added this week' : 'Waiting on the shelf, no hurry stated',
-          sort: -(b.added || 0) });
+          why: added && now - added < 7 * DAY ? 'Added this week' : 'Waiting on the shelf, no hurry stated',
+          sort: -added });
       } else {
         piles.low.push({ id: b.id, title,
-          summary: 'Finished' + (highlights.length ? ' · ' + highlights.length + (highlights.length === 1 ? ' note' : ' notes') + ' kept' : ''),
-          why: 'Done — revisiting is a choice, never a chore', sort: -(b.lastRead || 0) });
+          summary: 'Finished' + (highlights.length ? ' · ' + highlights.length + (highlights.length === 1 ? ' highlight' : ' highlights') + ' kept' : ''),
+          why: 'Done — revisiting is a choice, never a chore', sort: -opened });
       }
     }
     piles.needs.sort((a, b) => b.sort - a.sort);
@@ -93,16 +102,43 @@
   }
 
   const PILES = [
-    ['needs', 'Needs you', 'Due back soon or overdue, notes due for recall, or reading gone quiet for two weeks.'],
-    ['worth', 'Worth a look', 'In progress, freshly added, or marked before starting.'],
+    ['needs', 'Needs you', 'Due back soon or overdue, highlights due for recall, or reading gone quiet for two weeks.'],
+    ['worth', 'Worth a look', 'In progress, freshly added, or highlighted before starting.'],
     ['low', 'Low priority', 'Finished. Nothing here needs you today.']
   ];
 
-  /* deps: {snapshot(): books|null, open(id)} — open runs only after
-     confirm. snapshot returns null while locked. */
+  // A snapshot token names the exact record/owner/metadata shown, not just its ID.
+  // Tokens are opaque, held locally and consumed even when validation fails.
+  function makeSource(owner, read, open) {
+    const tickets = new WeakMap();
+    const record = b => ({id:b.id,title:b.title,status:b.status,added:b.added,lastRead:b.lastRead,pages:b.pages,
+      progress:b.progress?{percent:b.progress.percent}:null,
+      highlights:(b.highlights||[]).map(h=>({has:!!(h && typeof h.text==='string' && h.text.trim()),recallDue:h?.recallDue}))});
+    return {
+      snapshot() {
+        const generation = owner(), current = generation && read();
+        if (!current) return null;
+        return current.map(b => {
+          const view = record(b), token = {};
+          tickets.set(token, {generation, book:b, signature:JSON.stringify(view)});
+          return {...view,token};
+        });
+      },
+      open(token) {
+        const t = tickets.get(token); tickets.delete(token);
+        if (!t || t.generation !== owner()) return false;
+        const current = read(), b = current?.find(x=>x.id===t.book.id);
+        if (!b || b !== t.book || JSON.stringify(record(b)) !== t.signature) return false;
+        open(b.id); return true;
+      }
+    };
+  }
+  const mounts = new WeakMap();
+  /* deps: snapshot returns null while locked; open validates the opaque token. */
   function mount(host, deps) {
     if (!host || !deps) return null;
     const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
+    const generation = {}; mounts.set(host,generation);
     host.replaceChildren();
     const books = deps.snapshot ? deps.snapshot() : null;
     if (!books) { host.hidden = true; return null; }
@@ -134,9 +170,17 @@
           'Confirm: open details for “' + item.title + '”? Nothing is deleted, archived or moved. '));
         const yes = el('button', 'primary', 'Confirm'); yes.type = 'button';
         const no = el('button', 'secondary', 'Cancel'); no.type = 'button';
-        act.onclick = () => { act.hidden = true; confirmRow.hidden = false; yes.focus(); };
-        no.onclick = () => { confirmRow.hidden = true; act.hidden = false; act.focus(); };
-        yes.onclick = () => { if (deps.open) deps.open(item.id); };
+        const active = () => mounts.get(host) === generation && host.isConnected && host.contains(row);
+        let armed = false;
+        act.onclick = () => { if(!active()) return; armed = true; act.hidden = true; confirmRow.hidden = false; yes.focus(); };
+        no.onclick = () => { armed = false; if(!active()) return; confirmRow.hidden = true; act.hidden = false; act.focus(); };
+        yes.onclick = () => {
+          if(!armed || !active()) return;
+          armed = false; confirmRow.hidden = true; act.hidden = false;
+          const shown = books.find(b=>b.id===item.id);
+          if(!shown || !deps.open?.(shown.token)) return;
+          act.disabled = true;
+        };
         confirmRow.append(yes, no);
         row.append(act, confirmRow);
         box.append(row);
@@ -161,9 +205,13 @@
     return piles;
   }
 
-  const api = { classify, mount, progressDraft, CAP,
-    refresh() { return mount(document.getElementById('library-triage'), root.ThingsTriageSource); },
-    reset() { const h = document.getElementById('library-triage'); if (h) { h.replaceChildren(); h.hidden = true; } } };
+  const api = { classify, mount, makeSource, progressDraft, CAP,
+    refresh() {
+      const source = makeSource(()=>root.ThingsTriageOwner,
+        ()=>root.ThingsTriageOwner && key ? books : null, id=>showDetail(id));
+      return mount(document.getElementById('library-triage'),source);
+    },
+    reset() { const h = document.getElementById('library-triage'); if (h) { mounts.delete(h); h.replaceChildren(); h.hidden = true; } } };
   root.ThingsLibraryTriage = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);
