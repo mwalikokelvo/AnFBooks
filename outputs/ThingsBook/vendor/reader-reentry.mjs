@@ -32,13 +32,23 @@ function earlier(book, current, passages, paragraphize) {
   return '';
 }
 
-export function mount(book, current, reader, passages, paragraphize) {
+export function mount(book, current, reader, passages, paragraphize, pageSpan) {
   const saved = book.progress;
   if (!reader.open || document.querySelector('.privacy-curtain') || book.status === 'finished' ||
       saved?.percent === 100 || saved?.passageScheme !== 2 ||
       !Number.isInteger(saved.location) || !Number.isInteger(saved.paragraph) ||
       saved.location !== current.location || saved.paragraph !== current.paragraph ||
       !passages()[saved.paragraph]?.textContent.trim()) return;
+  // The initial layout can still settle before this lazy module arrives.
+  // Set the same saved fraction again immediately, never animate underneath
+  // the card. Page/spread mode keeps the reader's existing page alignment.
+  const content = document.getElementById('reader-content');
+  const restoreScroll = () => {
+    const paged = ['paged', 'spread'].includes(reader.dataset.layout);
+    const offset = (saved.scroll || 0) * Math.max(0, paged ? content.scrollWidth-content.clientWidth : content.scrollHeight-content.clientHeight);
+    const target = paged ? Math.round(offset/pageSpan())*pageSpan() : offset;
+    content.scrollTo({[paged ? 'left' : 'top']:target, behavior:'instant'});
+  };
   const dialog = document.createElement('dialog');
   dialog.id = 'reader-reentry';
   dialog.dataset.theme = reader.dataset.theme;
@@ -73,8 +83,9 @@ export function mount(book, current, reader, passages, paragraphize) {
   dialog.addEventListener('close', () => {
     if (!dialog.isConnected) return;
     dialog.remove();
-    document.getElementById('reader-content').focus({preventScroll:true});
+    content.focus({preventScroll:true});
+    restoreScroll();
   }, {once:true});
   reader.append(dialog);
-  try { dialog.showModal(); } catch { dialog.remove(); }
+  try { dialog.showModal(); restoreScroll(); } catch { dialog.remove(); }
 }

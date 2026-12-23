@@ -38,7 +38,7 @@ async function main() {
       })]);
       window.reentryProof = {epub,saves:[]};
       const now = Date.now(); Date.now = ()=>now;
-      window.openReentryFixture = async ({id='lantern',age=14*86400000,theme='dark',location=1,scheme=2,onlyPrevious=false,blank=false,bookStatus='reading'}={})=>{
+      window.openReentryFixture = async ({id='lantern',age=14*86400000,theme='dark',location=1,scheme=2,onlyPrevious=false,blank=false,bookStatus='reading',layout='scroll',scroll=.01}={})=>{
         const dialog=document.getElementById('reader-dialog');
         if(!dialog.open)dialog.showModal();
         const older={location:0,paragraph:0,text:'The keeper checked the lamp.',created:1};
@@ -48,7 +48,7 @@ async function main() {
           {location:1,paragraph:1,text:'The keeper stopped here.',created:4},
           {location:1,paragraph:2,text:'The next line is a future spoiler, and it is not part of the re-entry card.',created:5}];
         await ThingsReader.open({id,format:'EPUB',status:bookStatus,title:'The Lantern',lastRead:now-age,
-          progress:{location,paragraph:1,passageScheme:scheme,scroll:0.01,percent:45,layout:'scroll',theme},highlights},
+          progress:{location,paragraph:1,passageScheme:scheme,scroll,percent:45,layout,theme},highlights},
           epub,changes=>reentryProof.saves.push({id,changes}));
       };
     });
@@ -63,6 +63,11 @@ async function main() {
     });
     await open({});
     await card.waitFor();
+    // The saved position must already be restored when the modal is visible,
+    // not still moving behind it. A smooth-scroll animation raced a quick tap
+    // on the hosted Chromium runner.
+    const atOpen=await pos(), target=await page.evaluate(()=>{const c=document.getElementById('reader-content');return .01*(c.scrollHeight-c.clientHeight);});
+    assert.ok(Math.abs(atOpen[2]-target)<=1,'saved scroll restored before card opens: '+JSON.stringify({atOpen,target}));
     assert.match(await card.innerText(),/The return/);
     assert.match(await card.getByLabel('Earlier highlight').innerText(),/^gate was unlocked$/);
     assert.doesNotMatch(await card.innerText(),/spoiler|foreign|stopped here/);
@@ -73,11 +78,20 @@ async function main() {
       return n.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
     }),true,'narrow one-tap control is unobscured');
     const before=await pos(); assert.deepEqual(before.slice(0,2),[1,1]);
+    assert.ok(Math.abs(before[2]-atOpen[2])<=1,'no pending scroll animation while card is open');
     await resume.tap();
     await card.waitFor({state:'detached'});
     const after=await pos();
     assert.deepEqual(after.slice(0,2),before.slice(0,2),'one tap keeps the exact chapter and passage');
     assert.ok(after.slice(2).every((v,i)=>Math.abs(v-before[i+2])<=1),'offset stays within a rendered pixel');
+    await open({layout:'paged',scroll:.2}); await card.waitFor();
+    const pagedBefore=await pos(), pageTarget=await page.evaluate(()=>{const c=document.getElementById('reader-content'),s=getComputedStyle(c),span=Math.max(1,c.clientWidth-parseFloat(s.paddingLeft)-parseFloat(s.paddingRight)+40);return Math.min(c.scrollWidth-c.clientWidth,Math.round(.2*(c.scrollWidth-c.clientWidth)/span)*span);});
+    assert.deepEqual(pagedBefore.slice(0,2),[1,1]);
+    assert.ok(Math.abs(pagedBefore[3]-pageTarget)<=1,'paged restore preserves the existing rounded page offset');
+    await resume.tap(); await card.waitFor({state:'detached'});
+    const pagedAfter=await pos();
+    assert.deepEqual(pagedAfter.slice(0,2),pagedBefore.slice(0,2));
+    assert.ok(Math.abs(pagedAfter[3]-pagedBefore[3])<=1,'paged Skip retains exact offset');
     await open({onlyPrevious:true}); await card.waitFor();
     assert.equal(await card.getByLabel('Earlier highlight').innerText(),'The keeper checked the lamp.');
     await card.getByLabel(/What do you remember/).fill(draft);

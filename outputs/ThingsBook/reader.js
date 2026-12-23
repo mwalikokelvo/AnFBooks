@@ -508,7 +508,7 @@ const ThingsReader = (() => {
     if(needsRecognition)await recognizePage(true);if(session!==current||requestEpoch!==epoch)return;
     const nodes=passages();current.paragraph=Math.max(0,Math.min(savedParagraph,nodes.length-1));
     for (const mark of current.highlights) if (mark.location===current.location) markPassage(locateMark(nodes,mark),mark);renderPassageNoteControls(nodes);
-    q('reader-content').scrollTop=savedScroll*Math.max(0,q('reader-content').scrollHeight-q('reader-content').clientHeight);current.loading=false;q('reader-ocr').disabled=!current.pdf;applyLayout(false);if(q('reader-layout').value==='concurrent'&&current.pdfTranscript)current.pdfTranscript.parentElement.scrollTop=savedScroll*Math.max(0,current.pdfTranscript.parentElement.scrollHeight-current.pdfTranscript.parentElement.clientHeight);const restoredOffset=savedScroll*Math.max(0,isPaged()?q('reader-content').scrollWidth-q('reader-content').clientWidth:q('reader-content').scrollHeight-q('reader-content').clientHeight);q('reader-content')[isPaged()?'scrollLeft':'scrollTop']=isPaged()?Math.round(restoredOffset/pageSpan())*pageSpan():restoredOffset;progress();renderNotes();if(q('reader-narration-details').open)renderCharacterVoices();updateScreen();scheduleSave();window.ThingsSanctuary?.locationChanged(current);
+    q('reader-content').scrollTo({top:savedScroll*Math.max(0,q('reader-content').scrollHeight-q('reader-content').clientHeight),behavior:restore?'instant':'auto'});current.loading=false;q('reader-ocr').disabled=!current.pdf;applyLayout(false);if(q('reader-layout').value==='concurrent'&&current.pdfTranscript)current.pdfTranscript.parentElement.scrollTop=savedScroll*Math.max(0,current.pdfTranscript.parentElement.scrollHeight-current.pdfTranscript.parentElement.clientHeight);const content=q('reader-content'),paged=isPaged(),offset=savedScroll*Math.max(0,paged?content.scrollWidth-content.clientWidth:content.scrollHeight-content.clientHeight),target=paged?Math.round(offset/pageSpan())*pageSpan():offset;content.scrollTo({[paged?'left':'top']:target,behavior:restore?'instant':'auto'});progress();renderNotes();if(q('reader-narration-details').open)renderCharacterVoices();updateScreen();scheduleSave();window.ThingsSanctuary?.locationChanged(current);
   }
   // A page with no text layer whose image is (almost) all one light colour is blank, not a scan.
   function blankCanvas(canvas){try{const w=64,h=Math.max(1,Math.round(64*canvas.height/Math.max(1,canvas.width))),small=document.createElement('canvas');small.width=w;small.height=h;const ctx=small.getContext('2d',{willReadFrequently:true});ctx.drawImage(canvas,0,0,w,h);const data=ctx.getImageData(0,0,w,h).data;let ink=0;for(let i=0;i<data.length;i+=4){if(data[i+3]>16&&(data[i]+data[i+1]+data[i+2])/3<225)ink++;}return ink/(w*h)<.003;}catch{return false;}}
@@ -1257,13 +1257,6 @@ function addHighlight(){
       let text=decoded,smartSummary='';
       if(typeof ThingsReadAloudSmartImport!=='undefined'&&typeof ThingsReadAloudCleaner!=='undefined'){try{const smart=ThingsReadAloudSmartImport.smartImport(decoded,ThingsReadAloudCleaner);if(smart.text.trim()){text=smart.text;smartSummary=smart.summary;}}catch{}}
       const paragraphs=ReaderCore.paragraphs(text);current.textChapters=[];for(let i=0;i<paragraphs.length;i+=40)current.textChapters.push(paragraphs.slice(i,i+40));if(!current.textChapters.length)current.textChapters=[['This file contains no text.']];current.count=current.textChapters.length;if(smartSummary)current.progress.smartImport=smartSummary;}for(let i=0;i<current.count;i++){const option=document.createElement('option');option.value=i;option.textContent=current.epub?current.epub.chapters[i].title:current.pdf?`Page ${i+1}`:`Part ${i+1}`;q('reader-location').append(option);}current.reentry=current.epub&&book.lastRead>0&&Date.now()-book.lastRead>=14*86400000;await showLocation(current.location,true);
-    if(current.reentry){
-      const markEpoch=epoch;
-      await import('./vendor/reader-reentry.mjs').then(m=>{
-        if(session===current&&!current.disposing&&epoch===markEpoch)m.mount(book,current,q('reader-dialog'),passages,paragraphize);
-      }).catch(()=>{});
-      current.reentry=false;
-    }
     if(!book.progress?.updated&&current.progress.smartImport)say(current.progress.smartImport);if(current.epub?.skipped)say(`${current.epub.skipped} chapter${current.epub.skipped===1?' was':'s were'} skipped: unsupported XML declarations.`);
     // Restore the per-book narration state: the download status from the last
     // run, and the pronunciation dictionary into its editor. The download
@@ -1277,7 +1270,15 @@ function addHighlight(){
     q('narrator-download').textContent='Download narration for offline use';
     q('narrator-export-status').textContent='';
     loadPronunciationEntries().then(entries=>{if(session!==current)return;q('narrator-pronunciation').value=entries.map(e=>`${e.word} = ${e.say}`).join('\n');if(entries.length)q('narrator-pronunciation-status').textContent=`${entries.length} pronunciation${entries.length===1?'':'s'} saved. They apply the next time a passage is read.`;}).catch(()=>{});
-    window.ThingsSanctuary?.opened(current,book);refreshVoices().catch(()=>{});}catch(e){current.failed=true;clearTimeout(current.saveTimer);say(e.message||'This book could not be opened.');q('reader-save-status').textContent='Book could not be opened';throw e;}}
+    window.ThingsSanctuary?.opened(current,book);refreshVoices().catch(()=>{});
+    if(current.reentry){
+      const markEpoch=epoch;
+      await import('./vendor/reader-reentry.mjs').then(m=>{
+        if(session===current&&!current.disposing&&epoch===markEpoch)m.mount(book,current,q('reader-dialog'),passages,paragraphize,pageSpan);
+      }).catch(()=>{});
+      current.reentry=false;
+    }
+}catch(e){current.failed=true;clearTimeout(current.saveTimer);say(e.message||'This book could not be opened.');q('reader-save-status').textContent='Book could not be opened';throw e;}}
 
 
   // Ask about this book: local extractive by default (spoiler-safe, cited);
