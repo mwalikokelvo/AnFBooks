@@ -23,7 +23,7 @@ const origin='http://127.0.0.1:8765/', fixture=fs.mkdtempSync(path.join(os.tmpdi
    window.SpeechSynthesisUtterance=class {constructor(text){this.text=text;}};
    window.Audio=class {constructor(url){this.src=url;} play(){window.__samples.push(this.src);return Promise.resolve();} pause(){}};
    Object.defineProperty(window,'speechSynthesis',{value:{
-    paused:false,addEventListener(){}, cancel(){this.paused=false;},
+    paused:false,addEventListener(type,listener){if(type==='voiceschanged')window.__fixtureVoicesChanged=listener;}, cancel(){this.paused=false;},
     getVoices(){return window.__voice?[{voiceURI:'fixture',name:'Fixture Offline Voice',lang:'en-US',localService:true}]:[];},
     speak(u){window.__speech.push(u.voice.name);setTimeout(()=>u.onstart?.(),0);},
     pause(){this.paused=true;},resume(){window.__speech.push('resumed');this.paused=false;},
@@ -52,11 +52,15 @@ const origin='http://127.0.0.1:8765/', fixture=fs.mkdtempSync(path.join(os.tmpdi
       text.contains(document.elementFromPoint((r.left+r.right)/2,(r.top+r.bottom)/2)));
    }),true,'the complete notice, including its next step, fits the narrow reader');
   }
-  async function pick(id){
+  async function voiceTools(){
    const toggle=page.locator('.reader-dock-toggle'), voice=page.getByRole('button',{name:'Voice',exact:true});
    if(await toggle.getAttribute('aria-expanded')!=='true')await toggle.tap();
    if(await voice.getAttribute('aria-pressed')!=='true')await voice.tap();
-   await page.locator('#narrator-voice').selectOption(id);
+  }
+  async function pick(id){await voiceTools();await page.locator('#narrator-voice').selectOption(id);}
+  async function voicesChanged(available){
+   await page.evaluate(on=>{window.__voice=on;window.__fixtureVoicesChanged(new Event('voiceschanged'));},available);
+   await page.waitForFunction(id=>$('narrator-voice').value===id,available?'device:fixture':'unavailable');
   }
   const play=page.locator('#narrator-play'), pack='pack:burt-deep-smooth';
   await migrated();
@@ -82,11 +86,22 @@ const origin='http://127.0.0.1:8765/', fixture=fs.mkdtempSync(path.join(os.tmpdi
   assert.match(await status.textContent(),/No offline narrator is available/);
   assert.doesNotMatch(await status.textContent(),/is selected/);
   await fullyVisible();
+  await voicesChanged(true);
+  assert.match(await status.textContent(),/Fixture Offline Voice is selected/);
+  assert.doesNotMatch(await status.textContent(),/No offline narrator is available/);
+  await fullyVisible();
+  await voicesChanged(false);
+  assert.match(await status.textContent(),/No offline narrator is available/);
   await play.tap();
   await page.waitForFunction(()=>/No offline narrator is available/.test(document.querySelector('#reader-message').textContent) &&
     !document.querySelector('.reader-voice-notice'));
   assert.equal(await status.evaluate(el=>getComputedStyle(el).whiteSpace),'nowrap','ordinary statuses keep their existing layout');
   assert.deepEqual(await page.evaluate(()=>window.__speech),['Fixture Offline Voice']);
+  await voiceTools();await page.locator('#narrator-settings').tap();
+  const help=await status.textContent();
+  assert.match(help,/Choose an installed offline device voice/);
+  await voicesChanged(true);
+  assert.equal(await status.textContent(),help,'the voice list refresh cannot replace unrelated reader status');
   assert.deepEqual(outbound,[]);
   console.log('PASS: readable pack preview-only Read/Resume and truthful named/unavailable migration in narrow Chromium.');
  }finally{if(context)await context.close();cleanup(fixture);await server.stop();}
