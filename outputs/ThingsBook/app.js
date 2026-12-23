@@ -2964,18 +2964,45 @@ window.currentBookHighlightCount = currentBookHighlightCount;
 // highlights come back to mind (Proposed, Competitor Watch Dec 11 PM).
 // Picks from passages with text in the real highlights store
 // (book.highlights[]), in a stable order (book id, then highlight id,
-// location, paragraph), stepping one per local calendar day. Returns
+// location, paragraph), stepping one per local calendar day. A passage
+// graded in the recall check below carries recallDue (a local
+// YYYY-MM-DD day): due passages come first, oldest due first, and a
+// passage graded into the future rests until its day — rereading a
+// passage you just recalled is recognition, not memory. Returns
 // {book, highlight} or null when there is nothing to show. Read-only, no AI.
 function highlightOfTheDay(list, date = new Date()) {
   const pool = [];
   for (const book of list || []) for (const h of (book && book.highlights) || []) if (h && String(h.text || '').trim()) pool.push({book, highlight: h});
   if (!pool.length) return null;
   const key = x => [x.book.id, x.highlight.id, x.highlight.location, x.highlight.paragraph].map(v => String(v ?? '')).join('\u0000');
-  pool.sort((a, b) => { const ka = key(a), kb = key(b); return ka < kb ? -1 : ka > kb ? 1 : 0; });
+  const pad = n => String(n).padStart(2, '0');
+  const today = `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+  const due = pool.filter(x => /^\d{4}-\d{2}-\d{2}$/.test(x.highlight.recallDue || '') && x.highlight.recallDue <= today)
+    .sort((a, b) => a.highlight.recallDue < b.highlight.recallDue ? -1 : a.highlight.recallDue > b.highlight.recallDue ? 1 : key(a) < key(b) ? -1 : 1);
+  if (due.length) return due[0];
+  const fresh = pool.filter(x => !/^\d{4}-\d{2}-\d{2}$/.test(x.highlight.recallDue || ''));
+  if (!fresh.length) return null;
+  fresh.sort((a, b) => { const ka = key(a), kb = key(b); return ka < kb ? -1 : ka > kb ? 1 : 0; });
   const day = Math.floor(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / 86400000);
-  return pool[((day % pool.length) + pool.length) % pool.length];
+  return fresh[((day % fresh.length) + fresh.length) % fresh.length];
 }
 window.highlightOfTheDay = highlightOfTheDay;
+
+// Recall-first grading for the highlight of the day: hide the passage,
+// say the idea in your own words, reveal, then grade honestly. Still
+// fuzzy comes back tomorrow; remembered rests 3, then 7, 16, 35, then
+// 75 days (spaced retrieval beats rereading after a delay). Pure: the
+// caller persists the returned fields on the highlight itself, so the
+// schedule travels with the book record and its encrypted backup.
+function highlightRecallNext(highlight, remembered, date = new Date()) {
+  const pad = n => String(n).padStart(2, '0');
+  const dayKey = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  const step = remembered ? Math.min(Math.max(Math.floor(Number(highlight?.recallStep)) || 0, 0) + 1, 5) : 0;
+  const rest = remembered ? [3, 7, 16, 35, 75][step - 1] : 1;
+  const due = new Date(date.getFullYear(), date.getMonth(), date.getDate() + rest);
+  return {recallStep: step, recallDue: dayKey(due), recallLast: dayKey(date)};
+}
+window.highlightRecallNext = highlightRecallNext;
 
 // List books on a named shelf. From Grok.
 function booksOnShelf(shelfName) {
@@ -3193,7 +3220,33 @@ function render() {
   const resume = lastBookInProgress(); const resumeHost = $('continue-reading'); resumeHost.replaceChildren(); resumeHost.hidden = !resume;
   if (resume) { const text = el('div'); text.append(el('strong','',resume.title),el('p','',`${Math.round(resume.progress?.percent || 0)}% read${readingLeft(resume)} · your next chapter is waiting`)); const button = el('button','primary','Continue reading →'); button.onclick = () => readBook(resume.id); resumeHost.append(text,button); }
   const daily = highlightOfTheDay(books), dailyHost = $('highlight-of-day'); dailyHost.replaceChildren(); const notesOnly = !daily && books.some(b => (b.highlights || []).some(h => h && String(h.note || '').trim())); dailyHost.hidden = !daily && !notesOnly;
-  if (daily) { const passage = String(daily.highlight.text).trim(), open = el('button','secondary','Open this page →'); open.onclick = async () => { await readBook(daily.book.id); if (Number.isFinite(daily.highlight.location)) await ThingsReader.jump(daily.highlight.location, daily.highlight.paragraph || 0); }; dailyHost.append(el('p','eyebrow','HIGHLIGHT OF THE DAY'), el('blockquote','', passage.length > 280 ? passage.slice(0, 280).trimEnd() + '…' : passage), el('p','', `${daily.book.title || 'Untitled'}${daily.book.author ? ' · ' + daily.book.author : ''}`), open, el('p','highlight-count', highlightCounts(tagFilter))); } else if (notesOnly) dailyHost.append(el('p','highlight-count', highlightCounts(tagFilter)));
+  if (daily) {
+    const passage = String(daily.highlight.text).trim(), open = el('button','secondary','Open this page →');
+    open.onclick = async () => { await readBook(daily.book.id); if (Number.isFinite(daily.highlight.location)) await ThingsReader.jump(daily.highlight.location, daily.highlight.paragraph || 0); };
+    const quote = el('blockquote','', passage.length > 280 ? passage.slice(0, 280).trimEnd() + '…' : passage);
+    const prompt = el('p','recall-prompt', `From ${daily.book.title || 'this book'}: say the idea in your own words before you look.`); prompt.hidden = true;
+    const actions = el('div','recall-actions');
+    const hide = el('button','secondary','Hide & recall'); hide.type = 'button'; hide.setAttribute('aria-expanded','true');
+    const grade = async remembered => {
+      for (const b of actions.querySelectorAll('button')) b.disabled = true;
+      try {
+        const next = highlightRecallNext(daily.highlight, remembered);
+        await updateBook(daily.book.id, book => ({highlights: (book.highlights || []).map(h => h === daily.highlight || (daily.highlight.id && h.id === daily.highlight.id) ? {...h, ...next} : h)}));
+        render();
+      } catch { prompt.hidden = false; prompt.textContent = 'Could not save that grade — the passage stays due.'; for (const b of actions.querySelectorAll('button')) b.disabled = false; }
+    };
+    const fuzzy = el('button','secondary','Still fuzzy — tomorrow'); fuzzy.type = 'button'; fuzzy.hidden = true; fuzzy.onclick = () => grade(false);
+    const kept = el('button','secondary','I remembered'); kept.type = 'button'; kept.hidden = true; kept.onclick = () => grade(true);
+    hide.onclick = () => {
+      const hiding = !quote.hidden;
+      quote.hidden = hiding; prompt.hidden = !hiding;
+      hide.textContent = hiding ? 'Reveal passage' : 'Hide & recall';
+      hide.setAttribute('aria-expanded', String(!hiding));
+      if (!hiding) { fuzzy.hidden = false; kept.hidden = false; }
+    };
+    actions.append(hide, fuzzy, kept, open);
+    dailyHost.append(el('p','eyebrow','HIGHLIGHT OF THE DAY'), quote, prompt, el('p','', `${daily.book.title || 'Untitled'}${daily.book.author ? ' · ' + daily.book.author : ''}`), actions, el('p','highlight-count', highlightCounts(tagFilter)));
+  } else if (notesOnly) dailyHost.append(el('p','highlight-count', highlightCounts(tagFilter)));
   const current = shelves.find(s => s.id === filter), statusView = STATUS_VIEWS[filter]; $('location').textContent = current?.name || statusView?.name || 'All books'; $('library-heading').textContent = current?.name || statusView?.name || 'Your bookshelf'; $('result-count').textContent = books.length ? `${found.length} ${found.length === 1 ? 'book' : 'books'}${tagName ? ` tagged ${tagName}` : ''} · a little world of your own` : 'A collection that grows with you';
   renderTagRow(tags);
   $('all-books').classList.toggle('active',filter === 'all'); for (const status of Object.keys(STATUS_VIEWS)) $(`${status}-filter`).classList.toggle('active',filter === status);
