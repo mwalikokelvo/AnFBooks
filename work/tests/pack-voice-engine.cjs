@@ -53,6 +53,10 @@ assert.match(reader, /chosen\.startsWith\('custom:pack-'\)/);
 assert.match(reader, /const refusal=packRefusal\(\);if\(refusal\)\{stop\(\);say\(refusal\);return;\}/);
 assert.doesNotMatch(reader, /neuralPackVoice|packEngine|packDelivery|packFallback|narrator-pack-engine/);
 assert.match(reader, /sampleUrl\(q\('narrator-voice'\)\.value\)/, 'preview uses the sample file');
+assert.match(reader, /if\(playing&&paused\)\{const refusal=packRefusal\(\);if\(refusal\)\{stop\(\);say\(refusal\);return;\}/,
+  'paused resume refuses under a pack name instead of finishing the chunk');
+assert.match(reader, /\(pending\|\|choice\|\|''\)\.startsWith\('custom:pack-'\)/,
+  'saved clone choice is migrated in renderVoiceOptions, not kept pending');
 const html = read(app, 'index.html');
 assert.doesNotMatch(html, /narrator-pack-engine/, 'no pack engine selector in the narrator bar');
 assert.match(html, /id="narrator-sample"/, 'Hear this voice stays');

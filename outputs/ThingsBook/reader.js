@@ -604,7 +604,6 @@ const ThingsReader = (() => {
   // original recording); pack narration is pre-rendered audio with a verified
   // receipt (Narrate with…). Device voices speak only under their own names.
   // A saved custom:pack-<id> from an older version is refused the same way.
-  function packProfile(){return window.ThingsVoicePack?.profile(q('narrator-voice').value)||null;}
   function packRefusal(){const chosen=q('narrator-voice').value;
     if(chosen.startsWith('pack:'))return window.ThingsVoicePack?.narrationRefusal(chosen)||'That pack voice cannot read live on this device.';
     if(chosen.startsWith('custom:pack-'))return 'That saved pack voice cannot read live on this device — no substitute will speak under that name. Choose a device voice under its own name, or queue a chapter with Narrate with… for pre-rendered narration.';
@@ -629,6 +628,15 @@ const ThingsReader = (() => {
     const select=q('narrator-voice');select.replaceChildren();
     const ordered=window.ThingsVoicePack?.order(voiceOptions,bookLanguage())||voiceOptions;
     const pending=pendingVoiceChoice?.owner===owner?pendingVoiceChoice.voice:null;
+    // A saved custom:pack-<id> (retired live clone) is migrated, not kept
+    // pending forever: clear it, fall back to a speaking voice, say so once.
+    if((pending||choice||'').startsWith('custom:pack-')){
+      pendingVoiceChoice=null;
+      if(owner)owner.progress.voice=window.ThingsVoicePack?.defaultVoice(voiceOptions,bookLanguage())||'';
+      if(!renderVoiceOptions.packMigrated){renderVoiceOptions.packMigrated=true;
+        say('That saved pack voice cannot read live on this device — no substitute will speak under that name. A device voice is selected under its own name; queue a chapter with Narrate with… for pack narration.');}
+      choice=owner?.progress.voice||'';
+    }
     let wanted=pending&&ordered.some(v=>v.id===pending)?pending:choice;
     if(pending&&ordered.some(v=>v.id===pending))pendingVoiceChoice=null;
     else if(!pending&&wanted&&wanted!=='unavailable'&&!ordered.some(v=>v.id===wanted))pendingVoiceChoice={owner,voice:wanted};
@@ -1001,7 +1009,7 @@ const ThingsReader = (() => {
   async function playPause() {
     if(!session)return;
     if(playing&&!paused){captureListening();paused=true;q('reader-dialog').dataset.narration='paused';if(audio)audio.pause();else if(/^(android|windows):/.test(spokenVoice()))clearSpeech();else if(speechController||personalBridge())clearSpeech();else window.speechSynthesis?.pause();q('narrator-play').textContent='▶ Resume';window.ThingsListening?.stateChanged();say('Narration paused.');scheduleSave();return;}
-    if(playing&&paused){paused=false;if(audio)await playAudio();else if(utterance&&window.speechSynthesis?.paused)window.speechSynthesis.resume();else {const saved=resumeListening();await speakCurrent(saved.chunk,saved.character,saved.audioSeconds);}q('narrator-play').textContent='Ⅱ Pause';window.ThingsListening?.stateChanged();return;}
+    if(playing&&paused){const refusal=packRefusal();if(refusal){stop();say(refusal);return;}paused=false;if(audio)await playAudio();else if(utterance&&window.speechSynthesis?.paused)window.speechSynthesis.resume();else {const saved=resumeListening();await speakCurrent(saved.chunk,saved.character,saved.audioSeconds);}q('narrator-play').textContent='Ⅱ Pause';window.ThingsListening?.stateChanged();return;}
     let saved=resumeListening();const fromBookmark=bookmarkJump&&bookmarkJump.location===session.location&&bookmarkJump.paragraph===session.paragraph;bookmarkJump=null;if(!selectionNarration&&!fromBookmark&&!startVisible(saved.chunk)){const start=visibleStart();if(start){session.paragraph=start.paragraph;session.progress.listening=null;saved={chunk:start.chunk,character:0,audioSeconds:0};}}
     cancelNarrationDownload();
     playing=true;paused=false;q('narrator-play').textContent='Ⅱ Pause';setSleep();await speakCurrent(saved.chunk,saved.character,saved.audioSeconds);window.ThingsListening?.stateChanged();
