@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Syllabus planner: locking clears the display and prevents stale requests from restoring old reading plans or writing into a reopened library. Explicit approval and sealed backup behavior stay unchanged. Synthetic lifecycle tests; device UNVERIFIED.
+
 - Syllabus reading planner: paste syllabus lines with dates and preview the dated readings split into day-by-day sessions (pages a day you choose, last session the day before each due date when there is room). Nothing is saved or scheduled until you untick anything wrong, check each year, and press "Approve & save selected"; undated lines are shown as undated and never guessed, overdue readings say so, and the approved plan is stored sealed with the library key on this device only (never plaintext storage), with a next-session line, done ticks, and removal. Covered by `work/tests/syllabus-planner.cjs`. Device UNVERIFIED; no release in this change.
 
 - Listening: sleep timer can stop after 2 or 3 chapters (fade in the last one, place saved, press play to resume), a per-book pitch preset for device voices joins the remembered speed/volume, bookmarks carry their chapter title, a persistent chapter queue plays queued chapters next and survives closing the book, and a passage waveform in the narrator bar seeks within generated audio by tap (peaks decoded locally from the passage audio; flat progress where no local audio). Pack preview/refusal truth unchanged. Covered by `work/tests/audio-bookmarks-sleep-presets.cjs`. Device/ears UNVERIFIED; no release in this change.
