@@ -57,6 +57,31 @@ async function main() {
   report.push('"Open this page" opens the reader on the highlighted book, location and passage');
   await page.evaluate(() => closeReader());
 
+  // Recall-first: hide the passage, say the idea, reveal, grade. Remembered
+  // rests the passage (card goes away); due again it returns, and Still
+  // fuzzy sends it to tomorrow with the step reset.
+  const clickCard = label => page.evaluate(label => [...$('highlight-of-day').querySelectorAll('button')].find(b => b.textContent === label).click(), label);
+  await clickCard('Hide & recall');
+  const hidden = await page.evaluate(() => ({quote: $('highlight-of-day').querySelector('blockquote').hidden, prompt: $('highlight-of-day').querySelector('.recall-prompt').textContent, promptHidden: $('highlight-of-day').querySelector('.recall-prompt').hidden}));
+  assert.equal(hidden.quote, true, 'Hide & recall hides the passage');
+  assert.equal(hidden.promptHidden, false, 'the recall prompt shows');
+  assert.match(hidden.prompt, /say the idea in your own words/);
+  await clickCard('Reveal passage');
+  const revealed = await page.evaluate(() => ({quote: $('highlight-of-day').querySelector('blockquote').hidden, grades: [...$('highlight-of-day').querySelectorAll('button')].filter(b => !b.hidden).map(b => b.textContent)}));
+  assert.equal(revealed.quote, false, 'Reveal shows the passage again');
+  assert.ok(revealed.grades.includes('Still fuzzy — tomorrow') && revealed.grades.includes('I remembered'), 'both grades offered after reveal');
+  await clickCard('I remembered');
+  await wait(page, () => books[0].highlights[0].recallStep === 1 && $('highlight-of-day').hidden);
+  const kept = await page.evaluate(() => books[0].highlights[0]);
+  assert.match(kept.recallDue, /^\d{4}-\d{2}-\d{2}$/, 'remembered grade persists a due day on the highlight');
+  report.push('Hide & recall hides the passage behind an own-words prompt; Reveal offers Still fuzzy / I remembered; remembered persists step 1 and the card rests');
+
+  await page.evaluate(id => updateBook(id, book => ({highlights: book.highlights.map(h => ({...h, recallDue: '2000-01-01'}))})).then(render), id);
+  assert.equal((await card(page)).hidden, false, 'a due passage returns to the card');
+  await clickCard('Hide & recall'); await clickCard('Reveal passage'); await clickCard('Still fuzzy — tomorrow');
+  await wait(page, () => books[0].highlights[0].recallStep === 0 && $('highlight-of-day').hidden);
+  report.push('a due passage returns; Still fuzzy resets the step and sends it to tomorrow');
+
   assert.deepEqual(problems, [], `no page errors: ${problems.join('; ')}`);
   console.log(`PASS Highlight of the day in Chromium:\n- ${report.join('\n- ')}`);
   await context.close();
