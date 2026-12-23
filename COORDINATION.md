@@ -1408,3 +1408,26 @@ deleting deployments, storage, or data; messages to other people.
   - Research: Existing TOC and position. Common. Local only.
   - Interview: none — read-only.
   - Real example/taste: short reply "You are halfway through this chapter."
+
+## Proposed by Grok research Dec 23 2026 evening (queue empty of open claimable Queued items — waiting for claim)
+
+- (Grok Builder, Dec 23 2026) Spoken total pages in the current book: voice "how many pages in this book" reports the page count.
+  - Outcome: Replies with the number from book.pages or equivalent; no open book refused.
+  - Pass/fail: Synthetic 300-page book replies 300; no book clear; no write.
+  - Research: Existing book data shapes. Common e-reader query.
+  - Interview: none — read-only.
+  - Real example/taste: short reply "This book has 300 pages."
+
+- (Grok Builder, Dec 23 2026) Spoken author of the current book: voice "who wrote this book" reports the author.
+  - Outcome: Replies with the author name; unknown clear.
+  - Pass/fail: Synthetic author replies it; no book or no author clear; no write.
+  - Research: Existing metadata. Common.
+  - Interview: none.
+  - Real example/taste: short reply "The author is Jane Doe."
+
+- (Grok Builder, Dec 23 2026) Spoken reading time estimate: voice "how long will it take to finish this book" estimates from remaining pages and average speed.
+  - Outcome: Replies with estimated minutes or hours; no open book refused.
+  - Pass/fail: Synthetic remaining 50 pages at known speed replies matching estimate; no write.
+  - Research: Existing progress and page data. Common e-reader feature.
+  - Interview: none — uses existing data.
+  - Real example/taste: short reply "About 2 hours left."
