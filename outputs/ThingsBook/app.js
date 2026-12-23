@@ -3150,6 +3150,23 @@ const statusRank = book => ({reading:0, unread:1, finished:2}[book.status] ?? 3)
 // Minutes left at about 1.5 minutes a page; 0 when the page count is unknown.
 function readingMinutesLeft(book) { const pages = timeLeft(book); return Number.isFinite(pages) ? Math.max(1, Math.round(pages * 1.5)) : 0; }
 function readingLeft(book) { const minutes = readingMinutesLeft(book); if (!minutes) return ''; return ` · about ${minutes >= 60 ? `${Math.floor(minutes / 60)} h ${minutes % 60} min` : `${minutes} min`} left`; }
+// A due date is a local calendar day, not an instant. Use UTC only as
+// an ordinal so a short/long DST day cannot change the reading-day count.
+function bookDueDate(value) {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value) || value.startsWith('0000')) return null;
+  const day = new Date(value + 'T00:00:00Z');
+  return Number.isFinite(+day) && day.toISOString().slice(0, 10) === value ? day : null;
+}
+function readingDueNote(book, now = new Date()) {
+  const due = bookDueDate(book.dueDate);
+  if (!due || book.status === 'finished' || book.progress?.percent >= 100) return '';
+  const today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
+  const offset = (+due - today) / 86400000;
+  const label = offset === 0 ? 'Due today' : (offset < 0 ? 'Overdue · ' : 'Due ') +
+    due.toLocaleDateString(undefined, {dateStyle:'medium', timeZone:'UTC'});
+  const minutes = readingMinutesLeft(book);
+  return offset < 0 || !minutes ? label : label + ' · about ' + Math.ceil(minutes / (offset + 1)) + ' min/day to finish';
+}
 function libraryShuffle(sortBy, list) { if (sortBy !== 'random') return null; const keys = new Map(); for (const book of list) keys.set(book.id, Math.random()); return keys; }
 function compareBooks(sortBy, a, b, keys) {
   const [field, direction] = sortBy.split('-'), down = direction === 'desc' ? -1 : 1, up = direction === 'asc' ? -1 : 1;
@@ -3218,7 +3235,7 @@ function render() {
   libraryPage=Math.max(0,Math.min(libraryPage,Math.ceil(found.length/60)-1));const visibleBooks=found.slice(libraryPage*60,(libraryPage+1)*60);window.ThingsSanctuary?.pages(found.length,libraryPage,next=>{libraryPage=next;render();});
   $('nav-count').textContent = books.length; $('total-books').textContent = books.length; $('total-shelves').textContent = shelves.length; $('total-reading').textContent = books.filter(b => b.status === 'reading').length; $('total-storage').textContent = size(books.reduce((n,b) => n + b.size + 16,0));
   const resume = lastBookInProgress(); const resumeHost = $('continue-reading'); resumeHost.replaceChildren(); resumeHost.hidden = !resume;
-  if (resume) { const text = el('div'); text.append(el('strong','',resume.title),el('p','',`${Math.round(resume.progress?.percent || 0)}% read${readingLeft(resume)} · your next chapter is waiting`)); const button = el('button','primary','Continue reading →'); button.onclick = () => readBook(resume.id); resumeHost.append(text,button); }
+  if (resume) { const text = el('div'); text.append(el('strong','',resume.title),el('p','',`${Math.round(resume.progress?.percent || 0)}% read${readingLeft(resume)} · your next chapter is waiting`)); const due = readingDueNote(resume); if (due) text.append(el('p','reading-due',due)); const button = el('button','primary','Continue reading →'); button.onclick = () => readBook(resume.id); resumeHost.append(text,button); }
   const daily = highlightOfTheDay(books), dailyHost = $('highlight-of-day'); dailyHost.replaceChildren(); const notesOnly = !daily && books.some(b => (b.highlights || []).some(h => h && String(h.note || '').trim())); dailyHost.hidden = !daily && !notesOnly;
   if (daily) {
     const passage = String(daily.highlight.text).trim(), open = el('button','secondary','Open this page →');
@@ -3426,6 +3443,7 @@ function showDetail(id, fromReader = false) {
   const cover = el('div','detail-cover'); cover.style.setProperty('--book-color',/^#[0-9a-f]{6}$/i.test(book.color) ? book.color : '#31534a'); cover.append(el('span','',book.title),el('span','book-ornament','✦'),el('span','book-format',book.format));
   if (/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(book.cover||'')) {const image=el('img','detail-cover-image');image.src=book.cover;image.alt='';cover.append(image);}
   content.append(cover,el('h2','detail-title',book.title),el('p','detail-meta',`${book.author}\n${book.format}${book.pages?' · '+book.pages+' pages':''} · ${size(book.size)} · ${book.rating ? '★'.repeat(book.rating) : 'Not rated'}${book.progress?.percent ? ` · ${Math.round(book.progress.percent)}% read` : ''}${readingLeft(book)}`));
+  const due = readingDueNote(book); if (due) content.append(el('p','detail-meta reading-due',due));
   const actions = el('div','detail-actions'), read = el('button','primary','Open book →'), download = el('button','secondary',book.sourceFormat ? 'Download EPUB ↓' : 'Download original ↓'); if (book.sourceFormat) download.title = `Converted from ${book.sourceFilename || book.sourceFormat} when imported; the original file was not kept.`; read.onclick = () => readBook(id); download.onclick = () => downloadBook(id); actions.append(read,download); const narrate = el('button','secondary','🎧 Narrate with…'); narrate.type = 'button'; narrate.id = 'narrate-book'; narrate.title = 'Pick any pack voice for this book. Your computer renders the chapters in order; each plays here as it arrives.'; narrate.onclick = () => window.ThingsPrerendered?.narrate(id); actions.append(narrate); if (!fromReader) content.append(actions);
   content.append(el('p','fine','Read and listen inside your library. Downloaded originals are unencrypted files.'));
   const form = el('form','detail-form');
@@ -3436,6 +3454,7 @@ function showDetail(id, fromReader = false) {
   const row = el('div','form-row'); form.append(row);
   const shelfSelect = el('select'); fillShelves(shelfSelect,book.shelfId); const shelfLabel = el('label','','Shelf'); shelfLabel.append(shelfSelect); row.append(shelfLabel);
   const status = el('select'); for (const [value,text] of [['unread','To read'],['reading','Currently reading'],['finished','Finished']]) { const o = el('option','',text); o.value = value; status.append(o); } status.value = book.status; const statusLabel = el('label','','Reading status'); statusLabel.append(status); row.append(statusLabel);
+  const dueDate = field('Reading due date (optional)',el('input')); dueDate.type = 'date'; dueDate.value = bookDueDate(book.dueDate) ? book.dueDate : '';
   const rating = field('Rating',el('select')); for (let n = 0; n <= 5; n++) { const o = el('option','',n ? '★'.repeat(n) : 'Not rated'); o.value = n; rating.append(o); } rating.value = book.rating;
   const notes = field('Reading note / bookmark',el('input')); notes.value = book.notes || ''; notes.maxLength = 1000; notes.placeholder = 'e.g. Continue at page 42…';
   const series=field('Series',el('input'));series.maxLength=200;series.value=book.series||'';const year=field('Release year',el('input'));year.type='number';year.min=0;year.max=9999;year.value=book.year||'';const tags=field('Tags',el('input'));tags.maxLength=400;tags.value=(book.tags||[]).join(' ');
@@ -3457,7 +3476,7 @@ function showDetail(id, fromReader = false) {
     form.append(rescan);
   }
   const save = el('button','primary wide','Save details'); form.append(save);
-  form.onsubmit = async e => { e.preventDefault(); if (busy) return; busy = true; save.disabled = true; try { if (!title.value.trim()) throw new Error('Enter a title.'); let customCover=importedCover===undefined?book.cover||null:importedCover;if(clearCover.checked)customCover=null;if(coverInput.files[0])customCover=await makeCover(coverInput.files[0]);await updateBook(id,{cover:customCover,title:title.value.trim(),author:author.value.trim() || 'Unknown author',publisher:publisher.value.trim(),shelfId:shelfSelect.value,status:status.value,rating:Number(rating.value),notes:notes.value,series:series.value.trim(),seriesNumber:seriesNumber.value.trim(),year:year.value?Number(year.value):null,detailsTidied:1,tags:window.SanctuaryCore?.tags(tags.value)||[]}); $('detail-dialog').close(); toast('Book details saved.'); } catch(e) { toast(e.message === 'Enter a title.' ? e.message : storageError(e)); } finally { busy = false; save.disabled = false; } };
+  form.onsubmit = async e => { e.preventDefault(); if (busy) return; busy = true; save.disabled = true; try { if (!title.value.trim()) throw new Error('Enter a title.'); let customCover=importedCover===undefined?book.cover||null:importedCover;if(clearCover.checked)customCover=null;if(coverInput.files[0])customCover=await makeCover(coverInput.files[0]);await updateBook(id,{cover:customCover,title:title.value.trim(),author:author.value.trim() || 'Unknown author',publisher:publisher.value.trim(),shelfId:shelfSelect.value,status:status.value,dueDate:bookDueDate(dueDate.value) ? dueDate.value : null,rating:Number(rating.value),notes:notes.value,series:series.value.trim(),seriesNumber:seriesNumber.value.trim(),year:year.value?Number(year.value):null,detailsTidied:1,tags:window.SanctuaryCore?.tags(tags.value)||[]}); $('detail-dialog').close(); toast('Book details saved.'); } catch(e) { toast(e.message === 'Enter a title.' ? e.message : storageError(e)); } finally { busy = false; save.disabled = false; } };
   content.append(form); const remove = el('button','text-button danger','Remove this book'); remove.onclick = async () => { if (busy || !confirm(`Remove “${book.title}” and its stored file from this library?`)) return; busy = true; try { await transaction(['books','chunks','ocr'],tx => deleteBooks(tx,[id])); books = books.filter(b => b.id !== id); $('detail-dialog').close(); render(); toast('Book removed.'); } catch(e) { toast(storageError(e)); } finally { busy = false; } }; if (!fromReader) content.append(remove);
   if (!$('detail-dialog').open) $('detail-dialog').showModal();
 }
