@@ -100,4 +100,8 @@ assert(mod.includes('gen !== generation'), 'lock during load cannot resurrect th
 assert(mod.includes('if (draft) area.value = draft'), 'draft survives a done-toggle re-render');
 assert(mod.includes('enqueueSave'), 'done-toggle saves serialize, concurrent ticks cannot revert each other');
 
+assert.equal(Planner.parseSyllabus('Augustine, pp. 7-31', today).undated.length, 1,
+  'undated reading with abbreviated page range is shown, not skipped');
+assert((mod.match(/enqueueSave/g) || []).length >= 4, 'toggle, removal and approve all serialize');
+
 console.log('syllabus-planner: all checks passed');

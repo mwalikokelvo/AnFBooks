@@ -98,7 +98,7 @@
       const title = cleanTitle(line, date, pages) || (pages ? `Reading pp. ${pages.from}–${pages.to}` : '');
       if (date && title) {
         items.push({ title, due: date.due, pages: pages ? { from: pages.from, to: pages.to } : null });
-      } else if (!date && title && /\b(read|reading|chapter|ch\.|pages?|pp\.|essay|paper|exam|quiz)\b/i.test(line)) {
+      } else if (!date && title && (pages || /\b(read|reading|chapter|pages?|essay|paper|exam|quiz)\b|\bpp?\./i.test(line))) {
         undated.push({ title, due: null, pages: pages ? { from: pages.from, to: pages.to } : null });
       } else skipped++;
     }
@@ -243,10 +243,10 @@
       host.append(list);
       const clear = el('button', 'secondary', 'Remove approved plan');
       clear.type = 'button';
-      clear.onclick = async () => {
+      clear.onclick = () => enqueueSave(async () => {
         try { await root.ThingsSyllabusStore.clear(); savedPlan = null; proposal = null; dirty = false; render(); }
-        catch { status(host, 'Could not remove the plan — it is still saved.'); }
-      };
+        catch { status(document.getElementById('syllabus-planner'), 'Could not remove the plan — it is still saved.'); }
+      });
       host.append(clear);
     }
 
@@ -304,11 +304,13 @@
             return;
           }
           const plan = cleanPlan({ approvedAt: new Date().toISOString(), items: chosen });
-          try { await root.ThingsSyllabusStore.save(plan); }
-          catch { status(host, 'Could not save the approved plan — nothing was scheduled. Try again.'); return; }
-          savedPlan = plan; proposal = null; dirty = false;
-          render();
-          status(document.getElementById('syllabus-planner'), 'Approved plan saved, sealed with your library key.');
+          enqueueSave(async () => {
+            try { await root.ThingsSyllabusStore.save(plan); }
+            catch { status(document.getElementById('syllabus-planner'), 'Could not save the approved plan — nothing was scheduled. Try again.'); return; }
+            savedPlan = plan; proposal = null; dirty = false;
+            render();
+            status(document.getElementById('syllabus-planner'), 'Approved plan saved, sealed with your library key.');
+          });
         };
         const discard = el('button', 'secondary', 'Discard preview');
         discard.type = 'button';
