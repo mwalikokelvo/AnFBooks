@@ -88,19 +88,23 @@ window.PassageTimeline = (() => {
     for (const h of Array.isArray(input?.highlights) ? input.highlights : []) {
       const passage = String(h?.text || '').trim();
       if (!passage) continue;
-      const at = text.indexOf(passage);
+      // Prefer the saved offsets (validated like the reader validates them)
+      // so repeated words place at the occurrence actually highlighted.
+      const saved = Number.isInteger(h?.start) && Number.isInteger(h?.end)
+        && h.start >= 0 && h.end > h.start && h.end <= text.length
+        && text.slice(h.start, h.end) === String(h.text) ? h.start : -1;
+      const at = saved >= 0 ? saved : text.indexOf(passage);
       if (at < 0) { unplacedHighlights++; continue; }
       highlights.push({ start: at, end: at + passage.length, text: passage, note: String(h?.note || '') });
     }
     highlights.sort((a, b) => a.start - b.start);
     const state = [{ start: 0, label: 'Passage start' }];
+    // The caller translates the saved narration checkpoint into a character
+    // offset on this axis (narration chunks are not sentence chunks, so a
+    // raw chunk index must never be read against the text track).
     const saved = input?.savedPosition;
-    if (saved && Number.isFinite(saved.character)) {
-      const chunk = chunks[Math.min(Math.max(0, Math.floor(saved.chunk) || 0), Math.max(0, chunks.length - 1))];
-      if (chunk) state.push({
-        start: clampPos(chunk.start + Math.max(0, Math.floor(saved.character) || 0), length),
-        label: 'Saved listening place',
-      });
+    if (saved && Number.isFinite(saved.offset)) {
+      state.push({ start: clampPos(saved.offset, length), label: 'Saved listening place' });
     }
     state.sort((a, b) => a.start - b.start);
     return Object.freeze({

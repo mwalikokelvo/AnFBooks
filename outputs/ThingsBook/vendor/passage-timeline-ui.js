@@ -10,6 +10,7 @@
   const KEY = 'anfbooks.timeline-blueprint';
   const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
   let timeline = null;
+  let owner = null; // session the rendered tracks belong to
   // reader.js declares ThingsReader as a lexical const, not on window.
   const reader = () => (typeof ThingsReader !== 'undefined' ? ThingsReader : null);
 
@@ -30,6 +31,34 @@
     return { kind: 'none', label: '' };
   }
 
+  // Translate between passage character offsets and the reader's narration
+  // chunks (ReaderCore.speechChunks at the voice's chunk limit), the same
+  // boundaries captureListening/resume use. Sentence chunks are not these.
+  function narrationChunks(text, saved) {
+    const voice = document.getElementById('narrator-voice')?.value || '';
+    const limit = voice.startsWith('custom:') ? 100 : [100, 220].includes(saved?.chunkLimit) ? saved.chunkLimit : 600;
+    try { return typeof ReaderCore !== 'undefined' ? ReaderCore.speechChunks(text, limit) : [text]; }
+    catch { return [text]; }
+  }
+  function chunkStarts(text, chunks) {
+    const starts = []; let from = 0;
+    for (const chunk of chunks) { const at = text.indexOf(chunk.slice(0, 40), from); starts.push(at >= 0 ? at : from); from = (at >= 0 ? at : from) + Math.max(1, chunk.length - 2); }
+    return starts;
+  }
+  function narrationOffset(text, saved) {
+    const chunks = narrationChunks(text, saved);
+    const starts = chunkStarts(text, chunks);
+    const chunk = Math.min(Math.max(0, Math.floor(saved.chunk) || 0), Math.max(0, chunks.length - 1));
+    return (starts[chunk] || 0) + Math.max(0, Math.floor(saved.character) || 0);
+  }
+  function narrationPlace(text, offset) {
+    const chunks = narrationChunks(text, reader()?.context?.()?.progress?.listening);
+    const starts = chunkStarts(text, chunks);
+    let chunk = 0;
+    while (chunk + 1 < starts.length && starts[chunk + 1] <= offset) chunk++;
+    return { chunk, character: Math.max(0, offset - (starts[chunk] || 0)) };
+  }
+
   function buildFromReader() {
     const session = reader()?.context?.();
     const passages = [...document.querySelectorAll('#reader-content .reader-passage')];
@@ -37,7 +66,8 @@
     if (!session || !node) return null;
     const highlights = (session.highlights || []).filter(h => h.location === session.location && (h.paragraph == null || h.paragraph === session.paragraph));
     const saved = session.progress?.listening;
-    const savedPosition = saved && saved.location === session.location && saved.paragraph === session.paragraph ? saved : null;
+    const savedHere = saved && saved.location === session.location && saved.paragraph === session.paragraph ? saved : null;
+    const savedPosition = savedHere ? { offset: narrationOffset(node.textContent || '', savedHere) } : null;
     const audioState = reader()?.audioState?.();
     return window.PassageTimeline.build({
       text: node.textContent || '',
@@ -73,7 +103,17 @@
     notes.append(panel);
 
     const fmt = seconds => Math.floor(seconds / 60) + ':' + String(Math.round(seconds % 60)).padStart(2, '0');
+    function clear() {
+      // Privacy lifecycle: cached timeline and rendered tracks hold book
+      // text and notes, so they blank on close/lock and owner change —
+      // a hidden dialog must not retain the previous book.
+      timeline = null; owner = null;
+      tracks.replaceChildren(); status.textContent = ''; scrub.value = '0';
+    }
     function render() {
+      const session = reader()?.context?.();
+      if (owner && session !== owner) clear();
+      owner = session || null;
       timeline = buildFromReader();
       tracks.replaceChildren();
       if (!timeline || !timeline.length) { status.textContent = 'Open a passage, then refresh the timeline.'; return; }
@@ -102,17 +142,27 @@
     notes.addEventListener('toggle', () => { if (notes.open) render(); });
     // The panel mounts before any book opens; refresh when it first shows.
     if (window.IntersectionObserver) new IntersectionObserver(entries => { if (entries.some(e => e.isIntersecting)) render(); }).observe(panel);
-    replay.addEventListener('click', () => {
-      if (!timeline) render();
-      if (!timeline) return;
+    replay.addEventListener('click', async () => {
+      // Re-resolve the current session/voice before acting: never replay
+      // against a stale book, passage or voice choice.
+      const before = reader()?.context?.();
+      render();
+      const session = reader()?.context?.();
+      if (!timeline || !session || session !== before) { status.textContent = 'Open a passage, then refresh the timeline.'; return; }
       if (!timeline.truth.canNarrate) { status.textContent = timeline.truth.label; return; }
       const fraction = Number(scrub.value) / 1000;
-      if (reader()?.canSeek?.() && reader().seekFraction(fraction)) {
-        status.textContent = 'Audio moved to ' + Math.round(fraction * 100) + '% of the passage.';
-      } else {
-        status.textContent = 'Start Read aloud first — replay only seeks audio that already exists; it never creates a substitute voice.';
-      }
+      const node = [...document.querySelectorAll('#reader-content .reader-passage')][session.paragraph];
+      const place = narrationPlace(node?.textContent || '', fraction * timeline.length);
+      await reader().resumeAt({ location: session.location, paragraph: session.paragraph, chunk: place.chunk, character: place.character });
+      status.textContent = 'Playing from ' + Math.round(fraction * 100) + '% of the passage.';
     });
+    const dialog = document.getElementById('reader-dialog');
+    if (dialog) new MutationObserver(() => { if (!dialog.open) clear(); }).observe(dialog, { attributes: true, attributeFilter: ['open'] });
+    // closeReader empties the passage without closing the dialog; lock
+    // closes every dialog. Either signal blanks the cached tracks.
+    const content = document.getElementById('reader-content');
+    if (content) new MutationObserver(() => { if (!content.querySelector('.reader-passage')) clear(); }).observe(content, { childList: true });
+    window.addEventListener('pagehide', clear);
     render();
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mount); else mount();

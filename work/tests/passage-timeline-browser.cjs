@@ -62,6 +62,10 @@ async function main() {
   const status = await page.evaluate(() => $('timeline-status').textContent);
   assert.match(status, /preview only|Start Read aloud first/, 'replay never substitutes a voice: ' + status);
 
+  // Privacy lifecycle: closing the reader blanks cached tracks and notes.
+  await page.evaluate(() => closeReader());
+  await wait(page, () => document.querySelectorAll('.timeline-track').length === 0 && !document.getElementById('passage-timeline').textContent.includes('homecoming'));
+
   assert.deepEqual(problems, [], `no page errors: ${problems.join('; ')}`);
   console.log('PASS Passage timeline replay in Chromium: scrub aligns text/latest-at highlight/audio/state, preset stored apart from book data, pack replay refuses.');
   await context.close();

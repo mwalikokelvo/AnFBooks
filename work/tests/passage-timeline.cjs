@@ -19,7 +19,7 @@ const timeline = T.build({
     { text: 'not in this passage at all' },
     { text: '', note: 'note only' },
   ],
-  savedPosition: { chunk: 2, character: 3 },
+  savedPosition: { offset: text.length - 5 },
   audio: { kind: 'device', label: 'Microsoft Aria' },
 });
 assert.equal(timeline.tracks.text.length, 3);
@@ -77,6 +77,14 @@ assert.match(listeningUi, /vendor\/passage-timeline\.js/);
 assert.match(listeningUi, /vendor\/passage-timeline-ui\.js/);
 assert.match(ui, /reader-notes/);
 assert.match(ui, /anfbooks\.timeline-blueprint/);
-assert.match(ui, /seekFraction/);
+assert.match(ui, /resumeAt/);
+assert.match(ui, /MutationObserver/);
+assert.doesNotMatch(ui, /seekFraction/, 'replay translates to a narration chunk, never seeks by passage fraction');
 assert.doesNotMatch(ui, /speechSynthesis|SpeechSynthesisUtterance/, 'replay never synthesizes a substitute voice');
+// Repeated words: saved offsets place the highlight at the occurrence
+// actually highlighted, not the first match.
+const repeated = T.build({ text: 'Never again. The road was long. Never again.', highlights: [{ text: 'Never again.', start: 32, end: 44, note: 'second' }] });
+assert.equal(repeated.tracks.highlight[0].start, 32);
+assert.equal(T.snapshotAt(repeated, 20).highlight, null);
+assert.equal(T.snapshotAt(repeated, 40).highlight.note, 'second');
 console.log('passage-timeline ok');
