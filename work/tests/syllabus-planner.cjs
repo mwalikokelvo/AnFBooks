@@ -80,7 +80,7 @@ assert(mod.includes('Approve & save selected'), 'explicit approval gate');
 assert(mod.includes('Nothing is saved yet'), 'proposal state is plain');
 assert(!/localStorage/.test(mod), 'plan never in plaintext localStorage');
 assert(!/fetch\(|XMLHttpRequest/.test(mod), 'parsing is local, no network');
-assert(app.includes('syllabusPlanSealed:await sealJSON(plan)'), 'approved plan sealed with library key');
+assert(app.includes('await ThingsVault.sealJSON(plan,vaultKey)') && app.includes('syllabusPlanSealed:sealed'), 'approved plan sealed with library key');
 assert(app.includes('ThingsSyllabusPlanner?.refresh'), 'library render refreshes planner after unlock');
 assert(!/innerHTML/.test(mod), 'syllabus text rendered as text, never markup');
 assert(app.includes('ThingsSyllabusPlanner?.reset'), 'locking drops the plan from memory');
@@ -109,3 +109,26 @@ assert.equal(Planner.parseSyllabus('Feb 29 — Read Augustine, pp. 7-31', new Da
 assert(mod.includes('boundTitle'), 'queued tick is bound to the reading it was clicked on');
 
 console.log('syllabus-planner: all checks passed');
+
+// Execute the actual bridge against deferred crypto and storage, with synthetic
+// identity objects (never a real key). A stale save must reject, not target
+// the next vault or republish old settings after transaction completion.
+const vm = require('node:vm');
+(async () => {
+  const bridge = app.slice(app.indexOf('async function writeSyllabusPlan'), app.indexOf('// Shelf lifecycle'));
+  const context = {key:{id:1}, db:{id:1}, config:{id:1}, window:{}, writes:[],
+    ThingsVault:{sealJSON:()=>new Promise(resolve=>{context.finishSeal=resolve;})},
+    transaction:(_stores, fn)=>new Promise(resolve=>{fn({objectStore:()=>({put:v=>context.writes.push(v)})});context.finishWrite=resolve;})};
+  vm.createContext(context); vm.runInContext(bridge,context);
+  const first = context.window.ThingsSyllabusStore.save({items:[]});
+  context.key={id:2}; context.config={id:2}; context.finishSeal('cipher');
+  await assert.rejects(first); assert.equal(context.writes.length,0);
+  const second = context.window.ThingsSyllabusStore.save({items:[]});
+  context.finishSeal('newcipher'); await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(context.writes.length,1); assert.equal(context.writes[0].id,2);
+  context.key={id:3}; context.config={id:3}; context.finishWrite();
+  await assert.rejects(second); assert.equal(context.config.id,3);
+  context.key=null;
+  await assert.rejects(context.window.ThingsSyllabusStore.clear());
+  console.log('syllabus bridge: stale encryption/write rejected');
+})().catch(e=>{console.error(e);process.exitCode=1;});

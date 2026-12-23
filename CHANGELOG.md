@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Syllabus planner: locking clears the display and prevents stale requests from restoring old reading plans or writing into a reopened library. Explicit approval and sealed backup behavior stay unchanged. Synthetic lifecycle tests; device UNVERIFIED.
+
 - Library & notes inbox: the unlocked library sorted on this device into Needs you (notes due for recall, reading stalled two weeks or more) / Worth a look (in progress, freshly added, marked before starting) / Low priority (finished), each item with a one-line summary and why it landed there. Nothing is deleted, archived or moved, opening a book's details asks for an explicit confirm first, the panel loads lazily and blanks on lock, and the snapshot bridge exposes only the fields it sorts by, only while unlocked. Covered by `work/tests/library-triage.cjs`. Device UNVERIFIED; no release in this change.
 
 - Note & source integrity in "Bookmarks, highlights & notes": paste a note or quote you plan to use (or load this book's saved notes/highlights in), record source and page, and get sentence-level evidence — long quotes with no source named, quotes with a source but no page, factual claims with nothing recorded, and DOI/arXiv/year reference-format checks (shape only; existence is never claimed). Every flag shows its sentence, a plain reason and a low/medium confidence word; the "not proof" limits banner (local only, English cues only, no authorship judgement — detectors are not proof) shows before any result and leads the copyable receipt. Covered by `work/tests/note-integrity.cjs` and `note-integrity-browser.cjs`. Device UNVERIFIED; no release in this change.

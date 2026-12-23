@@ -190,7 +190,11 @@
   let dirty = false;        // user is mid-paste / mid-preview: never re-render under them
   let generation = 0;       // bumped on lock: a pending load must not resurrect the plan
   let saveChain = Promise.resolve(); // mutations serialize: two quick ticks cannot revert each other
-  const enqueueSave = job => { saveChain = saveChain.then(job, job); return saveChain; };
+  const enqueueSave = (gen, job) => {
+    const run = () => { if (gen === generation) return job(); };
+    saveChain = saveChain.then(run, run);
+    return saveChain;
+  };
 
   const el = (tag, cls, text) => {
     const node = document.createElement(tag);
@@ -206,6 +210,7 @@
   function render() {
     const host = document.getElementById('syllabus-planner');
     if (!host) return;
+    const gen = generation;
     const draft = dirty ? (document.getElementById('syllabus-text')?.value || '') : '';
     host.replaceChildren();
     host.append(el('p', 'eyebrow', 'SYLLABUS READING PLANNER'));
@@ -229,15 +234,15 @@
         box.onchange = () => {
           const wanted = box.checked;
           const boundTitle = item.title, boundDue = item.due;
-          enqueueSave(async () => {
+          enqueueSave(gen, async () => {
             // A replacement plan approved meanwhile must not inherit
             // a tick meant for the old plan's reading at this index.
             if (!savedPlan || !savedPlan.items[index] ||
                 savedPlan.items[index].title !== boundTitle ||
                 savedPlan.items[index].due !== boundDue) return;
             const nextPlan = { ...savedPlan, items: savedPlan.items.map((it, i) => i === index ? { ...it, done: wanted } : it) };
-            try { await root.ThingsSyllabusStore.save(nextPlan); savedPlan = cleanPlan(nextPlan); }
-            catch { status(document.getElementById('syllabus-planner'), 'Could not save that change — your approved plan is unchanged.'); return; }
+            try { await root.ThingsSyllabusStore.save(nextPlan); if (gen !== generation) return; savedPlan = cleanPlan(nextPlan); }
+            catch { if (gen !== generation) return; status(document.getElementById('syllabus-planner'), 'Could not save that change — your approved plan is unchanged.'); return; }
             render();
           });
         };
@@ -250,9 +255,9 @@
       host.append(list);
       const clear = el('button', 'secondary', 'Remove approved plan');
       clear.type = 'button';
-      clear.onclick = () => enqueueSave(async () => {
-        try { await root.ThingsSyllabusStore.clear(); savedPlan = null; proposal = null; dirty = false; render(); }
-        catch { status(document.getElementById('syllabus-planner'), 'Could not remove the plan — it is still saved.'); }
+      clear.onclick = () => enqueueSave(gen, async () => {
+        try { await root.ThingsSyllabusStore.clear(); if (gen !== generation) return; savedPlan = null; proposal = null; dirty = false; render(); }
+        catch { if (gen !== generation) return; status(document.getElementById('syllabus-planner'), 'Could not remove the plan — it is still saved.'); }
       });
       host.append(clear);
     }
@@ -303,6 +308,7 @@
         const approve = el('button', 'primary', 'Approve & save selected');
         approve.type = 'button';
         approve.onclick = async () => {
+          if (gen !== generation) return;
           const chosen = [...out.querySelectorAll('input[type="checkbox"][data-index]')]
             .filter(box => box.checked).map(box => proposal[Number(box.dataset.index)]);
           if (!chosen.length) { status(host, 'Nothing ticked — nothing saved.'); return; }
@@ -311,9 +317,10 @@
             return;
           }
           const plan = cleanPlan({ approvedAt: new Date().toISOString(), items: chosen });
-          enqueueSave(async () => {
+          enqueueSave(gen, async () => {
             try { await root.ThingsSyllabusStore.save(plan); }
-            catch { status(document.getElementById('syllabus-planner'), 'Could not save the approved plan — nothing was scheduled. Try again.'); return; }
+            catch { if (gen !== generation) return; status(document.getElementById('syllabus-planner'), 'Could not save the approved plan — nothing was scheduled. Try again.'); return; }
+            if (gen !== generation) return;
             savedPlan = plan; proposal = null; dirty = false;
             render();
             status(document.getElementById('syllabus-planner'), 'Approved plan saved, sealed with your library key.');
@@ -353,7 +360,7 @@
   };
   /* Locking the library drops the plan from memory too: a restored or
      different library must never see, or save over, the previous plan. */
-  api.reset = () => { generation++; proposal = null; savedPlan = null; loadedOnce = false; dirty = false; const host = document.getElementById('syllabus-planner'); if (host) host.replaceChildren(); };
+  api.reset = () => { generation++; saveChain = Promise.resolve(); proposal = null; savedPlan = null; loadedOnce = false; dirty = false; const host = document.getElementById('syllabus-planner'); if (host) host.replaceChildren(); };
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', render);
   else render();

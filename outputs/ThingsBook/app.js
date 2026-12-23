@@ -174,10 +174,21 @@ window.ThingsPronunciation={
 // Preview/proposal state lives only in the planner module's memory;
 // this bridge is called only after the user approves, or to load/remove
 // an already-approved plan.
+async function writeSyllabusPlan(plan) {
+  const vaultKey = key, vaultDb = db;
+  const check = () => { if (!vaultKey || key !== vaultKey || db !== vaultDb || !config) throw new Error('Open your library first.'); };
+  check();
+  const sealed = plan === null ? null : await ThingsVault.sealJSON(plan,vaultKey);
+  check();
+  const updated = {...config, syllabusPlanSealed:sealed};
+  await transaction(['settings'], tx => tx.objectStore('settings').put(updated,'vault'));
+  check(); // a late commit belongs to the old vault; never republish its settings
+  config = updated;
+}
 window.ThingsSyllabusStore={
   async load(){ if(!key||!config?.syllabusPlanSealed) return null; return readJSON(config.syllabusPlanSealed); },
-  async save(plan){ if(!key) throw new Error('Open your library first.'); await saveLibrarySettings({syllabusPlanSealed:await sealJSON(plan)}); },
-  async clear(){ if(!key) throw new Error('Open your library first.'); await saveLibrarySettings({syllabusPlanSealed:null}); },
+  async save(plan){ await writeSyllabusPlan(plan); },
+  async clear(){ await writeSyllabusPlan(null); },
 };
 // Library & notes inbox: a read-only snapshot for the triage panel,
 // only while unlocked, with the minimum fields it sorts by. Opening
