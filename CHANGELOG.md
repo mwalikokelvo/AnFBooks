@@ -19,6 +19,7 @@
 - Reader: in Tools → Notes, EPUB chapter recall lets you try one sentence and optionally compare it with a short excerpt from that chapter. Nothing is saved or graded, and reading and narration never wait for an answer. Packaged-device behavior is UNVERIFIED.
 
 - Voice chapter jumps prefer an exact title in the open book, keep unique partial matches, and ask for clarification instead of jumping on an ambiguous title.
+- Reader: after two weeks away, eligible EPUBs offer one-tap return to the saved place, an optional unsaved recall prompt, and a verified earlier highlight when available.
 
 ## 1.19.0 — 2026-12-22
 
