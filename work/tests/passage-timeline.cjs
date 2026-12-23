@@ -81,6 +81,7 @@ assert.match(ui, /resumeAt/);
 assert.match(ui, /MutationObserver/);
 assert.doesNotMatch(ui, /seekFraction/, 'replay translates to a narration chunk, never seeks by passage fraction');
 assert.doesNotMatch(ui, /speechSynthesis|SpeechSynthesisUtterance/, 'replay never synthesizes a substitute voice');
+assert.doesNotMatch(ui, /audioState/, 'current-chunk duration is never presented as whole-passage timing');
 // Repeated words: saved offsets place the highlight at the occurrence
 // actually highlighted, not the first match.
 const repeated = T.build({ text: 'Never again. The road was long. Never again.', highlights: [{ text: 'Never again.', start: 32, end: 44, note: 'second' }] });
