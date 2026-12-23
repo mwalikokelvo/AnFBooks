@@ -38,9 +38,11 @@ This is the honest shape of the feature, not a trimmed one:
   the narrator bar) imports the `.m4b`, encrypts it with the library key,
   and plays it with chapters, resume, speed and skip. No engine runs.
 
-Live Pocket pack voices and the labelled device fallback stay as
-they were for reading anything *now*; pre-rendered is for a book worth
-rendering properly.
+Truth gate (user's ears, Dec 23, 2026: live pack voices were "nothing
+close to the originals"): pack voices no longer narrate live at all —
+no Pocket clone, no pitch/rate device voice under a pack name. Reading
+anything *now* uses a device voice under its own name; a pack voice is
+heard only as its original sample preview or as pre-rendered audio.
 
 ## Truthful labelling (the 1.18.3 / 1.18.4 lesson)
 
@@ -49,7 +51,7 @@ Three different things, never blurred:
 | What | Label the user sees |
 |---|---|
 | Pack sample preview | "Hear this voice" — the original curated recording, a preview, not narration |
-| Live reader without a model | "…device voice matched to Burt (fallback — not the real pack voice…)" |
+| Live reader, pack voice selected | Refusal: "…cannot read live on this device — no substitute will speak under that name… queue a chapter with Narrate with…, or choose a device voice below under its own name" |
 | Pre-rendered file, receipt verified | "Burt (pre-rendered · VoxCPM2)" |
 | Pre-rendered file, no/mismatched receipt | "Unknown narrator (imported audio)" |
 

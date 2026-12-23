@@ -222,7 +222,7 @@ if (typeof document !== 'undefined') window.ThingsPrerendered = (() => {
   const close = el('button', 'close', '×'); close.type = 'button'; close.setAttribute('aria-label', 'Close audiobooks');
   close.onclick = () => dialog.close();
   heading.append(titles, close);
-  const intro = el('p', 'fine', 'Chaptered audio rendered on your own computer (for example a pack voice through VoxCPM2), then brought here. This device only plays the file — no voice model runs or ships in the app. A narrator is named only when the render receipt matches the exact file; otherwise the narrator stays unknown. That is separate from a pack sample preview (the original recording) and from the reader\u2019s labelled device-voice fallback. Audiobooks are encrypted with your library, but are not in the encrypted backup yet — keep the rendered file itself.');
+  const intro = el('p', 'fine', 'Chaptered audio rendered on your own computer (for example a pack voice through VoxCPM2), then brought here. This device only plays the file — no voice model runs or ships in the app. A narrator is named only when the render receipt matches the exact file; otherwise the narrator stays unknown. That is separate from a pack sample preview (the original recording); pack voices never narrate live, and device voices speak only under their own names. Audiobooks are encrypted with your library, but are not in the encrypted backup yet — keep the rendered file itself.');
   const file = el('input'); file.type = 'file'; file.id = 'audiobook-files'; file.multiple = true;
   file.accept = '.m4b,.m4a,.mp3,.json,audio/mp4,audio/mpeg,application/json';
   const fileLabel = el('label', '', 'Add a rendered audiobook — the .m4b, plus its .anf-receipt.json if you have it');
