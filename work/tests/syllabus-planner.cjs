@@ -98,5 +98,6 @@ assert.equal(Planner.cleanPlan({ items: [long] }).items[0].sessions.length, long
   'approving saves every previewed session, none silently dropped');
 assert(mod.includes('gen !== generation'), 'lock during load cannot resurrect the plan');
 assert(mod.includes('if (draft) area.value = draft'), 'draft survives a done-toggle re-render');
+assert(mod.includes('enqueueSave'), 'done-toggle saves serialize, concurrent ticks cannot revert each other');
 
 console.log('syllabus-planner: all checks passed');

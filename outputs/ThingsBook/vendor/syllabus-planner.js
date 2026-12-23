@@ -187,6 +187,8 @@
   let loadedOnce = false;
   let dirty = false;        // user is mid-paste / mid-preview: never re-render under them
   let generation = 0;       // bumped on lock: a pending load must not resurrect the plan
+  let saveChain = Promise.resolve(); // mutations serialize: two quick ticks cannot revert each other
+  const enqueueSave = job => { saveChain = saveChain.then(job, job); return saveChain; };
 
   const el = (tag, cls, text) => {
     const node = document.createElement(tag);
@@ -222,11 +224,15 @@
         const label = el('label');
         const box = el('input'); box.type = 'checkbox'; box.checked = item.done;
         box.setAttribute('aria-label', `Mark done: ${item.title}`);
-        box.onchange = async () => {
-          const nextPlan = { ...savedPlan, items: savedPlan.items.map((it, i) => i === index ? { ...it, done: box.checked } : it) };
-          try { await root.ThingsSyllabusStore.save(nextPlan); savedPlan = cleanPlan(nextPlan); }
-          catch { box.checked = item.done; status(host, 'Could not save that change — your approved plan is unchanged.'); return; }
-          render();
+        box.onchange = () => {
+          const wanted = box.checked;
+          enqueueSave(async () => {
+            if (!savedPlan) return;
+            const nextPlan = { ...savedPlan, items: savedPlan.items.map((it, i) => i === index ? { ...it, done: wanted } : it) };
+            try { await root.ThingsSyllabusStore.save(nextPlan); savedPlan = cleanPlan(nextPlan); }
+            catch { status(document.getElementById('syllabus-planner'), 'Could not save that change — your approved plan is unchanged.'); return; }
+            render();
+          });
         };
         label.append(box, document.createTextNode(
           ` ${item.title} — due ${pretty(item.due)}` +
