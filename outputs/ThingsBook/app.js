@@ -2303,25 +2303,24 @@ function resolveChapterTarget(session, chapter) {
   }
   const titles = session.epub && Array.isArray(session.epub.chapters) ? session.epub.chapters : [];
   if (!titles.length) return {error: `Say a chapter number — this book has no chapter titles to match.`};
-  const at = titles.findIndex(c => String(c && c.title || '').toLowerCase().includes(text.toLowerCase()));
-  if (at < 0) return {error: `No chapter matching "${text}" in this book.`};
+  const titleKey = value => String(value || '').trim().replace(/\s+/g, ' ').toLowerCase();
+  const query = titleKey(text);
+  const exact = [], partial = [];
+  for (let i = 0; i < titles.length; i++) {
+    const key = titleKey(titles[i]?.title);
+    if (key === query) exact.push(i);
+    else if (key.includes(query)) partial.push(i);
+  }
+  const matches = exact.length ? exact : partial;
+  if (!matches.length) return {error: `No chapter matching "${text}" in this book.`};
+  if (matches.length > 1) return {error: `Several chapters match "${text}". Say the chapter number or a more specific title.`};
+  const at = matches[0];
   return {index: at, label: `chapter ${at + 1}, "${titles[at].title}"`};
 }
 
-// "Jump to chapter 5" / "jump to the chapter called The Prophet" — move the
-// reader to a chapter by voice, through the reader's real jump path
-// (reader.js: ThingsReader.jump stops narration, opens the location and
-// reveals the first passage). From Grok (grok/books-voice-controls-2026,
-// voice-controls.js: jumpToChapter — a stub that returned "Jumped to chapter
-// N" without calling anything; the #41 landing noted the reader had no
-// gotoChapter to jump to, but ThingsReader.jump is the real one: the location
-// is the 0-based chapter index for EPUBs and text books, the page index for
-// PDFs). With no book named it jumps in the book already open in the reader,
-// or the book in progress when nothing is open; naming another book opens it
-// first (the resumeReading pattern: the open is fire-and-forget and the reply
-// says what is happening, because the chapter can only resolve once the book
-// is open — the reader clamps an out-of-range number to the last chapter).
-// A single argument is the chapter: jumpToChapter(5) jumps in the open book.
+// Existing voice command: use the reader's real jump, with one argument
+// meaning a chapter in the current book. After opening another book, report
+// lookup errors in its live status rather than blocking the voice reply.
 function jumpToChapter(query, chapter) {
   if (chapter === undefined) { chapter = query; query = ''; }
   const q = String(query || '').trim();
@@ -2353,9 +2352,10 @@ function jumpToChapter(query, chapter) {
       const open = (typeof ThingsReader !== 'undefined' && typeof ThingsReader.context === 'function') ? ThingsReader.context() : null;
       if (!open || open.id !== book.id) return;
       const target = resolveChapterTarget(open, chapter);
-      if (!target.error && typeof ThingsReader.jump === 'function') { try { const done = ThingsReader.jump(target.index); if (done && typeof done.catch === 'function') done.catch(() => {}); } catch {} }
+      if (target.error) { $('reader-message').replaceChildren(el('span', 'chapter-clarification', target.error)); return; }
+      if (typeof ThingsReader.jump === 'function') { try { const done = ThingsReader.jump(target.index); if (done && typeof done.catch === 'function') done.catch(() => {}); } catch {} }
     }).catch(() => {});
-    return `Opening ${book.title}${spokenBy(book)} — jumping to ${what} once it opens.`;
+    return `Opening ${book.title}${spokenBy(book)} to look for ${what}.`;
   }
 }
 window.jumpToChapter = jumpToChapter;
