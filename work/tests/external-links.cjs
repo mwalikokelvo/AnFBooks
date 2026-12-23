@@ -91,6 +91,9 @@ assert.match(java, /onCreateWindow\(WebView w,boolean dialog,boolean userGesture
 assert(java.includes("if(url.indexOf('\\\\')>=0)return false;"), 'Android blocks backslashes');
 assert(java.includes("seg.replace(\"%2e\",\".\").replace(\"%2E\",\".\")") && java.includes('d.equals(".")||d.equals("..")'), 'Android blocks dot segments');
 assert(java.includes('Intent.ACTION_VIEW'), 'external links open with an ACTION_VIEW intent');
-assert(java.includes('      @Override public boolean shouldOverrideUrlLoading(WebView w,WebResourceRequest r){String url=r.getUrl().toString();if(isExternalLink(url)){openExternal(url);return true;}return !url.startsWith(origin);}'), 'same-window navigation opens allowed links externally and still blocks the rest');
+// The local release-metadata action runs before this fallback. Verify the
+// external-link and local-origin guards inside the primary WebView callback.
+const sameWindow = java.match(/@Override public boolean shouldOverrideUrlLoading\(WebView w,WebResourceRequest r\)\s*\{([\s\S]*?)^      \}/m)?.[1] || '';
+assert.match(sameWindow, /if\s*\(isExternalLink\(url\)\)\s*\{\s*openExternal\(url\);\s*return true;\s*\}\s*return !url\.startsWith\(origin\);\s*$/, 'same-window navigation opens allowed links externally and still blocks non-local destinations');
 
 console.log('external-links: all checks passed');

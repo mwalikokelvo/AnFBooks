@@ -2,7 +2,7 @@
 const {app,BrowserWindow,protocol,ipcMain,dialog,Menu,safeStorage,powerSaveBlocker,shell}=require('electron');
 const path=require('node:path'),fs=require('node:fs/promises'),fsSync=require('node:fs'),{spawn}=require('node:child_process');
 const {pathToFileURL}=require('node:url');
-const {randomUUID,createHash}=require('node:crypto');
+const {randomUUID}=require('node:crypto');
 const ORIGIN='thingsbook://library';
 const {NativeCore}=require('./native-core.cjs');
 const {voiceCatalog}=require('./voice-catalog.cjs');
@@ -10,6 +10,7 @@ const kosync=require('./kosync.cjs');
 const {findPiper,findVoiceModel,synthesizeWithPiper}=require('./piper-engine.cjs');
 const {isExternalLink}=require('./external-links.cjs');
 const {createFileStore}=require('./readaloud-file-store.cjs');
+const {metadataHandler}=require('./release-metadata.cjs');
 const coreName=process.platform==='win32'?'thingsbook-core.exe':'thingsbook-core';
 const nativeCore=new NativeCore(app.isPackaged?path.join(process.resourcesPath,coreName):path.join(__dirname,'native',coreName));
 protocol.registerSchemesAsPrivileged([{scheme:'thingsbook',privileges:{standard:true,secure:true,supportFetchAPI:true,stream:true,corsEnabled:true}}]);
@@ -144,17 +145,7 @@ function speechProcess(mode,payload){return new Promise((resolve,reject)=>{
 });}
 let voicesCache;
 function configureIpc(){
- // Auto-update, only after the user's tap in the page: the page already verified the
- // SHA-256 against the release sums file; verify again here, save to Downloads, open it.
- ipcMain.handle('thingsbook:save-update',async(event,value)=>{
-   if(!trusted(event)||!value||typeof value.name!=='string'||!/^AnF-Books-(Independent-\d+\.\d+\.\d+\.exe|Linux-\d+\.\d+\.\d+\.tar\.gz)$/.test(value.name)||!(value.bytes instanceof Uint8Array)||!value.bytes.length||value.bytes.length>500*1024*1024||typeof value.sha256!=='string'||!/^[0-9a-f]{64}$/.test(value.sha256))throw new Error('Invalid update');
-   if(createHash('sha256').update(value.bytes).digest('hex')!==value.sha256)throw new Error('Update checksum mismatch');
-   const destination=path.join(app.getPath('downloads'),value.name);
-   await fs.writeFile(destination,Buffer.from(value.bytes));
-   const failure=await shell.openPath(destination);
-   if(failure)throw new Error(failure);
-   return destination;
- });
+ ipcMain.handle('thingsbook:check-release',metadataHandler(trusted));
  ipcMain.handle('thingsbook:kosync',(event,value)=>{if(!trusted(event)||!value||JSON.stringify(value).length>4000)throw new Error('Invalid sync request');return kosync.request(value);});
  ipcMain.handle('thingsbook:protect-access',(event,secret)=>{
   if(!trusted(event)||typeof secret!=='string'||!secret.length||secret.length>4096||!safeStorage.isEncryptionAvailable()||process.platform!=='win32')throw new Error('Windows device protection is unavailable');
