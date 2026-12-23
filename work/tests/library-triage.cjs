@@ -84,7 +84,7 @@ assert.deepEqual(opens,['same']);
 console.log('library-triage owner, exact record, one-time token, timestamp and recall truth ok');
 
 // progressDraft from main stays intact alongside owner-bound triage
-const draft = triage.progressDraft([
+const draft = T.progressDraft([
   {id:'d1',title:'Due Book',status:'reading',dueDate:'2026-06-09',progress:{percent:40},highlights:[]}
 ], Date.parse('2026-06-10T12:00:00Z'));
 assert.match(draft, /Draft only — edit before sharing; the app sends nothing/);

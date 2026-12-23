@@ -35,7 +35,20 @@ const profile=fs.mkdtempSync(path.join(os.tmpdir(),'tb-triage-'));
       if(process.env.TRIAGE_SHOTS)await page.screenshot({path:path.join(process.env.TRIAGE_SHOTS,name+'.png')});
       await cancel.click();
     }
-    await open.click();
+    // Retained handlers cannot open while this panel, row or ancestor is hidden/inert.
+    for (const target of ['host','row','confirm','inactive']) {
+      await page.evaluate(()=>makeFixture());await open.click();
+      await page.evaluate(target=>{
+        const host=document.getElementById('library-triage'),row=host.querySelector('.triage-item'),yes=row.querySelector('.triage-confirm .primary');
+        const el=target==='host'?host:target==='row'?row:target==='confirm'?yes:document.getElementById('app');
+        if(target==='inactive')el.inert=true;else el.hidden=true;
+        yes.click();
+        if(target==='inactive')el.inert=false;else el.hidden=false;
+        yes.click(); // the hidden attempt also disarmed the stale confirmation
+      },target);
+      assert.equal(await page.evaluate(()=>opens.length),1,'hidden/inactive confirmation refused: '+target);
+    }
+    await page.evaluate(()=>makeFixture());await open.click();
     await page.evaluate(()=>{window.oldConfirm=document.querySelector('#library-triage .triage-confirm .primary');window.ThingsLibraryTriage.refresh();oldConfirm.click();});
     assert.equal(await page.evaluate(()=>opens.length),1,'detached button inert after refresh');
     await open.click();await page.evaluate(()=>{books=[{...books[0],title:'Replacement with same id'}];});await confirm.click();

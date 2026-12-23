@@ -170,13 +170,18 @@
           'Confirm: open details for “' + item.title + '”? Nothing is deleted, archived or moved. '));
         const yes = el('button', 'primary', 'Confirm'); yes.type = 'button';
         const no = el('button', 'secondary', 'Cancel'); no.type = 'button';
-        const active = () => mounts.get(host) === generation && host.isConnected && host.contains(row);
+        const visible = n => n.isConnected && !n.closest('[hidden],[inert],[aria-hidden="true"]') &&
+          n.getClientRects().length > 0 && !['hidden','collapse'].includes(getComputedStyle(n).visibility) &&
+          (!n.checkVisibility || n.checkVisibility({checkOpacity:true,checkVisibilityCSS:true}));
+        const active = () => mounts.get(host) === generation && host.contains(row) && visible(host) && visible(row);
         let armed = false;
-        act.onclick = () => { if(!active()) return; armed = true; act.hidden = true; confirmRow.hidden = false; yes.focus(); };
+        act.onclick = () => { if(!active() || !visible(act)) return; armed = true; act.hidden = true; confirmRow.hidden = false; yes.focus(); };
         no.onclick = () => { armed = false; if(!active()) return; confirmRow.hidden = true; act.hidden = false; act.focus(); };
         yes.onclick = () => {
-          if(!armed || !active()) return;
+          if(!armed) return;
+          const allowed = active() && visible(confirmRow) && visible(yes);
           armed = false; confirmRow.hidden = true; act.hidden = false;
+          if(!allowed) return;
           const shown = books.find(b=>b.id===item.id);
           if(!shown || !deps.open?.(shown.token)) return;
           act.disabled = true;
