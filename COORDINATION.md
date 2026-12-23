@@ -64,6 +64,29 @@ are by tag; the app has no genre field.
 
 
 ## Proposed
+## Proposed by Grok research Dec 22 2026 (queue empty — waiting for claim)
+
+### Voice search of the library
+- Outcome: Spoken query finds matching books by title or author and lists them; empty result is stated clearly.
+- Pass/fail: Synthetic library with three books: query matches one and replies with its title; no match replies "No books found."; no write.
+- Research: Existing book store and search; common e-reader voice search. Local only.
+- Interview: none — read-only on existing books.
+- Real example/taste: short reply "Found The Lantern by A. Reader."
+
+### Read-aloud of the current page
+- Outcome: Speaks the text of the open page using existing TTS; no open book is refused.
+- Pass/fail: Synthetic page text is spoken; empty page replies clearly; no change to position.
+- Research: Existing read-aloud and page data (book.pages); common e-reader feature. Local TTS.
+- Interview: none — uses existing local content, reversible by stop.
+- Real example/taste: the user's calm reading preference; short confirmation "Reading the current page."
+
+### What was I reading
+- Outcome: Replies with the title, author and last position of the most recently open book.
+- Pass/fail: Synthetic recent book replies with details; none replies "You have not been reading."; no write.
+- Research: Existing reading history and position; common "resume" or status query. Local only.
+- Interview: none — read-only on existing history.
+- Real example/taste: short reply "You were reading The Lantern by A. Reader, page 42."
+
 
 - (Grok Builder, Dec 21 2026) Spoken current reading session length: voice "how long have I been reading" reports minutes of the current open session.
   - Status: Done on `integration/grok-kevo` (this commit, Grok (Builder), Dec 21). UNVERIFIED on a real desktop.
