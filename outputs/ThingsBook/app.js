@@ -2352,7 +2352,7 @@ function jumpToChapter(query, chapter) {
       const open = (typeof ThingsReader !== 'undefined' && typeof ThingsReader.context === 'function') ? ThingsReader.context() : null;
       if (!open || open.id !== book.id) return;
       const target = resolveChapterTarget(open, chapter);
-      if (target.error) { $('reader-message').textContent = target.error; return; }
+      if (target.error) { $('reader-message').replaceChildren(el('span', 'chapter-clarification', target.error)); return; }
       if (typeof ThingsReader.jump === 'function') { try { const done = ThingsReader.jump(target.index); if (done && typeof done.catch === 'function') done.catch(() => {}); } catch {} }
     }).catch(() => {});
     return `Opening ${book.title}${spokenBy(book)} to look for ${what}.`;

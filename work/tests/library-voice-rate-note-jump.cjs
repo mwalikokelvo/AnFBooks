@@ -38,7 +38,9 @@ const pdfSession = (id = 'b3', location = 0) => ({id, location, count: 40, pdf: 
 
 function run(books, session = null, openedSessions = {}) {
   const patches = [], jumps = [], opens = [];
-  const readerMessage = {textContent: ''};
+  const readerMessage = {textContent: '', replaceChildren(child) {
+    this.child = child; this.textContent = child.textContent;
+  }};
   let current = session;
   const sessionsById = {'b1': epubSession('b1'), 'b2': epubSession('b2'), 'b3': pdfSession('b3')};
   const context = {
@@ -50,6 +52,7 @@ function run(books, session = null, openedSessions = {}) {
       jump: async index => { jumps.push(index); },
     },
     $: id => { assert.equal(id, 'reader-message'); return readerMessage; },
+    el: (tag, className, textContent) => ({tag, className, textContent}),
     readBook: id => { opens.push(id); current = openedSessions[id] || sessionsById[id] || null; return Promise.resolve(); },
   };
   vm.createContext(context);
@@ -216,6 +219,7 @@ const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
   assert.deepEqual(t.opens, ['b1']);
   assert.deepEqual(t.jumps, []);
   assert.equal(t.readerMessage.textContent, 'Several chapters match "prophet". Say the chapter number or a more specific title.');
+  assert.equal(t.readerMessage.child.className, 'chapter-clarification');
 
   const other = {...openDune, id: 'b2'};
   t = run(library(), epubSession('b1'), {b2: other});
@@ -224,6 +228,7 @@ const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
   assert.deepEqual(t.opens, ['b2']);
   assert.deepEqual(t.jumps, []);
   assert.equal(t.readerMessage.textContent, 'No chapter matching "missing" in this book.');
+  assert.equal(t.readerMessage.child.className, 'chapter-clarification');
 
   t = run(library(), epubSession('b1'), {b2: other});
   assert.equal(t.call('window.jumpToChapter("Neuromancer", "The Prophet")'), 'Opening Neuromancer by William Gibson to look for the chapter called "The Prophet".');

@@ -115,6 +115,7 @@ body.reader-active{overflow:hidden}
 #reader-dialog.has-reader-dock>.reader-footer{margin-bottom:var(--dock-clearance,92px)!important;padding:0 6px!important;gap:12px;justify-content:space-between;opacity:.9!important}
 .reader-message .reader-message-action{display:inline;padding:0 0 0 6px;font-size:inherit;font-weight:700;text-decoration:underline;color:var(--green,#315d4f);min-height:0}
 #reader-dialog.has-reader-dock>.reader-message:has(.reader-message-action){overflow:visible!important}
+#reader-dialog.has-reader-dock>.reader-message:has(.chapter-clarification){flex:0 0 auto;white-space:normal;overflow-wrap:anywhere;max-height:9em;overflow:auto!important}
 .reader-dock-categories button[aria-pressed=false]{background:transparent;border-color:var(--dock-border);color:inherit;box-shadow:none}
 .reader-dock-categories button[aria-pressed=true]{background:#315d4f;color:#fff;border-color:#315d4f}
 .reader-dock .tool-label{display:block}

@@ -13,6 +13,10 @@ a brand or owner label is needed. Exceptions: dictionary and
 temperature-unit entries, and the unavoidable owner username inside repo
 URLs and API paths. The name Kevo stays.
 
+## Claim = proof
+
+CLAIM = PROOF (user, Dec 22, 2026): no 'built/queued/merged/released/done' claim without checking the canonical source (this repo / canonical spine / filesystem) in the same breath. Never declare work missing from one unchecked location. One canonical folder per system; diverged duplicates are detected and unified, never written to in parallel. The user never follows up agent claims; agents audit their own and report false ones plainly.
+
 ## Prompt Pyramid — forever gate (user, Dec 13, 2026)
 
 Every task, study, build, and PR passes through `PROMPTING.md` before work
