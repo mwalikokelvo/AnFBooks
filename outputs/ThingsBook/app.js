@@ -3879,6 +3879,16 @@ window.spokenChapterHighlightCount = spokenChapterHighlightCount;
 // "Is this book finished?" in one sentence. From Grok.
 
 // "What chapter am I on?" in one sentence. From Grok.
+
+// "What series is this book?" in one sentence. From Grok.
+function spokenCurrentSeries() {
+  const book = books.find(b => b.id === (recentBooks[0] || null)) || books.find(b => b.status === 'reading');
+  if (!book) return 'No book is open right now.';
+  if (!book.series) return `${book.title} is not part of a series.`;
+  return `This book is part of the ${book.series} series.`;
+}
+window.spokenCurrentSeries = spokenCurrentSeries;
+
 function spokenChapterNumber() {
   const book = books.find(b => b.id === (recentBooks[0] || null)) || books.find(b => b.status === 'reading');
   if (!book) return 'No book is open right now.';
