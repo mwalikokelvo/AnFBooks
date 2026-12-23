@@ -83,6 +83,9 @@ async function test(mode, size, color) {
       await answer(value);
       await page.waitForFunction(text=>document.querySelector('.release-check [role=status]').textContent.includes(text),expected);
     }
+    // The shipped shelf brand link adds a same-document fragment; test the real click.
+    await page.locator('a.brand').click();
+    await page.waitForURL(origin + '/#');
     await action.scrollIntoViewIfNeeded();
     await action.evaluate(n=>n.click());
     assert.equal(await count(),0,'do not check before a real tap or key');
@@ -104,7 +107,7 @@ async function test(mode, size, color) {
     }
     await attempt('1.19.0','does not list a newer');
     await attempt(null,'Could not check GitHub');
-    assert.ok(page.url()===origin+'/','no reload, external navigation or handoff');
+    assert.ok(page.url()===origin+'/#','no reload, external navigation or handoff');
     assert.ok(!paths.includes('/update-metadata'),'local action was consumed rather than fetched');
     assert.deepEqual([remote,errors,popup,downloads],[[],[],[],[]]);
   } finally { await context.close(); cleanup(profile); }

@@ -60,13 +60,14 @@ async function main() {
   assert.equal(await handle({ ...event, trusted: false }), null);
   assert.equal(await handle({ ...event, senderFrame: { url: 'thingsbook://library/vendor/readme.html' } }), null);
   assert.equal(await handle(event, 'https://example.invalid'), null);
+  assert.equal(await handle({ ...event, senderFrame: { url: 'thingsbook://library/?page=other#shelf' } }), null);
   assert.equal(calls, 0);
   const first = handle(event);
   assert.equal(await handle(event), null);
   assert.equal(calls, 1);
   settle('1.20.0');
   assert.equal(await first, '1.20.0');
-  const next = handle(event); settle(null);
+  const next = handle({ ...event, senderFrame: { url: 'thingsbook://library/index.html#shelf' } }); settle(null);
   assert.equal(await next, null);
   assert.equal(calls, 2);
   assert.match(message('1.19.0', '1.20.0'), /1\.20\.0.*No installer was downloaded or run/);

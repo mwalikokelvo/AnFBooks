@@ -32,7 +32,11 @@ final class ReleaseMetadata {
 
   private ReleaseMetadata() {}
 
-  static boolean isLibrary(String url) { return PAGE.equals(url) || (PAGE + "index.html").equals(url); }
+  static boolean isLibrary(String url) {
+    if (url == null) return false;
+    String document = url.split("#", 2)[0]; // Shelf anchor links do not change the caller document.
+    return PAGE.equals(document) || (PAGE + "index.html").equals(document);
+  }
 
   static boolean allows(String page, String dest, String method, boolean mainFrame, boolean gesture) {
     return isLibrary(page) && ACTION.equals(dest) && "GET".equals(method) && mainFrame && gesture;

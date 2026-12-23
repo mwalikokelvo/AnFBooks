@@ -83,7 +83,9 @@ public final class ReleaseMetadataTest {
 
     final String page=ReleaseMetadata.PAGE, action=ReleaseMetadata.ACTION;
     equal(ReleaseMetadata.allows(page,action,"GET",true,true),true);
-    equal(ReleaseMetadata.allows(page+"index.html",action,"GET",true,true),true);
+    equal(ReleaseMetadata.allows(page+"index.html#shelf",action,"GET",true,true),true);
+    equal(ReleaseMetadata.allows(page+"?page=other#shelf",action,"GET",true,true),false);
+    equal(ReleaseMetadata.allows(page,action+"#shelf","GET",true,true),false);
     equal(ReleaseMetadata.allows(page,action,"GET",true,false),false);
     equal(ReleaseMetadata.allows(page,action,"GET",false,true),false);
     equal(ReleaseMetadata.allows(page,action,"POST",true,true),false);

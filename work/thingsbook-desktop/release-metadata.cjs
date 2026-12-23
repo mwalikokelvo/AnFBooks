@@ -52,7 +52,7 @@ function metadataHandler(isTrusted, check = readRelease) {
   let pending = false;
   return async (event, ...args) => {
     if (args.length || !isTrusted(event) ||
-        !['thingsbook://library/', 'thingsbook://library/index.html'].includes(event.senderFrame.url) ||
+        !['thingsbook://library/', 'thingsbook://library/index.html'].includes(event.senderFrame.url.split('#', 1)[0]) ||
         pending) return null;
     pending = true;
     try { return await check(); } finally { pending = false; }
