@@ -145,3 +145,14 @@ body.reader-active{overflow:hidden}
 #reader-recall-source{white-space:pre-wrap;overflow-wrap:anywhere;margin-top:8px}
 
 .passage-timeline{border-top:1px solid var(--border,#ddd);margin-top:12px;padding-top:10px}.passage-timeline h3{margin:0 0 4px;font-size:14px}.timeline-row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:8px 0}.timeline-row button,.passage-timeline>button{min-height:44px}#timeline-scrub{width:100%;min-height:44px}.timeline-track{display:flex;gap:10px;padding:6px 0;border-top:1px dashed var(--border,#ddd);font-size:13px}.timeline-track strong{min-width:76px}.timeline-track span{overflow-wrap:anywhere}
+
+#reader-reentry{width:min(440px,calc(100vw - 24px));max-height:calc(100dvh - 24px);padding:20px;overflow-wrap:anywhere}
+#reader-reentry::backdrop{background:#182b23}
+#reader-reentry h2{margin:0 0 8px}
+#reader-reentry p{margin:0 0 12px}
+#reader-reentry blockquote{margin:0 0 14px;padding:8px 12px;border-inline-start:3px solid #b69b5e;white-space:pre-wrap}
+#reader-reentry textarea{width:100%;min-height:68px;margin:4px 0 12px;resize:vertical}
+#reader-reentry button{min-height:44px}
+#reader-reentry[data-theme=dark],#reader-reentry[data-theme=oled]{background:#202923;color:#f3f3e8;border-color:#59664f}
+#reader-reentry[data-theme=dark] :is(label,textarea),#reader-reentry[data-theme=oled] :is(label,textarea){color:#f3f3e8}
+#reader-reentry[data-theme=dark] textarea,#reader-reentry[data-theme=oled] textarea{background:#29382f;border-color:#88967e}
