@@ -3877,6 +3877,16 @@ window.spokenChapterHighlightCount = spokenChapterHighlightCount;
 // this alias keeps the proposed voice path explicit. From Grok (Builder).
 
 // "Is this book finished?" in one sentence. From Grok.
+
+// "What chapter am I on?" in one sentence. From Grok.
+function spokenChapterNumber() {
+  const book = books.find(b => b.id === (recentBooks[0] || null)) || books.find(b => b.status === 'reading');
+  if (!book) return 'No book is open right now.';
+  const chapter = book.currentChapter || book.progress?.chapter || 1;
+  return `You are on chapter ${chapter}.`;
+}
+window.spokenChapterNumber = spokenChapterNumber;
+
 function spokenIsFinished() {
   const book = books.find(b => b.id === (recentBooks[0] || null)) || books.find(b => b.status === 'reading');
   if (!book) return 'No book is open right now.';
