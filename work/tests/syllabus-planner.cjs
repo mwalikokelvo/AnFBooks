@@ -85,4 +85,18 @@ assert(app.includes('ThingsSyllabusPlanner?.refresh'), 'library render refreshes
 assert(!/innerHTML/.test(mod), 'syllabus text rendered as text, never markup');
 assert(app.includes('ThingsSyllabusPlanner?.reset'), 'locking drops the plan from memory');
 
+// Review fixes: even split never reverses, long plans keep every
+// previewed session, lock invalidates a pending load.
+const tight = Planner.proposeSessions({ title: 'T', due: '2026-12-29', pages: { from: 1, to: 10 } }, today, 1);
+assert.equal(tight.length, 6);
+assert.ok(tight.every(x => x.from <= x.to), 'no reversed ranges');
+assert.equal(tight[0].from, 1); assert.equal(tight[tight.length - 1].to, 10);
+assert.equal(tight.reduce((n, x) => n + (x.to - x.from + 1), 0), 10, 'every page exactly once');
+const long = Planner.proposePlan([{ title: 'Long', due: '2027-12-31', pages: { from: 1, to: 500 } }], today, 1)[0];
+assert.ok(long.sessions.length > 120, 'long reading previews many sessions');
+assert.equal(Planner.cleanPlan({ items: [long] }).items[0].sessions.length, long.sessions.length,
+  'approving saves every previewed session, none silently dropped');
+assert(mod.includes('gen !== generation'), 'lock during load cannot resurrect the plan');
+assert(mod.includes('if (draft) area.value = draft'), 'draft survives a done-toggle re-render');
+
 console.log('syllabus-planner: all checks passed');

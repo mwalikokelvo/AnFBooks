@@ -12,7 +12,7 @@
 (function (root) {
   const MONTHS = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, sept: 9, oct: 10, nov: 11, dec: 12,
     january: 1, february: 2, march: 3, april: 4, june: 6, july: 7, august: 8, september: 9, october: 10, november: 11, december: 12 };
-  const MAX_TEXT = 20000, MAX_ITEMS = 60;
+  const MAX_TEXT = 20000, MAX_ITEMS = 60, MAX_SESSIONS = 1000;
 
   const pad = n => String(n).padStart(2, '0');
   const dayKey = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -119,13 +119,17 @@
     const pages = item.pages && item.pages.to >= item.pages.from ? item.pages : null;
     if (!pages) return [{ date: dayKey(last), label: overdue ? 'Overdue — read today' : 'Reading (length unknown)' }];
     const total = pages.to - pages.from + 1;
-    const count = Math.min(available, Math.ceil(total / ppd));
-    const per = Math.ceil(total / count);
+    const count = Math.min(available, Math.ceil(total / ppd), MAX_SESSIONS);
+    // Even split: sizes differ by at most one page, never empty or
+    // reversed when the available days constrain the count.
+    const base = Math.floor(total / count), extra = total % count;
     const sessions = [];
+    let from = pages.from;
     for (let i = 0; i < count; i++) {
-      const from = pages.from + i * per;
-      const to = Math.min(pages.to, from + per - 1);
+      const size = base + (i < extra ? 1 : 0);
+      const to = from + size - 1;
       sessions.push({ date: dayKey(addDays(last, i - (count - 1))), label: `pp. ${from}–${to}`, from, to });
+      from = to + 1;
     }
     return sessions;
   }
@@ -150,7 +154,7 @@
       const pages = item.pages && Number.isInteger(item.pages.from) && Number.isInteger(item.pages.to) &&
         item.pages.from >= 1 && item.pages.to >= item.pages.from
         ? { from: item.pages.from, to: item.pages.to } : null;
-      const sessions = (Array.isArray(item.sessions) ? item.sessions : []).slice(0, 120)
+      const sessions = (Array.isArray(item.sessions) ? item.sessions : []).slice(0, MAX_SESSIONS)
         .filter(s => s && parseDayKey(s.date) && typeof s.label === 'string')
         .map(s => ({ date: s.date, label: s.label.slice(0, 80) }));
       items.push({ title: item.title.trim().slice(0, 160), due: item.due, pages, sessions, done: item.done === true });
@@ -182,6 +186,7 @@
   let savedPlan = null;     // approved plan from the sealed store
   let loadedOnce = false;
   let dirty = false;        // user is mid-paste / mid-preview: never re-render under them
+  let generation = 0;       // bumped on lock: a pending load must not resurrect the plan
 
   const el = (tag, cls, text) => {
     const node = document.createElement(tag);
@@ -197,6 +202,7 @@
   function render() {
     const host = document.getElementById('syllabus-planner');
     if (!host) return;
+    const draft = dirty ? (document.getElementById('syllabus-text')?.value || '') : '';
     host.replaceChildren();
     host.append(el('p', 'eyebrow', 'SYLLABUS READING PLANNER'));
     host.append(el('h2', '', 'Turn a syllabus into reading days'));
@@ -242,6 +248,7 @@
     area.id = 'syllabus-text'; area.rows = 6; area.maxLength = MAX_TEXT;
     area.placeholder = 'Jan 12 — Church Fathers, pp. 7-31\nJan 18 — Essay due\n2027-01-20 Read chapter 4, pages 40 to 58';
     area.setAttribute('aria-label', 'Paste syllabus lines');
+    if (draft) area.value = draft;
     area.oninput = () => { dirty = true; };
     const ppdLabel = el('label', 'fine', 'Pages a day ');
     const ppd = el('input'); ppd.type = 'number'; ppd.min = '1'; ppd.max = '200'; ppd.value = '15';
@@ -318,8 +325,12 @@
     if (!document.getElementById('syllabus-planner')) return;
     if (!loadedOnce) {
       loadedOnce = true;
-      try { savedPlan = root.ThingsSyllabusStore ? cleanPlan(await root.ThingsSyllabusStore.load()) : null; }
-      catch { savedPlan = null; }
+      const gen = generation;
+      try {
+        const loaded = root.ThingsSyllabusStore ? cleanPlan(await root.ThingsSyllabusStore.load()) : null;
+        if (gen !== generation) return; // locked while loading: stay cleared
+        savedPlan = loaded;
+      } catch { if (gen !== generation) return; savedPlan = null; }
       if (!dirty && !proposal) render();
       return;
     }
@@ -327,7 +338,7 @@
   };
   /* Locking the library drops the plan from memory too: a restored or
      different library must never see, or save over, the previous plan. */
-  api.reset = () => { proposal = null; savedPlan = null; loadedOnce = false; dirty = false; const host = document.getElementById('syllabus-planner'); if (host) host.replaceChildren(); };
+  api.reset = () => { generation++; proposal = null; savedPlan = null; loadedOnce = false; dirty = false; const host = document.getElementById('syllabus-planner'); if (host) host.replaceChildren(); };
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', render);
   else render();
