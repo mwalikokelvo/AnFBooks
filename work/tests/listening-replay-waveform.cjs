@@ -19,7 +19,7 @@ const source=reader.slice(reader.indexOf('  async function nextPassage('),reader
   const make=()=>({append(){},setAttribute(k,v){this[k]=v;},style:{},getBoundingClientRect(){return {left:0,width:480};},getContext(){return {clearRect(){bars.length=0;},fillRect(x,y,w,h){bars.push(h);}}}});
   let state={src:'blob:fixture',duration:10,currentTime:0,blob:{arrayBuffer:async()=>new ArrayBuffer(4)}};
   const ThingsReader={audioState:()=>state,seekFraction:f=>{seeks.push(f);return true;},canSeek:()=>true,chapterQueue:()=>[]};
-  const uiBox={window:{AudioContext:class{async decodeAudioData(){decodes++;return {getChannelData:()=>[0.1,0.9]};}close(){}},ListeningCore:{peaks:()=>[.1,.9]}},ThingsReader,document:{querySelector:make},navigator:{},el:()=>{const e=make();Object.defineProperty(e,'id',{set(id){elements[id]=e;}});return e;},fetch:()=>{fetches++;throw Error('CSP');}};
+  const uiBox={window:{AudioContext:class{async decodeAudioData(){decodes++;return {getChannelData:()=>[0.1,0.9]};}close(){}},ListeningCore:{peaks:()=>[.1,.9]}},ThingsReader,document:{querySelector:make,getElementById:()=>null},navigator:{},el:()=>{const e=make();Object.defineProperty(e,'id',{set(id){elements[id]=e;}});return e;},fetch:()=>{fetches++;throw Error('CSP');}};
   vm.runInNewContext(ui,uiBox);await new Promise(r=>setImmediate(r));assert.equal(decodes,1);assert.equal(fetches,0);assert.ok(bars[1]>bars[0]);
   elements['narrator-waveform'].onclick({clientX:240});assert.deepEqual(seeks,[.5]);
   state=null;uiBox.window.ThingsListening.stateChanged();assert.ok(bars.every(h=>h===14));
