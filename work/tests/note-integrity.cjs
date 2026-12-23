@@ -37,6 +37,28 @@ r = N.checkNote('“A long synthetic quotation has two separate sentences. The f
 assert.ok(r.flags.some(f => f.kind === 'uncited-quote' && f.evidence.includes('closing quote')), 'multi-sentence quotation retained');
 assert.doesNotMatch(N.checkReference('doi:10.12/synthetic').reason, /invented|fabricated/i);
 assert.equal(N.checkReference('doi:10.1234/abcd.2021').ok, true);
+for (const ref of [
+  'DOI: missing-id 2024', 'https://doi.org/not-an-id 2024', 'DOI:',
+  'doi:10.1234/valid doi:bad', '10.1234/valid 10.12/bad',
+  'arXiv: https://arxiv.org/abs/2413.01234',
+  'doi:10.1234/valid; arXiv:2413.01234', 'arXiv:2401.01234 arXiv:2400.01234',
+  'arXiv: bad 2024', 'arXiv:'
+]) assert.equal(N.checkReference(ref).ok, false, ref);
+for (const ref of [
+  'doi: https://doi.org/10.1234/valid', 'doi:10.1234/one doi:10.9999/two',
+  'arXiv:2401.01234v2', 'https://arxiv.org/pdf/2401.01234.pdf',
+  'doi:10.1234/valid; arXiv:2412.01234'
+]) assert.equal(N.checkReference(ref).ok, true, ref);
+const legacy = N.checkReference('arXiv:hep-th/9901001');
+assert.equal(legacy.ok, false);
+assert.equal(legacy.unsupported, true);
+assert.match(legacy.reason, /not an invalid-ID finding/);
+const report = N.checkNote('Synthetic note.', {title:'Synthetic source'},
+  'doi:10.1234/valid doi:bad\narXiv:hep-th/9901001\narXiv:2401.01234');
+assert.equal(report.referencesOk.length,1);
+assert.ok(report.flags.some(f=>f.kind==='reference-format'));
+assert.ok(report.flags.some(f=>f.kind==='reference-unsupported'&&f.confidence==='low'));
+
 assert.equal(N.checkReference('doi:10.12/invented').ok, false);
 assert.equal(N.checkReference('arXiv:2401.01234').ok, true);
 assert.equal(N.checkReference('arXiv:2413.01234').ok, false, 'month 13 does not exist');

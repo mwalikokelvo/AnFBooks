@@ -84,7 +84,14 @@ async function main() {
   assert.equal(await panel.locator('.integrity-output').innerText(),'');
   await copy.click();assert.equal(await page.evaluate(()=>copyCount),1,'Use Saved invalidates previous receipt');
   await note.fill('“The synthetic harbour lantern shone over the water every single night of winter” (Keeper, 2024).');
-  await check.click();assert.match(await panel.locator('.integrity-output').innerText(),/missing-page/);
+  await panel.getByRole('textbox',{name:'References, one per line'}).fill('doi:10.1234/valid doi:bad\narXiv:hep-th/9901001\narXiv:2401.01234');
+  await check.click();
+  const receipt=await panel.locator('.integrity-output').innerText();
+  assert.match(receipt,/missing-page/);
+  assert.match(receipt,/reference-format/);
+  assert.match(receipt,/reference-unsupported/);
+  assert.match(receipt,/not an invalid-ID finding/);
+  assert.match(receipt,/1 reference\(s\) parse by shape/);
   const shots = process.env.NOTE_INTEGRITY_SHOTS;
   if (shots) {
     fs.mkdirSync(shots, { recursive: true });
