@@ -49,13 +49,14 @@ const ThingsBackup = (() => {
   const b64Length = n => 4 * Math.ceil(n / 3);
 
   function packConfig(config) {
-    return {version:1, salt:b64(config.salt), check:pack(config.check), library:pack(config.library), ...(config.recovery ? {recovery:pack(config.recovery)} : {})};
+    return {version:1, salt:b64(config.salt), check:pack(config.check), library:pack(config.library), ...(config.recovery ? {recovery:pack(config.recovery)} : {}), ...(config.syllabusPlanSealed ? {syllabusPlanSealed:pack(config.syllabusPlanSealed)} : {})};
   }
   function unpackConfig(value) {
     if (value?.version !== 1) throw invalid();
     const config = {version:1, salt:unb64(value.salt), check:unpack(value.check), library:unpack(value.library)};
     if (config.salt.length !== 16) throw invalid();
     if (value.recovery) config.recovery = unpack(value.recovery);
+    if (value.syllabusPlanSealed) config.syllabusPlanSealed = unpack(value.syllabusPlanSealed);
     return config;
   }
   function validId(id) { if (typeof id !== 'string' || !id.length || id.length > 100) throw invalid(); return id; }
@@ -67,7 +68,7 @@ const ThingsBackup = (() => {
   // sizes: [{id, meta, file}] ciphertext byte lengths. True when version 1 fits comfortably.
   function fitsLegacy(sizes, config, limit = LEGACY_LIMIT) {
     let chars = 400 + b64Length(config.salt.byteLength ?? config.salt.length);
-    for (const record of [config.check, config.library, config.recovery]) if (record) chars += 40 + b64Length(12) + b64Length(record.data.byteLength);
+    for (const record of [config.check, config.library, config.recovery, config.syllabusPlanSealed]) if (record) chars += 40 + b64Length(12) + b64Length(record.data.byteLength);
     for (const size of sizes) {
       chars += 80 + String(size.id).length + 2 * b64Length(12) + b64Length(size.meta) + b64Length(size.file);
       if (chars > limit) return false;
