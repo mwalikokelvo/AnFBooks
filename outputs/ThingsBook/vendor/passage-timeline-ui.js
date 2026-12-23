@@ -68,7 +68,7 @@
     const saved = session.progress?.listening;
     const savedHere = saved && saved.location === session.location && saved.paragraph === session.paragraph ? saved : null;
     const savedPosition = savedHere ? { offset: narrationOffset(node.textContent || '', savedHere) } : null;
-    // No durationSeconds: audioState().duration is only the current
+    // No durationSeconds: the current audio duration is only the current
     // narration chunk, not the whole passage, so passage timings stay
     // honestly labelled estimated.
     return window.PassageTimeline.build({
