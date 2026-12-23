@@ -2,7 +2,7 @@
 // user-supplied recordings pinned by manifest.json (SHA-256, seconds, language,
 // reference quality), Aust is the lossless WAV original every loader can open,
 // Kevo is "Young & Deep" again, and an Español voice never falls back to an
-// English device voice or a substitute labelled as the pack. Ears UNVERIFIED.
+// live narration under a pack name at all. Ears UNVERIFIED.
 'use strict';
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
@@ -87,27 +87,17 @@ for (const [where, text] of [['voice-pack.js', read(app, 'vendor/voice-pack.js')
     ['worker', read(root, 'work/thingsbook-desktop/narration_text.py')]])
   assert(!/gentle bass/i.test(text), where + ' has no "gentle bass" left');
 
-// Fallback honesty: same language only, warned label, no engine = no real-voice claim.
-const voices = [
-  {id: 'android:en', label: 'English (United States)', language: 'en-US'},
-  {id: 'android:es', label: 'Español (España)', language: 'es-ES'},
-  {id: 'android:es-us', label: 'Español (Estados Unidos)', language: 'es-US'},
-];
-for (const v of es) assert.match(pack.resolve('pack:' + v.id, voices), /^android:es/,
-  v.id + ' falls back to a Spanish device voice');
-assert.equal(pack.resolve('pack:thili-espanol', [voices[0]]), 'unavailable',
-  'no Spanish device voice: unavailable, never an English substitute');
-assert.equal(pack.resolve('pack:cart-rugged', [voices[1]]), 'unavailable',
-  'and the reverse for English pack voices');
-const neither = {pocket: {installed: false}};
-const labels = pack.options(voices, 'auto', neither);
+// Truth gate: Español pack voices are previews too — no same-language device
+// substitute under the pack name, whatever voices are installed.
+const labels = pack.options();
 assert.equal(labels.length, 18);
-assert(labels.every(v => v.label.endsWith(' · device fallback')),
-  'with no engine every pack label says device fallback');
-assert.match(labels.find(v => v.id === 'pack:flo-espanol').label, /Español.*short sample\) · device fallback$/);
-assert(!pack.neuralAvailable('pack:thili-espanol', voices), 'device voices never claim the clone');
-assert.equal(pack.neuralId('pack:thili-espanol'), 'custom:pack-thili-espanol',
-  'the clone route is the Pocket engine, per voice');
+assert(labels.every(v => v.label.endsWith(' · preview only — pre-render to narrate')),
+  'every pack label says preview only');
+assert.match(labels.find(v => v.id === 'pack:flo-espanol').label, /Español.*short sample\) · preview only/);
+for (const v of es) assert.match(pack.narrationRefusal('pack:' + v.id), /cannot read live/,
+  v.id + ' refuses live narration');
+assert.equal(pack.resolve, undefined, 'no device fallback resolution');
+assert.equal(pack.neuralId, undefined, 'no live clone route');
 
 console.log('PASS Español pack: 18 hash-pinned voices, Aust lossless WAV loadable end to end, ' +
-  'Kevo Young & Deep, same-language warned fallback only, Flo short sample labelled');
+  'Kevo Young & Deep, preview-only truth gate, Flo short sample labelled');
