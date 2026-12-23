@@ -56,7 +56,9 @@
   function withYear(month, day, year, today, raw) {
     if (year) return valid(Number(year), month, day, raw);
     const first = valid(today.getFullYear(), month, day, raw);
-    if (!first) return null;
+    // Feb 29 pasted in a non-leap year for an upcoming leap term:
+    // the preview shows the rolled year for approval.
+    if (!first) return valid(today.getFullYear() + 1, month, day, raw);
     if (daysBetween(today, parseDayKey(first.due)) < -30) return valid(today.getFullYear() + 1, month, day, raw);
     return first;
   }
@@ -226,8 +228,13 @@
         box.setAttribute('aria-label', `Mark done: ${item.title}`);
         box.onchange = () => {
           const wanted = box.checked;
+          const boundTitle = item.title, boundDue = item.due;
           enqueueSave(async () => {
-            if (!savedPlan) return;
+            // A replacement plan approved meanwhile must not inherit
+            // a tick meant for the old plan's reading at this index.
+            if (!savedPlan || !savedPlan.items[index] ||
+                savedPlan.items[index].title !== boundTitle ||
+                savedPlan.items[index].due !== boundDue) return;
             const nextPlan = { ...savedPlan, items: savedPlan.items.map((it, i) => i === index ? { ...it, done: wanted } : it) };
             try { await root.ThingsSyllabusStore.save(nextPlan); savedPlan = cleanPlan(nextPlan); }
             catch { status(document.getElementById('syllabus-planner'), 'Could not save that change — your approved plan is unchanged.'); return; }

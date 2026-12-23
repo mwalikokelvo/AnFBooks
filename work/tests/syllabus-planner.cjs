@@ -104,4 +104,8 @@ assert.equal(Planner.parseSyllabus('Augustine, pp. 7-31', today).undated.length,
   'undated reading with abbreviated page range is shown, not skipped');
 assert((mod.match(/enqueueSave/g) || []).length >= 4, 'toggle, removal and approve all serialize');
 
+assert.equal(Planner.parseSyllabus('Feb 29 — Read Augustine, pp. 7-31', new Date(2027, 11, 23)).items[0].due,
+  '2028-02-29', 'leap-day syllabus rolls to the leap year, shown in preview');
+assert(mod.includes('boundTitle'), 'queued tick is bound to the reading it was clicked on');
+
 console.log('syllabus-planner: all checks passed');
