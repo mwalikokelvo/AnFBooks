@@ -25,7 +25,7 @@
       const title = b.title || 'Untitled';
       const pct = Math.max(0, Math.min(100, Number(b.progress?.percent) || 0));
       const finished = b.status === 'finished' || pct >= 100;
-      const highlights = (b.highlights || []).filter(h => h && (String(h.text || '').trim() || String(h.note || '').trim()));
+      const highlights = (b.highlights || []).filter(h => h && (h.has || String(h.text || '').trim() || String(h.note || '').trim()));
       const dueNotes = highlights.filter(h => /^\d{4}-\d{2}-\d{2}$/.test(h.recallDue || '') && h.recallDue <= today);
       const staleDays = b.lastRead ? Math.floor((now - b.lastRead) / DAY) : null;
       if (dueNotes.length) {
