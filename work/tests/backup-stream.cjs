@@ -78,6 +78,17 @@ async function main() {
   }
   assert.equal((await ThingsBackup.read(await ThingsBackup.stream(lib.config, [], async () => null, created))).books.length, 0, 'empty library');
 
+  // An approved syllabus plan (sealed) travels in both backup formats;
+  // backups without one restore exactly as before.
+  const withPlan = await library(key, [17]);
+  withPlan.config.syllabusPlanSealed = await ThingsVault.sealJSON({items:[{title:'Church Fathers', due:'2027-01-12', done:true}]}, key);
+  for (const restored of [await ThingsBackup.read(ThingsBackup.legacy(withPlan.records, withPlan.config, created)),
+                          await ThingsBackup.read(await streamOf(withPlan, created))]) {
+    assert(same(restored.config.syllabusPlanSealed.data, withPlan.config.syllabusPlanSealed.data), 'sealed plan preserved');
+    assert.equal((await ThingsVault.readJSON(restored.config.syllabusPlanSealed, key)).items[0].done, true);
+  }
+  assert.equal(fromV1.config.syllabusPlanSealed, undefined, 'old backups have no plan field');
+
   // Reads go one book at a time: no single read is larger than the largest book.
   const watch = tracked(v2); await ThingsBackup.read(watch);
   assert(Math.max(...watch.reads) <= 2 * 1024 * 1024 + 5 + 16, `largest read ${Math.max(...watch.reads)}`);
