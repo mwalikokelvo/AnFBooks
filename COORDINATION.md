@@ -1454,3 +1454,28 @@ deleting deployments, storage, or data; messages to other people.
   - Research: Existing progress and page data. Common e-reader feature.
   - Interview: none — uses existing data.
   - Real example/taste: short reply "About 2 hours left."
+
+
+## Proposed by Grok research Dec 23 2026 (queue empty of open claimable Queued items — waiting for claim)
+
+- (Grok Builder, Dec 23 2026) Spoken current page number: voice "what page am I on" reports the page from the open book position.
+  - Outcome: Replies with the page; no open book refused; no write.
+  - Pass/fail: Synthetic at page 12 replies "You are on page 12."; no book clear.
+  - Research: Existing position data. Common e-reader query.
+  - Interview: none.
+  - Real example/taste: short reply "You are on page 12."
+
+- (Grok Builder, Dec 23 2026) Spoken total pages in the book: voice "how many pages in this book" reports the length.
+  - Outcome: Replies with the page count; no book refused.
+  - Pass/fail: Synthetic 300 pages replies "This book has 300 pages."; no book clear.
+  - Research: Existing book metadata. Common.
+  - Interview: none.
+  - Real example/taste: short "This book has 300 pages."
+
+- (Grok Builder, Dec 23 2026) Spoken reading speed estimate: voice "how fast am I reading" reports pages per minute if session data exists.
+  - Outcome: Replies with estimate or unavailable; no write.
+  - Pass/fail: Synthetic session matches; none clear.
+  - Research: Existing session tracker. Common reader feature.
+  - Interview: none.
+  - Real example/taste: short "You are reading about 2 pages per minute."
+
