@@ -1,98 +1,89 @@
 'use strict';
-// Auto-update popup: semver, skip/snooze, silent failures, checksum gate.
 const assert = require('node:assert/strict');
-const crypto = require('node:crypto');
-const U = require('../../outputs/ThingsBook/vendor/update-check.js');
+const { EventEmitter } = require('node:events');
+const fs = require('node:fs'), path = require('node:path');
+const { readRelease, metadataHandler } = require('../thingsbook-desktop/release-metadata.cjs');
+const { message } = require('../../outputs/ThingsBook/vendor/update-check.js');
 
-const asset = (name, size = 100) => ({ name, size,
-  browser_download_url: `https://github.com/mwalikokelvo/AnFBooks/releases/download/v1.20.0/${name}` });
-const release = (tag, extra = {}) => ({ tag_name: tag, published_at: '2026-12-29T00:00:00Z',
-  body: '## Notes\nFaster **shelves** and <b>safer</b> backups.', assets: [
-    asset('AnF-Books-1.20.0-SHA256SUMS.txt', 400), asset('AnF-Books-Android-1.20.0.apk', 41000000),
-    asset('AnF-Books-Independent-1.20.0.exe', 90000000), asset('AnF-Books-Linux-1.20.0.tar.gz', 80000000)],
-  ...extra });
-const now = Date.parse('2026-12-29T12:00:00Z');
+const stable = { tag_name: 'v1.20.0', draft: false, prerelease: false, body: 'ignored', assets: [{ name: 'ignored.exe' }] };
+function mocked({ status = 200, body = JSON.stringify(stable), headers, stall, fail } = {}) {
+  let requests = 0, destroyed = 0;
+  const request = (url, options, reply) => {
+    requests++;
+    assert.equal(url, 'https://api.github.com/repos/mwalikokelvo/AnFBooks/releases/latest');
+    assert.deepEqual(options, { method: 'GET', agent: false, headers: {
+      Accept: 'application/vnd.github+json', 'User-Agent': 'AnF-Books',
+      'Accept-Encoding': 'identity', 'Cache-Control': 'no-store'
+    } });
+    const req = new EventEmitter();
+    req.destroy = () => destroyed++;
+    req.end = () => queueMicrotask(() => {
+      if (stall) return;
+      if (fail) return req.emit('error', Error('offline'));
+      const res = new EventEmitter();
+      res.statusCode = status;
+      res.headers = { 'content-type': 'application/json; charset=utf-8', ...headers };
+      reply(res);
+      res.emit('data', Buffer.from(body));
+      res.emit('end');
+    });
+    return req;
+  };
+  return { request, calls: () => [requests, destroyed] };
+}
 
-// Semver incl. prerelease precedence.
-assert.equal(U.compareSemver('1.20.0', '1.19.0'), 1);
-assert.equal(U.compareSemver('1.19.0', '1.19.0'), 0);
-assert.equal(U.compareSemver('1.18.9', '1.19.0'), -1);
-assert.equal(U.compareSemver('v1.20.0-beta.1', '1.20.0-beta.2'), -1);
-assert.equal(U.compareSemver('1.20.0-beta.2', '1.20.0'), -1);
-assert.equal(U.compareSemver('1.20.0', '1.20.0-rc.1'), 1);
-assert.equal(U.compareSemver('banana', '1.19.0'), null);
+async function main() {
+  for (const [fixture, expected] of [
+    [{}, '1.20.0'],
+    [{ status: 302, headers: { location: 'https://example.invalid' } }, null],
+    [{ status: 404 }, null], [{ status: 429 }, null], [{ fail: true }, null], [{ stall: true }, null],
+    [{ body: '{' }, null], [{ body: '[]' }, null],
+    [{ body: JSON.stringify({ ...stable, tag_name: 'v1.20.0\n' }) }, null],
+    [{ body: JSON.stringify({ ...stable, tag_name: 'v1.20.0-beta.1' }) }, null],
+    [{ body: JSON.stringify({ ...stable, draft: true }) }, null],
+    [{ body: JSON.stringify({ ...stable, prerelease: true }) }, null],
+    [{ body: JSON.stringify({ ...stable, prerelease: undefined }) }, null],
+    [{ body: JSON.stringify({ ...stable, tag_name: 1200 }) }, null],
+    [{ body: JSON.stringify({ ...stable, body: 'x'.repeat(128 * 1024) }) }, null],
+    [{ headers: { 'content-length': '131073' } }, null],
+    [{ headers: { 'content-encoding': 'gzip' } }, null],
+    [{ headers: { 'content-type': 'text/html' } }, null],
+  ]) {
+    const tx = mocked(fixture);
+    assert.equal(await readRelease(tx.request, fixture.stall ? 10 : 1000), expected, JSON.stringify(fixture).slice(0,120));
+    assert.deepEqual(tx.calls(), [1, 1], 'one request only, closed on every outcome');
+  }
 
-// Newer pops with the right asset per platform; equal/older/draft/prerelease don't.
-const newer = U.decide({ current: '1.19.0', release: release('v1.20.0'), now, platform: 'android' });
-assert.equal(newer.show, true); assert.equal(newer.version, '1.20.0');
-assert.equal(newer.asset.name, 'AnF-Books-Android-1.20.0.apk');
-assert.equal(newer.sums.name, 'AnF-Books-1.20.0-SHA256SUMS.txt');
-assert.ok(!newer.notes.includes('<') && !newer.notes.includes('#'));
-assert.equal(U.decide({ current: '1.19.0', release: release('v1.20.0'), now, platform: 'windows' }).asset.name,
-  'AnF-Books-Independent-1.20.0.exe');
-assert.equal(U.decide({ current: '1.19.0', release: release('v1.20.0'), now, platform: 'linux' }).asset.name,
-  'AnF-Books-Linux-1.20.0.tar.gz');
-assert.equal(U.decide({ current: '1.20.0', release: release('v1.20.0'), now }).show, false);
-assert.equal(U.decide({ current: '1.21.0', release: release('v1.20.0'), now }).show, false);
-assert.equal(U.decide({ current: '1.19.0', release: release('v1.20.0', { prerelease: true }), now }).show, false);
-assert.equal(U.decide({ current: '1.19.0', release: release('v1.20.0', { draft: true }), now }).show, false);
-// A current prerelease still sees the final release as newer.
-assert.equal(U.decide({ current: '1.20.0-beta.1', release: release('v1.20.0'), now }).show, true);
+  let calls = 0, settle;
+  const handle = metadataHandler(e => e.trusted, () => { calls++; return new Promise(resolve => { settle = resolve; }); });
+  const event = { trusted: true, senderFrame: { url: 'thingsbook://library/' } };
+  assert.equal(await handle({ ...event, trusted: false }), null);
+  assert.equal(await handle({ ...event, senderFrame: { url: 'thingsbook://library/vendor/readme.html' } }), null);
+  assert.equal(await handle(event, 'https://example.invalid'), null);
+  assert.equal(calls, 0);
+  const first = handle(event);
+  assert.equal(await handle(event), null);
+  assert.equal(calls, 1);
+  settle('1.20.0');
+  assert.equal(await first, '1.20.0');
+  const next = handle(event); settle(null);
+  assert.equal(await next, null);
+  assert.equal(calls, 2);
+  assert.match(message('1.19.0', '1.20.0'), /1\.20\.0.*No installer was downloaded or run/);
+  for (const latest of ['1.19.0','1.18.9']) assert.match(message('1.19.0', latest), /does not list/);
+  for (const latest of [null,'0.9.0-rc', '1.20.0\n', {}, '9999999.0.0']) assert.match(message('1.19.0',latest), /Could not check/);
 
-// Skip hides that version only; a still newer release pops again.
-assert.equal(U.decide({ current: '1.19.0', release: release('v1.20.0'), now,
-  prefs: { skipped: '1.20.0' } }).show, false);
-assert.equal(U.decide({ current: '1.19.0', release: release('v1.21.0'), now,
-  prefs: { skipped: '1.20.0' } }).show, true);
-// Snooze hides for 24h, then pops; snoozing one version never hides a newer one.
-assert.equal(U.decide({ current: '1.19.0', release: release('v1.20.0'), now,
-  prefs: { snoozeVersion: '1.20.0', snoozeUntil: now + U.SNOOZE_MS } }).show, false);
-assert.equal(U.decide({ current: '1.19.0', release: release('v1.20.0'), now: now + U.SNOOZE_MS + 1,
-  prefs: { snoozeVersion: '1.20.0', snoozeUntil: now + U.SNOOZE_MS } }).show, true);
-assert.equal(U.decide({ current: '1.19.0', release: release('v1.21.0'), now,
-  prefs: { snoozeVersion: '1.20.0', snoozeUntil: now + U.SNOOZE_MS } }).show, true);
-
-// Malformed releases and foreign download URLs never pop an installable asset.
-for (const bad of [null, {}, { tag_name: 'soon' }, { tag_name: 7 }, 'x'])
-  assert.equal(U.decide({ current: '1.19.0', release: bad, now }).show, false);
-const foreign = release('v1.20.0');
-foreign.assets = foreign.assets.map(a => ({ ...a, browser_download_url: 'https://evil.example/' + a.name }));
-const foreignDecision = U.decide({ current: '1.19.0', release: foreign, now, platform: 'android' });
-assert.equal(foreignDecision.asset, null); assert.equal(foreignDecision.sums, null);
-assert.ok(U.truncateNotes('x'.repeat(5000)).length <= 600);
-
-// Offline / rate-limited / malformed JSON: silent, never throws.
-(async () => {
-  const base = { current: '1.19.0', now, platform: 'android' };
-  assert.equal((await U.check({ ...base, fetchFn: async () => { throw new Error('offline'); } })).show, false);
-  assert.equal((await U.check({ ...base, fetchFn: async () => ({ ok: false, status: 403 }) })).show, false);
-  assert.equal((await U.check({ ...base, fetchFn: async () => ({ ok: true,
-    json: async () => { throw new Error('not json'); } }) })).show, false);
-  let asked = '';
-  const ok = await U.check({ ...base, fetchFn: async url => { asked = url;
-    return { ok: true, json: async () => release('v1.20.0') }; } });
-  assert.equal(ok.show, true);
-  assert.equal(asked, 'https://api.github.com/repos/mwalikokelvo/AnFBooks/releases/latest');
-
-  // Checksum gate: matching sums pass with truthful progress; mismatch blocks.
-  const payload = new TextEncoder().encode('fake-apk-bytes');
-  const good = crypto.createHash('sha256').update(payload).digest('hex');
-  const sumsText = `${'0'.repeat(64)}  AnF-Books-Linux-1.20.0.tar.gz\n${good}  AnF-Books-Android-1.20.0.apk\n`;
-  const fetchFor = sums => async url => url.endsWith('SHA256SUMS.txt')
-    ? { ok: true, text: async () => sums }
-    : { ok: true, headers: { get: () => String(payload.length) },
-        body: new ReadableStream({ start(c) { c.enqueue(payload.subarray(0, 5));
-          c.enqueue(payload.subarray(5)); c.close(); } }) };
-  const progress = [];
-  const done = await U.downloadAndVerify({ fetchFn: fetchFor(sumsText), asset: newer.asset,
-    sums: newer.sums, onProgress: (got, total) => progress.push([got, total]) });
-  assert.equal(done.sha256, good); assert.deepEqual([...done.bytes], [...payload]);
-  assert.deepEqual(progress.at(-1), [payload.length, payload.length]);
-  await assert.rejects(U.downloadAndVerify({ fetchFn: fetchFor(sumsText.replace(good, 'f'.repeat(64))),
-    asset: newer.asset, sums: newer.sums }), /checksum-mismatch/);
-  await assert.rejects(U.downloadAndVerify({ fetchFn: fetchFor('nothing here'),
-    asset: newer.asset, sums: newer.sums }), /no-sums-entry/);
-  await assert.rejects(U.downloadAndVerify({ fetchFn: fetchFor(sumsText),
-    asset: newer.asset, sums: null }), /no-sums/);
-  console.log('update-check ok');
-})().catch(error => { console.error(error); process.exit(1); });
+  const src = f => fs.readFileSync(path.resolve(__dirname, '../..', f), 'utf8');
+  const main = src('work/thingsbook-desktop/main.cjs'), preload = src('work/thingsbook-desktop/preload.cjs');
+  const android = src('outputs/ThingsBook/android/java/com/thingsbook/library/MainActivity.java');
+  const html = src('outputs/ThingsBook/index.html'), manifest = src('outputs/ThingsBook/android/AndroidManifest.xml');
+  assert.match(main, /thingsbook:check-release',metadataHandler\(trusted\)/);
+  assert.match(preload, /navigator\.userActivation\.isActive \? ipcRenderer\.invoke\('thingsbook:check-release'\)/);
+  assert.match(main, /cancel:!\(ownUrl\(details\.url\)\|\|details\.url\.startsWith\('blob:'/);
+  assert.match(android, /ReleaseMetadata\.allows\(w\.getUrl\(\),url,r\.getMethod\(\),r\.isForMainFrame\(\),r\.hasGesture\(\)\)\)checkRelease/);
+  assert.match(android, /https"\.equals\(u\.getScheme\(\)\)\|\|!"appassets\.androidplatform\.net"\.equals\(u\.getHost\(\)\)\)return blocked\(\)/);
+  assert.match(android, /ReleaseMetadata\.stableVersion\(release\.opt\("draft"\),release\.opt\("prerelease"\),release\.opt\("tag_name"\)\)/);
+  assert.doesNotMatch(main+preload+android+manifest+html, /thingsbook:save-update|REQUEST_INSTALL_PACKAGES|beginUpdateInstall|api\.github\.com|release-assets\.githubusercontent\.com/);
+  console.log('Windows/Linux mocked native GET, caller binding and bounded failures; Android wire and installer removal: OK');
+}
+main().catch(error=>{console.error(error);process.exitCode=1;});

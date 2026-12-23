@@ -1,8 +1,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.thingsbook.library" android:versionCode="11900" android:versionName="1.19.0">
   <queries><intent><action android:name="android.intent.action.TTS_SERVICE"/></intent></queries>
   <uses-permission android:name="android.permission.INTERNET"/>
-  <!-- Auto-update: install a verified newer APK over this app, only after the user taps Update. -->
-  <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"/>
   <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
