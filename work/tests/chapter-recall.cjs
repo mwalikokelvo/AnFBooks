@@ -9,7 +9,7 @@ const asset = 'vendor/reader-recall.mjs';
 const appShell = read(app+'index.html'), reader = read(app+'reader.js');
 
 // Same local asset namespace in the tracked web, mobile and desktop builds.
-assert.match(appShell, /id="reader-recall"/);
+assert.match(appShell, /<details class="reader-notes">[^\n]*id="reader-recall"[^\n]*<\/details>/);
 assert.ok(!appShell.includes(asset), 'recall module is not eager');
 assert.match(reader, /if\(current\.epub\)import\('\.\/vendor\/reader-recall\.mjs'\)/);
 assert.match(reader, /session===current&&epoch===requestEpoch\)m\.mount/);
@@ -29,7 +29,9 @@ class Element {
   addEventListener(k,fn) { this.events[k] = fn; }
 }
 const doc = {createElement: tag => new Element(tag)};
-const content = (...passages) => ({querySelectorAll: () => passages.map(textContent => ({textContent}))});
+const content = (...passages) => ({querySelectorAll: selector => passages.map(p=>typeof p==='string' ? ['P',p] : p)
+  .filter(([tag])=>selector.includes(tag.toLowerCase()+'.reader-passage'))
+  .map(([tagName,textContent])=>({tagName,textContent}))});
 
 (async()=>{
   const {excerpt,mount} = await import(pathToFileURL(path.join(root,app,asset)));
@@ -41,10 +43,13 @@ const content = (...passages) => ({querySelectorAll: () => passages.map(textCont
   assert.equal(excerpt(content('An   excerpt\nfrom the page.')),'An excerpt from the page.');
   const host = new Element('div');
   mount(host, chapter1);
-  const [panel] = host.children;
-  const [summary,label,compare,source] = panel.children;
+  const [toggle,panel] = host.children;
+  const [label,compare,source] = panel.children;
   const [draft] = label.children;
-  assert.equal(summary.textContent,'Recall this chapter');
+  assert.equal(toggle.textContent,'Recall this chapter');
+  assert.equal(panel.hidden,true,'exercise starts collapsed in Notes');
+  toggle.events.click();
+  assert.equal(panel.hidden,false);
   assert.equal(source.hidden,true);
   assert.equal(source.textContent,'');
   assert.equal(draft.spellcheck,false);
@@ -53,8 +58,8 @@ const content = (...passages) => ({querySelectorAll: () => passages.map(textCont
   assert.match(source.textContent,/lit the old lamp/);
   assert.ok(!source.textContent.includes('sunrise'),'other chapters are absent');
   draft.value='Synthetic thought in my own words.';
-  panel.open=false;
-  panel.events.toggle();
+  toggle.events.click();
+  assert.equal(panel.hidden,true);
   assert.equal(draft.value,'');
   assert.equal(source.textContent,'');
   assert.equal(source.hidden,true);
@@ -63,8 +68,12 @@ const content = (...passages) => ({querySelectorAll: () => passages.map(textCont
   assert.equal(empty.children.length,0,'no recall UI for a textless chapter');
   const next = new Element('div');
   mount(next, chapter2);
-  assert.equal(next.children[0].children[1].children[0].value,'','next chapter begins without a draft');
-  next.children[0].children[2].events.click();
-  assert.match(next.children[0].children[3].textContent,/returned at sunrise/);
+  const [,nextPanel] = next.children;
+  assert.equal(nextPanel.children[0].children[0].value,'','next chapter begins without a draft');
+  nextPanel.children[1].events.click();
+  assert.match(nextPanel.children[2].textContent,/returned at sunrise/);
+  assert.equal(excerpt(content(['LI','Keep the signal in sight.'])),'Keep the signal in sight.');
+  assert.equal(excerpt(content(['PRE','Night settles.\nThe lamp stays lit.'])),'Night settles.\nThe lamp stays lit.');
+  assert.equal(excerpt(content(['IMG','Not readable prose'])),'');
   console.log('chapter recall: local assets, optional reveal, no spoiler, draft reset and empty state passed');
 })().catch(error=>{console.error(error);process.exitCode=1;});

@@ -6,6 +6,8 @@
 
 - Auto-update popup: on launch and every 6 hours the app asks GitHub for this repo's latest release (one GET, no telemetry; offline, rate-limited or malformed answers stay silent and reading is never blocked). A newer version pops a glass panel once per version with its date, notes and size: Update now downloads only on tap and verifies SHA-256 against the release sums file before anything installs or opens (Android installs over the existing app, never an uninstall; Windows/Linux save to Downloads and open; web downloads or reloads), Later snoozes 24 hours, Skip this version hides only that version. Covered by `work/tests/update-check.cjs`. Note: 1.19.0 already shipped without this, so the popup first appears in the next release and will offer the release after that. UNVERIFIED on a real device (Android install-over, desktop open) until the user's tap proves it.
 
+- Reader: in Tools → Notes, EPUB chapter recall lets you try one sentence and optionally compare it with a short excerpt from that chapter. Nothing is saved or graded, and reading and narration never wait for an answer. Packaged-device behavior is UNVERIFIED.
+
 ## 1.19.0 — 2026-12-22
 
 - Catalogs: OpenStax free textbooks shelf (#155, merged 2026-12-20; this line was missing from the release notes and is restored here). Official OpenStax titles only, narrow allowlists, size cap and consent gate before download. Covered by `work/tests/legal-catalogs.cjs`. UNVERIFIED on a real device.
