@@ -28,7 +28,8 @@ async function main() {
   await wait(page, () => books.length === 1, null, 30000);
   const id = await page.evaluate(() => books[0].id);
   await page.evaluate(id => readBook(id), id);
-  await wait(page, () => $('reader-dialog').open && !!document.getElementById('note-integrity'));
+  // Lazy-loaded on first reader open; waitForSelector avoids eval polling under the app CSP.
+  await page.waitForSelector('#note-integrity', { state: 'attached', timeout: 20000 });
   // The reader dock hides notes behind Tools → Notes; walk that path.
   await page.getByRole('button', { name: 'Show reader tools' }).click();
   await page.locator('.reader-dock-categories').getByRole('button', { name: 'Notes' }).click();
@@ -60,4 +61,4 @@ async function main() {
   await context.close();
   console.log('note-integrity-browser ok');
 }
-main().then(() => cleanup(profile)).catch(e => { console.error(e); cleanup(profile); process.exit(1); });
+main().then(() => { cleanup(profile); process.exit(0); }, e => { console.error(e); cleanup(profile); process.exit(1); });

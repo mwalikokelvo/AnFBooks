@@ -45,8 +45,10 @@ assert.match(N.receipt(N.checkNote('The cat sat.', { title: 'Notes', page: '1' }
 // Wiring pins: scripts shipped after citation.js, panel mounts in
 // reader notes, no network in either file.
 const index = fs.readFileSync(path.join(root, 'outputs/ThingsBook/index.html'), 'utf8');
-assert.ok(index.indexOf('vendor/citation.js') < index.indexOf('vendor/note-integrity.js'));
-assert.ok(index.includes('vendor/note-integrity-ui.js'));
+assert.doesNotMatch(index, /note-integrity/, 'integrity loads on first reader open, not eagerly (eager-JS budget)');
+const listeningUi = fs.readFileSync(path.join(root, 'outputs/ThingsBook/vendor/listening-ui.js'), 'utf8');
+assert.match(listeningUi, /vendor\/note-integrity\.js/);
+assert.match(listeningUi, /vendor\/note-integrity-ui\.js/);
 const ui = fs.readFileSync(path.join(root, 'outputs/ThingsBook/vendor/note-integrity-ui.js'), 'utf8');
 assert.match(ui, /reader-notes/);
 assert.match(ui, /Use this book’s saved notes/);
