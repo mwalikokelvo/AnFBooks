@@ -1552,3 +1552,26 @@ deleting deployments, storage, or data; messages to other people.
   - Interview: none.
   - Real example/taste: short "You are reading about 2 pages per minute."
 
+
+## Proposed by Grok research Dec 24 2026 (queue empty — waiting for claim)
+
+### Spoken estimated reading time remaining
+- Outcome: Replies with estimated minutes left based on current position, remaining pages and a default reading speed; no open book refused.
+- Pass/fail: Synthetic 200 pages left at 1 page per minute replies "About 200 minutes left."; no book clear; no write.
+- Research: Existing book.pages and position; common e-reader time-left. Local only. Sources: Kindle progress.
+- Interview: none — read-only calculation.
+- Real example/taste: short reply "About 3 hours left at your pace."
+
+### Spoken current book genre or category if available
+- Outcome: Replies with the genre from book metadata; none stated clearly.
+- Pass/fail: Synthetic book with genre "Fiction" replies "This book is Fiction."; missing replies "No genre is set."; no write.
+- Research: Existing book metadata; common library query. Local only.
+- Interview: none — read-only.
+- Real example/taste: short reply "This is a Fiction book."
+
+### Spoken total books in the library
+- Outcome: Replies with the count of books in the library; zero clear.
+- Pass/fail: Synthetic library of 15 books replies "You have 15 books."; empty replies "You have no books."; no write.
+- Research: Existing library list; no current count-only voice path. Common. Local only.
+- Interview: none — read-only.
+- Real example/taste: short reply "You have 15 books in your library."
