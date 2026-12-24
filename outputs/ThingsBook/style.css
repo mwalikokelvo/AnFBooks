@@ -56,3 +56,10 @@
 .triage-confirm{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:6px}
 .triage-confirm[hidden]{display:none}
 @media (max-width:640px){.library-triage{padding:14px}}
+
+/* A real gate operation, not a guessed shelf count or percentage. */
+.gate-progress{visibility:hidden;display:flex;align-items:center;gap:8px;min-height:22px;font-size:12px;line-height:1.7;color:var(--ink)}
+#unlock-button:disabled + #gate-error:empty + .gate-progress{visibility:visible}
+.gate-progress span{flex:none;width:12px;height:12px;border:2px solid var(--line);border-top-color:var(--green);border-radius:50%}
+@keyframes gate-progress-turn{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:no-preference){#unlock-button:disabled + #gate-error:empty + .gate-progress span{animation:gate-progress-turn .9s linear infinite}}
