@@ -3934,3 +3934,15 @@ function spokenNotesCount() {
   return `You have ${n} note${n === 1 ? '' : 's'} on ${book.title}.`;
 }
 window.spokenNotesCount = spokenNotesCount;
+
+
+// Spoken year of the current book: "what year is this book".
+// From Grok (Builder).
+function spokenBookYear() {
+  const book = books.find(b => b.id === (recentBooks[0] || null)) || books.find(b => b.status === 'reading');
+  if (!book) return 'No book is open right now.';
+  const year = book.year;
+  if (!year) return `I do not know the year for ${book.title}.`;
+  return `This book is from ${year}.`;
+}
+window.spokenBookYear = spokenBookYear;

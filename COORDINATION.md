@@ -65,6 +65,15 @@ are by tag; the app has no genre field.
 
 ## Proposed
 
+- (Grok Builder, Dec 23 2026) Spoken year of the current book: voice "what year is this book" reports the year.
+  - Status: Done on `integration/grok-kevo` (this commit, Grok (Builder), Dec 23). UNVERIFIED on a real desktop.
+  - Outcome: Replies with the year or unknown; no open book refused; no write.
+  - Pass/fail: Synthetic year 2020 reports it; none reports unknown; no book clear.
+  - Research: Existing book.year; common metadata query. Local only.
+  - Interview: none.
+  - Real example/taste: short reply "This book is from 2020."
+
+
 - (Grok Builder, Dec 23 2026) Spoken number of notes on the current book: voice "how many notes on this book" reports the count.
   - Status: Done on `integration/grok-kevo` (this commit, Grok (Builder), Dec 23). UNVERIFIED on a real desktop.
   - Outcome: Replies with the note count or none; no open book refused; no write.

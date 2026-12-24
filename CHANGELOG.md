@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Spoken year of the current book: "what year is this book" reports the year or unknown. Covered by work/tests/spoken-book-year.cjs. UNVERIFIED on a real desktop.
 - Spoken number of notes on the current book: "how many notes on this book" reports the count. Covered by work/tests/spoken-notes-count.cjs. UNVERIFIED on a real desktop.
 - Spoken current book rating: "what rating did I give this book" reports the stars or none. Covered by work/tests/spoken-book-rating.cjs. UNVERIFIED on a real desktop.
 - Spoken current series: "what series is this" reports the series or none. Covered by work/tests/spoken-current-series.test.cjs. UNVERIFIED on a real desktop.
