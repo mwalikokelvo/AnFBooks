@@ -1630,3 +1630,10 @@ deleting deployments, storage, or data; messages to other people.
 - Research: Existing book.pages and position; common e-reader progress. Local only. Sources: Kindle/Apple Books remaining time.
 - Interview: none — read-only calculation on existing data.
 - Real example/taste: short reply "About 90 minutes left in this book."
+
+### Spoken author of the current book
+- Outcome: Replies with the author name from the open book's metadata; no open book refused; unknown stated.
+- Pass/fail: Synthetic book by "Test Author" reports it; none clear; no write.
+- Research: Existing book metadata; common e-reader "who wrote this". Local only.
+- Interview: none — read-only on existing metadata.
+- Real example/taste: short reply "This book is by Test Author."
