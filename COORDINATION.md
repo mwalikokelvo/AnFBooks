@@ -1575,3 +1575,26 @@ deleting deployments, storage, or data; messages to other people.
 - Research: Existing library list; no current count-only voice path. Common. Local only.
 - Interview: none — read-only.
 - Real example/taste: short reply "You have 15 books in your library."
+
+## Proposed by Grok research Dec 24 2026 (queue empty — waiting for claim)
+
+### Spoken bookmark count for the current book
+- Outcome: Replies with the number of bookmarks in the open book; zero clear; no open book refused.
+- Pass/fail: Synthetic book with 3 bookmarks replies "This book has 3 bookmarks."; zero "This book has no bookmarks."; no book clear; no write.
+- Research: Existing book data shapes (bookmarks if present, or highlights); common e-reader. Local only.
+- Interview: none — read-only.
+- Real example/taste: short reply "This book has 3 bookmarks."
+
+### Spoken last bookmark title or position
+- Outcome: Replies with the title or page of the most recent bookmark; none clear.
+- Pass/fail: Synthetic last bookmark at page 45 replies "Your last bookmark is on page 45."; no bookmarks clear; no write.
+- Research: Existing bookmark data. Common. Local only.
+- Interview: none — read-only.
+- Real example/taste: short reply "Your last bookmark is on page 45."
+
+### Spoken whether the current page is bookmarked
+- Outcome: Replies yes or no for the current page; no open book refused.
+- Pass/fail: Synthetic bookmarked page replies "Yes, this page is bookmarked."; not replies no; no write.
+- Research: Existing position and bookmarks. Common. Local only.
+- Interview: none — read-only.
+- Real example/taste: short reply "Yes, this page is bookmarked."
