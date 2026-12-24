@@ -3921,3 +3921,16 @@ function spokenBookRating() {
   return `You rated ${book.title} ${rating} star${rating === 1 ? '' : 's'}.`;
 }
 window.spokenBookRating = spokenBookRating;
+
+
+// Spoken number of notes on the current book: "how many notes on this book".
+// From Grok (Builder).
+function spokenNotesCount() {
+  const book = books.find(b => b.id === (recentBooks[0] || null)) || books.find(b => b.status === 'reading');
+  if (!book) return 'No book is open right now.';
+  const notes = (book.notes || '').split('\n').map(l => l.trim()).filter(Boolean);
+  const n = notes.length;
+  if (n === 0) return `You have no notes on ${book.title}.`;
+  return `You have ${n} note${n === 1 ? '' : 's'} on ${book.title}.`;
+}
+window.spokenNotesCount = spokenNotesCount;

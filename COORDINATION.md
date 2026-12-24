@@ -65,6 +65,15 @@ are by tag; the app has no genre field.
 
 ## Proposed
 
+- (Grok Builder, Dec 23 2026) Spoken number of notes on the current book: voice "how many notes on this book" reports the count.
+  - Status: Done on `integration/grok-kevo` (this commit, Grok (Builder), Dec 23). UNVERIFIED on a real desktop.
+  - Outcome: Replies with the note count or none; no open book refused; no write.
+  - Pass/fail: Synthetic two notes reports 2; empty reports none; no book clear.
+  - Research: Existing book.notes string; common reader query. Local only.
+  - Interview: none.
+  - Real example/taste: short reply "You have 2 notes on Lantern."
+
+
 - (Grok Builder, Dec 23 2026) Spoken current book rating: voice "what rating did I give this book" reports the stars.
   - Status: Done on `integration/grok-kevo` (this commit, Grok (Builder), Dec 23). UNVERIFIED on a real desktop.
   - Outcome: Replies with the rating or none; no open book refused; no write.
