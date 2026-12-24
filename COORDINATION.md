@@ -157,6 +157,30 @@ are by tag; the app has no genre field.
   - Real example/taste: short reply "The last book was The Lantern."
 
 
+## Proposed by Grok research Dec 24 2026 (queue empty — waiting for claim)
+
+### Spoken remaining pages in the current book
+- Outcome: Replies with the remaining pages from current position and book.pages; no open book refused.
+- Pass/fail: Synthetic 250-page book at page 50: replies "There are 200 pages left."; no book replies clearly; no write.
+- Research: Existing book.pages and position; no remaining-pages voice path. Common e-reader. Local only. Sources: Kindle/Apple Books progress queries.
+- Interview: none — read-only.
+- Real example/taste: short reply "There are 200 pages left."
+
+### Spoken current reading progress percent
+- Outcome: Replies with the percent through the book from position and total pages.
+- Pass/fail: Synthetic at 40% replies "You are 40 percent through this book."; no book refused; no write.
+- Research: Existing position data. Common e-reader query. Local only.
+- Interview: none — read-only.
+- Real example/taste: short reply "You are 40 percent through this book."
+
+### Spoken last highlight in the current book
+- Outcome: Speaks the most recent highlight from the open book; none is stated clearly.
+- Pass/fail: Synthetic book with one highlight speaks it; zero reports none; no write.
+- Research: Existing highlights array. Common e-reader recap. Local only.
+- Interview: none — read-only.
+- Real example/taste: short reply of the highlight text.
+
+
 ## Proposed by Grok research Dec 17 2026 evening (queue empty — waiting for claim)
 
 - (Grok Builder, Dec 17 2026) Spoken reading speed: voice "what is the reading speed" reports the current read-aloud rate.
