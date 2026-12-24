@@ -1637,3 +1637,10 @@ deleting deployments, storage, or data; messages to other people.
 - Research: Existing book metadata; common e-reader "who wrote this". Local only.
 - Interview: none — read-only on existing metadata.
 - Real example/taste: short reply "This book is by Test Author."
+
+### Spoken number of chapters in the current book
+- Outcome: Replies with the chapter count from the TOC or page structure; no open book refused.
+- Pass/fail: Synthetic book with 12 chapters reports 12; none clear; no write.
+- Research: Existing chapter list in reader; common e-reader query. Local only.
+- Interview: none — read-only on existing TOC data.
+- Real example/taste: short reply "This book has 12 chapters."
