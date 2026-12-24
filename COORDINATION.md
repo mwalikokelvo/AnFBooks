@@ -1598,3 +1598,26 @@ deleting deployments, storage, or data; messages to other people.
 - Research: Existing position and bookmarks. Common. Local only.
 - Interview: none — read-only.
 - Real example/taste: short reply "Yes, this page is bookmarked."
+
+## Proposed by Grok research Dec 24 2026 (queue empty — waiting for claim)
+
+### Spoken bookmark count for the current book
+- Outcome: Voice "how many bookmarks in this book" reports the number of bookmarks in the open book.
+- Pass/fail: Synthetic book with 3 bookmarks: replies "This book has 3 bookmarks."; zero is stated; no write.
+- Research: Existing bookmark data in the reader. Common e-reader query.
+- Interview: none — read-only.
+- Real example/taste: short reply "This book has 3 bookmarks."
+
+### Jump to last bookmark by voice
+- Outcome: Voice "go to my last bookmark" jumps the reader to the most recent bookmark in the open book.
+- Pass/fail: Synthetic bookmarks: jumps to the latest; no bookmarks is refused clearly; position updates.
+- Research: Existing bookmark list and jump. Common navigation.
+- Interview: none — uses existing jump.
+- Real example/taste: short confirmation "Jumped to the last bookmark."
+
+### Spoken page of a named bookmark
+- Outcome: Voice "what page is the bookmark about X on" reports the page number of a matching bookmark.
+- Pass/fail: Synthetic named bookmark: replies the page; no match refused; no write.
+- Research: Existing bookmark storage with page or location. Common query.
+- Interview: none — read-only.
+- Real example/taste: short reply "The bookmark about the lantern is on page 42."
