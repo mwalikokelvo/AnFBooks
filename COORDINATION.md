@@ -1621,3 +1621,12 @@ deleting deployments, storage, or data; messages to other people.
 - Research: Existing bookmark storage with page or location. Common query.
 - Interview: none — read-only.
 - Real example/taste: short reply "The bookmark about the lantern is on page 42."
+
+## Proposed by Grok research Dec 24 2026 evening (queue empty — waiting for claim)
+
+### Spoken estimated reading time remaining
+- Outcome: Replies with estimated minutes left based on current position, book.pages and a standard words-per-minute; no open book refused.
+- Pass/fail: Synthetic 200-page book at page 50 with known rate reports approximate minutes; no book clear; no write.
+- Research: Existing book.pages and position; common e-reader progress. Local only. Sources: Kindle/Apple Books remaining time.
+- Interview: none — read-only calculation on existing data.
+- Real example/taste: short reply "About 90 minutes left in this book."
