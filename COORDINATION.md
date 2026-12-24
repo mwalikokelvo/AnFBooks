@@ -65,6 +65,15 @@ are by tag; the app has no genre field.
 
 ## Proposed
 
+- (Grok Builder, Dec 23 2026) Spoken current book rating: voice "what rating did I give this book" reports the stars.
+  - Status: Done on `integration/grok-kevo` (this commit, Grok (Builder), Dec 23). UNVERIFIED on a real desktop.
+  - Outcome: Replies with the rating or none; no open book refused; no write.
+  - Pass/fail: Synthetic rating 4 reports 4 stars; none reports not rated; no book clear.
+  - Research: Existing book.rating; common reader query. Local only.
+  - Interview: none.
+  - Real example/taste: short reply "You rated Lantern 4 stars."
+
+
 - (Grok Builder, Dec 23 2026) Spoken remaining pages in the current book: voice "how many pages are left" reports the remaining from current position and book.pages.
   - Outcome: Replies with the remaining pages; no open book refused; no write.
   - Pass/fail: Synthetic 250-page book at page 50: replies "There are 200 pages left."; no book replies clearly.

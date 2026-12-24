@@ -3909,3 +3909,15 @@ function spokenCurrentAuthor() {
   return spokenAuthor();
 }
 window.spokenCurrentAuthor = spokenCurrentAuthor;
+
+
+// Spoken current book rating: "what rating did I give this book".
+// From Grok (Builder).
+function spokenBookRating() {
+  const book = books.find(b => b.id === (recentBooks[0] || null)) || books.find(b => b.status === 'reading');
+  if (!book) return 'No book is open right now.';
+  const rating = Number(book.rating) || 0;
+  if (!rating) return `You have not rated ${book.title}.`;
+  return `You rated ${book.title} ${rating} star${rating === 1 ? '' : 's'}.`;
+}
+window.spokenBookRating = spokenBookRating;

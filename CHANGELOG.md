@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Spoken current book rating: "what rating did I give this book" reports the stars or none. Covered by work/tests/spoken-book-rating.cjs. UNVERIFIED on a real desktop.
 - Spoken current series: "what series is this" reports the series or none. Covered by work/tests/spoken-current-series.test.cjs. UNVERIFIED on a real desktop.
 - Spoken current chapter number: "what chapter am I on" reports the chapter. Covered by work/tests/spoken-chapter-number.test.cjs. UNVERIFIED on a real desktop.
 - Spoken whether the current book is finished: "is this book finished" reports yes or no. Covered by work/tests/spoken-is-finished.test.cjs. UNVERIFIED on a real desktop.
