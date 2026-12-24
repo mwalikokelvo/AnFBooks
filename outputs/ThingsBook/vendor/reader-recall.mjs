@@ -10,6 +10,24 @@ export function excerpt(content) {
   return '';
 }
 
+// Read only whole passages strictly before the current passage. Ordinals
+// match the reader's .reader-passage cursor, including skipped headings.
+export function earlierPassages(content, cursor) {
+  const nodes = [...content.querySelectorAll('.reader-passage')];
+  if (!Number.isInteger(cursor) || cursor < 1 || cursor >= nodes.length || nodes[cursor].dataset.passage !== String(cursor)) return [];
+  const result = [];
+  for (let i = cursor - 1; i >= 0 && result.length < 3; i--) {
+    const node = nodes[i];
+    if (node.dataset.passage !== String(i)) return [];
+    if (!['P','BLOCKQUOTE','LI','PRE'].includes(node.tagName)) continue;
+    const text = node.textContent.trim().replace(/\s+/g, ' ');
+    if (!text) continue;
+    const chars = Array.from(text);
+    result.unshift({ordinal:i+1, text:chars.length > 180 ? chars.slice(0,179).join('')+'…' : text});
+  }
+  return result;
+}
+
 export function mount(host, content) {
   if (!host) return;
   const quote = excerpt(content);
@@ -49,10 +67,61 @@ export function mount(host, content) {
     source.textContent = 'From this chapter: “' + quote + '”';
     compare.setAttribute('aria-expanded', 'true');
   });
+  // Bind this lazy view to the exact live reader owner and chapter instance.
+  let clearReview = () => {};
+  const reader = typeof ThingsReader === 'undefined' ? null : ThingsReader;
+  const owner = reader?.context();
+  if (owner?.epub) {
+    const location = owner.location, doc = host.ownerDocument, dialog = host.closest('dialog');
+    const button = add(panel, 'button', 'Review earlier passages');
+    button.type = 'button'; button.className = 'secondary';
+    const review = add(panel, 'div');
+    review.id = 'reader-earlier-review'; review.hidden = true; review.setAttribute('role','status');
+    review.style.cssText='font-size:.875rem;line-height:1.4;overflow-wrap:anywhere;margin-top:.4rem';
+    button.setAttribute('aria-controls',review.id); button.setAttribute('aria-expanded','false');
+    const privacy = doc.getElementById('privacy-screen');
+    let observer = null, frame = 0, cursor = null;
+    const current = () => reader.context() === owner && owner.location === location &&
+      !owner.loading && !owner.disposing && panel.isConnected && content.isConnected &&
+      !panel.hidden && panel.getClientRects().length > 0 && (!dialog || dialog.open) && !privacy?.open && doc.visibilityState !== 'hidden';
+    clearReview = () => {
+      observer?.disconnect(); observer = null;
+      if (frame) cancelAnimationFrame(frame); frame = 0;
+      doc.removeEventListener('visibilitychange', clearReview);
+      content.removeEventListener('scroll', check);
+      cursor = null; review.replaceChildren(); review.hidden = true;
+      button.setAttribute('aria-expanded','false');
+    };
+    const check = () => {
+      if (!current() || owner.paragraph !== cursor) { clearReview(); return false; }
+      return true;
+    };
+    const watch = () => { if (check()) frame = requestAnimationFrame(watch); };
+    button.addEventListener('click', () => {
+      if (!review.hidden) { clearReview(); return; }
+      if (!current()) { clearReview(); return; }
+      cursor = owner.paragraph;
+      const rows = earlierPassages(content,cursor);
+      review.replaceChildren();
+      add(review,'p','Earlier in this chapter, before your current place. These are source excerpts, not a summary or proof of what you read or heard.');
+      if (!rows.length) add(review,'p','No complete earlier passage at this place.');
+      for (const row of rows) add(review,'p','Chapter '+(location+1)+', passage '+row.ordinal+': “'+row.text+'”');
+      if (!check()) return;
+      review.hidden = false; button.setAttribute('aria-expanded','true');
+      observer = new MutationObserver(check);
+      observer.observe(host,{childList:true});
+      if (dialog) observer.observe(dialog,{attributes:true,attributeFilter:['open']});
+      if (privacy) observer.observe(privacy,{attributes:true,attributeFilter:['hidden','open']});
+      doc.addEventListener('visibilitychange',clearReview);
+      content.addEventListener('scroll',check,{passive:true});
+      frame = requestAnimationFrame(watch);
+    });
+  }
   toggle.addEventListener('click', () => {
     panel.hidden = !panel.hidden;
     toggle.setAttribute('aria-expanded', String(!panel.hidden));
     if (!panel.hidden) return;
+    clearReview();
     draft.value = '';
     source.textContent = '';
     source.hidden = true;
