@@ -90,6 +90,25 @@ async function main() {
       assert.doesNotMatch(await review.textContent(),/Current private marker|Future private marker|sunrise/);
       assert.match(await review.textContent(),/not a summary or proof/);
     }
+    await page.evaluate(()=>{
+      window.recapFrameCalls=0;
+      const original=window.requestAnimationFrame;
+      window.requestAnimationFrame=function(fn){
+        if(new Error().stack.includes('reader-recall.mjs')) window.recapFrameCalls++;
+        return original.call(this,fn);
+      };
+    });
+    await citedReview();
+    await page.waitForTimeout(300);
+    assert.equal(await page.evaluate(()=>window.recapFrameCalls),0,'visible recap never schedules animation frame polling');
+    assert.equal(await review.isVisible(),true,'idle reveal stays visible');
+    await page.evaluate(()=>{const button=document.querySelector('.reader-dock-toggle');button.click();button.click();});
+    await review.waitFor({state:'hidden'});
+    assert.equal(await review.textContent(),'','same-task dock hide/show invalidates source');
+    await citedReview();
+    await page.evaluate(()=>{ThingsPrivacy.show();ThingsPrivacy.hide();});
+    await review.waitFor({state:'hidden'});
+    assert.equal(await review.textContent(),'','same-task privacy cover show/hide invalidates source');
     await citedReview();
     await page.evaluate(()=>ThingsReader.seek(1));
     await review.waitFor({state:'hidden'});
@@ -178,6 +197,7 @@ async function main() {
     },pdf);
     assert.equal(await toggle.count(),0,'PDF pages do not mount chapter recall');
     assert.equal(await page.locator('#reader-content canvas').count(),1);
+    assert.equal(await page.evaluate(()=>window.recapFrameCalls),0,'no recap frame polling after navigation or close');
     assert.deepEqual(errors,[],'no unhandled browser errors');
     console.log('PASS two-chapter EPUB recall, free navigation, draft reset and PDF exclusion');
   } finally { await context.close(); }

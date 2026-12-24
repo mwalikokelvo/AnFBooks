@@ -80,14 +80,14 @@ export function mount(host, content) {
     review.style.cssText='font-size:.875rem;line-height:1.4;overflow-wrap:anywhere;margin-top:.4rem';
     button.setAttribute('aria-controls',review.id); button.setAttribute('aria-expanded','false');
     const privacy = doc.getElementById('privacy-screen');
-    let observer = null, frame = 0, cursor = null;
+    let observer = null, cursor = null;
     const current = () => reader.context() === owner && owner.location === location &&
       !owner.loading && !owner.disposing && panel.isConnected && content.isConnected &&
       !panel.hidden && panel.getClientRects().length > 0 && (!dialog || dialog.open) && !privacy?.open && doc.visibilityState !== 'hidden';
     clearReview = () => {
       observer?.disconnect(); observer = null;
-      if (frame) cancelAnimationFrame(frame); frame = 0;
       doc.removeEventListener('visibilitychange', clearReview);
+      doc.defaultView.removeEventListener('pagehide', clearReview);
       content.removeEventListener('scroll', check);
       cursor = null; review.replaceChildren(); review.hidden = true;
       button.setAttribute('aria-expanded','false');
@@ -96,7 +96,6 @@ export function mount(host, content) {
       if (!current() || owner.paragraph !== cursor) { clearReview(); return false; }
       return true;
     };
-    const watch = () => { if (check()) frame = requestAnimationFrame(watch); };
     button.addEventListener('click', () => {
       if (!review.hidden) { clearReview(); return; }
       if (!current()) { clearReview(); return; }
@@ -108,13 +107,29 @@ export function mount(host, content) {
       for (const row of rows) add(review,'p','Chapter '+(location+1)+', passage '+row.ordinal+': “'+row.text+'”');
       if (!check()) return;
       review.hidden = false; button.setAttribute('aria-expanded','true');
-      observer = new MutationObserver(check);
-      observer.observe(host,{childList:true});
-      if (dialog) observer.observe(dialog,{attributes:true,attributeFilter:['open']});
+      // Reader setPassage/updateScreen and progress already publish their
+      // cursor receipts in the DOM, including narration with follow off.
+      // Listen only while explicitly revealed: no idle animation-frame poll.
+      const lineage = [];
+      for (let node = host; node; node = node.parentElement) lineage.push(node);
+      observer = new MutationObserver(records => {
+        // Even a same-task hide/show or detach/reinsert invalidates a reveal.
+        if (records.some(record => record.type === 'attributes' ||
+          record.target === host || [...record.removedNodes].some(node => lineage.includes(node)))) {
+          clearReview(); return;
+        }
+        check();
+      });
+      for (const node of lineage)
+        observer.observe(node,{childList:true,attributes:true,attributeFilter:['hidden','open']});
       if (privacy) observer.observe(privacy,{attributes:true,attributeFilter:['hidden','open']});
+      for (const id of ['reader-progress','reader-screen-status']) {
+        const receipt = doc.getElementById(id);
+        if (receipt) observer.observe(receipt,{childList:true,characterData:true,subtree:true});
+      }
       doc.addEventListener('visibilitychange',clearReview);
+      doc.defaultView.addEventListener('pagehide',clearReview);
       content.addEventListener('scroll',check,{passive:true});
-      frame = requestAnimationFrame(watch);
     });
   }
   toggle.addEventListener('click', () => {
