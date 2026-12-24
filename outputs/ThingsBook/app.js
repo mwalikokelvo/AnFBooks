@@ -3622,6 +3622,7 @@ async function init() {
   $('recovery-download').onclick = downloadRecovery;
   $('backup-dialog').addEventListener('close',() => { if (!$('backup-dialog').open) { $('backup-recovery').value = ''; $('backup-ack').checked = false; $('recovery-details').open = false; } });
   $('all-books').onclick = () => { filter = 'all'; render(); }; for (const status of Object.keys(STATUS_VIEWS)) $(`${status}-filter`).onclick = () => { filter = status; render(); };
+  $('constraint-picker').onclick=async()=>{const owner=key,valid=()=>owner&&key===owner&&!busy&&!$('app').hidden&&!$('app').inert; if(valid()&&!document.querySelector('dialog[open]')){const m=new WeakMap();(await import('./vendor/local-book-picker.mjs')).openPicker(valid,()=>books.map(b=>({token:m.get(b)||m.set(b,Symbol()).get(b),id:b.id,title:b.title,tags:b.tags?.slice(),pages:b.pages,status:b.status,progress:{percent:b.progress?.percent}})),readBook);};};
   $('search').oninput = scheduleLibrarySearch;
   $('search').addEventListener('keydown', e => { if (e.key === 'Escape' && $('search').value) { e.preventDefault(); $('search').value = ''; scheduleLibrarySearch(); } });
   new MutationObserver(()=>{if(!key){libraryNeedsRender=false;return;}if(libraryNeedsRender&&!$('reader-dialog').open)render();}).observe($('reader-dialog'),{attributes:true,attributeFilter:['open']}); $('sort').onchange = render;
