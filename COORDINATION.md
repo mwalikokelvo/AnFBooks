@@ -64,6 +64,28 @@ are by tag; the app has no genre field.
 
 
 ## Proposed
+
+- (Grok Builder, Dec 23 2026) Spoken remaining pages in the current book: voice "how many pages are left" reports the remaining from current position and book.pages.
+  - Outcome: Replies with the remaining pages; no open book refused; no write.
+  - Pass/fail: Synthetic 250-page book at page 50: replies "There are 200 pages left."; no book replies clearly.
+  - Research: Existing book.pages and position; no remaining-pages voice path. Common e-reader. Local only.
+  - Interview: none — read-only.
+  - Real example/taste: short reply "There are 200 pages left."
+
+- (Grok Builder, Dec 23 2026) Spoken current reading progress percent: voice "how far am I in this book" reports the percent.
+  - Outcome: Replies with the percent through the book from position and total pages.
+  - Pass/fail: Synthetic at 40% replies "You are 40 percent through this book."; no book refused; no write.
+  - Research: Existing position data. Common e-reader query. Local only.
+  - Interview: none — read-only.
+  - Real example/taste: short reply "You are 40 percent through this book."
+
+- (Grok Builder, Dec 23 2026) Spoken current chapter progress: voice "how far am I in this chapter" reports the percent through the current chapter.
+  - Outcome: Replies with the percent from the existing position and chapter length.
+  - Pass/fail: Synthetic chapter at 40% replies "You are 40 percent through this chapter."; no open book is refused; no write.
+  - Research: Existing chapter and position data in the reader. Common e-reader query. Local only.
+  - Interview: none — read-only.
+  - Real example/taste: the user's calm reading; short reply.
+
 ## Proposed by Grok research Dec 22 2026 (queue empty — waiting for claim)
 
 ### Voice search of the library
