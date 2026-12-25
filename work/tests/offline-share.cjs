@@ -106,6 +106,7 @@ assert.match(src, /Move into sealed queue/, 'migration is explicit user choice, 
 assert.match(src, /Sealed queue could not be verified; plain copy kept/, 'verified readback before plain copy removal');
 assert.match(app, /ThingsOfflineShare\?\.reset\?\.\(\);pauseImport/, 'panel invalidated at lock initiation');
 assert.match(app, /if\(key!==k\)throw/, 'lock/library change during sealing rejects');
+assert.ok((app.match(/settingsWrite/g)||[]).length>=4, 'queue, shelves and settings share one serialized vault writer');
 const backup = fs.readFileSync(path.join(root, 'outputs/ThingsBook/vendor/backup.js'), 'utf8');
 assert.match(backup, /SEALED = \['recovery', 'syllabusPlanSealed', 'shareQueueSealed'\]/, 'backup pack/unpack/size preserve sealed queue');
 const snap = app.split('\n').find(l => l.includes('percent:b.progress'));
