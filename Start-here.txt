@@ -1,30 +1,32 @@
-AnF Books 1.19.0 - start here
+AnF Books 1.20.0 - start here
 
 AnF Books was called ThingsBook up to 1.15.1. It is the same app: update over it as usual, and your
 library, backups and voice pack carry over. Releases up to 1.15.1 keep the old file names.
 
-Windows: AnF-Books-Independent-1.19.0.exe
-Android: AnF-Books-Android-1.19.0.apk
-Linux: AnF-Books-Linux-1.19.0.tar.gz
+Windows: AnF-Books-Independent-1.20.0.exe
+Android: AnF-Books-Android-1.20.0.apk
+Linux: AnF-Books-Linux-1.20.0.tar.gz
 All are on the GitHub Releases page with SHA256SUMS. Update Android over the existing
 installation; do not uninstall or clear app data, because that removes the private on-device
 library. Keep your existing private voice pack. The APK is signed with the original key.
 Full history of every version: CHANGELOG.md.
 
-What 1.19.0 adds (details in CHANGELOG.md):
-- The downloadable Chatterbox voice engine is removed (owner's call). The 18 pack samples are
-  unchanged byte for byte. Pack voices read through Pocket when the private pack is installed,
-  through pre-rendered audiobooks (Narrate with...), or through the clearly labelled
-  device-voice fallback - never a silent substitute.
-- Listening moments: your place is kept every 30 seconds on this device only; tap the last
-  remembered moment in the narrator bar to resume there.
-- Narrate with...: pick any of the 18 pack voices for a book in your library, render it
-  chapter-first on your own computer, and play chapter one while the rest renders. The render
-  model never runs on the phone and nothing is uploaded.
-- Pre-rendered audiobooks play offline with chapter resume; a narrator is named only when its
-  receipt matches the exact file imported, otherwise it stays "Unknown narrator".
-- Security and speed: upload/import size caps on every archive door, one shared sanitizer for
-  converted books, and the PDF engine now loads on first use instead of every start.
+What 1.20.0 adds (details in CHANGELOG.md):
+- Voice truth gate: pack voices are sample previews only ("Hear this voice" plays the original
+  recording; all 18 samples unchanged byte for byte). Read aloud under a pack name refuses
+  plainly instead of substituting a clone or device voice. Pack narration is only pre-rendered
+  audio (Narrate with..., rendered on your own computer) imported with a verified receipt;
+  device voices remain available under their own names.
+- Listening: sleep timer by chapters, per-book pitch preset, persistent chapter queue, and a
+  passage waveform that seeks within generated audio.
+- Reading help: recall-first highlight of the day, syllabus reading planner (preview first,
+  approve to save), passage timeline replay, note & source integrity checks, library & notes
+  inbox, follow-up digest, and an offline share packet for one book (checksummed, queued on
+  this device; the app sends nothing).
+- Release check: on launch the app makes one metadata-only request to GitHub's latest-stable
+  endpoint and pops a notice only when a newer version exists (Later / Skip this version).
+  Nothing is downloaded or installed by the app.
 
-UNVERIFIED until tried on a real device and heard by the user: pack voices on the phone,
-listening moments, pre-rendered playback, and a laptop render's pace. Issues #107/#108 stay open.
+UNVERIFIED until tried on a real device and heard by the user: pack preview/refusal on the
+phone, install-over upgrade keeping the library, listening and pre-rendered playback.
+Issues #107/#108 stay open.

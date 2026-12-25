@@ -2,9 +2,15 @@
 
 ## Unreleased
 
-- Offline share packet & store-and-forward queue: make a tiny checksummed packet for one book (title, author, progress, optional short note — never the book, notes or library), copy it or split it into numbered chunks that reassemble in any order with missing parts named, and keep packets in a queue on this device until you send them yourself and mark them sent. Receiving checks the checksum, previews a receipt, and only logs it after confirm — no book is added and no progress changes. The app sends nothing; the panel blanks on lock. Covered by `work/tests/offline-share.cjs`. Device UNVERIFIED; no release in this change.
-
 - Dictionary: delayed word and sentence definitions stay bound to the current unlocked reader, and close, chapter changes or locking clear stale result UI. Covered by `work/tests/dictionary-owner-browser.cjs`. Installed-device behavior UNVERIFIED; no release in this change.
+
+
+
+## 1.20.0 — 2026-12-25
+
+- Offline share queue privacy fix (corrective, ships in 1.20.0): the store-and-forward queue no longer sits in plaintext local storage (title in the clear, author/progress/note in reversible Base64, readable while the library was locked). It is now sealed with the library key in the vault settings record, like the syllabus plan, and only readable while unlocked; an earlier plaintext queue is migrated into sealed storage once and the plain copy removed. Queue save failures (for example full storage) are now reported instead of claimed as success, saved queue entries can be reopened/copied (including numbered chunks), and Confirm receipt logs only the exact packet that was checked — editing the text after checking invalidates the preview. Covered by `work/tests/offline-share.cjs`. Device UNVERIFIED.
+
+- Offline share packet & store-and-forward queue: make a tiny checksummed packet for one book (title, author, progress, optional short note — never the book, notes or library), copy it or split it into numbered chunks that reassemble in any order with missing parts named, and keep packets in a queue on this device until you send them yourself and mark them sent. Receiving checks the checksum, previews a receipt, and only logs it after confirm — no book is added and no progress changes. The app sends nothing; the panel blanks on lock. Covered by `work/tests/offline-share.cjs`. Device UNVERIFIED; no release in this change.
 
 - Follow-up digest in the library inbox: a book whose reading due date (set in Book details) is within three days or overdue now lands in Needs you as "Due back… / Overdue — renew it, return it, or finish it" (the app renews nothing and sends nothing), a never-opened book added 30+ days ago is named "Forgotten on the shelf" instead of generic To read, and a "Draft a progress note" button writes an editable, copy-only progress draft — draft-and-approve, never auto-sent. The snapshot bridge gains only the dueDate field, still unlocked-only, and the panel still blanks on lock. Covered by `work/tests/library-triage.cjs`. Device UNVERIFIED; no release in this change.
 
