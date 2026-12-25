@@ -131,7 +131,7 @@ const ThingsPrerenderedCore = (() => {
     (chapters || []).forEach((c, i) => { if (seconds >= c.start) index = i; });
     return index;
   };
-  // Resume where listening stopped; a place at (or past) the end starts over.
+  // Resume; a place at the end starts over.
   function resumeAt(saved, duration) {
     const at = Number(saved) || 0;
     if (at <= 0) return 0;
@@ -211,7 +211,7 @@ if (typeof document !== 'undefined') window.ThingsPrerendered = (() => {
   let items = [], current = null, objectUrl = null, currentBlob = null, savedAt = 0, busyImport = false, extrasAt = null;
   const extras = item => {
     const attach = () => window.ThingsPrerenderedPlayer?.attach({audio, playerBox, chapterSelect, core, say, size,
-      save: savePosition, blob: () => currentBlob, switching: () => switching}, item);
+      save: savePosition, blob: () => currentBlob, switching: () => switching, generation: () => generation}, item);
     if (window.ThingsPrerenderedPlayer) return attach();
     extrasAt ??= new Promise(done => { const s = el('script');
       s.src = 'vendor/prerendered-player.js'; s.onload = s.onerror = done; document.head.append(s); });
@@ -266,8 +266,7 @@ if (typeof document !== 'undefined') window.ThingsPrerendered = (() => {
   document.querySelector('.narrator-bar')?.append(barButton);
 
   const say = message => { status.textContent = message; };
-  // Signal export: what is truly playing, for anything in the app that
-  // wants to show or log it. Never a hoped-for narrator.
+  // Signal: what is truly playing, never a hoped-for narrator.
   function signal() {
     if (!current) return null;
     const truth = core.truthLabel(current);
@@ -308,8 +307,7 @@ if (typeof document !== 'undefined') window.ThingsPrerendered = (() => {
     }
   }
 
-  // Chapter marks without reading a whole book into memory: walk the
-  // top-level boxes by slice, then read only moov (capped).
+  // Chapter marks by box slice; only moov is read (capped).
   async function fileChapters(source) {
     let at = 0;
     while (at + 8 <= source.size) {
@@ -372,15 +370,20 @@ if (typeof document !== 'undefined') window.ThingsPrerendered = (() => {
     } finally { busyImport = false; }
   }
 
-  async function savePosition() {
-    if (!current || !key || switching) return;
-    const vaultKey = key, item = current;
-    item.position = audio.ended ? 0 : Math.max(0, audio.currentTime || 0);
-    item.speed = Number(speed.value) || 1; item.lastPlayed = Date.now(); savedAt = item.position;
-    const {chunks, ...meta} = item;
-    const sealed = await ThingsVault.sealJSON(meta, vaultKey);
-    if (key !== vaultKey) return;
-    await transaction(['audiobooks'], tx => tx.objectStore('audiobooks').put({id: item.id, meta: sealed, chunks}));
+  // Serialized meta writes; no stale overwrite.
+  let saveChain = null;
+  function savePosition() {
+    if (!current || !key || switching) return Promise.resolve();
+    const item = current, vaultKey = key, at = audio.ended ? 0 : Math.max(0, audio.currentTime || 0),
+      rate = Number(speed.value) || 1;
+    const run = async () => {
+      item.position = at; item.speed = rate; item.lastPlayed = Date.now();
+      if (current === item) savedAt = at;
+      const {chunks, ...meta} = item, sealed = await ThingsVault.sealJSON(meta, vaultKey);
+      if (key === vaultKey)
+        await transaction(['audiobooks'], tx => tx.objectStore('audiobooks').put({id: item.id, meta: sealed, chunks}));
+    };
+    return saveChain = (saveChain || Promise.resolve()).then(run, run);
   }
 
   async function playItem(id) {
@@ -439,8 +442,7 @@ if (typeof document !== 'undefined') window.ThingsPrerendered = (() => {
     if (chapter) { audio.currentTime = chapter.start; audio.play().catch(() => {}); }
   };
   speed.onchange = () => { audio.playbackRate = Number(speed.value) || 1; savePosition().catch(() => {}); };
-  // Position is kept from playback events, never a polling loop: every few
-  // seconds of listening, and whenever listening pauses or ends.
+  // Position from playback events only, never polling.
   audio.ontimeupdate = () => { syncChapter(); if (current && Math.abs(audio.currentTime - savedAt) >= 5) savePosition().catch(() => {}); };
   audio.onpause = () => { savePosition().catch(() => {}); render(); announce(); };
   audio.onended = () => { savePosition().catch(() => {}); say('Finished. Playing it again starts from the beginning.'); render(); announce(); };

@@ -64,6 +64,15 @@ assert.deepStrictEqual(core.peaks(new Float32Array(8), 4), [0, 0, 0, 0]);
 assert.deepStrictEqual(core.peaks([], 3), [0, 0, 0]);
 assert.strictEqual(core.peaks(new Float32Array(1000).fill(0.1), 240).length, 240);
 
+// Waveform budget: decoded PCM is the bound, not compressed size; a
+// long low-bitrate book is refused, unknown duration is never guessed.
+assert.strictEqual(core.waveformPlan({bytes: 5e6, duration: 600}).ok, true);
+assert.strictEqual(core.waveformPlan({bytes: 5e6, duration: 3600}).reason, 'too-long-to-decode');
+assert.strictEqual(core.waveformPlan({bytes: 5e6, duration: NaN}).reason, 'unknown-duration');
+assert.strictEqual(core.waveformPlan({bytes: 5e6}).reason, 'unknown-duration');
+assert.strictEqual(core.waveformPlan({bytes: 90e6, duration: 60}).reason, 'too-large-file');
+assert.ok(core.waveformPlan({bytes: 5e6, duration: 3600}).decodedBytes > core.WAVEFORM_MAX_DECODED);
+
 // Wiring: extras load lazily on first play (never in index.html, so the
 // eager budget holds), clear on lock, and persist through the sealed
 // meta save that already carries position and speed.
