@@ -9,6 +9,7 @@ function allowed(value){
   if(u.pathname==='/ebooks/search.opds/'){return params(u,['query','start_index'])&&(u.searchParams.get('query')||'').length<=160&&(!u.searchParams.has('start_index')||/^\d{1,5}$/.test(u.searchParams.get('start_index')));}
   if(u.search)return false;
   return /^\/ebooks\/[1-9]\d{0,6}\.(?:opds|epub\.(?:images|noimages)|epub3\.images|txt\.utf-8)$/.test(u.pathname)||/^\/cache\/epub\/[1-9]\d{0,6}\/(?:pg[1-9]\d{0,6}[a-zA-Z0-9._-]*\.(?:epub|txt)|pg[1-9]\d{0,6}\.cover\.(?:small|medium)\.jpg)$/.test(u.pathname)||/^\/files\/[1-9]\d{0,6}\/[a-zA-Z0-9._-]+\.(?:epub|txt)$/.test(u.pathname);}
+ if(u.hostname==='librivox.org'){const m=value.match(/^https:\/\/librivox\.org\/api\/feed\/audiobooks\/\?title=([A-Za-z0-9!~*'()._-]|%[0-9A-F]{2})+&format=json&limit=20&fields=%7Bid%2Ctitle%2Cauthors%2Clanguage%2Curl_librivox%7D$/);if(!m||/\s/.test(value))return false;const q=u.searchParams.get('title');return !!q&&q.length<=160&&!/[\x00-\x1f\x7f\uFFFD]/.test(q)&&q[0]!==' '&&q.at(-1)!==' ';}
  if(u.hostname==='gutendex.com'){return u.pathname==='/books'&&params(u,['search','copyright','page'])&&u.searchParams.get('copyright')==='false'&&(u.searchParams.get('search')||'').length<=160&&(!u.searchParams.has('page')||/^[1-9]\d{0,3}$/.test(u.searchParams.get('page')));}
  if(u.hostname==='standardebooks.org'){
   if(u.pathname==='/feeds/atom/new-releases')return !u.search;
@@ -33,6 +34,7 @@ function allowed(value){
 function allowedFeed(value){
  try{const u=new URL(value);if(u.protocol!=='https:'||u.port||u.username||u.password||u.hash||u.href.length>1600)return false;
  const host=u.hostname.toLowerCase();
+ if(/(?:^|\.)librivox\.org\.?$/.test(host)&&decodeURIComponent(u.pathname).toLowerCase().startsWith('/api/'))return false;
  if(host==='localhost'||/\.(local|internal|home|lan)$/.test(host)||!host.includes('.')||host.includes(':'))return false;
  if(!/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(host))return false;
  if(!/(feed|rss|atom)(\.|\/|$)/i.test(u.pathname)&&!/\.xml$/i.test(u.pathname))return false;
@@ -71,17 +73,17 @@ async function feedHostResolvesPublic(url,lookup){
  const answers=await resolve(host);
  return answers.length>0&&answers.every(a=>!privateAddress(a.address));
 }
-function kind(value){const u=new URL(value);if(!allowed(value))return 'feed';if(u.pathname.includes('.opds')||u.pathname.startsWith('/feeds/atom/'))return 'feed';if(u.hostname==='gutendex.com'||u.hostname==='openlibrary.org'||u.hostname==='openstax.org')return 'json';if(u.pathname.endsWith('.jpg'))return 'image';return 'file';}
+function kind(value){const u=new URL(value);if(!allowed(value))return 'feed';if(u.pathname.includes('.opds')||u.pathname.startsWith('/feeds/atom/'))return 'feed';if(u.hostname==='librivox.org'||u.hostname==='gutendex.com'||u.hostname==='openlibrary.org'||u.hostname==='openstax.org')return 'json';if(u.pathname.endsWith('.jpg'))return 'image';return 'file';}
 async function handle(request,fetcher,lookup){
  const headers={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'};
  try{const outer=new URL(request.url);if(request.method!=='GET'||outer.searchParams.size!==1||!outer.searchParams.has('url'))return new Response('Blocked',{status:403,headers});
- let url=outer.searchParams.get('url');if(!allowedAny(url))return new Response('Blocked',{status:403,headers});const feedMode=!allowed(url);
+ let url=outer.searchParams.get('url');if(!allowedAny(url))return new Response('Blocked',{status:403,headers});const feedMode=!allowed(url),librivox=url.startsWith('https://librivox.org/api/feed/audiobooks/?');
  const controller=new AbortController(),abort=()=>controller.abort();request.signal?.addEventListener('abort',abort,{once:true});const timer=setTimeout(abort,45000);
  try{for(let hop=0;hop<5;hop++){
   if(feedMode&&!(await feedHostResolvesPublic(url,lookup)))throw Error('Blocked feed host');
   const response=await fetcher(url,{method:'GET',redirect:'manual',credentials:'omit',cache:'no-store',signal:controller.signal,headers:{'Accept':'application/rss+xml, application/atom+xml, application/xml, text/xml, application/json, application/epub+zip, text/plain, image/jpeg, application/pdf','User-Agent':'ThingsBook/1.18.5 (user-initiated free catalog reader; contact alwaysnforeverapps@gmail.com)'}});
-  if([301,302,303,307,308].includes(response.status)){const location=response.headers.get('location');await response.body?.cancel();url=new URL(location,url).href;if(feedMode?!allowedAny(url):!allowed(url))throw Error('Blocked redirect');continue;}
-  if(!response.ok){await response.body?.cancel();return new Response('The catalog is unavailable. Try again later.',{status:502,headers});}
+  if([301,302,303,307,308].includes(response.status)){const location=response.headers.get('location');await response.body?.cancel();if(librivox)throw Error('Blocked metadata redirect');url=new URL(location,url).href;if(url.startsWith('https://librivox.org/api/feed/audiobooks/?')||(feedMode?!allowedAny(url):!allowed(url)))throw Error('Blocked redirect');continue;}
+  if(!response.ok){await response.body?.cancel();return new Response('The catalog is unavailable. Try again later.',{status:librivox&&response.status===429?429:502,headers});}
   const k=feedMode?'feed':kind(url),limit=feedMode?2*1024*1024:(k==='feed'||k==='json')?2*1024*1024:k==='image'?2*1024*1024:32*1024*1024;
   if(Number(response.headers.get('content-length'))>limit){await response.body?.cancel();throw Error('Too large');}
   const reader=response.body.getReader();let count=0;const parts=[];try{while(true){const {done,value}=await reader.read();if(done)break;count+=value.byteLength;if(count>limit){value.fill(0);throw Error('Too large');}parts.push(value);}const bytes=new Uint8Array(count);let offset=0;for(const part of parts){bytes.set(part,offset);offset+=part.length;}return new Response(bytes,{headers:{...headers,'Content-Type':k==='feed'?'application/atom+xml':k==='json'?'application/json':k==='image'?'image/jpeg':'application/octet-stream'}});}finally{for(const part of parts)part.fill(0);await reader.cancel().catch(()=>{});}

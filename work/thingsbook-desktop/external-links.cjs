@@ -26,6 +26,8 @@ function climbsOut(url) {
 function isExternalLink(url) {
   if (typeof url !== 'string') return false;
   if (climbsOut(url)) return false;
+  // LibriVox recording-page shape only; no direct media or other routes.
+  if (!/\s/.test(url) && /^https:\/\/librivox\.org\/[a-z0-9][a-z0-9-]{0,180}-by-[a-z0-9][a-z0-9-]{0,100}\/?$/.test(url)) return true;
   // Borrow deep-link: exactly a work page, no query/fragment/path beyond it.
   if (/^https:\/\/openlibrary\.org\/works\/OL[1-9]\d{0,12}W$/.test(url)) return true;
   return EXTERNAL_LINKS.some((allowed) => {

@@ -46,6 +46,8 @@ public class MainActivity extends Activity {
     // Same rule as the desktop allowlist: a dot segment ("..", ".", %2e spellings)
     // or a backslash lets the browser climb out of the allowed page, so block it.
     if(url.indexOf('\\')>=0)return false;
+    // LibriVox recording-page shape only.
+    if(url.matches("https://librivox\\.org/[a-z0-9][a-z0-9-]{0,180}-by-[a-z0-9][a-z0-9-]{0,100}/?"))return true;
     // Borrow deep-link: exactly a work page, nothing beyond it.
     if(url.matches("https://openlibrary\\.org/works/OL[1-9][0-9]{0,12}W"))return true;
     String path=url.split("[?#]",2)[0];
