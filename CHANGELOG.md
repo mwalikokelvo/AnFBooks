@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Library inbox keeps the current unlocked owner and exact confirmed record, preserves edits to the follow-up draft during refresh, and recognizes unopened imported books without a progress record. Installed-device verification remains outstanding.
+
 
 
 ## 1.20.0 — 2026-12-25
