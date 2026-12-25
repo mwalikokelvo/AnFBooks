@@ -58,4 +58,34 @@ assert.match(app, /ThingsLibraryTriage\?\.reset/, 'panel blanks on lock');
 assert.match(app, /snapshot\(\)\{ if\(!key\) return null;/, 'snapshot only while unlocked');
 const snapLine = app.split('\n').find(l => l.includes('snapshot(){ if(!key)'));
 assert.ok(snapLine && !snapLine.includes('author'), 'snapshot exposes no field the panel does not use');
+/* Follow-up digest delta: due-date watch, forgotten shelf, draft. */
+const follow = T.classify([
+  { id: 'overdue', title: 'Overdue Loan', status: 'reading', added: now - 60 * DAY, lastRead: now - DAY,
+    dueDate: '2026-12-21', progress: { percent: 40 }, highlights: [] },
+  { id: 'soon', title: 'Due Soon', status: 'reading', added: now - 60 * DAY, lastRead: now,
+    dueDate: '2026-12-25', progress: { percent: 80 }, highlights: [] },
+  { id: 'later', title: 'Due Later', status: 'reading', added: now - 60 * DAY, lastRead: now,
+    dueDate: '2027-02-01', progress: { percent: 10 }, highlights: [] },
+  { id: 'finished-due', title: 'Finished Due', status: 'finished', added: now - 60 * DAY, lastRead: now - DAY,
+    dueDate: '2026-12-01', progress: { percent: 100 }, highlights: [] },
+  { id: 'forgotten', title: 'Forgotten Shelf', status: 'unread', added: now - 45 * DAY, lastRead: 0,
+    progress: { percent: 0 }, highlights: [] },
+  { id: 'bad-date', title: 'Bad Date', status: 'reading', added: now - DAY, lastRead: now,
+    dueDate: 'next week', progress: { percent: 5 }, highlights: [] }
+], now);
+assert.equal(follow.needs[0].id, 'overdue', 'most overdue due-date first');
+assert.match(follow.needs[0].summary, /Overdue — due back 2 days ago/);
+assert.match(follow.needs[0].why, /Renew it, return it, or finish it/);
+assert.match(follow.needs.find(i => i.id === 'soon').summary, /Due back in 2 days/);
+assert.ok(!follow.needs.some(i => i.id === 'later'), 'far due date is not a follow-up yet');
+assert.ok(follow.low.some(i => i.id === 'finished-due'), 'finished book never chased for its due date');
+assert.ok(!JSON.stringify(follow).includes('NaN'), 'malformed due date never yields NaN');
+const forgot = follow.worth.find(i => i.id === 'forgotten');
+assert.ok(forgot && /Forgotten on the shelf/.test(forgot.summary) && /45 days ago/.test(forgot.why));
+const draft = T.progressDraft([{ id: 'overdue', title: 'Overdue Loan', status: 'reading',
+  added: now - 60 * DAY, lastRead: now - DAY, dueDate: '2026-12-21',
+  progress: { percent: 40 }, highlights: [] }], now);
+assert.match(draft, /Overdue Loan/);
+assert.match(draft, /Draft only — edit before sharing; the app sends nothing/);
+assert.doesNotMatch(src, /sendBeacon|navigator\.share/);
 console.log('library-triage ok');
