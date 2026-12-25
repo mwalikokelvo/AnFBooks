@@ -185,18 +185,11 @@ window.ThingsSyllabusStore={
 // delete, archive, move or edit a book or note.
 // Offline share packet: only the fields a packet may carry, only
 // while unlocked. The panel queues packets locally; it never sends.
-// Offline share queue: packets carry title/author/progress/note, so the
-// persisted queue is sealed with the library key in the vault settings
-// record — never plaintext local storage readable while locked. The
-// panel only ever sees the queue while unlocked, through this bridge.
-window.ThingsShareQueueStore={
-  async load(){ if(!key) throw new Error('Open your library first.'); if(!config?.shareQueueSealed) return []; return readJSON(config.shareQueueSealed); },
-  async save(queue){ if(!key||!config) throw new Error('Open your library first.'); await saveLibrarySettings({shareQueueSealed:await sealJSON(queue)}); if(!config.shareQueueSealed) throw new Error('Could not save the share queue.'); },
-};
-window.ThingsShareSource={
-  snapshot(){ if(!key) return null; return books.map(b=>({id:b.id,title:b.title,author:b.author||'',percent:b.progress?b.progress.percent:0})); },
-  queueStore:window.ThingsShareQueueStore,
-};
+// Share queue: sealed with the library key (vault settings), owner-fenced to the unlocked key.
+window.ThingsShareQueueStore={owner:()=>key,
+async load(o){const k=key;if(!k||o!==k)throw new Error('Open your library first.');if(!config?.shareQueueSealed)return[];const q=await readJSON(config.shareQueueSealed,k);if(key!==k)throw new Error('Library changed.');return q;},
+async save(q,o){const k=key;if(!k||o!==k||!config)throw new Error('Open your library first.');const s=await ThingsVault.sealJSON(q,k);if(key!==k)throw new Error('Library changed; queue not saved.');const u={...config,shareQueueSealed:s};await transaction(['settings'],tx=>tx.objectStore('settings').put(u,'vault'));if(key!==k)throw new Error('Library changed.');config=u;}};
+window.ThingsShareSource={snapshot(){if(!key)return null;return books.map(b=>({id:b.id,title:b.title,author:b.author||'',percent:b.progress?b.progress.percent:0}));},queueStore:window.ThingsShareQueueStore};
 window.ThingsTriageSource={
   snapshot(){ if(!key) return null; return books.map(b=>({id:b.id,title:b.title,status:b.status,added:b.added,lastRead:b.lastRead,pages:b.pages,dueDate:b.dueDate||null,progress:b.progress?{percent:b.progress.percent}:null,highlights:(b.highlights||[]).map(h=>({has:!!(String(h.text||'').trim()||String(h.note||'').trim()),recallDue:h.recallDue}))})); },
   open(id){ if(key && books.some(b=>b.id===id)) showDetail(id); },
@@ -249,7 +242,7 @@ function gateState() {
 function resetIdle() { if (!key) return; clearTimeout(idleTimer); idleTimer = setTimeout(() => { if (busy || (typeof ThingsReader !== 'undefined' && ThingsReader.isSpeaking()) || window.ThingsPrerendered?.isPlaying()) resetIdle(); else { lock(); toast('Library closed after 15 minutes of inactivity. Open it to continue.'); } },15 * 60 * 1000); }
 async function closeReader() { if (typeof ThingsReader !== 'undefined') await ThingsReader.close(); window.ThingsKosync?.closed(); $('reader-content').replaceChildren(); if (readerUrl) URL.revokeObjectURL(readerUrl); readerUrl = null; }
 async function lock() {
-  pauseImport();try{await window.ThingsPrerendered?.clear();}catch{}window.ThingsBackground?.clear();window.ThingsProviders?.clear();window.ThingsDiscovery?.clear();window.ThingsReadingSources?.clear();window.ThingsReaderGestures?.reset();window.ThingsPrivacy?.show();window.ThingsNativeSearch?.clear();if(typeof ThingsReader!=='undefined')ThingsReader.stop();window.ThingsBookDesktop?.stopSpeech?.();window.ThingsBookAndroid?.stopSpeech?.();
+  window.ThingsOfflineShare?.reset?.();pauseImport();try{await window.ThingsPrerendered?.clear();}catch{}window.ThingsBackground?.clear();window.ThingsProviders?.clear();window.ThingsDiscovery?.clear();window.ThingsReadingSources?.clear();window.ThingsReaderGestures?.reset();window.ThingsPrivacy?.show();window.ThingsNativeSearch?.clear();if(typeof ThingsReader!=='undefined')ThingsReader.stop();window.ThingsBookDesktop?.stopSpeech?.();window.ThingsBookAndroid?.stopSpeech?.();
   if(busy){if(!pendingLock)pendingLock=new Promise(resolve=>{const retry=()=>{if(busy){setTimeout(retry,100);return;}pendingLock=null;lock().then(resolve);};setTimeout(retry,100);});return pendingLock;}
   busy = true; try { await closeReader(); window.ThingsKosync?.clear(); await metadataQueue; document.querySelectorAll('dialog[open]').forEach(d => d.close()); key = null; clearTimeout(searchTimer);searchTimer=null;libraryNeedsRender=false;storagePreview++; $('upload-storage').textContent=''; $('backup-storage').textContent=''; $('import-status').textContent=''; $('upload-error').textContent=''; $('import-progress').hidden=true; books = []; shelves = []; activeBook = null;window.ThingsSanctuary?.locked(); $('backup-recovery').value = ''; $('book-detail').replaceChildren(); $('shelves').replaceChildren(); $('shelf-nav').replaceChildren(); $('continue-reading').replaceChildren(); $('upload-form').reset(); $('search').value = ''; clearTimeout(idleTimer); $('app').hidden = true; $('gate').hidden = false; gateState();window.ThingsPrivacy?.hide();window.ThingsSyllabusPlanner?.reset?.();window.ThingsLibraryTriage?.reset?.();window.ThingsOfflineShare?.reset?.(); (hasDeviceAccess && !pendingBackup ? $('unlock-button') : $('password')).focus(); } catch {window.ThingsPrivacy?.failed(); toast('Could not save your reading position. Retry locking after checking free space.'); } finally { busy = false; } }
 async function unlock(event) {
