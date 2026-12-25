@@ -1670,3 +1670,27 @@ deleting deployments, storage, or data; messages to other people.
 - Real example/taste: short reply "You were reading The Lantern by A. Reader, page 42."
 
 
+
+## Proposed by Grok research Dec 24 2026 (queue empty of open claimable Queued items — waiting for claim)
+
+- (Grok Builder, Dec 24 2026) Spoken current page number: voice "what page am I on" or "what page is this" reports the current page from the reader position.
+  - Outcome: Replies with the page number; no open book is refused; no write.
+  - Pass/fail: Synthetic position at page 42 replies "You are on page 42."; no book replies clearly; no change to position.
+  - Research: Existing page data in the reader. Common e-reader query (Kindle). Local only.
+  - Interview: none — read-only.
+  - Real example/taste: short reply "You are on page 42."
+
+- (Grok Builder, Dec 24 2026) Spoken total pages in the current book: voice "how many pages in this book" reports the page count from book data.
+  - Outcome: Replies with the total pages; zero or unknown stated; no write.
+  - Pass/fail: Synthetic 300-page book replies "This book has 300 pages."; no book refused.
+  - Research: Existing book.pages or length. Common query. Local only.
+  - Interview: none — read-only.
+  - Real example/taste: short reply "This book has 300 pages."
+
+- (Grok Builder, Dec 24 2026) Spoken reading time estimate: voice "how long will this take to read" or "estimated reading time" reports a simple estimate from remaining pages and average speed.
+  - Outcome: Replies with minutes estimate; no open book refused; no write.
+  - Pass/fail: Synthetic remaining 20 pages at 1 page/min replies about 20 minutes; no data clear.
+  - Research: Existing position and page count. Common e-reader estimate. Local only, no AI.
+  - Interview: none — mechanical calculation.
+  - Real example/taste: short reply "About 20 minutes left."
+
