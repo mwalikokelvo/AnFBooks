@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Reader: "Next highlight" / "Previous highlight" in Bookmarks, highlights & notes walk this book's highlights in reading order (chapter/page, then paragraph), wrapping at the ends and announcing "Highlight N of M". Jumps reuse the saved-place jump (return point kept, narration stopped). Covered by `work/tests/next-highlight.cjs`. Device UNVERIFIED; no release in this change.
+
 ## 1.20.0 — 2026-12-25
 
 - Offline share packet & store-and-forward queue: make a tiny checksummed packet for one book (title, author, progress, optional short note — never the book, notes or library), copy it or split it into numbered chunks that reassemble in any order with missing parts named, and keep packets in a queue on this device until you send them yourself and mark them sent. Receiving checks the checksum, previews a receipt, and only logs it after confirm — no book is added and no progress changes. The app sends nothing; the panel blanks on lock. Covered by `work/tests/offline-share.cjs`. Device UNVERIFIED; no release in this change.
