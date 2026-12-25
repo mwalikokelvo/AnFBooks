@@ -67,6 +67,16 @@ async function queueTests() {
   assert.equal(migrated.migrated, 1);
   assert.equal(legacyMem.has(S.QUEUE_KEY), false, 'plaintext copy removed after sealed save');
   assert.equal((await S.loadQueue(store))[0].label, 'Café Stories', 'migrated entry readable via bridge');
+  // Concurrent enqueues serialize: neither acknowledged change is lost.
+  const other = S.encodePacket({ title: 'Second Synthetic', made: '2026-12-24' }).packet;
+  await Promise.all([S.enqueue(store, { packet: other, label: 'Second', state: 'waiting' }),
+    S.enqueue(store, { packet: S.encodePacket({ title: 'Third Synthetic', made: '2026-12-24' }).packet, label: 'Third', state: 'waiting' })]);
+  assert.equal((await S.loadQueue(store)).length, 3, 'concurrent enqueues both persist');
+  // Owner fence: bridge rejects a stale owner token.
+  const fenced = { owner: () => 'current', async load(o) { if (o !== 'current') throw new Error('Library changed.'); return []; },
+    async save(q, o) { if (o !== 'current') throw new Error('Library changed.'); } };
+  await assert.rejects(() => S.enqueue({ load: () => fenced.load('stale'), save: q => fenced.save(q, 'stale') },
+    { packet: made.packet }), /Library changed/, 'stale owner cannot write queue');
   // Failed migration leaves the legacy copy untouched.
   const legacy2Mem = new Map([[S.QUEUE_KEY, JSON.stringify([{ packet: made.packet, label: 'Y', state: 'waiting' }])]]);
   const legacy2 = { getItem: k => legacy2Mem.get(k) ?? null, removeItem: k => legacy2Mem.delete(k) };
@@ -92,6 +102,12 @@ assert.match(src, /validated = \{ body: r\.body/, 'confirm captures the validate
 assert.match(src, /incoming\.oninput/, 'editing after check invalidates the preview');
 assert.match(src, /Open packet/, 'saved queue entries can be reopened/copied');
 assert.match(src, /could NOT be queued/, 'persistence failure reported, not faked');
+assert.match(src, /Move into sealed queue/, 'migration is explicit user choice, never automatic');
+assert.match(src, /Sealed queue could not be verified; plain copy kept/, 'verified readback before plain copy removal');
+assert.match(app, /ThingsOfflineShare\?\.reset\?\.\(\);pauseImport/, 'panel invalidated at lock initiation');
+assert.match(app, /if\(key!==k\)throw/, 'lock/library change during sealing rejects');
+const backup = fs.readFileSync(path.join(root, 'outputs/ThingsBook/vendor/backup.js'), 'utf8');
+assert.ok((backup.match(/shareQueueSealed/g) || []).length >= 3, 'backup pack/unpack/size preserve sealed queue');
 const snap = app.split('\n').find(l => l.includes('percent:b.progress'));
 assert.ok(snap && !/highlights|notes|file/.test(snap), 'snapshot exposes only packet fields');
 queueTests().then(() => console.log('offline-share: all assertions passed'))
