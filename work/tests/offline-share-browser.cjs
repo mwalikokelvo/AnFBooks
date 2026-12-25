@@ -77,7 +77,9 @@ async function journey(size) {
       await panel.scrollIntoViewIfNeeded();
       await page.screenshot({ path: path.join(shots, size + '-sealed-queue.png') }); }
     // Lock: panel blanks, nothing readable in localStorage.
-    await page.locator(narrow ? '#mobile-lock' : '#lock').click();
+    const lockBtn = page.locator(narrow ? '#mobile-lock' : '#lock');
+    await lockBtn.scrollIntoViewIfNeeded();
+    await lockBtn.click();
     await page.locator('#gate').waitFor({ state: 'visible' });
     assert.equal(await panel.isVisible(), false, 'panel blanked on lock');
     const lockedDump = await page.evaluate(() => JSON.stringify({ ...localStorage }));
