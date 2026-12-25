@@ -183,6 +183,11 @@ window.ThingsSyllabusStore={
 // only while unlocked, with the minimum fields it sorts by. Opening
 // goes through the normal detail view; the panel itself can never
 // delete, archive, move or edit a book or note.
+// Offline share packet: only the fields a packet may carry, only
+// while unlocked. The panel queues packets locally; it never sends.
+window.ThingsShareSource={
+  snapshot(){ if(!key) return null; return books.map(b=>({id:b.id,title:b.title,author:b.author||'',percent:b.progress?b.progress.percent:0})); },
+};
 window.ThingsTriageSource={
   snapshot(){ if(!key) return null; return books.map(b=>({id:b.id,title:b.title,status:b.status,added:b.added,lastRead:b.lastRead,pages:b.pages,dueDate:b.dueDate||null,progress:b.progress?{percent:b.progress.percent}:null,highlights:(b.highlights||[]).map(h=>({has:!!(String(h.text||'').trim()||String(h.note||'').trim()),recallDue:h.recallDue}))})); },
   open(id){ if(key && books.some(b=>b.id===id)) showDetail(id); },
@@ -237,7 +242,7 @@ async function closeReader() { if (typeof ThingsReader !== 'undefined') await Th
 async function lock() {
   pauseImport();try{await window.ThingsPrerendered?.clear();}catch{}window.ThingsBackground?.clear();window.ThingsProviders?.clear();window.ThingsDiscovery?.clear();window.ThingsReadingSources?.clear();window.ThingsReaderGestures?.reset();window.ThingsPrivacy?.show();window.ThingsNativeSearch?.clear();if(typeof ThingsReader!=='undefined')ThingsReader.stop();window.ThingsBookDesktop?.stopSpeech?.();window.ThingsBookAndroid?.stopSpeech?.();
   if(busy){if(!pendingLock)pendingLock=new Promise(resolve=>{const retry=()=>{if(busy){setTimeout(retry,100);return;}pendingLock=null;lock().then(resolve);};setTimeout(retry,100);});return pendingLock;}
-  busy = true; try { await closeReader(); window.ThingsKosync?.clear(); await metadataQueue; document.querySelectorAll('dialog[open]').forEach(d => d.close()); key = null; clearTimeout(searchTimer);searchTimer=null;libraryNeedsRender=false;storagePreview++; $('upload-storage').textContent=''; $('backup-storage').textContent=''; $('import-status').textContent=''; $('upload-error').textContent=''; $('import-progress').hidden=true; books = []; shelves = []; activeBook = null;window.ThingsSanctuary?.locked(); $('backup-recovery').value = ''; $('book-detail').replaceChildren(); $('shelves').replaceChildren(); $('shelf-nav').replaceChildren(); $('continue-reading').replaceChildren(); $('upload-form').reset(); $('search').value = ''; clearTimeout(idleTimer); $('app').hidden = true; $('gate').hidden = false; gateState();window.ThingsPrivacy?.hide();window.ThingsSyllabusPlanner?.reset?.();window.ThingsLibraryTriage?.reset?.(); (hasDeviceAccess && !pendingBackup ? $('unlock-button') : $('password')).focus(); } catch {window.ThingsPrivacy?.failed(); toast('Could not save your reading position. Retry locking after checking free space.'); } finally { busy = false; } }
+  busy = true; try { await closeReader(); window.ThingsKosync?.clear(); await metadataQueue; document.querySelectorAll('dialog[open]').forEach(d => d.close()); key = null; clearTimeout(searchTimer);searchTimer=null;libraryNeedsRender=false;storagePreview++; $('upload-storage').textContent=''; $('backup-storage').textContent=''; $('import-status').textContent=''; $('upload-error').textContent=''; $('import-progress').hidden=true; books = []; shelves = []; activeBook = null;window.ThingsSanctuary?.locked(); $('backup-recovery').value = ''; $('book-detail').replaceChildren(); $('shelves').replaceChildren(); $('shelf-nav').replaceChildren(); $('continue-reading').replaceChildren(); $('upload-form').reset(); $('search').value = ''; clearTimeout(idleTimer); $('app').hidden = true; $('gate').hidden = false; gateState();window.ThingsPrivacy?.hide();window.ThingsSyllabusPlanner?.reset?.();window.ThingsLibraryTriage?.reset?.();window.ThingsOfflineShare?.reset?.(); (hasDeviceAccess && !pendingBackup ? $('unlock-button') : $('password')).focus(); } catch {window.ThingsPrivacy?.failed(); toast('Could not save your reading position. Retry locking after checking free space.'); } finally { busy = false; } }
 async function unlock(event) {
   event.preventDefault(); if (busy) return; busy = true; $('unlock-button').disabled = true; $('gate-error').textContent = '';
   try {
@@ -3270,6 +3275,8 @@ function render() {
   else if (!window.__syllabusPlannerLoading) { window.__syllabusPlannerLoading = true; const sc = document.createElement('script'); sc.src = 'vendor/syllabus-planner.js'; sc.onload = () => window.ThingsSyllabusPlanner?.refresh?.(); document.head.append(sc); }
   if (window.ThingsLibraryTriage) window.ThingsLibraryTriage.refresh?.();
   else if (!window.__libraryTriageLoading) { window.__libraryTriageLoading = true; const sc = document.createElement('script'); sc.src = 'vendor/library-triage.js'; sc.onload = () => window.ThingsLibraryTriage?.refresh?.(); document.head.append(sc); }
+  if (window.ThingsOfflineShare) window.ThingsOfflineShare.refresh?.();
+  else if (!window.__offlineShareLoading) { window.__offlineShareLoading = true; const sc = document.createElement('script'); sc.src = 'vendor/offline-share.js'; sc.onload = () => window.ThingsOfflineShare?.refresh?.(); document.head.append(sc); }
   const current = shelves.find(s => s.id === filter), statusView = STATUS_VIEWS[filter]; $('location').textContent = current?.name || statusView?.name || 'All books'; $('library-heading').textContent = current?.name || statusView?.name || 'Your bookshelf'; $('result-count').textContent = books.length ? `${found.length} ${found.length === 1 ? 'book' : 'books'}${tagName ? ` tagged ${tagName}` : ''} · a little world of your own` : 'A collection that grows with you';
   renderTagRow(tags);
   $('all-books').classList.toggle('active',filter === 'all'); for (const status of Object.keys(STATUS_VIEWS)) $(`${status}-filter`).classList.toggle('active',filter === status);

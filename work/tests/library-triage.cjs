@@ -56,7 +56,7 @@ assert.match(app, /vendor\/library-triage\.js/);
 assert.match(app, /ThingsTriageSource/);
 assert.match(app, /ThingsLibraryTriage\?\.reset/, 'panel blanks on lock');
 assert.match(app, /snapshot\(\)\{ if\(!key\) return null;/, 'snapshot only while unlocked');
-const snapLine = app.split('\n').find(l => l.includes('snapshot(){ if(!key)'));
+const snapLine = app.split('\n').find(l => l.includes('snapshot(){ if(!key)') && l.includes('status:b.status'));
 assert.ok(snapLine && !snapLine.includes('author'), 'snapshot exposes no field the panel does not use');
 /* Follow-up digest delta: due-date watch, forgotten shelf, draft. */
 const follow = T.classify([
