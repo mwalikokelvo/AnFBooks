@@ -107,7 +107,7 @@ assert.match(src, /Sealed queue could not be verified; plain copy kept/, 'verifi
 assert.match(app, /ThingsOfflineShare\?\.reset\?\.\(\);pauseImport/, 'panel invalidated at lock initiation');
 assert.match(app, /if\(key!==k\)throw/, 'lock/library change during sealing rejects');
 const backup = fs.readFileSync(path.join(root, 'outputs/ThingsBook/vendor/backup.js'), 'utf8');
-assert.ok((backup.match(/shareQueueSealed/g) || []).length >= 3, 'backup pack/unpack/size preserve sealed queue');
+assert.match(backup, /SEALED = \['recovery', 'syllabusPlanSealed', 'shareQueueSealed'\]/, 'backup pack/unpack/size preserve sealed queue');
 const snap = app.split('\n').find(l => l.includes('percent:b.progress'));
 assert.ok(snap && !/highlights|notes|file/.test(snap), 'snapshot exposes only packet fields');
 queueTests().then(() => console.log('offline-share: all assertions passed'))
