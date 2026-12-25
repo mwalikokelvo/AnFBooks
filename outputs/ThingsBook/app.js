@@ -185,11 +185,11 @@ window.ThingsSyllabusStore={
 // delete, archive, move or edit a book or note.
 // Offline share packet: only the fields a packet may carry, only
 // while unlocked. The panel queues packets locally; it never sends.
-// Share queue sealed with library key, owner-fenced.
+// Share queue: sealed, owner-fenced.
 window.ThingsShareQueueStore={owner:()=>key,
 async load(o){const k=key;if(!k||o!==k)throw new Error('Locked.');if(!config?.shareQueueSealed)return[];const q=await readJSON(config.shareQueueSealed,k);if(key!==k)throw new Error('Changed.');return q;},
 async save(q,o){const k=key;if(!k||o!==k||!config)throw new Error('Locked.');const s=await ThingsVault.sealJSON(q,k);if(key!==k)throw new Error('Changed.');const u={...config,shareQueueSealed:s};await transaction(['settings'],x=>x.objectStore('settings').put(u,'vault'));if(key!==k)throw new Error('Changed.');config=u;}};
-window.ThingsShareSource={snapshot(){return key?books.map(b=>({id:b.id,title:b.title,author:b.author||'',percent:b.progress?b.progress.percent:0})):null;},queueStore:window.ThingsShareQueueStore};
+window.ThingsShareSource={snapshot(){return key?books.map(b=>({id:b.id,title:b.title,author:b.author||'',percent:b.progress?.percent||0})):null;},queueStore:window.ThingsShareQueueStore};
 window.ThingsTriageSource={
   snapshot(){ if(!key) return null; return books.map(b=>({id:b.id,title:b.title,status:b.status,added:b.added,lastRead:b.lastRead,pages:b.pages,dueDate:b.dueDate||null,progress:b.progress?{percent:b.progress.percent}:null,highlights:(b.highlights||[]).map(h=>({has:!!(String(h.text||'').trim()||String(h.note||'').trim()),recallDue:h.recallDue}))})); },
   open(id){ if(key && books.some(b=>b.id===id)) showDetail(id); },
