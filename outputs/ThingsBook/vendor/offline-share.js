@@ -98,7 +98,7 @@
     return (Array.isArray(q) ? q : []).filter(x => x && typeof x.packet === 'string' && x.packet)
       .map(x => ({ packet: x.packet, label: String(x.label || '').slice(0, 120),
         state: x.state === 'received' ? 'received' : x.state === 'sent' ? 'sent' : 'waiting',
-        day: String(x.day || '').slice(0, 10) })).slice(-30);
+        day: String(x.day || '').slice(0, 10) })).slice(-100);
   }
   function queueBridge(store) {
     if (!store || typeof store.load !== 'function' || typeof store.save !== 'function')
@@ -111,7 +111,10 @@
     await queueBridge(store).save(clean); // rejects on quota/lock: caller must say so
     return clean;
   }
-  async function enqueue(store, entry) {
+  let queueChain = Promise.resolve();
+  function serialized(fn) { const run = queueChain.then(fn, fn); queueChain = run.catch(() => {}); return run; }
+  function enqueue(store, entry) { return serialized(() => enqueueNow(store, entry)); }
+  async function enqueueNow(store, entry) {
     const q = await loadQueue(store);
     const state = entry.state === 'received' ? 'received' : 'waiting';
     if (q.some(x => x.packet === entry.packet && x.state === state)) return { queue: q, duplicate: true };
@@ -119,18 +122,27 @@
       day: entry.day || new Date().toISOString().slice(0, 10) });
     return { queue: await saveQueue(store, q), duplicate: false };
   }
-  async function markSent(store, packet) {
+  function markSent(store, packet) { return serialized(() => markSentNow(store, packet)); }
+  async function markSentNow(store, packet) {
     const q = (await loadQueue(store)).map(x => x.packet === packet && x.state === 'waiting' ? { ...x, state: 'sent' } : x);
     return saveQueue(store, q);
   }
-  async function removeFromQueue(store, packet) {
+  function removeFromQueue(store, packet) { return serialized(() => removeNow(store, packet)); }
+  async function removeNow(store, packet) {
     return saveQueue(store, (await loadQueue(store)).filter(x => x.packet !== packet));
   }
   /* One-time migration of the pre-fix plaintext queue: merge any valid
      legacy entries into the sealed queue, save sealed FIRST, and only
      then remove the plaintext copy. If the sealed save fails, the
      legacy copy is left untouched and the error propagates. */
-  async function migrateLegacyQueue(store, legacy) {
+  function legacyQueue(legacy) {
+    if (!legacy || typeof legacy.getItem !== 'function') return [];
+    const raw = legacy.getItem(QUEUE_KEY);
+    if (raw == null) return [];
+    try { return normalizeQueue(JSON.parse(raw)); } catch { return []; }
+  }
+  function migrateLegacyQueue(store, legacy) { return serialized(() => migrateNow(store, legacy)); }
+  async function migrateNow(store, legacy) {
     if (!legacy || typeof legacy.getItem !== 'function') return { migrated: 0 };
     const raw = legacy.getItem(QUEUE_KEY);
     if (raw == null) return { migrated: 0 };
@@ -141,19 +153,29 @@
       for (const item of old)
         if (!q.some(x => x.packet === item.packet && x.state === item.state)) q.push(item);
       await saveQueue(store, q);
+      // Verified durable sealed record before the plain copy may go:
+      // read back through the bridge and require every legacy record.
+      const back = await loadQueue(store);
+      if (!old.every(item => back.some(x => x.packet === item.packet && x.state === item.state)))
+        throw new Error('Sealed queue could not be verified; plain copy kept.');
     }
     legacy.removeItem(QUEUE_KEY);
     return { migrated: old.length };
   }
 
+  let mountSeq = 0;
   function mount(host, deps) {
     if (!host || !deps) return null;
+    const seq = ++mountSeq;
+    const alive = () => seq === mountSeq && host.isConnected;
     const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
     host.replaceChildren();
     const books = deps.snapshot ? deps.snapshot() : null;
     if (!books) { host.hidden = true; return null; }
     host.hidden = false;
-    const store = deps.queueStore || root.ThingsShareQueueStore;
+    const bridge = deps.queueStore || root.ThingsShareQueueStore;
+    const owner = bridge && typeof bridge.owner === 'function' ? bridge.owner() : null;
+    const store = bridge ? { load: () => bridge.load(owner), save: q => bridge.save(q, owner) } : null;
     host.append(el('h2', null, 'Share offline, by packet'));
     host.append(el('p', 'fine',
       'Make a tiny packet for one book — title, author, your progress and a short note — and pass it by any ' +
@@ -185,7 +207,7 @@
       } catch {
         status.textContent = 'Packet made, but it could NOT be queued — storage failed or the library locked. Copy it now; it is not saved.';
       }
-      renderQueue();
+      if (alive()) renderQueue();
     };
     copy.onclick = async () => {
       if (!current) { status.textContent = 'Make a packet first.'; return; }
@@ -233,7 +255,7 @@
         } catch {
           status.textContent = 'Receipt could NOT be saved — storage failed or the library locked. Nothing was logged.';
         }
-        renderQueue();
+        if (alive()) renderQueue();
       };
       no.onclick = () => { validated = null; preview.hidden = true; status.textContent = 'Discarded. Nothing was imported.'; };
       preview.append(yes, no); preview.hidden = false;
@@ -243,7 +265,7 @@
     const queueBox = el('div', 'share-queue');
     async function renderQueue() {
       let q;
-      try { q = await loadQueue(store); }
+      try { q = await loadQueue(store); if (!alive()) return; }
       catch { queueBox.replaceChildren(el('h3', null, 'Queue on this device'),
         el('p', 'fine', 'The sealed queue could not be opened. Unlock your library and reopen this panel.')); return; }
       queueBox.replaceChildren(el('h3', null, 'Queue on this device (' + q.length + ')'));
@@ -263,31 +285,56 @@
             try { await markSent(store, item.packet);
               status.textContent = 'Marked sent. The packet stays as your receipt until you remove it.'; }
             catch { status.textContent = 'Could NOT mark it sent — storage failed or the library locked. It is still waiting.'; }
-            renderQueue(); };
+            if (alive()) renderQueue(); };
           row.append(sent);
         }
         const rm = el('button', 'secondary', 'Remove'); rm.type = 'button';
         rm.onclick = async () => {
           try { await removeFromQueue(store, item.packet); status.textContent = 'Removed from your queue.'; }
           catch { status.textContent = 'Could NOT remove it — storage failed or the library locked.'; }
-          renderQueue(); };
+          if (alive()) renderQueue(); };
         row.append(rm); queueBox.append(row);
       }
     }
     host.append(queueBox, status);
-    // Migrate any pre-fix plaintext queue into the sealed queue, then
-    // render. A failed migration leaves the legacy copy untouched and
-    // says so instead of silently keeping plaintext around.
-    migrateLegacyQueue(store, deps.legacyStore || root.localStorage)
-      .then(r => { if (r.migrated) status.textContent = 'Your earlier queue was moved into sealed storage and the plain copy removed.'; })
-      .catch(() => { status.textContent = 'An earlier plain-text queue could not be moved into sealed storage yet — unlock and reopen this panel to retry.'; })
-      .finally(() => renderQueue());
+    // A pre-fix plaintext queue is never auto-migrated or auto-deleted,
+    // and never silently attributed to this library: the user chooses.
+    // Moving preserves every legacy record, verifies the sealed record
+    // by reading it back, and only then removes the plain copy.
+    const legacy = deps.legacyStore || root.localStorage;
+    const legacyItems = legacyQueue(legacy);
+    if (legacyItems.length) {
+      const box = el('div', 'share-legacy');
+      box.append(el('p', 'fine', 'An earlier plain-text share queue (' + legacyItems.length +
+        ') was found on this device. It is not part of this library until you move it into sealed storage here.'));
+      const move = el('button', 'primary', 'Move into sealed queue'); move.type = 'button';
+      const leave = el('button', 'secondary', 'Leave for now'); leave.type = 'button';
+      move.onclick = async () => {
+        move.disabled = leave.disabled = true;
+        try {
+          const r = await migrateLegacyQueue(store, legacy);
+          if (!alive()) return;
+          box.remove();
+          status.textContent = 'Moved ' + r.migrated + ' packet(s) into sealed storage; the plain copy was removed after verification.';
+        } catch {
+          if (!alive()) return;
+          move.disabled = leave.disabled = false;
+          status.textContent = 'Could not move the earlier queue — nothing was deleted. Unlock this library and try again.';
+        }
+        if (alive()) renderQueue();
+      };
+      leave.onclick = () => { box.remove();
+        status.textContent = 'Left as found. It stays plain-text on this device until you move or remove it.'; };
+      box.append(move, leave);
+      host.insertBefore(box, queueBox);
+    }
+    renderQueue();
     return { books: books.length };
   }
 
-  const api = { encodePacket, decodePacket, chunkPacket, reassemble, loadQueue, enqueue, markSent, removeFromQueue, migrateLegacyQueue, normalizeQueue, mount, PREFIX, QUEUE_KEY,
+  const api = { encodePacket, decodePacket, chunkPacket, reassemble, loadQueue, enqueue, markSent, removeFromQueue, migrateLegacyQueue, legacyQueue, normalizeQueue, mount, PREFIX, QUEUE_KEY,
     refresh() { return mount(document.getElementById('offline-share'), root.ThingsShareSource); },
-    reset() { const h = document.getElementById('offline-share'); if (h) { h.replaceChildren(); h.hidden = true; } } };
+    reset() { mountSeq++; const h = document.getElementById('offline-share'); if (h) { h.replaceChildren(); h.hidden = true; } } };
   root.ThingsOfflineShare = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);
