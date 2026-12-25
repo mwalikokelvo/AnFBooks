@@ -372,6 +372,13 @@ if (typeof document !== 'undefined') window.ThingsPrerenderedPlayer = (() => {
     if (!item || ctx.switching()) return;
     const result = core.chapterFinished({queue: item.queue, chaptersLeft: sleep?.kind === 'chapters' ? sleep.amount : null});
     if (result.action === 'sleep') { stopForSleep(); return; }
+    if (sleep?.kind === 'chapters') {
+      // The book ended inside the sleep count: with no queue to play,
+      // sleep is spent here; with a queue, the count carries over.
+      if (result.action !== 'queue') { stopForSleep(); return; }
+      sleep = {...sleep, amount: result.chaptersLeft};
+      sleepNote.textContent = `Sleep after ${sleep.amount} more chapter${sleep.amount === 1 ? '' : 's'}: the volume fades in the last chapter's final 15 seconds, then playback pauses and your place is kept.`;
+    }
     if (result.action === 'queue' && result.next !== null) {
       item.queue = result.queue; renderQueue();
       ctx.audio.currentTime = item.chapters[result.next].start;
