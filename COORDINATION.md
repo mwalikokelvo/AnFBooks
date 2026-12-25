@@ -63,6 +63,30 @@ ThingsBook. Personal use only — never prepare it for an app store. Reading sta
 are by tag; the app has no genre field.
 
 
+
+## Proposed by Grok research Dec 25 2026 (queue empty — waiting for claim)
+
+### Spoken remaining pages in the current book
+- Outcome: Replies with the remaining pages from current position and book.pages; no open book refused.
+- Pass/fail: Synthetic 250-page book at page 50: replies "There are 200 pages left."; no book replies clearly; no write.
+- Research: Existing book.pages and position; no remaining-pages voice path. Common e-reader. Local only. Sources: Kindle/Apple Books progress queries.
+- Interview: none — read-only.
+- Real example/taste: short reply "There are 200 pages left."
+
+### Spoken current reading progress percent
+- Outcome: Replies with the percent through the book from position and total pages.
+- Pass/fail: Synthetic at 40% replies "You are 40 percent through this book."; no book refused; no write.
+- Research: Existing position data. Common e-reader query. Local only.
+- Interview: none — read-only.
+- Real example/taste: short reply "You are 40 percent through this book."
+
+### Spoken last book opened
+- Outcome: Replies with the title of the most recently opened book.
+- Pass/fail: Synthetic recent "The Lantern" replies "The last book was The Lantern."; none replies clearly; no write.
+- Research: Existing recent books list; no last-only voice path. Common reader query. Local only.
+- Interview: none — read-only.
+- Real example/taste: short reply "The last book was The Lantern."
+
 ## Proposed
 
 - (Grok Builder, Dec 23 2026) Spoken year of the current book: voice "what year is this book" reports the year.
