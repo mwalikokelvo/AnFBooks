@@ -16,7 +16,7 @@
   const langName = code => ({ en: 'English', es: 'Spanish', fr: 'French', de: 'German', it: 'Italian', pt: 'Portuguese', sw: 'Swahili', la: 'Latin', eng: 'English', spa: 'Spanish', fre: 'French', ger: 'German' }[String(code || '').toLowerCase()] || clean(code, 20));
 
   // The catalog UI's own guidance is already plain; show it as written.
-  const OWN_MESSAGES = ['Enter a title or author.', 'Finish the current save first.', 'Another save started; please try the download again.'];
+  const OWN_MESSAGES = ['Enter a title.','Enter a title or author.', 'Finish the current save first.', 'Another save started; please try the download again.'];
   function plainError(error) {
     const text = String((error && error.message) || error || '');
     if (OWN_MESSAGES.includes(text)) return text;
@@ -186,5 +186,29 @@
     return { books, more: false };
   }
 
-  return { plainError, gutendexSearchUrl, parseGutendex, SE_FEED, standardEbooksDownloadUrl, parseStandardEbooks, openLibrarySearchUrl, openLibraryTrendingUrl, openLibraryWorkUrl, parseOpenLibrary, parseOpenLibraryTrending, OPENSTAX_BOOKS, parseOpenStax };
+  // LibriVox API: only title metadata, first 20. No audio or download URL.
+  function librivoxSearchUrl(query) {
+    const q = clean(query, MAX_QUERY);
+    if (!q) throw Error('Enter a title.');
+    return 'https://librivox.org/api/feed/audiobooks/?title=' + encodeURIComponent(q) +
+      '&format=json&limit=20&fields=%7Bid%2Ctitle%2Cauthors%2Clanguage%2Curl_librivox%7D';
+  }
+  function librivoxPageUrl(value) {
+    if (typeof value !== 'string' || /\s/.test(value)) return '';
+    return /^https:\/\/librivox\.org\/[a-z0-9][a-z0-9-]{0,180}-by-[a-z0-9][a-z0-9-]{0,100}\/?$/.test(value)
+      ? value : '';
+  }
+  function parseLibrivox(json) {
+    if (!json || !Array.isArray(json.books)) throw Error('catalog unavailable: invalid metadata');
+    const books=[], seen=new Set();
+    for (const b of json.books.slice(0,20)) {
+      if (!b || typeof b.title !== 'string' || !clean(b.title)) continue;
+      const pageUrl=librivoxPageUrl(b.url_librivox), id=String(b.id||'');
+      if (!pageUrl || !/^[1-9]\d{0,12}$/.test(id) || seen.has(id)) continue;
+      seen.add(id);
+      books.push({source:'librivox',id,title:clean(b.title),author:(Array.isArray(b.authors)?b.authors.slice(0,10).map(a=>a && [a.first_name,a.last_name].filter(v=>typeof v==='string').map(v=>clean(v,100)).join(' ')).filter(Boolean).join('; '):'')||'Unknown author',language:typeof b.language==='string'?clean(b.language,40):'',format:'Audiobook',pageUrl,note:'LibriVox · public domain in the US; rights vary by country'});
+    }
+    return {books,more:false};
+  }
+  return { librivoxSearchUrl, librivoxPageUrl, parseLibrivox, plainError, gutendexSearchUrl, parseGutendex, SE_FEED, standardEbooksDownloadUrl, parseStandardEbooks, openLibrarySearchUrl, openLibraryTrendingUrl, openLibraryWorkUrl, parseOpenLibrary, parseOpenLibraryTrending, OPENSTAX_BOOKS, parseOpenStax };
 });

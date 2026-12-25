@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Free book catalogs: optional LibriVox audiobook-title metadata search (20 results) opens supported official recording pages, never downloads or plays audio here. Search requires visit consent; the catalog parser loads on demand. Device UNVERIFIED.
+
 
 
 ## 1.20.0 — 2026-12-25
