@@ -143,16 +143,11 @@ const ThingsPrerenderedCore = (() => {
     return (h ? `${h}:${String(m).padStart(2, '0')}` : `${m}`) + `:${String(s).padStart(2, '0')}`;
   };
 
-  /* Narration jobs: pick any pack voice for a book already in the library.
-   * The heavy model still never runs here. A job is a queue the user can
-   * see, a package the user carries to their own computer themselves, and
-   * chapters that become ready only when a verified file comes back.
-   * States never guess: queued (made here) -> exported (package saved) ->
-   * rendering / rendered (only from the render tool's own status file) ->
-   * ready (the chapter file is in this app, receipt verified). */
+  /* Narration jobs: the heavy model never runs here; the user carries a
+   * package to their own computer. States never guess: queued -> exported
+   * -> rendering/rendered (status file only) -> ready (verified file here). */
   const JOB_SCHEMA = 'anf-narration-job/1', STATUS_SCHEMA = 'anf-narration-status/1';
-  // Measured Dec 20, 2026 on the VM with VoxCPM2 on CPU. A laptop may be
-  // faster or slower; that is UNVERIFIED, and the UI says so.
+  // Measured Dec 20, 2026, VM VoxCPM2 CPU; laptop pace UNVERIFIED.
   const SECONDS_PER_WORD = 11.15;
   const wordsOf = value => (String(value || '').match(/\S+/g) || []).length;
   const shortName = name => String(name || '').split(' (')[0].trim();
@@ -217,10 +212,8 @@ if (typeof document !== 'undefined') window.ThingsPrerendered = (() => {
       s.src = 'vendor/prerendered-player.js'; s.onload = s.onerror = done; document.head.append(s); });
     extrasAt.then(() => current === item && attach());
   };
-  // A lock invalidates every load/play still decrypting, so nothing private
-  // can render over the locked screen. `switching` suppresses position
-  // saves while a new source loads, whose timeupdate/pause at 0 would
-  // otherwise overwrite the destination book's saved place.
+  // A lock invalidates loads still decrypting; `switching` suppresses
+  // position saves while a new source loads at zero.
   let generation = 0, switching = false;
 
   const dialog = el('dialog'); dialog.id = 'audiobook-dialog'; dialog.setAttribute('aria-labelledby', 'audiobook-title');
