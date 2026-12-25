@@ -94,8 +94,8 @@ async function journey(size) {
     await page.locator('#unlock-button').click();
     await page.locator('#app').waitFor({ state: 'visible' });
     await panel.getByText('Queue on this device (2)').waitFor({ state: 'visible' });
-    assert.deepEqual
-    console.log('share-browser step:', size, 'reopened');([remote, errors], [[], []], 'no remote requests or page errors');
+    console.log('share-browser step:', size, 'reopened');
+    assert.deepEqual([remote, errors], [[], []], 'no remote requests or page errors');
   } finally { await context.close(); cleanup(profile); }
 }
 
