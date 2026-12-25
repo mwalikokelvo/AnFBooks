@@ -45,8 +45,8 @@ async function journey(size) {
       JSON.stringify([{ packet: p, label: 'Synthetic Legacy Book', state: 'waiting', day: '2026-12-24' }])), legacyPacket);
     await page.locator('#unlock-button').click();
     await page.locator('#app').waitFor({ state: 'visible' });
-    const panel
-    console.log('share-browser step:', size, 'seeded'); = page.locator('#offline-share');
+    const panel = page.locator('#offline-share');
+    console.log('share-browser step:', size, 'seeded');
     await panel.waitFor({ state: 'visible' });
     console.log('share-browser step:', size, 'panel');
     // Not auto-migrated, not attributed: prompt shows, plain copy intact, queue empty.
