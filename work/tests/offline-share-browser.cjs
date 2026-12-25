@@ -45,16 +45,20 @@ async function journey(size) {
       JSON.stringify([{ packet: p, label: 'Synthetic Legacy Book', state: 'waiting', day: '2026-12-24' }])), legacyPacket);
     await page.locator('#unlock-button').click();
     await page.locator('#app').waitFor({ state: 'visible' });
-    const panel = page.locator('#offline-share');
+    const panel
+    console.log('share-browser step:', size, 'seeded'); = page.locator('#offline-share');
     await panel.waitFor({ state: 'visible' });
+    console.log('share-browser step:', size, 'panel');
     // Not auto-migrated, not attributed: prompt shows, plain copy intact, queue empty.
     await panel.getByRole('button', { name: 'Move into sealed queue' }).waitFor({ state: 'visible' });
+    console.log('share-browser step:', size, 'prompt');
     assert.equal(await page.evaluate(() => localStorage.getItem('anfbooks-offline-share-queue-v1') !== null), true,
       'legacy plain copy intact before explicit choice');
     await panel.getByText('Queue on this device (0)').waitFor({ state: 'visible' });
     // Explicit move: sealed, verified, plain copy removed.
     await panel.getByRole('button', { name: 'Move into sealed queue' }).click();
     await panel.getByText('Queue on this device (1)').waitFor({ state: 'visible' });
+    console.log('share-browser step:', size, 'moved');
     assert.equal(await page.evaluate(() => localStorage.getItem('anfbooks-offline-share-queue-v1')), null,
       'plain copy removed after verified sealed move');
     const dump = await page.evaluate(() => JSON.stringify({ ...localStorage }));
@@ -62,6 +66,7 @@ async function journey(size) {
     // Saved entry reopens for copying.
     await panel.getByRole('button', { name: 'Open packet' }).first().click();
     assert.equal(await panel.locator('.share-packet-out').inputValue(), legacyPacket, 'saved packet reopened');
+    console.log('share-browser step:', size, 'opened');
     // Receipt: editing after Check invalidates; confirm logs only checked packet.
     const incoming = panel.locator('.share-packet-in');
     await incoming.fill(receivedPacket);
@@ -73,6 +78,7 @@ async function journey(size) {
     await panel.getByRole('button', { name: 'Check packet' }).click();
     await panel.getByRole('button', { name: 'Confirm receipt' }).click();
     await panel.getByText('Queue on this device (2)').waitFor({ state: 'visible' });
+    console.log('share-browser step:', size, 'received');
     if (shots) { fs.mkdirSync(shots, { recursive: true });
       await panel.scrollIntoViewIfNeeded();
       await page.screenshot({ path: path.join(shots, size + '-sealed-queue.png') }); }
@@ -81,6 +87,7 @@ async function journey(size) {
     await lockBtn.scrollIntoViewIfNeeded();
     await lockBtn.click();
     await page.locator('#gate').waitFor({ state: 'visible' });
+    console.log('share-browser step:', size, 'locked');
     assert.equal(await panel.isVisible(), false, 'panel blanked on lock');
     const lockedDump = await page.evaluate(() => JSON.stringify({ ...localStorage }));
     assert.ok(!lockedDump.includes('Synthetic') && !lockedDump.includes('ANFB1.'), 'locked: no packet data in localStorage');
@@ -88,7 +95,8 @@ async function journey(size) {
     await page.locator('#unlock-button').click();
     await page.locator('#app').waitFor({ state: 'visible' });
     await panel.getByText('Queue on this device (2)').waitFor({ state: 'visible' });
-    assert.deepEqual([remote, errors], [[], []], 'no remote requests or page errors');
+    assert.deepEqual
+    console.log('share-browser step:', size, 'reopened');([remote, errors], [[], []], 'no remote requests or page errors');
   } finally { await context.close(); cleanup(profile); }
 }
 
@@ -117,4 +125,4 @@ async function main() {
     console.log('PASS sealed share queue: explicit verified migration, checked-only receipt, lock blank, reopen restore, separate library empty (desktop+narrow).');
   } finally { await server.stop(); }
 }
-main().catch(e => { console.error(e); process.exit(1); });
+main().catch(e => { console.error(e && e.stack || e); process.exit(1); });
