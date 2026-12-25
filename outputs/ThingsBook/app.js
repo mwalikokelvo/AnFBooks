@@ -149,11 +149,7 @@ async function allMetadata() { return new Promise((resolve,reject) => {
 function storageError(e) { return e?.name === 'QuotaExceededError' ? 'Your browser storage is full. Export a backup, then free some space.' : 'Could not save this change. Your existing library is intact. Try again.'; }
 let settingsChain=Promise.resolve();const settingsWrite=fn=>{const r=settingsChain.then(fn,fn);settingsChain=r.catch(()=>{});return r;};
 function saveShelves(next){return settingsWrite(async()=>{const u={...config,library:await sealJSON(next)};await transaction(['settings'],x=>x.objectStore('settings').put(u,'vault'));config=u;shelves=next;});}
-// Persist voice/library preferences (read-aloud style, reading theme,
-// reading session) in the vault's settings record — the same store
-// saveShelves writes, one plain field per preference, no new store.
-// Fire-and-forget from voice answers; a failed write leaves the
-// in-memory value in place, and nothing is written while locked.
+// Preferences persist in the vault settings record; nothing written while locked.
 function saveLibrarySettings(patch){return settingsWrite(async()=>{
   if(typeof config==='undefined'||!config||(typeof key!=='undefined'&&!key))return;
   const u={...config,...patch};
