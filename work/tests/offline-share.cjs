@@ -95,7 +95,7 @@ const app = fs.readFileSync(path.join(root, 'outputs/ThingsBook/app.js'), 'utf8'
 assert.match(app, /vendor\/offline-share\.js/);
 assert.match(app, /ThingsOfflineShare\?\.reset/, 'panel blanks on lock');
 assert.match(app, /ThingsShareSource/);
-assert.match(app, /shareQueueSealed:await sealJSON\(queue\)/, 'queue sealed with library key in vault settings');
+assert.match(app, /ThingsVault\.sealJSON\(q,k\)/, 'queue sealed with library key'); assert.match(app, /shareQueueSealed:s/, 'sealed queue in vault settings');
 assert.match(src, /migrateLegacyQueue/, 'legacy plaintext queue migrated then removed');
 assert.doesNotMatch(src, /setItem\(QUEUE_KEY/, 'queue never written to plaintext storage');
 assert.match(src, /validated = \{ body: r\.body/, 'confirm captures the validated packet');
