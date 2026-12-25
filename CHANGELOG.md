@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Dictionary: delayed word and sentence definitions stay bound to the current unlocked reader, and close, chapter changes or locking clear stale result UI. Covered by `work/tests/dictionary-owner-browser.cjs`. Installed-device behavior UNVERIFIED; no release in this change.
+
 
 
 ## 1.20.0 — 2026-12-25
