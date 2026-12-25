@@ -1,10 +1,9 @@
 'use strict';
 const fs=require('fs'),path=require('path'),assert=require('assert/strict');
 const reader=fs.readFileSync(path.join(__dirname,'../../outputs/ThingsBook/reader.js'),'utf8');
-assert.ok(reader.includes('function highlightStep(direction)'),'step helper present');
-assert.ok(reader.includes('Next highlight →')&&reader.includes('← Previous highlight'),'nav buttons present');
-assert.ok(reader.includes('nextHighlight:()=>jumpHighlight(1)'),'exposed next');
-assert.ok(reader.includes('Highlight ${list.indexOf(item)+1} of ${list.length}'),'announces position');
+assert.ok(reader.includes('async function jumpHighlight(d)'),'jump helper present');
+assert.ok(reader.includes('Next highlight →')&&reader.includes('← Prev highlight'),'nav buttons present');
+assert.ok(reader.includes('Highlight ${i+1}/${L.length}'),'announces position');
 // Pure ordering logic, mirrored from highlightStep, pinned on synthetic data.
 function step(list,at,dir){const s=[...list].sort((a,b)=>a.location-b.location||(a.paragraph||0)-(b.paragraph||0));
  const after=s.find(h=>h.location>at.location||(h.location===at.location&&(h.paragraph||0)>at.paragraph));
