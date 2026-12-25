@@ -11,8 +11,12 @@
    never the library. Import is a receipt only: it previews what
    arrived and logs it after confirm; it creates no book and changes
    no progress. Queue entries are packets the user explicitly made or
-   confirmed, kept in local storage so they survive closing the app;
-   the panel itself blanks on lock. */
+   confirmed, kept sealed with the library key (through the app's
+   vault bridge) so they survive closing the app without ever sitting
+   in plaintext storage; the panel itself blanks on lock, and without
+   the unlocked bridge the queue cannot be read or written at all.
+   A pre-fix plaintext queue in local storage is migrated into the
+   sealed queue once, then the plaintext copy is removed. */
 (function (root) {
   const PREFIX = 'ANFB1.';
   const CHUNK = 120; // chars per chunk: short enough to type/scan reliably
@@ -83,25 +87,64 @@
   }
 
   /* Store-and-forward queue: packets wait here, on this device, until
-     the user copies/sends them by hand and marks them sent. */
-  function loadQueue(store) {
-    try { const q = JSON.parse(store.getItem(QUEUE_KEY) || '[]'); return Array.isArray(q) ? q.filter(x => x && x.packet) : []; }
-    catch { return []; }
+     the user copies/sends them by hand and marks them sent. The queue
+     is persisted ONLY through the app's vault bridge (sealed with the
+     library key, like the syllabus plan): titles, authors, progress
+     and notes inside packets must never sit in plaintext local
+     storage, readable while the library is locked. Every operation
+     is async and a persistence failure rejects — success is never
+     reported for a queue that was not actually saved. */
+  function normalizeQueue(q) {
+    return (Array.isArray(q) ? q : []).filter(x => x && typeof x.packet === 'string' && x.packet)
+      .map(x => ({ packet: x.packet, label: String(x.label || '').slice(0, 120),
+        state: x.state === 'received' ? 'received' : x.state === 'sent' ? 'sent' : 'waiting',
+        day: String(x.day || '').slice(0, 10) })).slice(-30);
   }
-  function saveQueue(store, q) { try { store.setItem(QUEUE_KEY, JSON.stringify(q.slice(-30))); } catch {} return q; }
-  function enqueue(store, entry) {
-    const q = loadQueue(store);
-    if (q.some(x => x.packet === entry.packet && x.state === entry.state)) return { queue: q, duplicate: true };
-    q.push({ packet: entry.packet, label: String(entry.label || '').slice(0, 120),
-      state: entry.state === 'received' ? 'received' : 'waiting',
+  function queueBridge(store) {
+    if (!store || typeof store.load !== 'function' || typeof store.save !== 'function')
+      throw new Error('Open your library first — the share queue is sealed with your library key.');
+    return store;
+  }
+  async function loadQueue(store) { return normalizeQueue(await queueBridge(store).load()); }
+  async function saveQueue(store, q) {
+    const clean = normalizeQueue(q);
+    await queueBridge(store).save(clean); // rejects on quota/lock: caller must say so
+    return clean;
+  }
+  async function enqueue(store, entry) {
+    const q = await loadQueue(store);
+    const state = entry.state === 'received' ? 'received' : 'waiting';
+    if (q.some(x => x.packet === entry.packet && x.state === state)) return { queue: q, duplicate: true };
+    q.push({ packet: entry.packet, label: String(entry.label || '').slice(0, 120), state,
       day: entry.day || new Date().toISOString().slice(0, 10) });
-    return { queue: saveQueue(store, q), duplicate: false };
+    return { queue: await saveQueue(store, q), duplicate: false };
   }
-  function markSent(store, packet) {
-    const q = loadQueue(store).map(x => x.packet === packet && x.state === 'waiting' ? { ...x, state: 'sent' } : x);
+  async function markSent(store, packet) {
+    const q = (await loadQueue(store)).map(x => x.packet === packet && x.state === 'waiting' ? { ...x, state: 'sent' } : x);
     return saveQueue(store, q);
   }
-  function removeFromQueue(store, packet) { return saveQueue(store, loadQueue(store).filter(x => x.packet !== packet)); }
+  async function removeFromQueue(store, packet) {
+    return saveQueue(store, (await loadQueue(store)).filter(x => x.packet !== packet));
+  }
+  /* One-time migration of the pre-fix plaintext queue: merge any valid
+     legacy entries into the sealed queue, save sealed FIRST, and only
+     then remove the plaintext copy. If the sealed save fails, the
+     legacy copy is left untouched and the error propagates. */
+  async function migrateLegacyQueue(store, legacy) {
+    if (!legacy || typeof legacy.getItem !== 'function') return { migrated: 0 };
+    const raw = legacy.getItem(QUEUE_KEY);
+    if (raw == null) return { migrated: 0 };
+    let old = [];
+    try { old = normalizeQueue(JSON.parse(raw)); } catch { old = []; }
+    if (old.length) {
+      const q = await loadQueue(store);
+      for (const item of old)
+        if (!q.some(x => x.packet === item.packet && x.state === item.state)) q.push(item);
+      await saveQueue(store, q);
+    }
+    legacy.removeItem(QUEUE_KEY);
+    return { migrated: old.length };
+  }
 
   function mount(host, deps) {
     if (!host || !deps) return null;
@@ -110,7 +153,7 @@
     const books = deps.snapshot ? deps.snapshot() : null;
     if (!books) { host.hidden = true; return null; }
     host.hidden = false;
-    const store = deps.store || root.localStorage;
+    const store = deps.queueStore || root.ThingsShareQueueStore;
     host.append(el('h2', null, 'Share offline, by packet'));
     host.append(el('p', 'fine',
       'Make a tiny packet for one book — title, author, your progress and a short note — and pass it by any ' +
@@ -129,15 +172,19 @@
     const chunksBtn = el('button', 'secondary', 'Show numbered chunks'); chunksBtn.type = 'button';
     const chunkBox = el('div', 'share-chunks'); chunkBox.hidden = true;
     let current = '';
-    make.onclick = () => {
+    make.onclick = async () => {
       const b = books.find(x => x.id === pick.value);
       if (!b) { status.textContent = 'Add a book first — there is nothing to share yet.'; return; }
       const made = encodePacket({ title: b.title, author: b.author, percent: b.percent, note: note.value });
       if (made.error) { status.textContent = made.error; return; }
       current = made.packet; out.value = current; chunkBox.hidden = true;
-      const r = enqueue(store, { packet: current, label: b.title, state: 'waiting' });
-      status.textContent = r.duplicate ? 'That exact packet is already waiting in your queue.'
-        : 'Packet queued on this device. Copy it and send it however you like — then mark it sent below.';
+      try {
+        const r = await enqueue(store, { packet: current, label: b.title, state: 'waiting' });
+        status.textContent = r.duplicate ? 'That exact packet is already waiting in your queue.'
+          : 'Packet queued on this device (sealed with your library key). Copy it and send it however you like — then mark it sent below.';
+      } catch {
+        status.textContent = 'Packet made, but it could NOT be queued — storage failed or the library locked. Copy it now; it is not saved.';
+      }
       renderQueue();
     };
     copy.onclick = async () => {
@@ -161,53 +208,84 @@
     incoming.setAttribute('aria-label', 'Paste a received packet or its numbered chunks');
     const check = el('button', 'secondary', 'Check packet'); check.type = 'button';
     const preview = el('div', 'share-preview'); preview.hidden = true;
+    let validated = null; // exact packet+body captured at Check time; Confirm never rereads editable input
+    incoming.oninput = () => { if (validated) { validated = null; preview.hidden = true;
+      status.textContent = 'Packet text changed — check it again before confirming.'; } };
     check.onclick = () => {
       const r = reassemble(incoming.value);
       preview.replaceChildren();
-      if (r.error) { status.textContent = r.error; preview.hidden = true; return; }
+      if (r.error) { validated = null; status.textContent = r.error; preview.hidden = true; return; }
+      validated = { body: r.body, packet: incoming.value.trim().startsWith(PREFIX)
+        ? incoming.value.trim() : encodePacket({ ...r.body }).packet };
       preview.append(el('p', null, '“' + r.body.title + '”' + (r.body.author ? ' by ' + r.body.author : '') +
         ' · ' + r.body.percent + '% read' + (r.body.note ? ' · Note: ' + r.body.note : '')));
       preview.append(el('p', 'fine', r.receipt + '. Confirming only logs this receipt in your queue — it adds no book and changes no progress.'));
       const yes = el('button', 'primary', 'Confirm receipt'); yes.type = 'button';
       const no = el('button', 'secondary', 'Discard'); no.type = 'button';
-      yes.onclick = () => {
-        const packet = incoming.value.trim().startsWith(PREFIX) ? incoming.value.trim()
-          : encodePacket({ ...r.body }).packet;
-        const q = enqueue(store, { packet, label: r.body.title, state: 'received' });
-        status.textContent = q.duplicate ? 'That packet is already in your queue — receipt not duplicated.'
-          : 'Receipt logged in your queue. No book was added and no progress changed.';
-        preview.hidden = true; incoming.value = ''; renderQueue();
+      yes.onclick = async () => {
+        if (!validated) { status.textContent = 'Check the packet first — nothing was logged.'; return; }
+        const { packet, body } = validated; validated = null;
+        try {
+          const q = await enqueue(store, { packet, label: body.title, state: 'received' });
+          status.textContent = q.duplicate ? 'That packet is already in your queue — receipt not duplicated.'
+            : 'Receipt logged in your queue. No book was added and no progress changed.';
+          preview.hidden = true; incoming.value = '';
+        } catch {
+          status.textContent = 'Receipt could NOT be saved — storage failed or the library locked. Nothing was logged.';
+        }
+        renderQueue();
       };
-      no.onclick = () => { preview.hidden = true; status.textContent = 'Discarded. Nothing was imported.'; };
+      no.onclick = () => { validated = null; preview.hidden = true; status.textContent = 'Discarded. Nothing was imported.'; };
       preview.append(yes, no); preview.hidden = false;
     };
     host.append(incoming, check, preview);
 
     const queueBox = el('div', 'share-queue');
-    function renderQueue() {
-      const q = loadQueue(store);
+    async function renderQueue() {
+      let q;
+      try { q = await loadQueue(store); }
+      catch { queueBox.replaceChildren(el('h3', null, 'Queue on this device'),
+        el('p', 'fine', 'The sealed queue could not be opened. Unlock your library and reopen this panel.')); return; }
       queueBox.replaceChildren(el('h3', null, 'Queue on this device (' + q.length + ')'));
-      if (!q.length) queueBox.append(el('p', 'fine', 'Empty. Packets you make or receive wait here until you act.'));
+      if (!q.length) queueBox.append(el('p', 'fine', 'Empty. Packets you make or receive wait here, sealed with your library key, until you act.'));
       for (const item of q) {
         const row = el('div', 'share-queue-item');
         row.append(el('strong', null, item.label || 'Packet'),
           el('span', 'fine', ' · ' + item.state + ' · ' + item.day));
+        const open = el('button', 'secondary', 'Open packet'); open.type = 'button';
+        open.onclick = () => { current = item.packet; out.value = current; chunkBox.hidden = true;
+          out.scrollIntoView({ block: 'center' });
+          status.textContent = 'Saved packet loaded above — Copy packet or Show numbered chunks to send it.'; };
+        row.append(open);
         if (item.state === 'waiting') {
           const sent = el('button', 'secondary', 'Mark sent'); sent.type = 'button';
-          sent.onclick = () => { markSent(store, item.packet); status.textContent = 'Marked sent. The packet stays as your receipt until you remove it.'; renderQueue(); };
+          sent.onclick = async () => {
+            try { await markSent(store, item.packet);
+              status.textContent = 'Marked sent. The packet stays as your receipt until you remove it.'; }
+            catch { status.textContent = 'Could NOT mark it sent — storage failed or the library locked. It is still waiting.'; }
+            renderQueue(); };
           row.append(sent);
         }
         const rm = el('button', 'secondary', 'Remove'); rm.type = 'button';
-        rm.onclick = () => { removeFromQueue(store, item.packet); renderQueue(); };
+        rm.onclick = async () => {
+          try { await removeFromQueue(store, item.packet); status.textContent = 'Removed from your queue.'; }
+          catch { status.textContent = 'Could NOT remove it — storage failed or the library locked.'; }
+          renderQueue(); };
         row.append(rm); queueBox.append(row);
       }
     }
     host.append(queueBox, status);
-    renderQueue();
+    // Migrate any pre-fix plaintext queue into the sealed queue, then
+    // render. A failed migration leaves the legacy copy untouched and
+    // says so instead of silently keeping plaintext around.
+    migrateLegacyQueue(store, deps.legacyStore || root.localStorage)
+      .then(r => { if (r.migrated) status.textContent = 'Your earlier queue was moved into sealed storage and the plain copy removed.'; })
+      .catch(() => { status.textContent = 'An earlier plain-text queue could not be moved into sealed storage yet — unlock and reopen this panel to retry.'; })
+      .finally(() => renderQueue());
     return { books: books.length };
   }
 
-  const api = { encodePacket, decodePacket, chunkPacket, reassemble, loadQueue, enqueue, markSent, removeFromQueue, mount, PREFIX, QUEUE_KEY,
+  const api = { encodePacket, decodePacket, chunkPacket, reassemble, loadQueue, enqueue, markSent, removeFromQueue, migrateLegacyQueue, normalizeQueue, mount, PREFIX, QUEUE_KEY,
     refresh() { return mount(document.getElementById('offline-share'), root.ThingsShareSource); },
     reset() { const h = document.getElementById('offline-share'); if (h) { h.replaceChildren(); h.hidden = true; } } };
   root.ThingsOfflineShare = api;
