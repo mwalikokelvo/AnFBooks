@@ -29,7 +29,7 @@ assert(pack.options().every(v => v.label.includes('preview only — pre-render t
 const reader = fs.readFileSync(path.join(app, 'reader.js'), 'utf8');
 assert.match(reader, /function packRefusal\(\)/, 'reader has the truth gate');
 assert.match(reader, /chosen\.startsWith\('custom:pack-'\)/, 'saved clone choice refused too');
-assert.match(reader, /const refusal=packRefusal\(\);if\(refusal\)\{stop\(\);say\(refusal\);return;\}/,
+assert.match(reader, /const refusal=packRefusal\(\);if\(refusal\)\{stop\(\);sayVoiceNotice\(refusal\);return;\}/,
   'gate runs in speakCurrent before synthesis');
 assert.doesNotMatch(reader, /neuralPackVoice|packDelivery|packFallbackMessage|Reading in '\+profile\.name\+' \(Pocket\)/,
   'no Pocket/device narration under a pack name');

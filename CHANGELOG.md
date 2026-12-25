@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Pack voice notices now show the complete preview-only Read/Resume guidance in narrow and desktop readers. When a saved live pack voice is retired, the reader names the selected fallback or says no offline narrator is available; sample previews and narration engines are unchanged.
 
 - Follow-up digest in the library inbox: a book whose reading due date (set in Book details) is within three days or overdue now lands in Needs you as "Due back… / Overdue — renew it, return it, or finish it" (the app renews nothing and sends nothing), a never-opened book added 30+ days ago is named "Forgotten on the shelf" instead of generic To read, and a "Draft a progress note" button writes an editable, copy-only progress draft — draft-and-approve, never auto-sent. The snapshot bridge gains only the dueDate field, still unlocked-only, and the panel still blanks on lock. Covered by `work/tests/library-triage.cjs`. Device UNVERIFIED; no release in this change.
 
