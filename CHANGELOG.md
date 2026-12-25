@@ -2,10 +2,11 @@
 
 ## Unreleased
 
-- Offline share queue privacy fix (corrective, ships in 1.20.0): the store-and-forward queue no longer sits in plaintext local storage (title in the clear, author/progress/note in reversible Base64, readable while the library was locked). It is now sealed with the library key in the vault settings record, like the syllabus plan, and only readable while unlocked; an earlier plaintext queue is migrated into sealed storage once and the plain copy removed. Queue save failures (for example full storage) are now reported instead of claimed as success, saved queue entries can be reopened/copied (including numbered chunks), and Confirm receipt logs only the exact packet that was checked — editing the text after checking invalidates the preview. Covered by `work/tests/offline-share.cjs`. Device UNVERIFIED.
 
 
 ## 1.20.0 — 2026-12-25
+
+- Offline share queue privacy fix (corrective, ships in 1.20.0): the store-and-forward queue no longer sits in plaintext local storage (title in the clear, author/progress/note in reversible Base64, readable while the library was locked). It is now sealed with the library key in the vault settings record, like the syllabus plan, and only readable while unlocked; an earlier plaintext queue is migrated into sealed storage once and the plain copy removed. Queue save failures (for example full storage) are now reported instead of claimed as success, saved queue entries can be reopened/copied (including numbered chunks), and Confirm receipt logs only the exact packet that was checked — editing the text after checking invalidates the preview. Covered by `work/tests/offline-share.cjs`. Device UNVERIFIED.
 
 - Offline share packet & store-and-forward queue: make a tiny checksummed packet for one book (title, author, progress, optional short note — never the book, notes or library), copy it or split it into numbered chunks that reassemble in any order with missing parts named, and keep packets in a queue on this device until you send them yourself and mark them sent. Receiving checks the checksum, previews a receipt, and only logs it after confirm — no book is added and no progress changes. The app sends nothing; the panel blanks on lock. Covered by `work/tests/offline-share.cjs`. Device UNVERIFIED; no release in this change.
 
