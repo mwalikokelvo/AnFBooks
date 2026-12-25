@@ -185,8 +185,17 @@ window.ThingsSyllabusStore={
 // delete, archive, move or edit a book or note.
 // Offline share packet: only the fields a packet may carry, only
 // while unlocked. The panel queues packets locally; it never sends.
+// Offline share queue: packets carry title/author/progress/note, so the
+// persisted queue is sealed with the library key in the vault settings
+// record — never plaintext local storage readable while locked. The
+// panel only ever sees the queue while unlocked, through this bridge.
+window.ThingsShareQueueStore={
+  async load(){ if(!key) throw new Error('Open your library first.'); if(!config?.shareQueueSealed) return []; return readJSON(config.shareQueueSealed); },
+  async save(queue){ if(!key||!config) throw new Error('Open your library first.'); await saveLibrarySettings({shareQueueSealed:await sealJSON(queue)}); if(!config.shareQueueSealed) throw new Error('Could not save the share queue.'); },
+};
 window.ThingsShareSource={
   snapshot(){ if(!key) return null; return books.map(b=>({id:b.id,title:b.title,author:b.author||'',percent:b.progress?b.progress.percent:0})); },
+  queueStore:window.ThingsShareQueueStore,
 };
 window.ThingsTriageSource={
   snapshot(){ if(!key) return null; return books.map(b=>({id:b.id,title:b.title,status:b.status,added:b.added,lastRead:b.lastRead,pages:b.pages,dueDate:b.dueDate||null,progress:b.progress?{percent:b.progress.percent}:null,highlights:(b.highlights||[]).map(h=>({has:!!(String(h.text||'').trim()||String(h.note||'').trim()),recallDue:h.recallDue}))})); },
