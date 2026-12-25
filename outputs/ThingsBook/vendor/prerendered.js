@@ -208,7 +208,15 @@ if (typeof module !== 'undefined') module.exports = ThingsPrerenderedCore;
 
 if (typeof document !== 'undefined') window.ThingsPrerendered = (() => {
   const core = ThingsPrerenderedCore;
-  let items = [], current = null, objectUrl = null, savedAt = 0, busyImport = false;
+  let items = [], current = null, objectUrl = null, currentBlob = null, savedAt = 0, busyImport = false, extrasAt = null;
+  const extras = item => {
+    const attach = () => window.ThingsPrerenderedPlayer?.attach({audio, playerBox, chapterSelect, core, say, size,
+      save: savePosition, blob: () => currentBlob, switching: () => switching}, item);
+    if (window.ThingsPrerenderedPlayer) return attach();
+    extrasAt ??= new Promise(done => { const s = el('script');
+      s.src = 'vendor/prerendered-player.js'; s.onload = s.onerror = done; document.head.append(s); });
+    extrasAt.then(() => current === item && attach());
+  };
   // A lock invalidates every load/play still decrypting, so nothing private
   // can render over the locked screen. `switching` suppresses position
   // saves while a new source loads, whose timeupdate/pause at 0 would
@@ -392,7 +400,7 @@ if (typeof document !== 'undefined') window.ThingsPrerendered = (() => {
     }
     switching = true;
     if (objectUrl) URL.revokeObjectURL(objectUrl);
-    objectUrl = URL.createObjectURL(blob); current = item; savedAt = item.position || 0;
+    objectUrl = URL.createObjectURL(blob); currentBlob = blob; current = item; savedAt = item.position || 0;
     const truth = core.truthLabel(item);
     nowTitle.textContent = item.title;
     nowTruth.textContent = `Now playing: ${truth.narrator}. ${truth.detail}`;
@@ -415,7 +423,7 @@ if (typeof document !== 'undefined') window.ThingsPrerendered = (() => {
     if (key !== vaultKey || mine !== generation) { switching = false; return; }
     audio.currentTime = core.resumeAt(resume, audio.duration);
     switching = false;
-    syncChapter();
+    syncChapter(); extras(item);
     await audio.play();
     say('Playing offline. Closing this dialog keeps it playing; Audiobooks brings the controls back.');
     render(); announce();
@@ -753,7 +761,8 @@ if (typeof document !== 'undefined') window.ThingsPrerendered = (() => {
     await savePosition().catch(() => {});
     switching = false; audio.pause(); audio.removeAttribute('src'); audio.load();
     if (objectUrl) URL.revokeObjectURL(objectUrl);
-    objectUrl = null; current = null; items = []; playerBox.hidden = true;
+    objectUrl = currentBlob = current = null; items = []; playerBox.hidden = true;
+    window.ThingsPrerenderedPlayer?.clear();
     list.replaceChildren(); say(''); if (dialog.open) dialog.close();
     jobs = []; extracted = null; sample?.pause(); sample = null; jobBody.replaceChildren(); jobSay(''); if (jobDialog.open) jobDialog.close();
   }
