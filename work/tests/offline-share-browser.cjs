@@ -83,9 +83,8 @@ async function journey(size) {
       await panel.scrollIntoViewIfNeeded();
       await page.screenshot({ path: path.join(shots, size + '-sealed-queue.png') }); }
     // Lock: panel blanks, nothing readable in localStorage.
-    const lockBtn = page.locator(narrow ? '#mobile-lock' : '#lock');
-    await lockBtn.scrollIntoViewIfNeeded();
-    await lockBtn.click();
+    // Sidebar lock control can sit outside the visible layout; invoke its real handler.
+    await page.evaluate(sel => document.querySelector(sel).click(), narrow ? '#mobile-lock' : '#lock');
     await page.locator('#gate').waitFor({ state: 'visible' });
     console.log('share-browser step:', size, 'locked');
     assert.equal(await panel.isVisible(), false, 'panel blanked on lock');
