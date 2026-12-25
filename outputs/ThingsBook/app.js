@@ -147,19 +147,13 @@ async function allMetadata() { return new Promise((resolve,reject) => {
   };
 }); }
 function storageError(e) { return e?.name === 'QuotaExceededError' ? 'Your browser storage is full. Export a backup, then free some space.' : 'Could not save this change. Your existing library is intact. Try again.'; }
-async function saveShelves(next) { const updated = {...config, library:await sealJSON(next)}; await transaction(['settings'], tx => tx.objectStore('settings').put(updated,'vault')); config = updated; shelves = next; }
-// Persist voice/library preferences (read-aloud style, reading theme,
-// reading session) in the vault's settings record — the same store
-// saveShelves writes, one plain field per preference, no new store.
-// Fire-and-forget from voice answers; a failed write leaves the
-// in-memory value in place, and nothing is written while locked.
-async function saveLibrarySettings(patch) {
-  if (typeof config === 'undefined' || !config) return;
-  if (typeof key !== 'undefined' && !key) return;
-  const updated = {...config, ...patch};
-  await transaction(['settings'], tx => tx.objectStore('settings').put(updated, 'vault'));
-  config = updated;
-}
+let settingsChain=Promise.resolve();const settingsWrite=fn=>{const r=settingsChain.then(fn,fn);settingsChain=r.catch(()=>{});return r;};
+function saveShelves(next){return settingsWrite(async()=>{const u={...config,library:await sealJSON(next)};await transaction(['settings'],x=>x.objectStore('settings').put(u,'vault'));config=u;shelves=next;});}
+// Preferences persist in the vault settings record; nothing written while locked.
+function saveLibrarySettings(patch){return settingsWrite(async()=>{
+  if(typeof config==='undefined'||!config||(typeof key!=='undefined'&&!key))return;
+  const u={...config,...patch};
+  await transaction(['settings'],x=>x.objectStore('settings').put(u,'vault'));config=u;});}
 // The pronunciation dictionary: profile-wide, stored in the vault settings
 // record via saveLibrarySettings, one plain field. The reader reads it
 // through this bridge and edits it from the reader; the page text itself
@@ -179,6 +173,12 @@ window.ThingsSyllabusStore={
   async save(plan){ if(!key) throw new Error('Open your library first.'); await saveLibrarySettings({syllabusPlanSealed:await sealJSON(plan)}); },
   async clear(){ if(!key) throw new Error('Open your library first.'); await saveLibrarySettings({syllabusPlanSealed:null}); },
 };
+// Offline share packet: only the fields a packet may carry, only
+// while unlocked. The panel queues packets locally; it never sends.
+window.ThingsShareQueueStore={owner:()=>key,
+async load(o){const k=key;if(!k||o!==k)throw new Error('Locked');if(!config?.shareQueueSealed)return[];const q=await readJSON(config.shareQueueSealed,k);if(key!==k)throw new Error('Changed');return q;},
+save(q,o){return settingsWrite(async()=>{const k=key;if(!k||o!==k||!config)throw new Error('Locked');const s=await ThingsVault.sealJSON(q,k);if(key!==k)throw new Error('Changed');const u={...config,shareQueueSealed:s};await transaction(['settings'],x=>x.objectStore('settings').put(u,'vault'));if(key!==k)throw new Error('Changed');config=u;});}};
+window.ThingsShareSource={snapshot(){return key?books.map(b=>({id:b.id,title:b.title,author:b.author||'',percent:b.progress?.percent||0})):null;},queueStore:window.ThingsShareQueueStore};
 // Shelf lifecycle: renaming changes only the name, deleting moves the shelf's books to another shelf
 // and never deletes a book. Removing the last shelf creates the default shelf a new library starts with.
 const DEFAULT_SHELF_NAME = 'My collection';
@@ -228,9 +228,9 @@ function resetIdle() { if (!key) return; clearTimeout(idleTimer); idleTimer = se
 async function closeReader() { if (typeof ThingsReader !== 'undefined') await ThingsReader.close(); window.ThingsKosync?.closed(); $('reader-content').replaceChildren(); if (readerUrl) URL.revokeObjectURL(readerUrl); readerUrl = null; }
 async function lock() {
   window.ThingsTriageOwner=null;window.ThingsLibraryTriage?.reset();
-  pauseImport();try{await window.ThingsPrerendered?.clear();}catch{}window.ThingsBackground?.clear();window.ThingsProviders?.clear();window.ThingsDiscovery?.clear();window.ThingsReadingSources?.clear();window.ThingsReaderGestures?.reset();window.ThingsPrivacy?.show();window.ThingsNativeSearch?.clear();if(typeof ThingsReader!=='undefined')ThingsReader.stop();window.ThingsBookDesktop?.stopSpeech?.();window.ThingsBookAndroid?.stopSpeech?.();
+  window.ThingsOfflineShare?.reset?.();pauseImport();try{await window.ThingsPrerendered?.clear();}catch{}window.ThingsBackground?.clear();window.ThingsProviders?.clear();window.ThingsDiscovery?.clear();window.ThingsReadingSources?.clear();window.ThingsReaderGestures?.reset();window.ThingsPrivacy?.show();window.ThingsNativeSearch?.clear();if(typeof ThingsReader!=='undefined')ThingsReader.stop();window.ThingsBookDesktop?.stopSpeech?.();window.ThingsBookAndroid?.stopSpeech?.();
   if(busy){if(!pendingLock)pendingLock=new Promise(resolve=>{const retry=()=>{if(busy){setTimeout(retry,100);return;}pendingLock=null;lock().then(resolve);};setTimeout(retry,100);});return pendingLock;}
-  busy = true; try { await closeReader(); window.ThingsKosync?.clear(); await metadataQueue; document.querySelectorAll('dialog[open]').forEach(d => d.close()); key = null; clearTimeout(searchTimer);searchTimer=null;libraryNeedsRender=false;storagePreview++; $('upload-storage').textContent=''; $('backup-storage').textContent=''; $('import-status').textContent=''; $('upload-error').textContent=''; $('import-progress').hidden=true; books = []; shelves = []; activeBook = null;window.ThingsSanctuary?.locked(); $('backup-recovery').value = ''; $('book-detail').replaceChildren(); $('shelves').replaceChildren(); $('shelf-nav').replaceChildren(); $('continue-reading').replaceChildren(); $('upload-form').reset(); $('search').value = ''; clearTimeout(idleTimer); $('app').hidden = true; $('gate').hidden = false; gateState();window.ThingsPrivacy?.hide();window.ThingsSyllabusPlanner?.reset?.();window.ThingsLibraryTriage?.reset?.();window.ThingsOfflineShare?.reset?.(); (hasDeviceAccess && !pendingBackup ? $('unlock-button') : $('password')).focus(); } catch {window.ThingsPrivacy?.failed(); toast('Could not save your reading position. Retry locking after checking free space.'); } finally { busy = false; } }
+  busy = true; try { await closeReader(); window.ThingsKosync?.clear(); await metadataQueue; document.querySelectorAll('dialog[open]').forEach(d => d.close()); key = null; clearTimeout(searchTimer);searchTimer=null;libraryNeedsRender=false;storagePreview++; $('upload-storage').textContent=''; $('backup-storage').textContent=''; $('import-status').textContent=''; $('upload-error').textContent=''; $('import-progress').hidden=true; books = []; shelves = []; activeBook = null;window.ThingsSanctuary?.locked(); $('backup-recovery').value = ''; $('book-detail').replaceChildren(); $('shelves').replaceChildren(); $('shelf-nav').replaceChildren(); $('continue-reading').replaceChildren(); $('upload-form').reset(); $('search').value = ''; clearTimeout(idleTimer); $('app').hidden = true; $('gate').hidden = false; gateState();window.ThingsPrivacy?.hide();window.ThingsSyllabusPlanner?.reset?.();window.ThingsOfflineShare?.reset?.(); (hasDeviceAccess && !pendingBackup ? $('unlock-button') : $('password')).focus(); } catch {window.ThingsPrivacy?.failed(); toast('Could not save your reading position. Retry locking after checking free space.'); } finally { busy = false; } }
 async function unlock(event) {
   event.preventDefault(); if (busy) return; busy = true; $('unlock-button').disabled = true; $('gate-error').textContent = '';
   try {

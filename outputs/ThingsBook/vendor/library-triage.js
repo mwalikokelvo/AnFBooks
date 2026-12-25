@@ -23,7 +23,6 @@
   }
   const hasHighlight = h => !!(h && (h.has === true || (typeof h.text === 'string' && h.text.trim())));
   /* Minimal local snapshot; no note text is copied into the view. */
-  /* dueDate ('YYYY-MM-DD', optional) is watched read-only; nothing renews itself. */
   function classify(books, now) {
     now = typeof now === 'number' ? now : Date.now();
     const today = dayKey(now);
@@ -40,7 +39,7 @@
       const staleDays = validTime(b.lastRead, now) ? Math.floor((now - b.lastRead) / DAY) : null;
       const opened = validTime(b.lastRead, now) ? b.lastRead : 0;
       const added = validTime(b.added, now) ? b.added : 0;
-      const dueOffset = (!finished && validDay(b.dueDate))
+      const dueOffset = !finished && validDay(b.dueDate)
         ? Math.round((Date.parse(b.dueDate + 'T12:00:00Z') - Date.parse(today + 'T12:00:00Z')) / DAY) : null;
       if (dueOffset !== null && dueOffset <= 3) {
         piles.needs.push({ id: b.id, title,
@@ -67,11 +66,10 @@
         piles.worth.push({ id: b.id, title,
           summary: highlights.length + (highlights.length === 1 ? ' saved highlight' : ' saved highlights') + ', not started',
           why: 'You marked passages before starting — worth a look before they cool', sort: -added });
-      } else if (!finished && !opened && added && now - added >= 30 * DAY) {
-        const shelfDays = Math.floor((now - added) / DAY);
+      } else if (!finished && b.status === 'unread' && (pct === 0 || b.progress == null) && (b.lastRead == null || b.lastRead === 0) && added && now - added >= 30 * DAY) {
         piles.worth.push({ id: b.id, title,
           summary: 'Forgotten on the shelf — never opened',
-          why: 'Added ' + days(shelfDays) + ' ago and not opened yet; a first page today, or let it go guilt-free',
+          why: 'Added ' + days(Math.floor((now - added) / DAY)) + ' ago and not opened yet; a first page today, or let it go guilt-free',
           sort: -added });
       } else if (!finished) {
         piles.worth.push({ id: b.id, title,
@@ -90,8 +88,6 @@
     return { ...piles, counts: { needs: piles.needs.length, worth: piles.worth.length, low: piles.low.length } };
   }
 
-  /* Draft-and-approve: a plain progress note the user can edit and
-     copy. It is never sent anywhere by the app. */
   function progressDraft(books, now) {
     const piles = classify(books, now);
     const top = piles.needs.slice(0, 3).map(i => i.title + ' — ' + i.summary.toLowerCase());
@@ -111,10 +107,11 @@
   // Tokens are opaque, held locally and consumed even when validation fails.
   function makeSource(owner, read, open) {
     const tickets = new WeakMap();
-    const record = b => ({id:b.id,title:b.title,status:b.status,added:b.added,lastRead:b.lastRead,pages:b.pages,
-      progress:b.progress?{percent:b.progress.percent}:null,
+    const record = b => ({id:b.id,title:b.title,status:b.status,added:b.added,lastRead:b.lastRead,pages:b.pages,dueDate:b.dueDate||null,
+      progress:b.progress==null?null:{percent:b.progress.percent},
       highlights:(b.highlights||[]).map(h=>({has:!!(h && typeof h.text==='string' && h.text.trim()),recallDue:h?.recallDue}))});
     return {
+      owner,
       snapshot() {
         const generation = owner(), current = generation && read();
         if (!current) return null;
@@ -133,15 +130,28 @@
       }
     };
   }
-  const mounts = new WeakMap();
+  const mounts = new WeakMap(), drafts = new WeakMap();
+  const visible = n => n.isConnected && !n.closest('[hidden],[inert],[aria-hidden="true"]') &&
+    n.getClientRects().length > 0 && !['hidden','collapse'].includes(getComputedStyle(n).visibility) &&
+    (!n.checkVisibility || n.checkVisibility({checkOpacity:true,checkVisibilityCSS:true}));
+  function clearMount(host) {
+    mounts.get(host)?.clear?.();
+    mounts.delete(host);
+    host.replaceChildren();
+  }
   /* deps: snapshot returns null while locked; open validates the opaque token. */
   function mount(host, deps) {
     if (!host || !deps) return null;
     const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
-    const generation = {}; mounts.set(host,generation);
-    host.replaceChildren();
+    clearMount(host);
+    const owner = deps.owner?.(), generation = {};
+    mounts.set(host,generation);
+    const active = n => !!owner && deps.owner() === owner && mounts.get(host) === generation &&
+      host.contains(n) && visible(host) && visible(n);
+    let draft = drafts.get(host);
+    if (!owner || draft?.owner !== owner) { drafts.delete(host); draft = null; }
     const books = deps.snapshot ? deps.snapshot() : null;
-    if (!books) { host.hidden = true; return null; }
+    if (!books) { drafts.delete(host); host.hidden = true; return null; }
     host.hidden = false;
     const piles = classify(books);
     host.append(el('h2', null, 'Your library, sorted'));
@@ -151,7 +161,7 @@
     const total = piles.counts.needs + piles.counts.worth + piles.counts.low;
     if (!total) {
       host.append(el('p', 'fine', 'Empty inbox: no books yet. Add one and it will sort itself here.'));
-      return piles;
+      if (!draft) return piles;
     }
     for (const [key, label, blurb] of PILES) {
       const items = piles[key];
@@ -170,16 +180,12 @@
           'Confirm: open details for “' + item.title + '”? Nothing is deleted, archived or moved. '));
         const yes = el('button', 'primary', 'Confirm'); yes.type = 'button';
         const no = el('button', 'secondary', 'Cancel'); no.type = 'button';
-        const visible = n => n.isConnected && !n.closest('[hidden],[inert],[aria-hidden="true"]') &&
-          n.getClientRects().length > 0 && !['hidden','collapse'].includes(getComputedStyle(n).visibility) &&
-          (!n.checkVisibility || n.checkVisibility({checkOpacity:true,checkVisibilityCSS:true}));
-        const active = () => mounts.get(host) === generation && host.contains(row) && visible(host) && visible(row);
         let armed = false;
-        act.onclick = () => { if(!active() || !visible(act)) return; armed = true; act.hidden = true; confirmRow.hidden = false; yes.focus(); };
-        no.onclick = () => { armed = false; if(!active()) return; confirmRow.hidden = true; act.hidden = false; act.focus(); };
+        act.onclick = () => { if(!active(row) || !visible(act)) return; armed = true; act.hidden = true; confirmRow.hidden = false; yes.focus(); };
+        no.onclick = () => { armed = false; if(!active(row)) return; confirmRow.hidden = true; act.hidden = false; act.focus(); };
         yes.onclick = () => {
           if(!armed) return;
-          const allowed = active() && visible(confirmRow) && visible(yes);
+          const allowed = active(row) && visible(confirmRow) && visible(yes);
           armed = false; confirmRow.hidden = true; act.hidden = false;
           if(!allowed) return;
           const shown = books.find(b=>b.id===item.id);
@@ -195,15 +201,38 @@
       host.append(box);
     }
     const draftBtn = el('button', 'secondary', 'Draft a progress note'); draftBtn.type = 'button';
-    const draftBox = el('div', 'triage-draft'); draftBox.hidden = true;
+    const draftBox = el('div', 'triage-draft'); draftBox.hidden = !draft;
     const draftText = el('textarea', 'triage-draft-text');
     draftText.rows = 4; draftText.setAttribute('aria-label', 'Progress note draft — edit, then copy');
+    draftText.value = draft?.text ?? '';
+    // Clear detached controls as well as the live view, even during a delayed lock.
+    generation.clear = () => { draftText.value = ''; };
     const copyBtn = el('button', 'primary', 'Copy draft'); copyBtn.type = 'button';
     const draftNote = el('p', 'fine', 'Draft only: edit it, copy it, share it yourself. The app never sends it.');
-    draftBtn.onclick = () => { draftText.value = progressDraft(books); draftBox.hidden = false; draftText.focus(); };
+    if (draft) draftBtn.textContent = 'Replace draft with current summary';
+    draftBtn.onclick = () => {
+      if (!active(draftBtn)) return;
+      const current = deps.snapshot?.();
+      if (!current || !active(draftBtn)) return;
+      draft = {owner, text: progressDraft(current)};
+      drafts.set(host,draft);
+      draftText.value = draft.text; draftBtn.textContent = 'Replace draft with current summary';
+      draftBox.hidden = false; draftText.focus();
+    };
+    draftText.oninput = () => {
+      if (active(draftText) && draft && drafts.get(host) === draft) draft.text = draftText.value;
+    };
     copyBtn.onclick = async () => {
-      try { await navigator.clipboard.writeText(draftText.value); draftNote.textContent = 'Copied. Paste it wherever you choose — nothing was sent.'; }
-      catch { draftText.select(); draftNote.textContent = 'Copy was blocked — the draft is selected, copy it manually. Nothing was sent.'; }
+      if (!active(copyBtn) || !draft || drafts.get(host) !== draft) return;
+      const text = draftText.value;
+      try {
+        await navigator.clipboard.writeText(text);
+        if (active(copyBtn)) draftNote.textContent = 'Copied. Paste it wherever you choose — nothing was sent.';
+      } catch {
+        if (active(copyBtn)) {
+          draftText.select(); draftNote.textContent = 'Copy was blocked — the draft is selected, copy it manually. Nothing was sent.';
+        }
+      }
     };
     draftBox.append(draftText, copyBtn, draftNote);
     host.append(draftBtn, draftBox);
@@ -216,7 +245,7 @@
         ()=>root.ThingsTriageOwner && key ? books : null, id=>showDetail(id));
       return mount(document.getElementById('library-triage'),source);
     },
-    reset() { const h = document.getElementById('library-triage'); if (h) { mounts.delete(h); h.replaceChildren(); h.hidden = true; } } };
+    reset() { const h = document.getElementById('library-triage'); if (h) { drafts.delete(h); clearMount(h); h.hidden = true; } } };
   root.ThingsLibraryTriage = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);
