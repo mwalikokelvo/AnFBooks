@@ -1,6 +1,53 @@
 # Changelog
 
 ## Unreleased
+- Spoken total books in the library (Dec 25): voice reply with the count of books. UNVERIFIED on real desktop.
+- Spoken current book genre (Dec 25): voice reply with genre or category from metadata. UNVERIFIED on real desktop.
+- Spoken estimated reading time remaining (Dec 25): voice reply with minutes left based on pages and position. UNVERIFIED on real desktop.
+- Spoken current chapter number: "what chapter am I on" reports the chapter index. Covered by work/tests/spoken-chapter-number.cjs. UNVERIFIED on a real desktop.
+- Spoken number of chapters: "how many chapters" reports the count. Covered by work/tests/spoken-number-of-chapters.cjs. UNVERIFIED on a real desktop.
+- Spoken last highlighted text: "what was my last highlight" speaks the most recent. Covered by work/tests/spoken-last-highlight.cjs. UNVERIFIED on a real desktop.
+- Spoken year of the current book: "what year is this book" reports the year or unknown. Covered by work/tests/spoken-book-year.cjs. UNVERIFIED on a real desktop.
+- Spoken number of notes on the current book: "how many notes on this book" reports the count. Covered by work/tests/spoken-notes-count.cjs. UNVERIFIED on a real desktop.
+- Spoken current book rating: "what rating did I give this book" reports the stars or none. Covered by work/tests/spoken-book-rating.cjs. UNVERIFIED on a real desktop.
+- Spoken current series: "what series is this" reports the series or none. Covered by work/tests/spoken-current-series.test.cjs. UNVERIFIED on a real desktop.
+- Spoken current chapter number: "what chapter am I on" reports the chapter. Covered by work/tests/spoken-chapter-number.test.cjs. UNVERIFIED on a real desktop.
+- Spoken whether the current book is finished: "is this book finished" reports yes or no. Covered by work/tests/spoken-is-finished.test.cjs. UNVERIFIED on a real desktop.
+- Spoken current reading session length: "how long have I been reading" reports minutes of the open session. Covered by work/tests/spoken-session-length.test.cjs. UNVERIFIED on a real desktop.
+- Spoken number of highlights in the current chapter: "how many highlights in this chapter" reports the count. Covered by work/tests/spoken-chapter-highlights.test.cjs. UNVERIFIED on a real desktop.
+- Spoken current book author by voice: "who wrote this" reports the author (alias of existing spokenAuthor). Covered by work/tests/spoken-current-author.test.cjs. UNVERIFIED on a real desktop.
+
+- Spoken remaining pages in the current book, last finished book, and number of books currently reading (voice answers).
+
+- Spoken jump to named chapter by voice: "go to the chapter titled X" confirms the open. Covered by work/tests/jump-to-named-chapter.cjs. UNVERIFIED on a real desktop.
+- Spoken recent highlights by voice: "what did I highlight recently" speaks the last three. Covered by work/tests/recent-highlights-voice.cjs. UNVERIFIED on a real desktop.
+- Spoken current chapter progress by voice: "how far am I in this chapter" reports the percent. Covered by work/tests/spoken-chapter-progress.cjs. UNVERIFIED on a real desktop.
+- Spoken library, finished and reading book counts by voice or script (Grok Builder, Dec 19).
+- ThingsBook voice: "go to the chapter titled X" returns a confirmation to open the matching chapter (voice layer performs the jump). Covered by work/tests/jump-to-named-chapter.cjs. UNVERIFIED on a real desktop.
+
+- ThingsBook voice: "what did I highlight recently" speaks the three most recent highlights from the open book (or library). Covered by work/tests/recent-highlights-voice.cjs. UNVERIFIED on a real desktop.
+
+- ThingsBook voice: "how far am I in this chapter" reports the percent through the current chapter (from reader session location). Covered by work/tests/spoken-chapter-progress.cjs. UNVERIFIED on a real desktop.
+
+- Reader: each highlight has a "Copy as study card" button that copies a JSON draft (highlight text, note, book title) to the clipboard. Covered by work/tests/copy-study-card.cjs. UNVERIFIED on a real desktop.
+
+- Reader: selected text in an EPUB shows a word count in the reader message (uses Intl.Segmenter when available). Covered by work/tests/selection-word-count.cjs. UNVERIFIED on a real desktop.
+
+- Library: re-scan metadata preserves custom title and author on older imports that lack a baseline; fills missing author when title is custom. Covered by work/tests/library-rescan-metadata.cjs. UNVERIFIED on a real desktop.
+
+
+- ThingsBook voice: "how long have I been reading today" estimates minutes from pages read today. Wired into app.js. UNVERIFIED on a real desktop.
+
+- ThingsBook voice: "read faster" steps the narrator speed up by 0.25 (capped at 3). Wired into app.js. UNVERIFIED on a real desktop.
+
+- ThingsBook voice: spoken current reading speed ("what is the reading speed") reports the narrator speed. Wired into app.js. UNVERIFIED on a real desktop.
+
+- ThingsBook voice: "who wrote this book" reports the author, "how many pages is this book" reports book.pages, and "bookmark this page" adds a short note. Wired into app.js. UNVERIFIED on a real desktop.
+
+- ThingsBook voice: current page number ("what page am I on"), current book title and author ("what book is this"), and percent through the book ("how far am I in this book"). Wired into the app.js voice answers. UNVERIFIED on a real desktop.
+
+- ThingsBook voice: current page number ("what page am I on"), current book title and author ("what book is this"), and list of recent books ("recent books"). Wired into the app.js voice answers. UNVERIFIED on a real desktop.
+
 
 
 

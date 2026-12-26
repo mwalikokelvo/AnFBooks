@@ -65,3 +65,17 @@ assert.match(source, /\$\('rescan-metadata'\)\.onclick = rescanLibraryMetadata/)
 assert.match(source, /window\.ThingsImport\.epub\(data = await \(await bookBlob\(id\)\)\.arrayBuffer\(\), makeCover\)/, 're-scan reuses the import EPUB reader');
 
 console.log('PASS re-scan metadata: tidied titles/authors, blanks filled, existing details, covers and tags kept, reader edits after an earlier re-scan kept, buttons wired in.');
+
+// Older import (no baseline): custom title and author are kept when embedded differs.
+book = {title:'My annotated edition', author:'A. Reader', filename:'lantern.epub', format:'EPUB'};
+changes = rescan(book, {title:'The Lantern Keeper', author:'Ana Ruiz'});
+assert.equal(changes.title, undefined, 'custom title kept on older import');
+assert.equal(changes.author, undefined, 'custom author kept on older import');
+assert.equal(changes.importedTitle, 'The Lantern Keeper');
+assert.equal(changes.importedAuthor, 'Ana Ruiz');
+
+// Same custom title, unknown author: fill only the author.
+book = {title:'My annotated edition', author:'Unknown author', filename:'lantern.epub'};
+changes = plain(rescan(book, {title:'The Lantern Keeper', author:'Ana Ruiz'}));
+assert.equal(changes.author, 'Ana Ruiz');
+assert.equal(changes.title, undefined);
