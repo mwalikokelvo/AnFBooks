@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Explicit-content gate, no blind playback: before read-aloud speaks, the book's title and excerpt are scanned on this device for explicit language (counts only — matched words are never shown, stored or sent). If any is found and the user has not already chosen that book this session, nothing is spoken; the app says plainly how much was found and waits for "read it anyway" (`confirmReadAloud`), which confirms that title for the session only. Clean books read as before, and `explicitContentLabel` gives the same plain label for badges and voice answers. Covered by `work/tests/explicit-gate.cjs`. Device/ears UNVERIFIED; no release in this change.
+
 
 
 ## 1.20.0 — 2026-12-25
