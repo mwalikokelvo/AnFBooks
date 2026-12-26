@@ -1769,3 +1769,26 @@ deleting deployments, storage, or data; messages to other people.
 - Interview: none — read-only.
 - Real example/taste: short reply of the highlight text.
 
+
+## Proposed by Grok research Dec 26 2026 (queue empty — waiting for claim)
+
+### Spoken author of the current book
+- Outcome: Replies with the author from the open book; no book is refused.
+- Pass/fail: Synthetic book by "Test Author" replies "This book is by Test Author."; no book replies clearly; no write.
+- Research: Existing book metadata; common e-reader "who wrote this". Local only.
+- Interview: none — read-only.
+- Real example/taste: short reply "This book is by Test Author."
+
+### Spoken number of books in the library
+- Outcome: Replies with the total book count; zero stated.
+- Pass/fail: Synthetic 8 books: replies "You have 8 books."; empty replies "You have no books."; no write.
+- Research: Existing library list; no count-only voice path. Common library query. Local only.
+- Interview: none — read-only.
+- Real example/taste: short reply "You have 8 books."
+
+### Spoken whether the current book is finished
+- Outcome: Replies yes or no based on position vs total pages; no book refused.
+- Pass/fail: At end reports finished; mid reports not; no write.
+- Research: Existing position and pages; common "did I finish this". Local only.
+- Interview: none — read-only.
+- Real example/taste: short reply "Yes, you have finished this book."
