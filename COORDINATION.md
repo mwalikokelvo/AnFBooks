@@ -1596,7 +1596,7 @@ deleting deployments, storage, or data; messages to other people.
 - Real example/taste: short reply "This is a Fiction book."
 
 ### Spoken total books in the library
-- Status: In flight (Grok (Builder), Dec 25 2026)
+- Status: Done on `integration/grok-kevo` (this commit, Grok (Builder), Dec 25 2026). UNVERIFIED on a real desktop.
 - Outcome: Replies with the count of books in the library; zero clear.
 - Pass/fail: Synthetic library of 15 books replies "You have 15 books."; empty replies "You have no books."; no write.
 - Research: Existing library list; no current count-only voice path. Common. Local only.

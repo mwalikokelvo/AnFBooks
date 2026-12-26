@@ -4015,3 +4015,11 @@ function spokenCurrentBookGenre() {
   return `This book is ${genre}.`;
 }
 window.spokenCurrentBookGenre = spokenCurrentBookGenre;
+
+// Spoken total books in the library: "how many books".
+function spokenTotalBooksInLibrary() {
+  const count = (books || []).length;
+  if (!count) return "You have no books in your library.";
+  return `You have ${count} books in your library.`;
+}
+window.spokenTotalBooksInLibrary = spokenTotalBooksInLibrary;
