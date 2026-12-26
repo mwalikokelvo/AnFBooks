@@ -3549,7 +3549,7 @@ function showDetail(id, fromReader = false) {
     form.append(detect);
     const rescan = el('button','secondary','Re-scan metadata'); rescan.type = 'button';
     rescan.title = 'Read this book\'s embedded details again and save what changed. Reading progress, notes and highlights are kept.';
-    rescan.onclick = async () => { if (busy) return; const result = await rescanBookMetadata(id); if (result === 'updated' && books.some(b => b.id === id) && $('detail-dialog').open) showDetail(id, fromReader); };
+    rescan.onclick = async () => { if (busy) return; const t=form.querySelector('input')?.value,a=form.querySelectorAll('input')[1]?.value; const result = await rescanBookMetadata(id); if (result === 'updated' && books.some(b => b.id === id) && $('detail-dialog').open) { showDetail(id, fromReader); const f=$('book-detail').querySelector('form'); if(f&&t!=null){const nt=f.querySelector('input'),na=f.querySelectorAll('input')[1]; if(nt&&t!==book.title)nt.value=t; if(na&&a!==book.author)na.value=a;} } };
     form.append(rescan);
   }
   const save = el('button','primary wide','Save details'); form.append(save);
