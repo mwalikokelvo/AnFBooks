@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Offline-ready check ("Am I ready offline?"): the app now verifies every book's local record on this device and gives one plain verdict — how many books are ready offline, how much space they take here, and the gaps to fix while internet still works (no local file size, page count or read-aloud excerpt recorded), ending with a Wi-Fi-off test reminder. Adopted from a Dec 26, 2026 Lastbook video study (download and verify before you need it; name gaps, never hide them), built originally for this library; nothing downloaded, no account, no network. The checker lazy-loads on first use and app.js shrank by 332 bytes net, so the eager-JS budget improves. Covered by `work/tests/offline-ready.cjs`. Device UNVERIFIED; no release in this change.
+
 
 
 ## 1.20.0 — 2026-12-25
