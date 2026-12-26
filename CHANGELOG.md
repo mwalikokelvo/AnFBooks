@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Spoken estimated reading time remaining (Dec 25): voice reply with minutes left based on pages and position. UNVERIFIED on real desktop.
 - Spoken current chapter number: "what chapter am I on" reports the chapter index. Covered by work/tests/spoken-chapter-number.cjs. UNVERIFIED on a real desktop.
 - Spoken number of chapters: "how many chapters" reports the count. Covered by work/tests/spoken-number-of-chapters.cjs. UNVERIFIED on a real desktop.
 - Spoken last highlighted text: "what was my last highlight" speaks the most recent. Covered by work/tests/spoken-last-highlight.cjs. UNVERIFIED on a real desktop.

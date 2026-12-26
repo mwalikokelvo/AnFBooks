@@ -3984,3 +3984,21 @@ function spokenBookYear() {
   return `This book is from ${year}.`;
 }
 window.spokenBookYear = spokenBookYear;
+
+
+// Spoken estimated reading time remaining: "how long left".
+function spokenEstimatedReadingTimeRemaining() {
+  const session = (typeof ThingsReader !== "undefined" && typeof ThingsReader.context === "function") ? ThingsReader.context() : null;
+  let book = null;
+  if (session && session.id) book = books.find(b => b.id === session.id);
+  if (!book) book = lastBookInProgress();
+  if (!book) return "No book is open.";
+  const total = Number(book.pages) || 0;
+  const current = Number(book.progress?.page) || Number(session?.location) || 1;
+  const remaining = Math.max(0, total - current);
+  if (!remaining) return "You have finished this book or the page count is unknown.";
+  // Default 1 page per minute for estimate.
+  const minutes = remaining;
+  return `About ${minutes} minutes left.`;
+}
+window.spokenEstimatedReadingTimeRemaining = spokenEstimatedReadingTimeRemaining;
