@@ -328,6 +328,44 @@ function howFarAmIInThisBook() {
 }
 window.howFarAmIInThisBook = howFarAmIInThisBook;
 
+// Spoken current chapter number: "what chapter am I on".
+function spokenCurrentChapterNumber() {
+  const session = (typeof ThingsReader !== "undefined" && typeof ThingsReader.context === "function") ? ThingsReader.context() : null;
+  if (!session || !session.id) return "No book is open.";
+  const book = books.find(b => b.id === session.id);
+  if (!book) return "Open book not found in library.";
+  const chapter = Number.isFinite(session.location) ? Math.floor(session.location) + 1 : (book.progress?.chapter || 1);
+  return `You are in chapter ${chapter}.`;
+}
+window.spokenCurrentChapterNumber = spokenCurrentChapterNumber;
+
+// Spoken number of chapters: "how many chapters".
+function spokenNumberOfChapters() {
+  const session = (typeof ThingsReader !== "undefined" && typeof ThingsReader.context === "function") ? ThingsReader.context() : null;
+  if (!session || !session.id) return "No book is open.";
+  const book = books.find(b => b.id === session.id);
+  if (!book) return "Open book not found in library.";
+  const count = (session.chapters && session.chapters.length) || book.chapters || 0;
+  if (!count) return "I cannot tell how many chapters this book has.";
+  return `This book has ${count} chapters.`;
+}
+window.spokenNumberOfChapters = spokenNumberOfChapters;
+
+// Spoken last highlighted text: "what was my last highlight".
+function spokenLastHighlight() {
+  const session = (typeof ThingsReader !== "undefined" && typeof ThingsReader.context === "function") ? ThingsReader.context() : null;
+  let book = null;
+  if (session && session.id) book = books.find(b => b.id === session.id);
+  if (!book) book = lastBookInProgress();
+  if (!book) return "No book is open.";
+  const highlights = book.highlights || [];
+  if (!highlights.length) return "You have no highlights in this book.";
+  const last = highlights[highlights.length - 1];
+  const text = last.text || last.passage || "a highlight";
+  return `Your last highlight: ${text}`;
+}
+window.spokenLastHighlight = spokenLastHighlight;
+
 // "What was this book about?" for the last in-progress book. The library
 // holds no description of a book, so this says so and reports only what it
 // actually knows: title, author, year, tags, progress, and the reader's

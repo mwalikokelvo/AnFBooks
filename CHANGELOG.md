@@ -1,6 +1,9 @@
 # Changelog
 
 ## Unreleased
+- Spoken current chapter number: "what chapter am I on" reports the chapter index. Covered by work/tests/spoken-chapter-number.cjs. UNVERIFIED on a real desktop.
+- Spoken number of chapters: "how many chapters" reports the count. Covered by work/tests/spoken-number-of-chapters.cjs. UNVERIFIED on a real desktop.
+- Spoken last highlighted text: "what was my last highlight" speaks the most recent. Covered by work/tests/spoken-last-highlight.cjs. UNVERIFIED on a real desktop.
 - Spoken year of the current book: "what year is this book" reports the year or unknown. Covered by work/tests/spoken-book-year.cjs. UNVERIFIED on a real desktop.
 - Spoken number of notes on the current book: "how many notes on this book" reports the count. Covered by work/tests/spoken-notes-count.cjs. UNVERIFIED on a real desktop.
 - Spoken current book rating: "what rating did I give this book" reports the stars or none. Covered by work/tests/spoken-book-rating.cjs. UNVERIFIED on a real desktop.

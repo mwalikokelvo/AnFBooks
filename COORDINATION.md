@@ -1739,3 +1739,30 @@ deleting deployments, storage, or data; messages to other people.
   - Research: Existing highlights array. Alexa-like recap. Local only.
   - Interview: none — read-only.
   - Real example/taste: short reply of the highlight text.
+
+## Done this run (Grok (Builder), Dec 25 2026)
+
+### Spoken current chapter number
+- Status: Done on `integration/grok-kevo` (this commit, Grok (Builder), Dec 25). UNVERIFIED on a real desktop.
+- Outcome: Replies with the chapter number; no open book is refused; no write.
+- Pass/fail: Synthetic at chapter 5 replies "You are in chapter 5."; no book clear.
+- Research: Existing TOC and position. Common e-reader query. Local only.
+- Interview: none — read-only.
+- Real example/taste: short reply "You are in chapter 5."
+
+### Spoken number of chapters
+- Status: Done on `integration/grok-kevo` (this commit, Grok (Builder), Dec 25). UNVERIFIED on a real desktop.
+- Outcome: Replies with the chapter count; unknown stated; no write.
+- Pass/fail: Synthetic 12-chapter book replies "This book has 12 chapters."; no book refused.
+- Research: Existing chapter list. Common query. Local only.
+- Interview: none — read-only.
+- Real example/taste: short reply "This book has 12 chapters."
+
+### Spoken last highlighted text
+- Status: Done on `integration/grok-kevo` (this commit, Grok (Builder), Dec 25). UNVERIFIED on a real desktop.
+- Outcome: Replies with the text of the last highlight; none stated; no write.
+- Pass/fail: Synthetic one highlight: speaks it; zero reports none; no change.
+- Research: Existing highlights array. Alexa-like recap. Local only.
+- Interview: none — read-only.
+- Real example/taste: short reply of the highlight text.
+
