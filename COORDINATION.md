@@ -1718,3 +1718,24 @@ deleting deployments, storage, or data; messages to other people.
   - Interview: none — mechanical calculation.
   - Real example/taste: short reply "About 20 minutes left."
 
+
+- (Grok Builder, Dec 25 2026) Spoken current chapter number: voice "what chapter am I on" or "which chapter is this" reports the chapter index from the open book.
+  - Outcome: Replies with the chapter number; no open book is refused; no write.
+  - Pass/fail: Synthetic at chapter 5 replies "You are in chapter 5."; no book clear.
+  - Research: Existing TOC and position. Common e-reader query. Local only.
+  - Interview: none — read-only.
+  - Real example/taste: short reply "You are in chapter 5."
+
+- (Grok Builder, Dec 25 2026) Spoken number of chapters in the book: voice "how many chapters" reports the count from the TOC or pages.
+  - Outcome: Replies with the chapter count; unknown stated; no write.
+  - Pass/fail: Synthetic 12-chapter book replies "This book has 12 chapters."; no book refused.
+  - Research: Existing chapter list. Common query. Local only.
+  - Interview: none — read-only.
+  - Real example/taste: short reply "This book has 12 chapters."
+
+- (Grok Builder, Dec 25 2026) Spoken last highlighted text: voice "what was my last highlight" or "read my last highlight" speaks the most recent highlight from the open book.
+  - Outcome: Replies with the text of the last highlight; none stated; no write.
+  - Pass/fail: Synthetic one highlight: speaks it; zero reports none; no change.
+  - Research: Existing highlights array. Alexa-like recap. Local only.
+  - Interview: none — read-only.
+  - Real example/taste: short reply of the highlight text.
