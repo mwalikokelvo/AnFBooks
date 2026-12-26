@@ -35,6 +35,12 @@
 
 - Library: re-scan metadata preserves custom title and author on older imports that lack a baseline; fills missing author when title is custom. Covered by work/tests/library-rescan-metadata.cjs. UNVERIFIED on a real desktop.
 
+- Selection word count: the existing text-selection tools now show the number of words in the current selection (simple whitespace split). Clearing the selection removes the count. No change to reading position. Covered by new test. Device UNVERIFIED.
+
+- Copy highlight as draft study card: in Highlights & notes, each item has a "Copy as study card" button that copies plain text with a blank question line, the highlight as the answer, and the book title. Failed copy reports failure. No other side effects. Covered by new test. Device UNVERIFIED.
+
+- Preserve unsaved form edits on single-book metadata re-scan: re-scanning a book from its details form keeps any unsaved title or author edits the reader made in the form, while still filling missing embedded details. Covered by existing and new tests. Device UNVERIFIED.
+
 
 - ThingsBook voice: "how long have I been reading today" estimates minutes from pages read today. Wired into app.js. UNVERIFIED on a real desktop.
 
