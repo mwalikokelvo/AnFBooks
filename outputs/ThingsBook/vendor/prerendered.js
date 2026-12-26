@@ -202,7 +202,44 @@ const ThingsPrerenderedCore = (() => {
     }
     return changed;
   }
-  return Object.freeze({SCHEMA, JOB_SCHEMA, STATUS_SCHEMA, SECONDS_PER_WORD, MAX_BYTES, sniff, boxes, chaptersFromMoov, cleanChapters, verifyReceipt, truthLabel, chapterAt, resumeAt, formatTime, wordsOf, shortName, estimate, languageNote, textChapters, stateLabel, applyStatus});
+  /* Listen-first board: can listening start now, how much ready buffer is
+   * in front of the listener, what should render next, and will rendering
+   * keep up? Buffer counts only the unbroken ready run from the current
+   * chapter — a ready chapter beyond a gap does not extend it. Listening
+   * time is an estimate at 150 words a minute; render time uses the
+   * measured pace above. Both are labelled estimates, never progress. */
+  const LISTEN_WPM = 150;
+  function listenFirst(chapters, currentIndex = 0) {
+    const list = (Array.isArray(chapters) ? chapters : [])
+      .map((c, i) => ({index: Number.isInteger(c?.index) ? c.index : i,
+        state: c?.state || 'queued', words: Math.max(0, Number(c?.words) || 0)}))
+      .sort((a, b) => a.index - b.index);
+    const at = Math.min(Math.max(0, Math.floor(Number(currentIndex) || 0)), Math.max(0, list.length - 1));
+    let run = 0, bufferWords = 0;
+    for (let i = at; i < list.length && list[i].state === 'ready'; i++) { run++; bufferWords += list[i].words; }
+    const pending = list.filter(c => c.state !== 'ready');
+    const renderOrder = pending.slice()
+      .sort((a, b) => ((a.index - at + list.length) % Math.max(1, list.length)) -
+        ((b.index - at + list.length) % Math.max(1, list.length)))
+      .map(c => c.index);
+    const next = pending.find(c => c.index === renderOrder[0]) || null;
+    const bufferMinutes = bufferWords / LISTEN_WPM;
+    const nextRenderSeconds = next ? next.words * SECONDS_PER_WORD : 0;
+    const canStart = run > 0, allReady = list.length > 0 && !pending.length;
+    const keepsUp = canStart && !!next && nextRenderSeconds <= bufferMinutes * 60;
+    const gapReady = pending.length && list.some((c, i) => i > at + run && c.state === 'ready');
+    const mins = m => m < 1 ? 'under a minute' : `about ${Math.round(m)} minute${Math.round(m) === 1 ? '' : 's'}`;
+    let verdict;
+    if (!list.length) verdict = 'No chapters in this job yet.';
+    else if (allReady) verdict = 'Whole book ready — listen start to finish, no rendering left.';
+    else if (!canStart) verdict = `Not startable yet: chapter ${at + 1} is not ready. Render chapter ${renderOrder[0] + 1} first (${estimate(next.words).label}); once it is back and verified you can start while the rest renders.`;
+    else if (keepsUp) verdict = `Start now: ${run} chapter${run === 1 ? '' : 's'} ready in a row (${mins(bufferMinutes)} of listening, estimate at ${LISTEN_WPM} words a minute). Chapter ${next.index + 1} should finish rendering before you reach it at the measured pace — an estimate; a laptop's pace is unverified.`;
+    else verdict = `Start now, but expect a wait: ${run} chapter${run === 1 ? '' : 's'} ready in a row (${mins(bufferMinutes)} of listening, estimate at ${LISTEN_WPM} words a minute), and chapter ${next.index + 1} takes ${estimate(next.words).label}. Rendering is slower than listening at that pace, so it will not keep up live — render ahead (for example overnight) for no gaps.`;
+    if (gapReady && !allReady) verdict += ' Chapters already ready beyond the gap do not extend this buffer.';
+    return {canStart, allReady, readyRun: run, bufferWords, bufferMinutes,
+      nextIndex: next ? next.index : null, nextRenderSeconds, keepsUp, renderOrder, verdict};
+  }
+  return Object.freeze({SCHEMA, JOB_SCHEMA, STATUS_SCHEMA, SECONDS_PER_WORD, LISTEN_WPM, MAX_BYTES, sniff, boxes, chaptersFromMoov, cleanChapters, verifyReceipt, truthLabel, chapterAt, resumeAt, formatTime, wordsOf, shortName, estimate, languageNote, textChapters, stateLabel, applyStatus, listenFirst});
 })();
 if (typeof module !== 'undefined') module.exports = ThingsPrerenderedCore;
 
@@ -623,6 +660,8 @@ if (typeof document !== 'undefined') window.ThingsPrerendered = (() => {
       engine: {suggested: 'VoxCPM2',
         note: 'Your own local engine command, run without a shell, with {text} {out} {reference}. The reference is your local copy of the pack sample named in narrator.referenceFile; it is hashed, never copied. Chapters render in order; --max-chapters 1 renders chapter one first so listening can start.',
         command: `python3 work/prerender/prerender.py --job-package <this-file> --engine-name VoxCPM2 --reference <your-local-${job.voice.file}> --engine-cmd '<your engine> --text {text} --out {out} --reference {reference}' --out-dir <folder> --max-chapters 1`},
+      listenFirst: {renderOrder: core.listenFirst(job.chapters).renderOrder,
+        note: 'Render in this order so listening can start at chapter one and continue; chapters beyond a gap do not extend the ready buffer. Times in the app are estimates at the measured pace, never progress.'},
       chaptersSha256: await hashText(chapters.map(c => c.sha256).join('\n')),
       chapters: chapters.map(({index, title, words, sha256, text}) => ({index, title, words, sha256, text}))};
   }
@@ -711,8 +750,13 @@ if (typeof document !== 'undefined') window.ThingsPrerendered = (() => {
       const ready = job.chapters.filter(c => c.state === 'ready').length;
       const words = job.chapters.filter(c => c.state !== 'ready').reduce((n, c) => n + c.words, 0);
       const section = el('section', 'narration-job'); section.dataset.job = job.id;
+      const board = core.listenFirst(job.chapters);
+      const boardLine = el('p', 'fine listen-first', `Listen-first: ${board.verdict}` +
+        (board.renderOrder.length ? ` Render next, in this order: ${board.renderOrder.slice(0, 5).map(i => `chapter ${i + 1}`).join(', ')}${board.renderOrder.length > 5 ? ', …' : ''}.` : ''));
+      boardLine.dataset.canStart = String(board.canStart);
       section.append(el('h3', '', `${job.title} — ${core.shortName(job.voice.name)}`),
-        el('p', 'fine', `${job.voice.name} · ${ready} of ${job.chapters.length} chapters ready${words ? ` · the rest is ${core.estimate(words).label}` : ''}`));
+        el('p', 'fine', `${job.voice.name} · ${ready} of ${job.chapters.length} chapters ready${words ? ` · the rest is ${core.estimate(words).label}` : ''}`),
+        boardLine);
       const actions = el('div', 'audiobook-controls');
       const exportButton = el('button', 'primary', 'Export job package'); exportButton.type = 'button'; exportButton.dataset.action = 'export';
       exportButton.onclick = () => exportJob(job).catch(e => jobSay(e.message));
