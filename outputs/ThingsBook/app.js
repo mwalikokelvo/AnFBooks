@@ -4002,3 +4002,16 @@ function spokenEstimatedReadingTimeRemaining() {
   return `About ${minutes} minutes left.`;
 }
 window.spokenEstimatedReadingTimeRemaining = spokenEstimatedReadingTimeRemaining;
+
+// Spoken current book genre: "what genre is this".
+function spokenCurrentBookGenre() {
+  const session = (typeof ThingsReader !== "undefined" && typeof ThingsReader.context === "function") ? ThingsReader.context() : null;
+  let book = null;
+  if (session && session.id) book = books.find(b => b.id === session.id);
+  if (!book) book = lastBookInProgress();
+  if (!book) return "No book is open.";
+  const genre = book.genre || book.category || "";
+  if (!genre) return "No genre is set for this book.";
+  return `This book is ${genre}.`;
+}
+window.spokenCurrentBookGenre = spokenCurrentBookGenre;

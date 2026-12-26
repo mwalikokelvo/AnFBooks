@@ -1588,7 +1588,7 @@ deleting deployments, storage, or data; messages to other people.
 - Real example/taste: short reply "About 3 hours left at your pace."
 
 ### Spoken current book genre or category if available
-- Status: In flight (Grok (Builder), Dec 25 2026)
+- Status: Done on `integration/grok-kevo` (this commit, Grok (Builder), Dec 25 2026). UNVERIFIED on a real desktop.
 - Outcome: Replies with the genre from book metadata; none stated clearly.
 - Pass/fail: Synthetic book with genre "Fiction" replies "This book is Fiction."; missing replies "No genre is set."; no write.
 - Research: Existing book metadata; common library query. Local only.
