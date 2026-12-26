@@ -2134,15 +2134,45 @@ function longestReadingStreak() {
 window.longestReadingStreak = longestReadingStreak;
 
 // Voice read-aloud of the current or selected book excerpt (Web Speech API, local). From Grok.
+// The read-aloud request held back by the explicit-content gate, if any.
+let pendingReadAloud = null;
 function startReadAloud(query) {
   const q = String(query || '').trim();
   const book = q ? (booksMatching(q)[0] || books.find(b => (b.title + ' ' + (b.author || '')).toLowerCase().includes(q.toLowerCase()))) : lastBookInProgress();
   if (!book) return 'No book found to read aloud.';
   const text = book.excerpt || `${book.title}${spokenBy(book)}.${book.progress?.percent ? ` ${Math.round(book.progress.percent)} percent read.` : ''}`;
+  // No blind playback: scan on this device before speaking. If explicit
+  // language is found and the user has not already chosen this book in
+  // this session, stop and say so plainly instead of surprising them.
+  const scan = (typeof ExplicitGate !== 'undefined') ? ExplicitGate.scan(`${book.title} ${text}`) : null;
+  if (scan && ExplicitGate.shouldWarn(scan, book.title)) {
+    pendingReadAloud = { text: text.slice(0, 500), title: book.title };
+    return `${ExplicitGate.label(scan)} ${book.title} was not read aloud. Say "read it anyway" to hear it, or pick another book.`;
+  }
   if (speakReadAloudText(text.slice(0, 500), book.title)) return `Reading ${book.title} aloud.`;
   return 'Speech synthesis not available.';
 }
 window.startReadAloud = startReadAloud;
+
+// "Read it anyway" — the user's explicit choice after the gate's warning.
+// Confirms this title for the session, then speaks the held-back text.
+function confirmReadAloud() {
+  if (!pendingReadAloud) return 'Nothing is waiting to be read aloud.';
+  const { text, title } = pendingReadAloud;
+  pendingReadAloud = null;
+  if (typeof ExplicitGate !== 'undefined') ExplicitGate.confirm(title);
+  if (speakReadAloudText(text, title)) return `Reading ${title} aloud.`;
+  return 'Speech synthesis not available.';
+}
+window.confirmReadAloud = confirmReadAloud;
+
+// Plain explicit-language label for a book ('' when clean), for badges and
+// voice answers. Counts only; matched words are never shown or stored.
+function explicitContentLabel(book) {
+  if (!book || typeof ExplicitGate === 'undefined') return '';
+  return ExplicitGate.label(ExplicitGate.scan(`${book.title || ''} ${book.excerpt || ''}`));
+}
+window.explicitContentLabel = explicitContentLabel;
 
 // Read-aloud controls: speed, pause/resume, status and a sleep timer, all wired
 // into the same speechSynthesis path startReadAloud speaks through — not stubs.
