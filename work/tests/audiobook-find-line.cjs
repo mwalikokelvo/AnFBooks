@@ -115,14 +115,20 @@ const watchdog=setTimeout(()=>{console.error('find-line test did not settle');pr
   const media={duration:4,currentTime:0,paused:true,readyState:0,play(){mediaPlays++;return playGate?playGate.promise:Promise.resolve();}};
   Object.defineProperty(media,'src',{get(){return this.assignedSrc;},set(value){this.assignedSrc=value;this.currentSrc=value;this.readyState=1;}});
   const realHost=new Node('section');
+  const extrasStart=player.indexOf('  const extras = item => {');
+  const extrasEnd=player.indexOf('\n  // A lock invalidates',extrasStart);
+  assert.ok(extrasStart>=0&&extrasEnd>extrasStart);
+  const extraAttaches=[];
+  window.ThingsPrerenderedPlayer={attach:(_ctx,item)=>extraAttaches.push(item.id),clear:()=>{}};
   const raceBody=[
     "const dialog=el('dialog'),close=el('button'),nowTitle=el('h3'),nowTruth=el('p'),controls=el('div'),chapterSelect=el('select'),speed=el('select');",
     "dialog.open=true;dialog.close=()=>{dialog.open=false;dialog.listeners.close();};",
-    "let current=null,key={},generation=0,switching=false,savedAt=0,objectUrl=null;",
+    "let current=null,key={},generation=0,switching=false,savedAt=0,objectUrl=null,currentBlob=null,extrasAt=null;",
     "const items=['A','B'].map(id=>({id,title:id,kind:'mp3',position:id==='A'?1:2,chapters:[],chunks:{count:1}}));",
-    "const say=msg=>notices.push(msg);const syncChapter=()=>{};const render=()=>{};const announce=()=>selected.push(current.id);",
+    "const say=msg=>notices.push(msg);const size=String;const syncChapter=()=>{};const render=()=>{};const announce=()=>selected.push(current.id);",
     "const core={truthLabel:()=>({narrator:'unknown',detail:'synthetic'}),formatTime:String,resumeAt:(resume)=>resume};",
     player.slice(seamStart,seamEnd),
+    player.slice(extrasStart,extrasEnd),
     player.slice(start,end),
     "return {play:playItem,open:()=>findLineButton.onclick(),owner:()=>current?.id,title:()=>nowTitle.textContent,",
     "isSwitching:()=>switching,rotate:()=>{key={};generation++;},lock:()=>{generation++;findMediaVisit++;findReady=null;clearFindLine();cancelFindMetadata?.();key=null;}};"
@@ -198,6 +204,36 @@ const watchdog=setTimeout(()=>{console.error('find-line test did not settle');pr
   const oldOwner=raceView.play('B');const beforeOwner={reads:readCount,notices:notices.length};
   raceView.rotate();saveGate.resolve();await oldOwner;
   assert.deepEqual({reads:readCount,notices:notices.length},beforeOwner);
+  assert.ok(extraAttaches.includes('A')&&extraAttaches.includes('B'),'existing player extras attach for successful current source');
+
+  // Actual lazy extras closure. A pending module load can only attach to
+  // the matching source and same unlocked owner; current item identity alone
+  // is insufficient (the same item may have been reopened).
+  const scripts=[], lazyAttaches=[];
+  const lazyWindow={};
+  const lazyDocument={head:{append(s){scripts.push(s);}}};
+  const lazyBody=[
+    "const playerBox={},chapterSelect={},core={},say=()=>{},size=String,savePosition=()=>{};",
+    "let key={},generation=0,current={id:'A'},findReady=current,objectUrl='blob:A',currentBlob={},switching=false,extrasAt=null;",
+    "const audio={currentSrc:objectUrl,readyState:1};const findMediaReady=()=>!!objectUrl&&audio.currentSrc===objectUrl&&audio.readyState>=1;",
+    player.slice(extrasStart,extrasEnd),
+    "return {request:()=>extras(current),sourceSwap:()=>{objectUrl='blob:new';audio.currentSrc=objectUrl;},",
+    "beginSwitch:()=>{findReady=null;},lock:()=>{generation++;key=null;findReady=null;},restore:()=>{key={};findReady=current;},",
+    "switchItem:()=>{current={id:'B'};findReady=current;objectUrl='blob:B';audio.currentSrc=objectUrl;}};"
+  ].join('\n');
+  const lazyFactory=new Function('el','window','document',lazyBody);
+  const exercise=async(change,shouldAttach)=>{
+    scripts.length=0;lazyAttaches.length=0;delete lazyWindow.ThingsPrerenderedPlayer;
+    const v=lazyFactory(make,lazyWindow,lazyDocument);v.request();assert.equal(scripts.length,1);
+    change(v);
+    lazyWindow.ThingsPrerenderedPlayer={attach:(_ctx,item)=>lazyAttaches.push(item.id)};
+    scripts[0].onload();await drain();assert.deepEqual(lazyAttaches,shouldAttach);
+  };
+  await exercise(()=>{},['A']);
+  await exercise(v=>v.sourceSwap(),[]);
+  await exercise(v=>v.beginSwitch(),[]);
+  await exercise(v=>v.switchItem(),[]);
+  await exercise(v=>{v.lock();v.restore();},[]);
 
   console.log('Audiobook find-line: cue parser, explicit seek, ambiguity, literal text, bounded read, switch/close/lock and stale callbacks PASS');
 })().then(()=>clearTimeout(watchdog),error=>{clearTimeout(watchdog);console.error(error);process.exitCode=1;});
