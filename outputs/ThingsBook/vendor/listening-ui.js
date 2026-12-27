@@ -20,13 +20,15 @@ window.ThingsListening=(()=>{
   async function drawWave(){
     const state=ThingsReader.audioState?.();const ctx=wave.getContext('2d');if(!ctx)return;
     ctx.clearRect(0,0,wave.width,wave.height);
-    const frac=state&&state.duration?Math.max(0,Math.min(1,state.currentTime/state.duration)):0;
-    if(state&&state.src&&state.src!==peaksCache.src&&/^(blob:|data:)/.test(state.src)){
+    if(!state?.blob)peaksCache={src:'',peaks:null};
+    if(state?.blob&&state.src!==peaksCache.src){
       peaksCache={src:state.src,peaks:null};
       const forSrc=state.src;let ac=null;
-      try{const buf=await (await fetch(forSrc)).arrayBuffer();const AC=window.AudioContext||window.webkitAudioContext;
+      try{const buf=await state.blob.arrayBuffer();const AC=window.AudioContext||window.webkitAudioContext;
         if(AC){ac=new AC();const decoded=await ac.decodeAudioData(buf);if(peaksCache.src===forSrc)peaksCache.peaks=window.ListeningCore.peaks(decoded.getChannelData(0),64);}}catch{}finally{ac?.close?.();}
     }
+    const current=ThingsReader.audioState?.();if(current?.src!==state?.src)return;
+    const frac=current?.duration?Math.max(0,Math.min(1,current.currentTime/current.duration)):0;
     const peaks=peaksCache.peaks||new Array(64).fill(0.25);const bw=wave.width/peaks.length;
     peaks.forEach((peak,i)=>{const h=Math.max(3,peak*wave.height);ctx.fillStyle=(i/peaks.length)<=frac?'#c9a227':'#8a9a92';ctx.fillRect(i*bw+1,(wave.height-h)/2,Math.max(2,bw-2),h);});
     wave.setAttribute('aria-valuenow',String(Math.round(frac*100)));
