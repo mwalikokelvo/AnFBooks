@@ -1839,3 +1839,26 @@ deleting deployments, storage, or data; messages to other people.
 - Interview: none — uses existing position history if present, or simple page -1.
 - Real example/taste: short confirmation "Back to the previous page."
 
+
+## Proposed by Grok research Dec 26 2026 night (queue empty — waiting for claim)
+
+### Spoken the number of pages in the current chapter
+- Outcome: Replies with the page count of the open chapter from existing TOC or estimate.
+- Pass/fail: Synthetic chapter of 12 pages reports 12; no open book refused; no write.
+- Research: Existing chapter data. Common e-reader query. Local only.
+- Interview: none — read-only.
+- Real example/taste: short reply "This chapter has 12 pages."
+
+### Spoken the reading speed in pages per hour
+- Outcome: Replies with the estimated pages per hour from recent reading stats.
+- Pass/fail: Synthetic 20 pages per hour reports 20; no data stated; no write.
+- Research: Existing reading stats. Common progress query. Local only.
+- Interview: none — read-only.
+- Real example/taste: short reply "You are reading at about 20 pages per hour."
+
+### Spoken the title of the next book in the reading list if available
+- Outcome: Replies with the title of the next book in the user's reading queue or recent.
+- Pass/fail: Synthetic next "The River" reports it; none reports none; no write.
+- Research: Existing reading list or recent books. Common reader query. Local only.
+- Interview: none — read-only.
+- Real example/taste: short reply "The next book is The River."
