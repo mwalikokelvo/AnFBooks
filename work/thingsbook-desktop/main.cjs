@@ -158,7 +158,7 @@ function configureIpc(){
    if(choice.response!==0)return false;
    const set=readSyncConsent();set.add(origin);writeSyncConsent(set);return true;}};
  ipcMain.handle('thingsbook:account-sync',(event,value)=>{if(!trusted(event)||!value||JSON.stringify(value).length>accountSync.LIMIT+8192)throw new Error('Invalid account-sync request');return accountSync.request(value,fetch,syncConsent);});
- ipcMain.handle('thingsbook:account-sync-forget',(event,origin)=>{if(!trusted(event)||typeof origin!=='string'||origin.length>500)throw new Error('Invalid account-sync request');const set=readSyncConsent();set.delete(origin);writeSyncConsent(set);return true;});
+ ipcMain.handle('thingsbook:account-sync-forget',(event,origin)=>{if(!trusted(event)||typeof origin!=='string'||origin.length>500)throw new Error('Invalid account-sync request');const set=new Set([...readSyncConsent()].filter(e=>String(e).toLowerCase()!==origin.toLowerCase()));writeSyncConsent(set);return true;});
  ipcMain.handle('thingsbook:protect-access',(event,secret)=>{
   if(!trusted(event)||typeof secret!=='string'||!secret.length||secret.length>4096||!safeStorage.isEncryptionAvailable()||process.platform!=='win32')throw new Error('Windows device protection is unavailable');
   return safeStorage.encryptString(secret).toString('base64');

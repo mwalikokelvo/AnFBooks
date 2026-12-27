@@ -5,7 +5,7 @@
 // salt for unknown emails, per-device sessions, identical merge rule.
 const { mergeRecordSets, NAMESPACES } = require('../../outputs/ThingsBook/vendor/account-sync.js');
 
-function makeMockServer() {
+function makeMockServer(options = {}) {
   const accounts = new Map(); // email -> {salt, authProof, recoveryProof, wrappedKey, devices:Map, records:{ns:Map}}
   const sessions = new Map(); // token -> {email, deviceId}
   const serverState = { failNextResetCommit: false };
@@ -151,6 +151,15 @@ function makeMockServer() {
         for (const record of incoming) {
           if (!record.id || !record.vv || typeof record.ciphertext !== 'string') return reply(400, { error: 'Malformed record.' });
         }
+        if (options.lww) {
+          // Pure last-writer-wins server: no version vectors, no
+          // receipts — the client must still converge delete-vs-edit.
+          for (const record of incoming) {
+            const existing = store.get(record.id);
+            if (!existing || record.updatedAt > existing.updatedAt) store.set(record.id, record);
+          }
+          return reply(200, { records: [...store.values()], receipts: [] });
+        }
         const { merged, receipts } = mergeRecordSets([...store.values()], incoming);
         store.clear();
         for (const record of merged) store.set(record.id, record);
@@ -278,6 +287,21 @@ const now = () => clock;
     assert.equal(superseded.winner.tombstone, false);
     assert.equal(superseded.receipt.reason, 'deletion-superseded');
   }
+  // H1: the concurrent winner is stamped past the tombstone so a
+  // plain LWW server also accepts the re-PUT (earlier-clock edit),
+  // and an equal-vv live-vs-tombstone winner dominates afterwards.
+  const earlyEdit = { ...base, ciphertext: 'ZQ==', vv: { d1: 2, d2: 1 }, updatedAt: 100, deviceId: 'd2' };
+  const lateDel = { ...base, ciphertext: 'dA==', tombstone: true, vv: { d1: 3 }, updatedAt: 900, deviceId: 'd1' };
+  assert.equal(mergeRecords(earlyEdit, lateDel, 500).winner.updatedAt, 901,
+    'H1: winner stamped tombstone+1 when edit clock is earlier');
+  assert.equal(mergeRecords(lateDel, earlyEdit, 500).winner.updatedAt, 901,
+    'H1: stamp is order-independent');
+  const eqLive = { ...base, ciphertext: 'ZQ==', vv: { d1: 2 }, updatedAt: 100, deviceId: 'd2' };
+  const eqDel = { ...base, ciphertext: 'dA==', tombstone: true, vv: { d1: 2 }, updatedAt: 900, deviceId: 'd1' };
+  const eqMerged = mergeRecords(eqLive, eqDel, 500);
+  assert.equal(eqMerged.winner.tombstone, false, 'H1: equal-vv live copy wins');
+  assert.deepEqual(eqMerged.winner.vv, { d1: 2, d2: 1 }, 'H1: equal-vv winner vv bumped to dominate');
+  assert.ok(eqMerged.winner.updatedAt > 900, 'H1: equal-vv winner stamped past tombstone');
   console.log('merge dominance/concurrent/tie/tombstone + receipts: ok');
 }
 
@@ -1328,6 +1352,107 @@ console.log('wrong-password login rejected, fake salt for unknown email: ok');
     console.log('R2 concurrent delete-vs-edit edited copy wins, ' + order + ': ok');
   }
 
+  // H1: R2 against a pure-LWW server, both clock orders — the
+  // re-PUT winner must flip the server tombstone and the deleter
+  // must be told, including when the edit was stamped earlier.
+  for (const order of ['edit-clock-earlier', 'edit-clock-later']) {
+    const lww = makeMockServer({ lww: true });
+    const email = 'h1-' + order + '@example.com';
+    const hA = makeHost(
+      [{ id: 'a1', title: 'Race Book', author: 'Writer', shelfId: 'a-shelf', fingerprint: 'c1:race', progress: { percent: 40 }, notes: 'from A', status: 'reading' }],
+      [{ id: 'a-shelf', name: 'My collection' }]);
+    const hB = makeHost(
+      [{ id: 'b1', title: 'Race Book', author: 'Writer', shelfId: 'b-shelf', fingerprint: 'c1:race', progress: { percent: 90 }, notes: '', status: 'reading' }],
+      [{ id: 'b-shelf', name: 'My collection' }]);
+    const cA = new AccountClient({ server: 'https://sync.example.test', fetchFn: lww.fetchFn });
+    await cA.register(email, 'race-password-one', 'Race A');
+    const eA = new SyncEngine({ client: cA, namespace: NS, storage: storage2(), now });
+    const cB = new AccountClient({ server: 'https://sync.example.test', fetchFn: lww.fetchFn });
+    await cB.login(email, 'race-password-one', 'Race B');
+    const eB = new SyncEngine({ client: cB, namespace: NS, storage: storage2(), now });
+    await round(eA, hA); await round(eB, hB); await round(eB, hB);
+    await round(eA, hA); await round(eB, hB);
+    const records = lww.accounts.get(email).records[NS];
+    assert.equal(records.get('book:a1').tombstone, false, 'H1 setup: canonical live ' + order);
+    hB._books = hB._books.map(b => ({ ...b, progress: { percent: 95 }, notes: 'edited offline' }));
+    if (order === 'edit-clock-earlier') clock += 100000;
+    hA._books = [];
+    hA._state.deleted.set('a1', 'c1:race');
+    await round(eA, hA);
+    assert.equal(records.get('book:a1').tombstone, true, 'H1 setup: deletion on LWW server ' + order);
+    const tombstoneStamp = records.get('book:a1').updatedAt;
+    if (order === 'edit-clock-earlier') clock -= 50000;
+    else clock += 100000;
+    const bRound = await round(eB, hB);
+    assert.equal(hB._books.length, 1, 'H1: edited copy kept on B, ' + order);
+    assert.equal(hB._books[0].progress.percent, 95, 'H1: offline edit survives, ' + order);
+    assert.equal(records.get('book:a1').tombstone, false,
+      'H1: LWW server tombstone flips in both clock orders, ' + order);
+    assert.ok(records.get('book:a1').updatedAt > tombstoneStamp,
+      'H1: winner stamped past the tombstone, ' + order);
+    assert.match(bRound.applied, /edited copy was kept over a concurrent deletion for 1 record\(s\) \(book:a1\)/,
+      'H1: editor told once, receipts deduped, ' + order);
+    const aRound = await round(eA, hA);
+    assert.match(aRound.applied, /deletion was superseded by a kept or re-added copy/,
+      'H1: deleter told its deletion lost, ' + order);
+    assert.ok(eA.receipts.some(r => r.reason === 'deletion-superseded'),
+      'H1: deleter receipt persisted, ' + order);
+    await round(eB, hB); await round(eA, hA);
+    assert.equal(records.get('book:a1').tombstone, false, 'H1: stable, no flip-flop, ' + order);
+    console.log('H1 LWW-server delete-vs-edit converges, ' + order + ': ok');
+  }
+
+  // H2: concurrent first import vs a prior deletion — B imports
+  // the same file for the first time after A deleted it, before B
+  // ever syncs the deletion. One canonical record must remain
+  // (alias + revive + duplicate housekeeping), file kept, and the
+  // deleter told its deletion was superseded.
+  {
+    const email = 'h2-first-import@example.com';
+    const hA = makeHost(
+      [{ id: 'a1', title: 'Same File', author: 'Writer', shelfId: 'a-shelf', fingerprint: 'c1:h2', progress: { percent: 40 }, notes: 'from A', status: 'reading' }],
+      [{ id: 'a-shelf', name: 'My collection' }]);
+    const hB = makeHost(
+      [{ id: 'b1', title: 'Same File', author: 'Writer', shelfId: 'b-shelf', fingerprint: 'c1:h2', progress: { percent: 10 }, notes: '', status: 'reading' }],
+      [{ id: 'b-shelf', name: 'My collection' }]);
+    const cA = new AccountClient({ server: 'https://sync.example.test', fetchFn });
+    await cA.register(email, 'h2-password-one', 'H2 A');
+    const eA = new SyncEngine({ client: cA, namespace: NS, storage: storage2(), now });
+    const cB = new AccountClient({ server: 'https://sync.example.test', fetchFn });
+    await cB.login(email, 'h2-password-one', 'H2 B');
+    const eB = new SyncEngine({ client: cB, namespace: NS, storage: storage2(), now });
+    await round(eA, hA);
+    hA._books = [];
+    hA._state.deleted.set('a1', 'c1:h2');
+    await round(eA, hA);
+    const records = server.accounts.get(email).records[NS];
+    assert.equal(records.get('book:a1').tombstone, true, 'H2 setup: deletion on server');
+    const bFirst = await round(eB, hB);
+    assert.equal(hB._books.length, 1, 'H2: first-imported copy kept on B');
+    assert.deepEqual(hB.deletedFiles, [], 'H2: first-imported file not deleted');
+    assert.match(bFirst.applied, /deletion was superseded by a copy kept on another device for 1 record\(s\) \(book:a1\)/,
+      'H2: superseded deletion named on the holder');
+    assert.equal(hB._state.aliases['b1'], 'a1', 'H2: holder aliases to the tombstone canonical id');
+    assert.equal(hB._state.deletedFingerprints['c1:h2'], 'a1', 'H2: marker recorded for the revive');
+    const bSecond = await round(eB, hB);
+    assert.equal(records.get('book:a1').tombstone, false, 'H2: canonical record revived live');
+    assert.equal(records.get('book:b1').tombstone, true, 'H2: duplicate record tombstoned as housekeeping');
+    assert.equal(hB._books.length, 1, 'H2: book kept after convergence');
+    assert.deepEqual(hB.deletedFiles, [], 'H2: file kept after convergence');
+    assert.doesNotMatch(bSecond.applied, /deleted on another device|not on this device/,
+      'H2: no false deletion/missing message after convergence');
+    const aRound = await round(eA, hA);
+    assert.match(aRound.applied, /deletion was superseded by a kept or re-added copy/,
+      'H2: deleter told its deletion was superseded');
+    assert.ok(eA.receipts.some(r => r.reason === 'deletion-superseded'),
+      'H2: deleter receipt persisted');
+    await round(eB, hB); await round(eA, hA);
+    assert.equal(records.get('book:a1').tombstone, false, 'H2: stable canonical live');
+    assert.equal(records.get('book:b1').tombstone, true, 'H2: stable duplicate housekeeping');
+    assert.equal(hB._books.length, 1, 'H2: stable on B');
+    console.log('H2 concurrent first import vs prior deletion converges: ok');
+  }
+
   // B2 probe: reset elsewhere, stale verifier unlock, edit, flush.
   const staleEmail = 'stale@example.com';
   const clientStale = new AccountClient({ server: 'https://sync.example.test', fetchFn });
@@ -1376,6 +1501,10 @@ console.log('wrong-password login rejected, fake salt for unknown email: ok');
   assert.throws(() => ensureOriginConsent('https://sync.example.com/other', { consentedOrigins: consented, confirmFn: () => false }),
     /not approved/, 'path-prefix change re-prompts');
   assert.deepEqual(forgetOriginConsent('https://sync.example.com/base', consented), [], 'consent revocable');
+  assert.deepEqual(
+    forgetOriginConsent('https://sync.example.com/base',
+      ['https://SYNC.example.com/base', 'https://other.example']),
+    ['https://other.example'], 'forget sweeps mixed-case legacy consent entries');
   assert.throws(() => ensureOriginConsent('https://sync.example.com/?x=1', { consentedOrigins: [], confirmFn: () => true }),
     /query or fragment/, 'query in server address refused');
   console.log('B3 owner binding + B4 consent revoke/exact-server: ok');
@@ -1463,5 +1592,12 @@ console.log('ALL ACCOUNT-SYNC TESTS PASSED for namespace ' + NS);
   assert.ok(syncSource.includes('reviveIds') && syncSource.includes('protectedLocalIds')
     && syncSource.includes('concurrent-delete-vs-edit'),
     'R1 revive/protected ids + R2 edit-vs-delete wired');
+  assert.ok(syncSource.includes('(dead.updatedAt || 0) + 1')
+    && syncSource.includes('supersededDeletions'),
+    'H1 LWW stamp + H2 superseded-deletion convergence wired');
+  assert.ok(androidSync.includes('equalsIgnoreCase(origin)') && androidSync.includes('dialog[0].dismiss()'),
+    'Android forget sweeps mixed case; consent dialog dismissed on timeout');
+  assert.ok(desktopMain.includes('toLowerCase()!==origin.toLowerCase()'),
+    'desktop forget sweeps mixed-case consent entries');
 }
 console.log('account-sync wiring: lazy panel, CSP unchanged');

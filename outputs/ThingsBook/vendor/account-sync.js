@@ -281,7 +281,15 @@ function mergeRecords(a, b, now = Date.now()) {
     for (const [device, counter] of Object.entries(live.vv || {})) {
       vv[device] = Math.max(vv[device] || 0, counter);
     }
-    const winner = { ...live, vv };
+    // Equal vectors: the union dominates neither side, so bump the
+    // kept copy's writer or the receipt repeats every round.
+    if (order === 0) { const w = writerOf(live); vv[w] = (vv[w] || 0) + 1; }
+    // Stamp past the tombstone: a server whose merge is plain
+    // last-writer-wins must also accept the re-PUT winner, or the
+    // earlier-clock edit never converges there and the deleter is
+    // never told. Dominance merges ignore the stamp either way.
+    const winner = { ...live, vv,
+      updatedAt: Math.max(now, (dead.updatedAt || 0) + 1, live.updatedAt || 0) };
     return {
       winner,
       receipt: {
@@ -413,8 +421,10 @@ function ensureOriginConsent(server, { consentedOrigins = [], confirmFn } = {}) 
 function forgetOriginConsent(server, consentedOrigins = []) {
   let exact = null, origin = null;
   try { exact = normalizeServerUrl(server); origin = new URL(exact).origin; } catch { /* forget by raw text below */ }
+  const drop = new Set([exact, origin, server]
+    .filter(v => typeof v === 'string').map(v => v.toLowerCase()));
   return (Array.isArray(consentedOrigins) ? consentedOrigins : [])
-    .filter(entry => entry !== exact && entry !== origin && entry !== server);
+    .filter(entry => !drop.has(String(entry).toLowerCase()));
 }
 /**
  * Sync-account <-> library-owner binding: 'ok' (same pair), 'bind'
@@ -2283,20 +2293,56 @@ function planBooksApply(decrypted, localBooks, localShelves, options = {}) {
   // the deletion has no marker on its device and still deletes.
   const deletedFingerprints = {};
   const liveFingerprints = new Set();
+  const liveByFingerprint = new Map(); // fingerprint -> live canonical ids
   for (const [id, value] of Object.entries(decrypted || {})) {
     if (id.startsWith('book:') && value && typeof value.fingerprint === 'string') {
       liveFingerprints.add(value.fingerprint);
+      const list = liveByFingerprint.get(value.fingerprint) || [];
+      list.push(id.slice('book:'.length));
+      liveByFingerprint.set(value.fingerprint, list);
     }
   }
+  // Concurrent first import vs a prior deletion: a live record for
+  // the same file under a different id supersedes the tombstone
+  // (same semantics as concurrent edit-vs-delete). Named here so
+  // every device, deleter included, is told; the holder converges
+  // it next round (alias + marker revive + duplicate housekeeping).
+  const supersededDeletions = [];
+  const supersededDuplicateIds = [];
   for (const tombstone of tombstones) {
     if (!tombstone || typeof tombstone.id !== 'string' || !tombstone.id.startsWith('book:')) continue;
     const canonical = tombstone.id.slice('book:'.length);
     const fingerprint = tombstone.value && typeof tombstone.value.fingerprint === 'string'
       ? tombstone.value.fingerprint : null;
     // A live record for the same file (kept/re-added elsewhere)
-    // supersedes this tombstone: never delete the local copy or
-    // mark it deleted while that live record stands.
-    if (fingerprint && liveFingerprints.has(fingerprint)) continue;
+    // supersedes this tombstone: never delete the local copy while
+    // that live record stands. Under a different id it must also
+    // converge to one canonical record instead of stranding both:
+    // if this device holds the file, alias it to the tombstone id
+    // and record the marker so the next snapshot revives that
+    // canonical record and tombstones the duplicate as
+    // housekeeping. An observer/deleter holding no copy only gets
+    // the superseded name — it must not tombstone another
+    // device's live record.
+    if (fingerprint && liveFingerprints.has(fingerprint)) {
+      const liveIds = (liveByFingerprint.get(fingerprint) || [])
+        .filter(id => id !== canonical);
+      if (liveIds.length) {
+        if (!supersededDeletions.includes('book:' + canonical)) {
+          supersededDeletions.push('book:' + canonical);
+        }
+        const holder = books.find(book => book.fingerprint === fingerprint
+          && !deletedLocal.has(book.id));
+        if (holder) {
+          if (holder.id !== canonical) aliases[holder.id] = canonical;
+          deletedFingerprints[fingerprint] = canonical;
+          for (const id of liveIds) {
+            if (!supersededDuplicateIds.includes(id)) supersededDuplicateIds.push(id);
+          }
+        }
+      }
+      continue;
+    }
     const protectedMatch = books.some(book => protectedLocal.has(book.id)
       && (book.id === canonical || aliases[book.id] === canonical
         || (fingerprint && book.fingerprint === fingerprint)));
@@ -2460,8 +2506,9 @@ function planBooksApply(decrypted, localBooks, localShelves, options = {}) {
     .filter(([, patch]) => Object.keys(patch).length)
     .map(([bookId, patch]) => ({ bookId, patch }));
   return {
-    shelves, patches, missing, deletions, aliases, matchedByFingerprint, duplicateRecordIds,
-    deletedFingerprints,
+    shelves, patches, missing, deletions, aliases, matchedByFingerprint,
+    duplicateRecordIds: [...new Set([...duplicateRecordIds, ...supersededDuplicateIds])],
+    supersededDeletions, deletedFingerprints,
     knownShelfIds: remoteShelves ? remoteShelves.map(sh => sh.id) : [...knownShelfIds],
   };
 }
@@ -2600,10 +2647,17 @@ function makeBooksSource(host) {
           delete markers[book.fingerprint];
         }
       }
+      // Markers are capped (newest kept) so they cannot grow
+      // without bound; they stay sealed with this library's sync
+      // state. Partitioning them by sync account is a named
+      // leftover: a stale marker can only revive this user's own
+      // fingerprint under its old canonical id.
+      const markerEntries = Object.entries(markers);
       host.setState({
         aliases: plan.aliases, knownShelfIds: plan.knownShelfIds,
         duplicateRecordIds: [...new Set([...(state.duplicateRecordIds || []), ...plan.duplicateRecordIds])],
-        deletedFingerprints: markers,
+        deletedFingerprints: markerEntries.length > 1000
+          ? Object.fromEntries(markerEntries.slice(-1000)) : markers,
       });
       await host.persistState(vaultKey).catch(() => host.toast(
         'Synced book matching could not be saved; it will re-match by fingerprint next sync.'));
@@ -2611,8 +2665,13 @@ function makeBooksSource(host) {
       const revivedTitles = host.books()
         .filter(b => protectedLocalIds.includes(b.id)).map(b => b.title);
       const receipts = Array.isArray(context.receipts) ? context.receipts : [];
-      const editVsDelete = receipts.filter(r => r.reason === 'concurrent-delete-vs-edit');
-      const superseded = receipts.filter(r => r.reason === 'deletion-superseded');
+      // The same superseded deletion can receipt twice in one round
+      // (server merge + local merge of its response): count it once.
+      const onceById = list => [...new Map(list.map(r => [r.id, r])).values()];
+      const editVsDelete = onceById(receipts.filter(r => r.reason === 'concurrent-delete-vs-edit'));
+      const superseded = onceById(receipts.filter(r => r.reason === 'deletion-superseded'));
+      const supersededNamed = (plan.supersededDeletions || [])
+        .filter(id => !superseded.some(r => r.id === id));
       return 'Applied synced metadata for ' + updated + ' book(s) on this device.'
         + (titles.length ? ' Removed ' + titles.length + ' book(s) deleted on another device ('
           + titles.join(', ') + '), file included; not re-uploaded from here.' : '')
@@ -2625,6 +2684,9 @@ function makeBooksSource(host) {
         + (superseded.length ? ' A deletion was superseded by a kept or re-added copy for '
           + superseded.length + ' record(s) (' + superseded.map(r => r.id).join(', ')
           + '); delete it again if you still want it gone.' : '')
+        + (supersededNamed.length ? ' A deletion was superseded by a copy kept on another device for '
+          + supersededNamed.length + ' record(s) (' + supersededNamed.join(', ')
+          + '); the kept copy wins and is being converged in sync — delete the book again if you still want it gone.' : '')
         + (plan.matchedByFingerprint ? ' Matched ' + plan.matchedByFingerprint
           + ' independently imported copy/copies by fingerprint; progress and notes now sync.' : '')
         + (plan.missing ? ' ' + plan.missing + ' synced book(s) are not on this device'

@@ -68,8 +68,9 @@ final class AccountSync {
  static void forgetOrigin(Context context,String origin){
   if(context==null||origin==null)return;
   Set<String> set=new HashSet<>(prefs(context).getStringSet("origins",new HashSet<>()));
-  set.remove(origin);
-  set.remove(origin.toLowerCase(Locale.ROOT));
+  // Sweep case-insensitively: a mixed-case entry stored by an
+  // older build must still be revocable by forget.
+  set.removeIf(entry->entry.equalsIgnoreCase(origin));
   prefs(context).edit().putStringSet("origins",set).apply();
  }
  private static boolean shellConsent(Activity activity,String base)throws IOException{
@@ -88,9 +89,11 @@ final class AccountSync {
   // refuses the request instead of wedging the sync worker.
   CountDownLatch latch=new CountDownLatch(1);
   boolean[] approved={false};
+  AlertDialog[] dialog={null};
+  long deadline=System.currentTimeMillis()+60000;
   activity.runOnUiThread(()->{
    if(activity.isFinishing()||activity.isDestroyed()){latch.countDown();return;}
-   new AlertDialog.Builder(activity)
+   dialog[0]=new AlertDialog.Builder(activity)
    .setTitle("Account sync server")
    .setMessage("Connect AnF Books to your sync server at "+origin+"?\n\n"
      +"It will send your account email, a password proof (never the password), "
@@ -99,6 +102,9 @@ final class AccountSync {
      +"that origin for account sync; the Account sync panel remembers the exact "
      +"address you entered. You can forget it later in Account sync.")
    .setPositiveButton("Connect",(d,which)->{
+     // A tap after the refusal deadline is not consent for a
+     // request already refused; it must not store approval either.
+     if(System.currentTimeMillis()>deadline){latch.countDown();return;}
      approved[0]=true;
      Set<String> set=new HashSet<>(prefs(activity).getStringSet("origins",new HashSet<>()));
      set.add(origin);
@@ -108,7 +114,12 @@ final class AccountSync {
    .setOnCancelListener(d->latch.countDown())
    .show();});
   try{
-   if(!latch.await(60,TimeUnit.SECONDS))return false;
+   if(!latch.await(60,TimeUnit.SECONDS)){
+    // Refusal means refusal: dismiss the still-showing dialog so
+    // no late tap can approve the next sync unseen.
+    activity.runOnUiThread(()->{if(dialog[0]!=null)dialog[0].dismiss();});
+    return false;
+   }
   }catch(InterruptedException e){Thread.currentThread().interrupt();return false;}
   return approved[0];
  }
