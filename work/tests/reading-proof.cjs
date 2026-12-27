@@ -46,6 +46,35 @@ const second=gctx.window.readingProofGate();vm.runInContext(unlockGate,gctx);ass
 gctx.busy=true;assert.equal(gctx.window.readingProofGate(),null);
 console.log('reading proof: explicit export, refusal/fallback, strict allowlist, stale owner/lock and no eager module PASS');
 
+// Execute the complete production refusal and lock entrypoints with inert
+// adapters. Never read a book, play audio, or reach a synthesis backend.
+(async()=>{
+ const slice=(text,start,end)=>text.slice(text.indexOf(start),text.indexOf(end,text.indexOf(start)));
+ const speechCode=slice(reader,'  function packRefusal(){','  function spokenVoice(){')+
+   slice(reader,'  async function speakCurrent(','  function showReturnButton(){');
+ for(const choice of ['pack:fixture','custom:pack-fixture']){
+  for(const resume of [false,true]){
+   const calls=[],session={proof:'windows'},ctx={session,playing:true,paused:resume,window:{},
+     q:id=>{assert.equal(id,'narrator-voice');return {value:choice}},stop:()=>calls.push('stop'),say:message=>calls.push(message)};
+   vm.createContext(ctx);vm.runInContext(speechCode,ctx);
+   await vm.runInContext(resume?'playPause()':'speakCurrent()',ctx);
+   assert.equal(session.proof,'pack-unavailable');
+   assert.equal(calls.length,2);assert.equal(calls[0],'stop');assert.match(calls[1],/cannot read live/);
+  }
+ }
+ const lockCode=slice(app,'let proofGate=0;','async function unlock(event)');
+ let resolveClear;const events=[],lctx={key:{},busy:false,pauseImport:()=>events.push('pauseImport'),window:{
+  ThingsTriageOwner:{},ThingsPrerendered:{clear:()=>{events.push('await');return new Promise(resolve=>{resolveClear=resolve})}}
+ }};
+ vm.createContext(lctx);vm.runInContext(lockCode,lctx);vm.runInContext(unlockGate,lctx);
+ const checkBoth=()=>{assert.equal(lctx.window.ThingsTriageOwner,null);assert.equal(lctx.window.readingProofGate(),null)};
+ lctx.window.ReadingProof={reset:()=>{checkBoth();events.push('proof')}};
+ lctx.window.ThingsLibraryTriage={reset:()=>{checkBoth();events.push('triage')}};
+ void vm.runInContext('lock()',lctx);
+ checkBoth();assert.deepEqual(events,['proof','triage','pauseImport','await']);assert.equal(typeof resolveClear,'function');
+ console.log('actual pack start/resume refusal and sync lock invalidation PASS');
+})().catch(e=>{console.error(e);process.exitCode=1});
+
 // Use actual scheduler with fake byte arrays (not audio) and deferred failure.
 (async()=>{
  const {createScheduler}=require(path.join(root,'vendor/readaloud-scheduler.js'));

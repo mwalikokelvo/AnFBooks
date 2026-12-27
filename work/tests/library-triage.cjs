@@ -53,7 +53,7 @@ assert.match(index, /id="library-triage"/);
 assert.doesNotMatch(index, /library-triage\.js/, 'triage loads lazily, not eagerly (eager-JS budget)');
 const app = fs.readFileSync(path.join(root, 'outputs/ThingsBook/app.js'), 'utf8');
 assert.match(app, /vendor\/library-triage\.js/);
-assert.match(app, /async function lock\(\) \{\s*window\.ThingsTriageOwner=null;window\.ThingsLibraryTriage\?\.reset\(\);/, 'owner invalidated before any await on lock');
+assert.match(app, /async function lock\(\) \{\s*window\.ThingsTriageOwner=null;if\(proofGate%2\)proofGate\+\+;window\.ReadingProof\?\.reset\(\);window\.ThingsLibraryTriage\?\.reset\(\);/, 'owner invalidated before any await on lock');
 assert.match(app, /window\.ThingsTriageOwner=\{\}/, 'fresh opaque owner on unlock');
 assert.doesNotMatch(app, /ThingsTriageSource/, 'triage snapshot bridge stays lazy');
 const snapLine = app.split('\n').find(l => l.includes('snapshot(){ if(!key)') && l.includes('status:b.status'));
