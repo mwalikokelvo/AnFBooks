@@ -1,7 +1,14 @@
 # 10-Day / 7-Topic Study Plan (original)
 
-Library nav → **10-Day Study Plan**. Local-only; progress in `localStorage`
-(`anfbooks.studyPlan.v1`); no network, no bundled copyrighted text.
+Library nav → **10-Day Study Plan**. Local-only; progress is sealed with
+the library key in the vault settings record (readable only while the
+library is open, owner-fenced across lock/library switches); no network,
+no bundled copyrighted text. Progress saved by an earlier version in plain
+`localStorage` (`anfbooks.studyPlan.v1`) is never auto-migrated or
+auto-deleted: the dialog offers a verified move into sealed storage
+(plain copy removed only after readback), merges ticks if both copies
+exist, and surfaces an unreadable copy untouched until the user discards
+it. A failed save reverts the control and says so.
 
 ## What it is
 

@@ -55,3 +55,46 @@ console.log('study-plan: all assertions passed (7 topics, 10 days, 15-day extens
   assert.ok(!/innerHTML/.test(vendor), 'dialog assigns no markup');
 }
 console.log('study-plan wiring: lazy sidebar entry, DOM-only dialog');
+
+// Progress storage P1: sealed + owner-scoped, corrupt surfaced, legacy preserved.
+{
+  // cleanState validates shape; non-objects are corruption, not empty plans.
+  assert.strictEqual(sp.cleanState(null), null);
+  assert.strictEqual(sp.cleanState('x'), null);
+  assert.strictEqual(sp.cleanState([1]), null);
+  assert.deepStrictEqual(
+    sp.cleanState({ start: '2026-12-27', extension15: true, done: { 1: true, 2: false, x: true, 99: 'yes' }, junk: 1 }),
+    { start: '2026-12-27', extension15: true, done: { 1: true } });
+  assert.deepStrictEqual(sp.cleanState({ start: '27/12/2026', done: null }),
+    { extension15: false, done: {} });
+  // parseLegacy: absent is fine, corrupt is named, valid progress survives.
+  assert.strictEqual(sp.parseLegacy(null), null);
+  assert.deepStrictEqual(sp.parseLegacy('{broken'), { corrupt: true });
+  assert.deepStrictEqual(sp.parseLegacy('"text"'), { corrupt: true });
+  assert.deepStrictEqual(
+    sp.parseLegacy(JSON.stringify({ start: '2026-12-27', extension15: false, done: { 3: true } })),
+    { state: { start: '2026-12-27', extension15: false, done: { 3: true } } });
+  // mergeProgress never loses a tick from either copy.
+  assert.deepStrictEqual(
+    sp.mergeProgress({ start: '2027-01-01', extension15: false, done: { 2: true } },
+                     { start: '2026-12-27', extension15: true, done: { 1: true, 2: true } }),
+    { start: '2027-01-01', extension15: true, done: { 1: true, 2: true } });
+
+  const fs = require('fs');
+  const root = path.join(__dirname, '..', '..');
+  const app = fs.readFileSync(path.join(root, 'outputs/ThingsBook/app.js'), 'utf8');
+  const vendor = fs.readFileSync(path.join(root, 'outputs/ThingsBook/vendor/study-plan.js'), 'utf8');
+  // No plain-storage writes remain; the legacy key is read/remove only.
+  assert.ok(!vendor.includes('localStorage.setItem'), 'progress never written to plain storage');
+  assert.ok(vendor.includes("LEGACY_KEY = 'anfbooks.studyPlan.v1'"), 'legacy copy still recognised for migration');
+  assert.ok(!/catch\s*\(e\)\s*\{\s*return \{\}/.test(vendor), 'corrupt progress never becomes an empty plan');
+  // Sealed, owner-fenced bridge in app.js; lock resets the module.
+  assert.ok(app.includes('window.ThingsStudyPlanStore'), 'sealed bridge present');
+  assert.ok(app.includes('studyPlanSealed'), 'progress sealed in the vault settings record');
+  assert.ok(app.includes('window.StudyPlan?.reset?.()'), 'lock drops study-plan state');
+  // Migration is verified before the plain copy is removed; failures surface.
+  assert.ok(vendor.includes('bridge.load(owner)'), 'migration reads the sealed copy back');
+  assert.ok(vendor.includes('Could not save — your saved progress is unchanged'), 'save failure is surfaced, not swallowed');
+  assert.ok(vendor.includes('left untouched'), 'corrupt legacy copy is left untouched until discarded');
+}
+console.log('study-plan progress: sealed owner-scoped storage, corrupt surfaced, legacy migration verified');
