@@ -159,5 +159,22 @@ window.PassageTimeline = (() => {
     return { preset: view.preset, tracks: view.tracks.map(name => ({ name, events: timeline.tracks[name] })) };
   }
 
-  return Object.freeze({ TRACKS, PRESETS, textChunks, audioTruth, build, latestAt, snapshotAt, sanitizeBlueprint, applyBlueprint });
+  // Exact displayed chunks only; unlike saved-marker estimates, a seek
+  // cannot guess missing characters or skip into another audio chunk.
+  function existingAudioTime(active, offset, player) {
+    let from=0, range;
+    for(let i=0;i<=active.chunk;i++){
+      const chunk=active.chunks[i],at=active.text.indexOf(chunk,from);
+      if(!chunk||at<from||active.text.slice(from,at).trim())return null;
+      if(i===active.chunk)range={start:at+active.character,end:at+chunk.length};
+      from=at+chunk.length;
+    }
+    if(!range||active.character<0||offset<range.start||offset>=range.end||!Number.isFinite(player.duration)||player.duration<=0)return null;
+    const at=(offset-range.start)/(range.end-range.start)*player.duration;
+    // Duration alone does not prove that a prepared stream is seekable.
+    for(let i=0;i<(player.seekable?.length||0);i++)if(at>=player.seekable.start(i)&&at<player.seekable.end(i))return at;
+    return null;
+  }
+
+  return Object.freeze({ TRACKS, PRESETS, textChunks, audioTruth, build, latestAt, snapshotAt, sanitizeBlueprint, applyBlueprint, existingAudioTime });
 })();
