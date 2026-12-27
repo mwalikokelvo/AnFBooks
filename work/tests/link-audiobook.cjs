@@ -87,6 +87,7 @@ const index = fs.readFileSync(path.join(root, 'outputs/ThingsBook/index.html'), 
 const app = fs.readFileSync(path.join(root, 'outputs/ThingsBook/app.js'), 'utf8');
 const mod = fs.readFileSync(path.join(root, 'outputs/ThingsBook/vendor/link-audiobook.js'), 'utf8');
 assert.match(index, /vendor\/link-audiobook\.js/, 'index.html loads link-audiobook');
+assert.match(index, /media-src 'self' blob: https:/, 'CSP lets user-pasted https audio stream (media only, scripts stay self)');
 assert.match(app, /ThingsLinkAudioStore/, 'sealed store bridge wired in app.js');
 assert.match(app, /linkAudioSealed/, 'entries sealed with the library key');
 assert.doesNotMatch(mod, /yt-dlp|youtube-dl|get_video|videoplayback/i, 'no video-site extraction');
