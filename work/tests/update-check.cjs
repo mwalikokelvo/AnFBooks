@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const { EventEmitter } = require('node:events');
 const fs = require('node:fs'), path = require('node:path');
 const { readRelease, metadataHandler } = require('../thingsbook-desktop/release-metadata.cjs');
-const { message, shouldPop } = require('../../outputs/ThingsBook/vendor/update-check.js');
+const { message, shouldPop, releaseUrl } = require('../../outputs/ThingsBook/vendor/update-check.js');
 
 const stable = { tag_name: 'v1.20.0', draft: false, prerelease: false, body: 'ignored', assets: [{ name: 'ignored.exe' }] };
 function mocked({ status = 200, body = JSON.stringify(stable), headers, stall, fail } = {}) {
@@ -70,7 +70,12 @@ async function main() {
   const next = handle({ ...event, senderFrame: { url: 'thingsbook://library/index.html#shelf' } }); settle(null);
   assert.equal(await next, null);
   assert.equal(calls, 2);
-  assert.match(message('1.19.0', '1.20.0'), /1\.20\.0.*No installer was downloaded or run/);
+  assert.match(message('1.19.0', '1.20.0'), /1\.20\.0.*Install it over this app — do not uninstall first, or your on-device library is deleted\. No installer was downloaded or run/);
+  // The prompt's only destination is this app's release page for the exact
+  // validated version; anything unparsed builds no link at all.
+  assert.equal(releaseUrl('1.20.1'), 'https://github.com/mwalikokelvo/AnFBooks/releases/tag/v1.20.1');
+  for (const bad of [null, '1.20.1-beta.1', '1.20.1/../issues', 'v1.20.1', '1.20', {}, 1201])
+    assert.equal(releaseUrl(bad), null, JSON.stringify(bad));
   for (const latest of ['1.19.0','1.18.9']) assert.match(message('1.19.0', latest), /does not list/);
   for (const latest of [null,'0.9.0-rc', '1.20.0\n', {}, '9999999.0.0']) assert.match(message('1.19.0',latest), /Could not check/);
 
@@ -100,6 +105,17 @@ async function main() {
   // Launch notice: native starts it once, renderer only receives; no polling.
   const renderer = src('outputs/ThingsBook/vendor/update-check.js');
   assert.match(main, /readRelease\(\)\.then\(version=>\{[\s\S]*?thingsbook:release-notice/);
+  // A long-running app rechecks on return, throttled, never by polling:
+  // desktop window focus and Android resume, at most every 6 hours.
+  assert.match(main, /window\.on\('focus',\(\)=>releaseNoticeCheck\(false\)\)/);
+  assert.match(main, /Date\.now\(\)-lastReleaseCheck<6\*60\*60\*1000/);
+  assert.match(android, /onResume[\s\S]*?launchReleaseChecked[\s\S]*?6L\*60\*60\*1000\)checkRelease\(true\)/);
+  // The notice handler registers even if the footer is missing, and the
+  // prompt copy carries the install-over-existing rule with a real link.
+  assert.ok(renderer.indexOf('ThingsUpdateAndroidAuto = showNotice') < renderer.indexOf("querySelector('#app footer')"),
+    'notice handler registered before footer-dependent UI');
+  assert.match(renderer, /do not uninstall first, or your on-device library is deleted/);
+  assert.match(renderer, /Get the update/);
   assert.match(preload, /onReleaseNotice:handler=>ipcRenderer\.on\('thingsbook:release-notice'/);
   assert.match(android, /onPageFinished[\s\S]*?!launchReleaseChecked[\s\S]*?checkRelease\(true\)/);
   assert.match(android, /ThingsUpdateAndroidAuto/);

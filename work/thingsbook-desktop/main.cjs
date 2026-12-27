@@ -215,13 +215,23 @@ async function start(){
  window.on('closed',()=>{cancelSpeech();keepAwake(false);window=null;app.quit();});
  window.once('ready-to-show',()=>{if(!process.env.THINGSBOOK_TEST_HIDDEN)window.show();});
  await window.loadURL(ORIGIN+'/');
- // One launch notice check, started by native code only: fixed GitHub
- // metadata endpoint, no polling, no download or installer. A failure or a
- // current version stays silent; the manual check below the footer remains.
- if(!process.env.THINGSBOOK_SMOKE_RESULT)readRelease().then(version=>{
-  if(version&&window&&!window.isDestroyed()&&ownUrl(window.webContents.getURL()))
-   window.webContents.send('thingsbook:release-notice',version);
- }).catch(()=>{});
+ // Launch notice check, started by native code only: fixed GitHub metadata
+ // endpoint, no polling, no download or installer. A failure or a current
+ // version stays silent; the manual check below the footer remains.
+ // Returning focus to a long-running window rechecks at most every 6 hours,
+ // so a release published while the app sat open still prompts.
+ let lastReleaseCheck=0;
+ const releaseNoticeCheck=force=>{
+  if(process.env.THINGSBOOK_SMOKE_RESULT)return;
+  if(!force&&Date.now()-lastReleaseCheck<6*60*60*1000)return;
+  lastReleaseCheck=Date.now();
+  readRelease().then(version=>{
+   if(version&&window&&!window.isDestroyed()&&ownUrl(window.webContents.getURL()))
+    window.webContents.send('thingsbook:release-notice',version);
+  }).catch(()=>{});
+ };
+ releaseNoticeCheck(true);
+ window.on('focus',()=>releaseNoticeCheck(false));
  if(!process.env.THINGSBOOK_SMOKE_RESULT)customVoices().then(voices=>voices[0]&&warmVoice(voices[0].id)).catch(()=>{});
  if(process.env.THINGSBOOK_SMOKE_RESULT){
   try{const result=await window.webContents.executeJavaScript(`(async()=>({secure:isSecureContext,storage:!!window.indexedDB,crypto:!!crypto.subtle,desktop:!!window.ThingsBookDesktop,pdf:await ThingsReader.pdfEngine().then(()=>typeof ThingsReaderLib!=='undefined'&&!!ThingsReaderLib.pdfjs).catch(()=>false),epub:typeof ThingsArchiveLib!=='undefined',title:document.title,version:window.ThingsBookDesktop.version}))()`);
