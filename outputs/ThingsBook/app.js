@@ -173,20 +173,12 @@ window.ThingsSyllabusStore={
   async save(plan){ if(!key) throw new Error('Open your library first.'); await saveLibrarySettings({syllabusPlanSealed:await sealJSON(plan)}); },
   async clear(){ if(!key) throw new Error('Open your library first.'); await saveLibrarySettings({syllabusPlanSealed:null}); },
 };
-// Library & notes inbox: a read-only snapshot for the triage panel,
-// only while unlocked, with the minimum fields it sorts by. Opening
-// goes through the normal detail view; the panel itself can never
-// delete, archive, move or edit a book or note.
 // Offline share packet: only the fields a packet may carry, only
 // while unlocked. The panel queues packets locally; it never sends.
 window.ThingsShareQueueStore={owner:()=>key,
 async load(o){const k=key;if(!k||o!==k)throw new Error('Locked');if(!config?.shareQueueSealed)return[];const q=await readJSON(config.shareQueueSealed,k);if(key!==k)throw new Error('Changed');return q;},
 save(q,o){return settingsWrite(async()=>{const k=key;if(!k||o!==k||!config)throw new Error('Locked');const s=await ThingsVault.sealJSON(q,k);if(key!==k)throw new Error('Changed');const u={...config,shareQueueSealed:s};await transaction(['settings'],x=>x.objectStore('settings').put(u,'vault'));if(key!==k)throw new Error('Changed');config=u;});}};
 window.ThingsShareSource={snapshot(){return key?books.map(b=>({id:b.id,title:b.title,author:b.author||'',percent:b.progress?.percent||0})):null;},queueStore:window.ThingsShareQueueStore};
-window.ThingsTriageSource={
-  snapshot(){ if(!key) return null; return books.map(b=>({id:b.id,title:b.title,status:b.status,added:b.added,lastRead:b.lastRead,pages:b.pages,dueDate:b.dueDate||null,progress:b.progress?{percent:b.progress.percent}:null,highlights:(b.highlights||[]).map(h=>({has:!!(String(h.text||'').trim()||String(h.note||'').trim()),recallDue:h.recallDue}))})); },
-  open(id){ if(key && books.some(b=>b.id===id)) showDetail(id); },
-};
 // Shelf lifecycle: renaming changes only the name, deleting moves the shelf's books to another shelf
 // and never deletes a book. Removing the last shelf creates the default shelf a new library starts with.
 const DEFAULT_SHELF_NAME = 'My collection';
@@ -235,9 +227,10 @@ function gateState() {
 function resetIdle() { if (!key) return; clearTimeout(idleTimer); idleTimer = setTimeout(() => { if (busy || (typeof ThingsReader !== 'undefined' && ThingsReader.isSpeaking()) || window.ThingsPrerendered?.isPlaying()) resetIdle(); else { lock(); toast('Library closed after 15 minutes of inactivity. Open it to continue.'); } },15 * 60 * 1000); }
 async function closeReader() { if (typeof ThingsReader !== 'undefined') await ThingsReader.close(); window.ThingsKosync?.closed(); $('reader-content').replaceChildren(); if (readerUrl) URL.revokeObjectURL(readerUrl); readerUrl = null; }
 async function lock() {
+  window.ThingsTriageOwner=null;window.ThingsLibraryTriage?.reset();
   window.ThingsOfflineShare?.reset?.();pauseImport();try{await window.ThingsPrerendered?.clear();}catch{}window.ThingsBackground?.clear();window.ThingsProviders?.clear();window.ThingsDiscovery?.clear();window.ThingsReadingSources?.clear();window.ThingsReaderGestures?.reset();window.ThingsPrivacy?.show();window.ThingsNativeSearch?.clear();if(typeof ThingsReader!=='undefined')ThingsReader.stop();window.ThingsBookDesktop?.stopSpeech?.();window.ThingsBookAndroid?.stopSpeech?.();
   if(busy){if(!pendingLock)pendingLock=new Promise(resolve=>{const retry=()=>{if(busy){setTimeout(retry,100);return;}pendingLock=null;lock().then(resolve);};setTimeout(retry,100);});return pendingLock;}
-  busy = true; try { await closeReader(); window.ThingsKosync?.clear(); await metadataQueue; document.querySelectorAll('dialog[open]').forEach(d => d.close()); key = null; clearTimeout(searchTimer);searchTimer=null;libraryNeedsRender=false;storagePreview++; $('upload-storage').textContent=''; $('backup-storage').textContent=''; $('import-status').textContent=''; $('upload-error').textContent=''; $('import-progress').hidden=true; books = []; shelves = []; activeBook = null;window.ThingsSanctuary?.locked(); $('backup-recovery').value = ''; $('book-detail').replaceChildren(); $('shelves').replaceChildren(); $('shelf-nav').replaceChildren(); $('continue-reading').replaceChildren(); $('upload-form').reset(); $('search').value = ''; clearTimeout(idleTimer); $('app').hidden = true; $('gate').hidden = false; gateState();window.ThingsPrivacy?.hide();window.ThingsSyllabusPlanner?.reset?.();window.ThingsLibraryTriage?.reset?.();window.ThingsOfflineShare?.reset?.(); (hasDeviceAccess && !pendingBackup ? $('unlock-button') : $('password')).focus(); } catch {window.ThingsPrivacy?.failed(); toast('Could not save your reading position. Retry locking after checking free space.'); } finally { busy = false; } }
+  busy = true; try { await closeReader(); window.ThingsKosync?.clear(); await metadataQueue; document.querySelectorAll('dialog[open]').forEach(d => d.close()); key = null; $('offline-ready-result').textContent=''; clearTimeout(searchTimer);searchTimer=null;libraryNeedsRender=false;storagePreview++; $('upload-storage').textContent=''; $('backup-storage').textContent=''; $('import-status').textContent=''; $('upload-error').textContent=''; $('import-progress').hidden=true; books = []; shelves = []; activeBook = null;window.ThingsSanctuary?.locked(); $('backup-recovery').value = ''; $('book-detail').replaceChildren(); $('shelves').replaceChildren(); $('shelf-nav').replaceChildren(); $('continue-reading').replaceChildren(); $('upload-form').reset(); $('search').value = ''; clearTimeout(idleTimer); $('app').hidden = true; $('gate').hidden = false; gateState();window.ThingsPrivacy?.hide();window.ThingsSyllabusPlanner?.reset?.();window.ThingsOfflineShare?.reset?.(); (hasDeviceAccess && !pendingBackup ? $('unlock-button') : $('password')).focus(); } catch {window.ThingsPrivacy?.failed(); toast('Could not save your reading position. Retry locking after checking free space.'); } finally { busy = false; } }
 async function unlock(event) {
   event.preventDefault(); if (busy) return; busy = true; $('unlock-button').disabled = true; $('gate-error').textContent = '';
   try {
@@ -286,6 +279,7 @@ async function unlock(event) {
       await transaction(['settings'], tx => { tx.objectStore('settings').put(created,'vault'); tx.objectStore('settings').put(remembered,'device-access'); }); config = created; shelves = initial; books = [];
     }
     hasDeviceAccess = true;
+    window.ThingsTriageOwner={};
     restoreVoiceSettings();
     $('password').value = ''; $('confirm-password').value = ''; filter = 'all'; tagFilter = ''; $('gate').hidden = true; $('app').hidden = false; render(); resetIdle();
     if (navigator.storage?.persist) navigator.storage.persist().catch(() => {});
@@ -978,12 +972,17 @@ window.librarySummary = librarySummary;
 // "Am I ready offline?" — lazy-loads vendor/offline-ready.js on first use
 // (eager-JS budget), then checks every book's local record and names gaps.
 async function offlineReadyCheck() {
+  if (!key) return 'Unlock the library first.';
+  const session = key;
   if (!window.OfflineReady) await new Promise((resolve, reject) => {
     const sc = document.createElement('script'); sc.src = 'vendor/offline-ready.js';
     sc.onload = resolve; sc.onerror = reject; document.head.append(sc); });
-  return window.OfflineReady.check(books).verdict;
+  return key === session ? window.OfflineReady.check(books).verdict : 'Library closed.';
 }
 window.offlineReadyCheck = offlineReadyCheck;
+
+async function openSurvivalLibrary(){if(!window.SurvivalLibrary)await new Promise((res,rej)=>{const sc=document.createElement('script');sc.src='vendor/survival-library.js';sc.onload=res;sc.onerror=rej;document.head.append(sc)});window.SurvivalLibrary.renderPanel($('survival-panel'),books,localStorage);$('survival-dialog').showModal()}
+window.openSurvivalLibrary = openSurvivalLibrary;
 
 // An unfinished book's progress as spoken: rounded, but never "100 percent" for a book not yet finished.
 const unfinishedPercent = b => Math.min(99, Math.round(b.progress?.percent || 0));
@@ -3253,8 +3252,7 @@ function render() {
   } else if (notesOnly) dailyHost.append(el('p','highlight-count', highlightCounts(tagFilter)));
   if (window.ThingsSyllabusPlanner) window.ThingsSyllabusPlanner.refresh?.();
   else if (!window.__syllabusPlannerLoading) { window.__syllabusPlannerLoading = true; const sc = document.createElement('script'); sc.src = 'vendor/syllabus-planner.js'; sc.onload = () => window.ThingsSyllabusPlanner?.refresh?.(); document.head.append(sc); }
-  if (window.ThingsLibraryTriage) window.ThingsLibraryTriage.refresh?.();
-  else if (!window.__libraryTriageLoading) { window.__libraryTriageLoading = true; const sc = document.createElement('script'); sc.src = 'vendor/library-triage.js'; sc.onload = () => window.ThingsLibraryTriage?.refresh?.(); document.head.append(sc); }
+  if(window.ThingsTriageOwner)import('./vendor/library-triage.js').then(()=>window.ThingsLibraryTriage?.refresh()).catch(()=>{});
   if (window.ThingsOfflineShare) window.ThingsOfflineShare.refresh?.();
   else if (!window.__offlineShareLoading) { window.__offlineShareLoading = true; const sc = document.createElement('script'); sc.src = 'vendor/offline-share.js'; sc.onload = () => window.ThingsOfflineShare?.refresh?.(); document.head.append(sc); }
   const current = shelves.find(s => s.id === filter), statusView = STATUS_VIEWS[filter]; $('location').textContent = current?.name || statusView?.name || 'All books'; $('library-heading').textContent = current?.name || statusView?.name || 'Your bookshelf'; $('result-count').textContent = books.length ? `${found.length} ${found.length === 1 ? 'book' : 'books'}${tagName ? ` tagged ${tagName}` : ''} · a little world of your own` : 'A collection that grows with you';
@@ -3609,6 +3607,13 @@ async function init() {
   $('recovery-download').onclick = downloadRecovery;
   $('backup-dialog').addEventListener('close',() => { if (!$('backup-dialog').open) { $('backup-recovery').value = ''; $('backup-ack').checked = false; $('recovery-details').open = false; } });
   $('all-books').onclick = () => { filter = 'all'; render(); }; for (const status of Object.keys(STATUS_VIEWS)) $(`${status}-filter`).onclick = () => { filter = status; render(); };
+  $('offline-ready-check').onclick = async () => {
+    if (!key || busy) return;
+    const session=key, out=$('offline-ready-result');
+    out.textContent='Checking records…';
+    try { const result=await offlineReadyCheck(); if(key===session) out.textContent=result; }
+    catch { if(key===session) out.textContent='Could not load the record check. Try again.'; }
+  };
   $('search').oninput = scheduleLibrarySearch;
   $('search').addEventListener('keydown', e => { if (e.key === 'Escape' && $('search').value) { e.preventDefault(); $('search').value = ''; scheduleLibrarySearch(); } });
   new MutationObserver(()=>{if(!key){libraryNeedsRender=false;return;}if(libraryNeedsRender&&!$('reader-dialog').open)render();}).observe($('reader-dialog'),{attributes:true,attributeFilter:['open']}); $('sort').onchange = render;
@@ -3625,7 +3630,7 @@ async function init() {
   const zone = $('drop-zone'); zone.onclick = () => openUpload(); zone.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openUpload(); } };
   for (const type of ['dragenter','dragover']) zone.addEventListener(type,e => { e.preventDefault(); zone.classList.add('dragover'); }); zone.ondragleave = () => zone.classList.remove('dragover'); zone.ondrop = e => { e.preventDefault(); zone.classList.remove('dragover'); openUpload(e.dataTransfer.files); };
   window.addEventListener('dragover',e => e.preventDefault()); window.addEventListener('drop',e => e.preventDefault());
-  $('rescan-metadata').onclick = rescanLibraryMetadata; $('what-was-i-reading').onclick = () => toast(whatWasIReading()); $('mobile-rescan').onclick = rescanLibraryMetadata; $('backup').onclick = prepareBackup; for (const id of ['restore','gate-restore']) $(id).onclick = () => { if (!busy) $('backup-file').click(); }; $('backup-file').onchange = () => restoreFile($('backup-file').files[0]);
+  $('rescan-metadata').onclick = rescanLibraryMetadata; $('what-was-i-reading').onclick = () => toast(whatWasIReading()); $('survival-library').onclick = () => openSurvivalLibrary().catch(() => toast('Could not load.')); $('mobile-rescan').onclick = rescanLibraryMetadata; $('backup').onclick = prepareBackup; for (const id of ['restore','gate-restore']) $(id).onclick = () => { if (!busy) $('backup-file').click(); }; $('backup-file').onchange = () => restoreFile($('backup-file').files[0]);
   $('mobile-shelf').onclick = () => $('new-shelf').click(); $('mobile-backup').onclick = prepareBackup; $('mobile-restore').onclick = () => $('restore').click(); $('mobile-lock').onclick = lock;
   for (const type of ['pointerdown','keydown','scroll']) window.addEventListener(type,resetIdle,{passive:true});
   window.addEventListener('beforeunload',e => { if (busy) { e.preventDefault(); e.returnValue = ''; } });
