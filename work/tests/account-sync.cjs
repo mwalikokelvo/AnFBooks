@@ -616,6 +616,7 @@ console.log('ALL ACCOUNT-SYNC TESTS PASSED for namespace ' + NS);
 // not widened for sync — same-origin / loopback only until a deliberate
 // policy change.
 {
+  const assert = require('node:assert');
   const fs = require('node:fs'); const path = require('node:path');
   const root = path.join(__dirname, '..', '..');
   const index = fs.readFileSync(path.join(root, 'outputs/ThingsBook/index.html'), 'utf8');
