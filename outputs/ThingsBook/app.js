@@ -248,7 +248,9 @@ async function unlock(event) {
   try {
     let password = $('password').value;
     if (!config && !pendingBackup && password && password !== $('confirm-password').value) throw new Error('The passwords do not match.');
-    const source = pendingBackup?.config || config;
+    // A settings commit issued before lock can finish after its callback is stale.
+    const source = pendingBackup ? pendingBackup.config : config && await request(db.transaction('settings').objectStore('settings').get('vault'));
+    if (config && !source) throw new Error('The existing library settings are unavailable. Your books have not changed.');
     const salt = source?.salt || crypto.getRandomValues(new Uint8Array(16));
     let candidateKey, remembered;
     if (source && !pendingBackup && !password && hasDeviceAccess) {
