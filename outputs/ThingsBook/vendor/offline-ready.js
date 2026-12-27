@@ -10,10 +10,12 @@
   'use strict';
   function gapsFor(book) {
     var gaps = [];
-    if (!book || !String(book.title || '').trim()) gaps.push('no title recorded');
+    if (!book || typeof book.title !== 'string' || !book.title.trim()) gaps.push('no title recorded');
+    if (!book || typeof book.id !== 'string' || !book.id.trim()) gaps.push('no book ID recorded');
     if (!Number.isFinite(book && book.size) || book.size <= 0) gaps.push('no local file size recorded');
-    if (!Number.isFinite(book && book.pages) || book.pages <= 0) gaps.push('no page count recorded');
-    if (!String((book && book.excerpt) || '').trim()) gaps.push('no excerpt saved for read-aloud');
+    if (!book || typeof book.filename !== 'string' || !book.filename.trim()) gaps.push('no file name recorded');
+    if (!book || typeof book.format !== 'string' || !book.format.trim()) gaps.push('no format recorded');
+    else if (!['PDF', 'EPUB', 'TXT'].includes(book.format)) gaps.push('unrecognized stored format');
     return gaps;
   }
   function check(books) {
@@ -28,18 +30,18 @@
     return { total: list.length, ready: ready, gaps: gaps, totalBytes: totalBytes,
       verdict: verdict(list.length, ready.length, gaps, totalBytes) };
   }
-  function mb(bytes) { return bytes < 1048576 ? Math.max(1, Math.round(bytes / 1024)) + ' KB'
+  function mb(bytes) { return bytes < 1024 ? bytes + ' B' : bytes < 1048576 ? Math.round(bytes / 1024) + ' KB'
     : (bytes / 1048576).toFixed(1) + ' MB'; }
   function verdict(total, readyCount, gaps, totalBytes) {
-    if (!total) return 'Your library is empty, so there is nothing to use offline yet. Add a book while you have internet.';
-    var head = 'Ready offline: ' + readyCount + ' of ' + total +
-      (total === 1 ? ' book' : ' books') + ' (' + mb(totalBytes) + ' on this device).';
-    if (!gaps.length) return head + ' Test it once with Wi-Fi off before you rely on it.';
+    if (!total) return 'Your library is empty. Add a book before going offline.';
+    var head = 'Basic reader records complete: ' + readyCount + ' of ' + total +
+      (total === 1 ? ' book' : ' books') + ' (' + mb(totalBytes) + ' recorded file sizes).';
+    if (!gaps.length) return head + ' File contents and narration not checked. Open your books and test read-aloud with Wi-Fi off before relying on them.';
     var named = gaps.slice(0, 3).map(function (g) {
       return g.title + ' (' + g.gaps.join(', ') + ')'; }).join('; ');
-    return head + ' Gaps to fix while you still have internet: ' + named +
+    return head + ' Record gaps: ' + named +
       (gaps.length > 3 ? '; and ' + (gaps.length - 3) + ' more' : '') +
-      '. Then test once with Wi-Fi off.';
+      '. File contents and narration not checked. Open your books and test read-aloud with Wi-Fi off before relying on them.';
   }
   var api = { check: check, gapsFor: gapsFor };
   root.OfflineReady = api;
