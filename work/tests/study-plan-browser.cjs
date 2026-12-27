@@ -83,7 +83,7 @@ async function main() {
     await scenario(`window.ThingsStudyPlanStore = { owner: () => ({}),
         load: async () => ({ extension15: false, done: {} }),
         save: async () => { throw new Error('quota'); } };`);
-    await dlg.locator('[data-sp-done="1"]').check();
+    await dlg.locator('[data-sp-done="1"]').click(); // click, not check: the tick must revert
     await dlg.getByText(/Could not save — your saved progress is unchanged/).waitFor({ state: 'visible' });
     assert.equal(await dlg.locator('[data-sp-done="1"]').isChecked(), false, 'failed tick reverted');
     // Corrupt plain copy, no sealed copy: surfaced, raw left untouched.
