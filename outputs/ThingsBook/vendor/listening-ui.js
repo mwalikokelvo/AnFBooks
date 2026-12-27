@@ -20,13 +20,15 @@ window.ThingsListening=(()=>{
   async function drawWave(){
     const state=ThingsReader.audioState?.();const ctx=wave.getContext('2d');if(!ctx)return;
     ctx.clearRect(0,0,wave.width,wave.height);
-    const frac=state&&state.duration?Math.max(0,Math.min(1,state.currentTime/state.duration)):0;
-    if(state&&state.src&&state.src!==peaksCache.src&&/^(blob:|data:)/.test(state.src)){
+    if(!state?.blob)peaksCache={src:'',peaks:null};
+    if(state?.blob&&state.src!==peaksCache.src){
       peaksCache={src:state.src,peaks:null};
       const forSrc=state.src;let ac=null;
-      try{const buf=await (await fetch(forSrc)).arrayBuffer();const AC=window.AudioContext||window.webkitAudioContext;
+      try{const buf=await state.blob.arrayBuffer();const AC=window.AudioContext||window.webkitAudioContext;
         if(AC){ac=new AC();const decoded=await ac.decodeAudioData(buf);if(peaksCache.src===forSrc)peaksCache.peaks=window.ListeningCore.peaks(decoded.getChannelData(0),64);}}catch{}finally{ac?.close?.();}
     }
+    const current=ThingsReader.audioState?.();if(current?.src!==state?.src)return;
+    const frac=current?.duration?Math.max(0,Math.min(1,current.currentTime/current.duration)):0;
     const peaks=peaksCache.peaks||new Array(64).fill(0.25);const bw=wave.width/peaks.length;
     peaks.forEach((peak,i)=>{const h=Math.max(3,peak*wave.height);ctx.fillStyle=(i/peaks.length)<=frac?'#c9a227':'#8a9a92';ctx.fillRect(i*bw+1,(wave.height-h)/2,Math.max(2,bw-2),h);});
     wave.setAttribute('aria-valuenow',String(Math.round(frac*100)));
@@ -43,18 +45,9 @@ window.ThingsListening=(()=>{
   stateChanged();return {stateChanged};
 })();
 
- // Passage timeline replay loads on first reader open, not on every start
- // (eager-JS budget): core first, then its panel.
- (()=>{let loading=false;const load=()=>{if(loading||window.PassageTimeline)return;loading=true;
-  const core=document.createElement('script');core.src='vendor/passage-timeline.js';
-  core.onload=()=>{const ui=document.createElement('script');ui.src='vendor/passage-timeline-ui.js';document.head.append(ui);};
-  document.head.append(core);};
-  const dialog=document.getElementById('reader-dialog');
-  if(dialog)new MutationObserver(()=>{if(dialog.open)load();}).observe(dialog,{attributes:true,attributeFilter:['open']});})();
- // Note & source integrity loads the same way, on first reader open.
- (()=>{let loading=false;const load=()=>{if(loading||window.NoteIntegrity)return;loading=true;
-  const core=document.createElement('script');core.src='vendor/note-integrity.js';
-  core.onload=()=>{const ui=document.createElement('script');ui.src='vendor/note-integrity-ui.js';document.head.append(ui);};
-  document.head.append(core);};
-  const dialog=document.getElementById('reader-dialog');
-  if(dialog)new MutationObserver(()=>{if(dialog.open)load();}).observe(dialog,{attributes:true,attributeFilter:['open']});})();
+ // Reader note tools are loaded only on first reader open.
+ const notesDialog=document.getElementById('reader-dialog');
+ if(notesDialog)new MutationObserver(()=>{if(notesDialog.open)import('./reader-note-tools.mjs').catch(()=>{});}).observe(notesDialog,{attributes:true,attributeFilter:['open']});
+
+ // Voice Studio is reader-only: load it on first reader open, not at startup.
+ (()=>{let done=false;const g=document.getElementById('reader-dialog');if(g)new MutationObserver(()=>{if(g.open&&!done){done=true;const sc=document.createElement('script');sc.src='vendor/voice-studio.js';document.head.append(sc);}}).observe(g,{attributes:true,attributeFilter:['open']});})();

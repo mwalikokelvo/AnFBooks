@@ -55,3 +55,14 @@ assert.equal(r.chunkCount, chunks.length);
 assert.ok(r.totalChars > 0);
 
 console.log('voice-studio: all checks passed');
+
+// Wiring: reader-only panel loads on first reader open, never eagerly.
+{
+  const fs = require('fs'); const path = require('path');
+  const root = path.join(__dirname, '..', '..');
+  const index = fs.readFileSync(path.join(root, 'outputs/ThingsBook/index.html'), 'utf8');
+  const lu = fs.readFileSync(path.join(root, 'outputs/ThingsBook/vendor/listening-ui.js'), 'utf8');
+  assert.ok(!index.includes('src="vendor/voice-studio.js"'), 'voice studio is not eager');
+  assert.ok(lu.includes("sc.src='vendor/voice-studio.js'"), 'loaded on first reader open');
+}
+console.log('voice-studio wiring: lazy on first reader open');

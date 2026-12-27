@@ -73,6 +73,6 @@ const withClone = pack.order([{id:'custom:pack-owner', label:'Kevo (Young & Deep
 assert.equal(withClone.filter(v => v.id.startsWith('custom:pack-')).length, 0, 'clone entries hidden');
 assert.equal(withClone.filter(v => v.id.startsWith('pack:')).length, 18, 'previews still listed');
 assert.doesNotMatch(reader, /neuralPackVoice|packDelivery|packFallback/, 'reader has no pack narration route');
-assert.match(reader, /const refusal=packRefusal\(\);if\(refusal\)\{stop\(\);say\(refusal\);return;\}/,
+assert.match(reader, /const refusal=packRefusal\(\);if\(refusal\)\{stop\(\);sayVoiceNotice\(refusal\);return;\}/,
   'Read aloud refuses under a pack name before any synthesis');
 console.log('PASS pack truth gate: previews only, clone entries hidden, reader refuses live pack narration');
