@@ -1885,3 +1885,26 @@ deleting deployments, storage, or data; messages to other people.
 - Research: Existing finished tracking; week filter new. Local only.
 - Interview: none.
 - Real example/taste: short reply "You finished 2 books this week."
+
+## Proposed by Grok research Dec 27 2026 evening (queue empty — waiting for claim)
+
+### Spoken estimated minutes to finish the open book
+- Outcome: Replies with an estimate of remaining minutes based on current position, book length and recent reading speed if available.
+- Pass/fail: Synthetic book 40% through at 20 pages/hour reports an approximate time; no book stated; no write.
+- Research: Existing position and stats; common e-reader "time left" query. Local only.
+- Interview: none — read-only.
+- Real example/taste: short reply "About 45 minutes left in this book."
+
+### Spoken whether the open book has any highlights
+- Outcome: Replies yes or no based on the highlights array for the open book.
+- Pass/fail: Synthetic book with 2 highlights reports yes; zero reports no; no book stated; no write.
+- Research: Existing highlights; no current has-highlights query. Local only.
+- Interview: none — read-only.
+- Real example/taste: short reply "Yes, this book has highlights."
+
+### Spoken the word count of the open book
+- Outcome: Replies with the total word count from the existing book data.
+- Pass/fail: Synthetic book with 25000 words reports 25000; no book stated; no write.
+- Research: Existing book.pages or word data; common library query. Local only.
+- Interview: none — read-only.
+- Real example/taste: short reply "This book has about 25 thousand words."
