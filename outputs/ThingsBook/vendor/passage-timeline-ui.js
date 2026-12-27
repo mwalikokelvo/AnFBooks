@@ -10,6 +10,7 @@
   const KEY = 'anfbooks.timeline-blueprint';
   const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
   let timeline = null;
+  let rendered = null;
   let owner = null; // session the rendered tracks belong to
   // reader.js declares ThingsReader as a lexical const, not on window.
   const reader = () => (typeof ThingsReader !== 'undefined' ? ThingsReader : null);
@@ -26,7 +27,7 @@
     const select = document.getElementById('narrator-voice');
     const value = select?.value || '';
     const label = select?.selectedOptions?.[0]?.textContent?.trim() || '';
-    if (value.startsWith('pack:')) return { kind: 'pack-preview', label: label.replace(/^Kevo pack sample:\s*/, '').replace(/\s*·.*$/, '') };
+    if ((value.startsWith('pack:') || value.startsWith('custom:pack-'))) return { kind: 'pack-preview', label: label.replace(/^Kevo pack sample:\s*/, '').replace(/\s*·.*$/, '') };
     if (value && value !== 'unavailable') return { kind: 'device', label };
     return { kind: 'none', label: '' };
   }
@@ -51,14 +52,6 @@
     const chunk = Math.min(Math.max(0, Math.floor(saved.chunk) || 0), Math.max(0, chunks.length - 1));
     return (starts[chunk] || 0) + Math.max(0, Math.floor(saved.character) || 0);
   }
-  function narrationPlace(text, offset) {
-    const chunks = narrationChunks(text, reader()?.context?.()?.progress?.listening);
-    const starts = chunkStarts(text, chunks);
-    let chunk = 0;
-    while (chunk + 1 < starts.length && starts[chunk + 1] <= offset) chunk++;
-    return { chunk, character: Math.max(0, offset - (starts[chunk] || 0)) };
-  }
-
   function buildFromReader() {
     const session = reader()?.context?.();
     const passages = [...document.querySelectorAll('#reader-content .reader-passage')];
@@ -109,7 +102,7 @@
       // Privacy lifecycle: cached timeline and rendered tracks hold book
       // text and notes, so they blank on close/lock and owner change —
       // a hidden dialog must not retain the previous book.
-      timeline = null; owner = null;
+      timeline = null; owner = null; rendered = null;
       tracks.replaceChildren(); status.textContent = ''; scrub.value = '0';
     }
     function render() {
@@ -117,6 +110,8 @@
       if (owner && session !== owner) clear();
       owner = session || null;
       timeline = buildFromReader();
+      rendered = session && timeline ? {owner:session,location:session.location,paragraph:session.paragraph,
+        voice:document.getElementById('narrator-voice')?.value||'',text:[...document.querySelectorAll('#reader-content .reader-passage')][session.paragraph]?.textContent||''} : null;
       tracks.replaceChildren();
       if (!timeline || !timeline.length) { status.textContent = 'Open a passage, then refresh the timeline.'; return; }
       const view = window.PassageTimeline.applyBlueprint(timeline, blueprint());
@@ -144,19 +139,17 @@
     notes.addEventListener('toggle', () => { if (notes.open) render(); });
     // The panel mounts before any book opens; refresh when it first shows.
     if (window.IntersectionObserver) new IntersectionObserver(entries => { if (entries.some(e => e.isIntersecting)) render(); }).observe(panel);
-    replay.addEventListener('click', async () => {
-      // Re-resolve the current session/voice before acting: never replay
-      // against a stale book, passage or voice choice.
-      const before = reader()?.context?.();
+    replay.addEventListener('click', () => {
+      const before = rendered;
+      const offset = Number(scrub.value) / 1000 * (timeline?.length || 0);
       render();
-      const session = reader()?.context?.();
-      if (!timeline || !session || session !== before) { status.textContent = 'Open a passage, then refresh the timeline.'; return; }
+      if (!before || !rendered || Object.keys(before).some(key => before[key] !== rendered[key])) {
+        status.textContent = 'Passage or voice changed. Scrub the current timeline first.'; return;
+      }
       if (!timeline.truth.canNarrate) { status.textContent = timeline.truth.label; return; }
-      const fraction = Number(scrub.value) / 1000;
-      const node = [...document.querySelectorAll('#reader-content .reader-passage')][session.paragraph];
-      const place = narrationPlace(node?.textContent || '', fraction * timeline.length);
-      await reader().resumeAt({ location: session.location, paragraph: session.paragraph, chunk: place.chunk, character: place.character });
-      status.textContent = 'Playing from ' + Math.round(fraction * 100) + '% of the passage.';
+      const moved = reader()?.seekPassageAudio?.({...before,offset});
+      status.textContent = moved ? 'Moved within existing audio (estimated position).' :
+        'No matching existing audio at this point. Start Read aloud separately.';
     });
     const dialog = document.getElementById('reader-dialog');
     if (dialog) new MutationObserver(() => { if (!dialog.open) clear(); }).observe(dialog, { attributes: true, attributeFilter: ['open'] });
