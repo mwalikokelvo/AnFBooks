@@ -16,7 +16,7 @@ assert.deepEqual([...new Set(m.LECTURES.map(l => l.unit))],
   ['Foundations', 'Plot', 'Character', 'World', 'Publishing', 'Ending']);
 // Official links only; no media hosts, no bundled lecture content.
 assert.match(m.LINKS.playlist2025, /^https:\/\/www\.youtube\.com\/playlist\?list=/);
-assert.ok(Object.values(m.LINKS).every(u => /^https?:\/\//.test(u)));
+assert.ok(Object.values(m.LINKS).every(u => /^https:\/\//.test(u)), 'https only');
 
 // State normalization: hostile input cannot invent lectures or goals.
 const s = m.normalizeState({ pace: 99, goalWords: -5, lang: 'fr',
@@ -60,4 +60,200 @@ const app = read('outputs/ThingsBook/app.js');
 assert.match(app, /vendor\/writing-course\.js/);
 assert.match(app, /writing-course.*openWritingCourse|openWritingCourse/);
 assert.match(read('CHANGELOG.md'), /[Ww]riting course/);
-console.log('writing-course: ok');
+
+// --- Review HOLD fixes -------------------------------------------------
+// All five official links are https and pinned exactly in both shells.
+assert.ok(Object.values(m.LINKS).every(u => u.startsWith('https://')), 'no http downgrade link');
+const desktopLinks = read('work/thingsbook-desktop/external-links.cjs');
+const androidLinks = read('outputs/ThingsBook/android/java/com/thingsbook/library/MainActivity.java');
+for (const u of Object.values(m.LINKS)) {
+  assert.ok(desktopLinks.includes(`'${u}'`), `desktop pins ${u}`);
+  assert.ok(androidLinks.includes(`"${u}"`), `android pins ${u}`);
+}
+// Non-date done values are dropped, not displayed as a done date.
+assert.deepEqual(m.normalizeState({ done: { l01: 'not-a-date!!', l02: '2027-01-04' } }).done, { l02: '2027-01-04' });
+// Sprint logs the delta only: repeat finish of the same draft adds 0.
+{
+  const draft = 'word '.repeat(500);
+  let r = m.logSprint({ log: [] }, 500, draft, 'l01', '2027-01-05');
+  assert.equal(r.words, 0); assert.equal(m.progress(r.state).words, 0);
+  r = m.logSprint(r.state, 500, draft + 'new '.repeat(120), 'l01', '2027-01-05');
+  assert.equal(r.words, 120); assert.equal(m.progress(r.state).words, 120);
+  r = m.logSprint(r.state, 620, draft + 'new '.repeat(120), 'l01', '2027-01-06');
+  assert.equal(r.words, 0); assert.equal(m.progress(r.state).words, 120, 'no double-count');
+  assert.equal(m.logSprint({}, 10, 'only three words', 'l01').words, 0, 'deleting never logs negative');
+}
+// Legacy parse: corrupt is named, never a silent fresh state.
+assert.equal(m.parseLegacy('{broken').kind, 'corrupt');
+assert.equal(m.parseLegacy('[1]').kind, 'corrupt');
+assert.equal(m.parseLegacy(JSON.stringify({ drafts: { l01: 'kept' } })).state.drafts.l01, 'kept');
+// Migration merge preserves every draft/note, incl. same-lecture clashes.
+{
+  const merged = m.mergeLegacy(
+    { drafts: { l01: 'sealed draft' }, notes: { l01: 'sealed note' }, log: [{ date: '2027-01-05', words: 100, lecture: 'l01' }] },
+    { drafts: { l01: 'legacy draft', l02: 'second draft' }, notes: { l01: 'legacy note' },
+      done: { l02: '2027-01-06' }, log: [{ date: '2027-01-05', words: 100, lecture: 'l01' }, { date: '2027-01-06', words: 50, lecture: 'l02' }] });
+  assert.match(merged.drafts.l01, /sealed draft/); assert.match(merged.drafts.l01, /legacy draft/);
+  assert.equal(merged.drafts.l02, 'second draft');
+  assert.match(merged.notes.l01, /sealed note/); assert.match(merged.notes.l01, /legacy note/);
+  assert.equal(merged.done.l02, '2027-01-06');
+  assert.equal(m.progress(merged).words, 150, 'identical log entries not duplicated');
+}
+// Sealed store wiring: bridge in app.js, lock reset, no plaintext writes.
+const vendor = read('outputs/ThingsBook/vendor/writing-course.js');
+assert.ok(!/\.setItem\(/.test(vendor), 'module never writes plaintext storage');
+assert.match(app, /ThingsWritingCourseStore=\{owner:\(\)=>key/);
+assert.match(app, /ThingsVault\.sealJSON\(s,k\)/);
+assert.match(app, /writingCourseSealed:sealed/);
+assert.match(app, /ThingsWritingCourse\?\.reset\?\.\(\)/, 'lock resets the panel');
+assert.match(read('outputs/ThingsBook/vendor/backup.js'), /'writingCourseSealed'/, 'encrypted backup carries sealed course');
+assert.ok(!/openBtn\.addEventListener/.test(vendor), 'single opener: app.js owns the button');
+assert.match(vendor, /!dialog\.open/, 'double showModal guarded');
+assert.ok(vendor.indexOf('await save()') < vendor.indexOf('legacy.removeItem(KEY)'),
+  'plain copy removed only after sealed save + read-back verify');
+
+// Fake-DOM journey: sealed load, owner-fenced save, save-failure receipt,
+// corrupt fail-closed, legacy migration, lock reset, sprint delta, and
+// reopening an open dialog.
+class FakeEl {
+  constructor(tag) { this.tagName = tag; this.children = []; this.dataset = {}; this.style = {};
+    this.listeners = {}; this._text = ''; this.value = ''; this.open = false; }
+  set textContent(v) { this._text = String(v); if (!v) this.children = []; }
+  get textContent() { return this._text + this.children.map(c => c.textContent || '').join(''); }
+  append(...nodes) { for (const n of nodes) this.appendChild(n); }
+  appendChild(n) { n.parent = this; this.children.push(n); return n; }
+  addEventListener(t, fn) { (this.listeners[t] = this.listeners[t] || []).push(fn); }
+  dispatch(t) { for (const fn of this.listeners[t] || []) fn(); }
+  setAttribute(k, v) { this[k] = v; }
+  remove() { if (this.parent) this.parent.children = this.parent.children.filter(c => c !== this); }
+  focus() { this.focused = true; }
+  showModal() { if (this.open) throw new Error('InvalidStateError'); this.open = true; this.shown = (this.shown || 0) + 1; }
+  close() { this.open = false; }
+  querySelector(sel) {
+    const mm = sel.match(/\[data-status="([^"]+)"\]/);
+    const walk = n => { for (const c of n.children || []) { if (mm && c.dataset && c.dataset.status === mm[1]) return c; const r = walk(c); if (r) return r; } return null; };
+    return walk(this);
+  }
+}
+function fakeDoc() {
+  const panel = new FakeEl('div'), dialog = new FakeEl('dialog');
+  const byId = { 'writing-course-panel': panel, 'writing-course-dialog': dialog };
+  return { panel, dialog, body: new FakeEl('body'),
+    getElementById: id => byId[id] || null,
+    createElement: tag => new FakeEl(tag),
+    createTextNode: text => ({ textContent: text, children: [] }) };
+}
+const tick = async () => { for (let i = 0; i < 8; i++) await new Promise(r => setImmediate(r)); };
+const findAll = (node, pred, out = []) => { for (const c of node.children || []) { if (pred(c)) out.push(c); findAll(c, pred, out); } return out; };
+const fakeLegacy = raw => ({ raw, getItem() { return this.raw; }, removeItem() { this.raw = null; } });
+
+(async () => {
+  // Sealed draft renders; typing saves through the owner-fenced bridge.
+  {
+    const doc = fakeDoc(); let saved = null, loadOwner = null, saveOwner = null;
+    const store = { owner: () => 'owner-1',
+      load: async o => { loadOwner = o; return { drafts: { l01: 'Sealed draft words' } }; },
+      save: async (s, o) => { saveOwner = o; saved = s; } };
+    m.mount(doc, { store, legacy: fakeLegacy(null) }); await tick();
+    assert.equal(loadOwner, 'owner-1');
+    const draft = findAll(doc.panel, n => n.dataset && n.dataset.draft === 'l01')[0];
+    assert.equal(draft.value, 'Sealed draft words');
+    draft.value = 'Sealed draft words plus more'; draft.dispatch('input'); await tick();
+    assert.equal(saveOwner, 'owner-1');
+    assert.equal(saved.drafts.l01, 'Sealed draft words plus more');
+    assert.match(doc.panel.textContent, /Saved, sealed with your library key/);
+    // Lock reset: panel DOM and dialog cleared, draft gone from view.
+    doc.dialog.open = true; m.reset();
+    assert.equal(doc.panel.children.length, 0); assert.equal(doc.dialog.open, false);
+    assert.ok(!doc.panel.textContent.includes('Sealed draft'));
+  }
+  // Save failure is a visible receipt, never swallowed.
+  {
+    const doc = fakeDoc();
+    const store = { owner: () => 'o', load: async () => ({}),
+      save: async () => { throw new Error('quota'); } };
+    m.mount(doc, { store, legacy: fakeLegacy(null) }); await tick();
+    const draft = findAll(doc.panel, n => n.dataset && n.dataset.draft === 'l01')[0];
+    draft.value = 'unsaved manuscript'; draft.dispatch('input'); await tick();
+    assert.match(doc.panel.textContent, /Could NOT save/);
+    m.reset();
+  }
+  // Corrupt sealed record: fail closed, no editor, no overwrite save.
+  {
+    const doc = fakeDoc(); let saves = 0;
+    const store = { owner: () => 'o', load: async () => { throw new Error('bad seal'); },
+      save: async () => { saves++; } };
+    m.mount(doc, { store, legacy: fakeLegacy(null) }); await tick();
+    assert.match(doc.panel.textContent, /could not be opened/);
+    assert.match(doc.panel.textContent, /Nothing was overwritten/);
+    assert.equal(findAll(doc.panel, n => n.dataset && n.dataset.draft).length, 0);
+    assert.equal(saves, 0);
+    m.reset();
+  }
+  // Locked (no bridge): honest message, nothing readable or writable.
+  {
+    const doc = fakeDoc();
+    m.mount(doc, { store: null, legacy: fakeLegacy(null) }); await tick();
+    assert.match(doc.panel.textContent, /Open your library first/);
+    assert.equal(findAll(doc.panel, n => n.dataset && n.dataset.draft).length, 0);
+    m.reset();
+  }
+  // Legacy migration: preserved, verified, plain copy removed after.
+  {
+    const doc = fakeDoc(); let sealed = { drafts: { l01: 'sealed words' } };
+    const legacy = fakeLegacy(JSON.stringify(
+      { drafts: { l01: 'legacy words', l02: 'second lecture draft' }, notes: { l01: 'old note' } }));
+    const store = { owner: () => 'o', load: async () => sealed,
+      save: async s => { sealed = s; } };
+    m.mount(doc, { store, legacy }); await tick();
+    assert.ok(!doc.panel.textContent.includes('legacy words'), 'not auto-attributed before the user chooses');
+    const move = findAll(doc.panel, n => n.id === 'writing-course-migrate')[0];
+    assert.ok(move, 'migration offered');
+    move.dispatch('click'); await tick();
+    assert.equal(legacy.raw, null, 'plain copy removed after verified sealed save');
+    assert.match(sealed.drafts.l01, /sealed words/); assert.match(sealed.drafts.l01, /legacy words/);
+    assert.equal(sealed.drafts.l02, 'second lecture draft');
+    assert.equal(sealed.notes.l01, 'old note');
+    assert.match(doc.panel.textContent, /Moved into sealed storage and verified/);
+    m.reset();
+  }
+  // Corrupt legacy: named, left as found, sealed course still usable.
+  {
+    const doc = fakeDoc(); const legacy = fakeLegacy('{broken json');
+    const store = { owner: () => 'o', load: async () => ({ drafts: { l01: 'still here' } }), save: async () => {} };
+    m.mount(doc, { store, legacy }); await tick();
+    assert.match(doc.panel.textContent, /could not be read \(it is damaged\)/);
+    assert.equal(legacy.raw, '{broken json', 'corrupt plain copy untouched');
+    assert.equal(findAll(doc.panel, n => n.dataset && n.dataset.draft === 'l01')[0].value, 'still here');
+    m.reset();
+  }
+  // Sprint UI logs only new words; a repeat sprint logs nothing more.
+  {
+    const doc = fakeDoc(); let sealed = { drafts: { l01: 'one two three' } };
+    const store = { owner: () => 'o', load: async () => sealed, save: async s => { sealed = s; } };
+    m.mount(doc, { store, legacy: fakeLegacy(null) }); await tick();
+    const sprintBtn = () => findAll(doc.panel, n => n.dataset && n.dataset.sprint === 'l01')[0];
+    const draft = () => findAll(doc.panel, n => n.dataset && n.dataset.draft === 'l01')[0];
+    const draftBefore = draft();
+    sprintBtn().dispatch('click');
+    assert.equal(draft(), draftBefore, 'sprint start updates in place, draft/caret not re-rendered away');
+    assert.equal(draftBefore.focused, true);
+    draft().value = 'one two three four five'; draft().dispatch('input'); await tick();
+    sprintBtn().dispatch('click'); await tick();
+    assert.equal(m.progress(sealed).words, 2, 'only the 2 new words logged');
+    sprintBtn().dispatch('click'); await tick();
+    sprintBtn().dispatch('click'); await tick();
+    assert.equal(m.progress(sealed).words, 2, 'repeat sprint does not double-count');
+    assert.match(doc.panel.textContent, /no new words since it started/);
+    m.reset();
+  }
+  // Reopening an open dialog never throws / never double-showModal.
+  {
+    const doc = fakeDoc();
+    assert.equal(m.open(doc), true); await tick();
+    assert.equal(m.open(doc), true); await tick();
+    assert.equal(doc.dialog.shown, 1);
+    m.reset();
+  }
+  console.log('writing-course: ok');
+})().catch(e => { console.error(e); process.exit(1); });

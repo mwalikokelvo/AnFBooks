@@ -15,7 +15,7 @@
 })(typeof window !== 'undefined' ? window : globalThis, function () {
   const LINKS = {
     playlist2025: 'https://www.youtube.com/playlist?list=PLSH_xM-KC3ZvzkfVo_Dls0B5GiE2oMcLY',
-    playlistEarlier: 'http://www.youtube.com/playlist?list=PLSH_xM-KC3Zv-79sVZTTj-YA6IAqh8qeQ',
+    playlistEarlier: 'https://www.youtube.com/playlist?list=PLSH_xM-KC3Zv-79sVZTTj-YA6IAqh8qeQ',
     blogWeek1: 'https://www.brandonsanderson.com/blogs/blog/brandon-sandersons-writing-class-2025-week-1',
     byuInfo: 'https://www.brandonsanderson.com/pages/byu-class-information',
     podcast: 'https://podcasts.apple.com/au/podcast/on-writing-with-brandon-sanderson-full-writing/id1798308121'
@@ -101,7 +101,7 @@
     const s = raw && typeof raw === 'object' ? raw : {};
     const done = {}, notes = {}, drafts = {};
     for (const id of IDS) {
-      if (s.done && s.done[id]) done[id] = clean(s.done[id], 10);
+      if (s.done && /^\d{4}-\d{2}-\d{2}$/.test(clean(s.done[id], 10)) && toDay(clean(s.done[id], 10)) !== null) done[id] = clean(s.done[id], 10);
       if (s.notes && s.notes[id]) notes[id] = String(s.notes[id]).slice(0, 4000);
       if (s.drafts && s.drafts[id]) drafts[id] = String(s.drafts[id]).slice(0, 20000);
     }
@@ -167,22 +167,156 @@
     return lines.join('\n');
   }
 
+
+  // A sprint logs only the words added since it started, never the
+  // draft's full count again (repeat sprints must not inflate the goal).
+  function logSprint(state, startWords, draftText, lectureId, dateISO) {
+    const words = Math.max(0, countWords(draftText) - Math.max(0, Math.floor(Number(startWords) || 0)));
+    return { state: words ? logWords(state, words, lectureId, dateISO) : normalizeState(state), words };
+  }
+  // Legacy plain-text state: corrupt JSON is named, never silently fresh.
+  function parseLegacy(raw) {
+    let parsed;
+    try { parsed = JSON.parse(raw); } catch (e) { return { kind: 'corrupt' }; }
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return { kind: 'corrupt' };
+    return { kind: 'ok', state: normalizeState(parsed) };
+  }
+  // Merge a legacy state into the sealed one preserving every draft and
+  // note: on a same-lecture clash both texts are kept (sealed first).
+  function mergeLegacy(sealedRaw, legacyRaw) {
+    const sealed = normalizeState(sealedRaw), legacy = normalizeState(legacyRaw);
+    const out = normalizeState(sealed);
+    const join = (a, b, cap, sep) => !b ? a : !a ? b : a.includes(b) ? a : (a + sep + b).slice(0, cap);
+    for (const id of IDS) {
+      out.drafts[id] = join(sealed.drafts[id] || '', legacy.drafts[id] || '', 20000, '\n\n');
+      if (!out.drafts[id]) delete out.drafts[id];
+      out.notes[id] = join(sealed.notes[id] || '', legacy.notes[id] || '', 4000, ' · ');
+      if (!out.notes[id]) delete out.notes[id];
+      if (!out.done[id] && legacy.done[id]) out.done[id] = legacy.done[id];
+    }
+    const seen = new Set(out.log.map(e => e.date + '|' + e.words + '|' + e.lecture));
+    for (const e of legacy.log) if (!seen.has(e.date + '|' + e.words + '|' + e.lecture)) out.log.push(e);
+    out.publishing = out.publishing.map((v, i) => v || legacy.publishing[i]);
+    out.critique = out.critique.map((v, i) => v || legacy.critique[i]);
+    if (!out.start && legacy.start) { out.start = legacy.start; out.pace = legacy.pace; }
+    return normalizeState(out);
+  }
+
   /* ---------------- UI (browser only; inert in Node) ---------------- */
-  const KEY = 'anfbooks.writingCourse.v1';
-  function mount(doc, store) {
+  /* Drafts/notes/progress persist ONLY through the app's vault bridge
+     (sealed with the library key, owner-partitioned like the syllabus
+     plan and share queue): the user's manuscript must never sit in
+     plaintext local storage readable while the library is locked, and
+     a second library on this device must never see the first writer's
+     drafts. Locking resets this panel (DOM cleared, state dropped).
+     A corrupt sealed record fails closed with an honest message and
+     is never overwritten by a fresh state; a failed save is reported
+     in the panel, never swallowed. An earlier plain-text course state
+     is not auto-attributed to this library: the user chooses to move
+     it into sealed storage (verified by read-back before the plain
+     copy is removed) or leave it as found. */
+  const KEY = 'anfbooks.writingCourse.v1'; // legacy plain-text key (migration only)
+  let mountSeq = 0;
+  let activeReset = null;
+  function reset() { mountSeq++; if (activeReset) activeReset(); }
+  function mount(doc, deps) {
     const panel = doc.getElementById('writing-course-panel');
-    const openBtn = doc.getElementById('writing-course');
     const dialog = doc.getElementById('writing-course-dialog');
-    if (!panel || !openBtn || !dialog) return false;
-    const storage = store || (typeof localStorage !== 'undefined' ? localStorage : null);
-    let state = normalizeState(null);
-    try { state = normalizeState(JSON.parse(storage && storage.getItem(KEY) || 'null')); } catch (e) { /* fresh start */ }
-    let sprintStart = 0, sprintLecture = '';
-    const save = () => { try { storage && storage.setItem(KEY, JSON.stringify(state)); } catch (e) { /* device full: keep working in memory */ } };
+    if (!panel || !dialog) return false;
+    const seq = ++mountSeq;
+    const alive = () => seq === mountSeq;
+    const bridge = (deps && deps.store) || globalThis.ThingsWritingCourseStore || null;
+    const legacy = (deps && deps.legacy) || (typeof localStorage !== 'undefined' ? localStorage : null);
+    const owner = bridge && typeof bridge.owner === 'function' ? bridge.owner() : null;
+    const store = bridge && owner ? { load: () => bridge.load(owner), save: s => bridge.save(s, owner) } : null;
+    let state = null; // null until the sealed record is read; no editing before
+    let sprintStart = 0, sprintLecture = '', sprintStartWords = 0;
+    let saveStatus = null;
     const el = (tag, text, cls) => { const n = doc.createElement(tag); if (text) n.textContent = text; if (cls) n.className = cls; return n; };
     const link = (href, text) => { const a = el('a', text); a.href = href; a.target = '_blank'; a.rel = 'noopener noreferrer'; return a; };
+    const say = msg => { if (alive() && saveStatus) saveStatus.textContent = msg; };
+
+    // Serialized, coalescing saves: typing seals the latest snapshot
+    // once, never a queue of stale ones. Failure is a visible receipt.
+    let saving = false, dirty = false, saveWaiters = [];
+    function save() {
+      if (!store || !state) { say('Could NOT save — open your library first. Your writing is only in this panel; export the journal before closing.'); return Promise.reject(new Error('locked')); }
+      dirty = true;
+      const done = new Promise((res, rej) => saveWaiters.push({ res, rej }));
+      if (!saving) flush();
+      return done;
+    }
+    async function flush() {
+      saving = true;
+      while (dirty && alive()) {
+        dirty = false;
+        const snapshot = normalizeState(JSON.parse(JSON.stringify(state)));
+        const waiters = saveWaiters; saveWaiters = [];
+        try {
+          await store.save(snapshot);
+          if (!dirty) say('Saved, sealed with your library key.');
+          waiters.forEach(w => w.res());
+        } catch (e) {
+          say('Could NOT save — storage failed or the library locked. Keep this panel open and export the journal; the latest writing is not saved yet.');
+          waiters.forEach(w => w.rej(e));
+          if (dirty) { /* one more try with the newest snapshot */ }
+        }
+      }
+      saving = false;
+      const rest = saveWaiters; saveWaiters = [];
+      rest.forEach(w => w.res());
+    }
+    const persist = () => { save().catch(() => {}); };
+
+    function legacyState() {
+      if (!legacy || typeof legacy.getItem !== 'function') return { kind: 'none' };
+      let raw;
+      try { raw = legacy.getItem(KEY); } catch (e) { return { kind: 'none' }; }
+      if (raw == null) return { kind: 'none' };
+      return parseLegacy(raw);
+    }
+
+    function renderLegacyBox(leg) {
+      if (leg.kind === 'corrupt') {
+        const box = el('section', null, 'writing-course-card');
+        box.appendChild(el('p', 'An earlier plain-text writing-course state on this device could not be read (it is damaged). It has been left exactly as found — nothing was deleted or overwritten. Your sealed course below is unaffected.', 'fine'));
+        panel.appendChild(box);
+        return;
+      }
+      if (leg.kind !== 'ok') return;
+      const box = el('section', null, 'writing-course-card');
+      box.appendChild(el('p', 'An earlier writing-course state (drafts, notes, progress) was found in plain text on this device. It is not part of this library until you move it into sealed storage here; moving preserves every draft and note, verifies the sealed copy, and only then removes the plain copy.', 'fine'));
+      const move = el('button', 'Move into sealed storage', 'primary'); move.type = 'button'; move.id = 'writing-course-migrate';
+      const leave = el('button', 'Leave for now', 'secondary'); leave.type = 'button';
+      move.addEventListener('click', async () => {
+        move.disabled = leave.disabled = true;
+        try {
+          const merged = mergeLegacy(state, leg.state);
+          state = merged;
+          await save();
+          const back = normalizeState(await store.load());
+          for (const id of IDS) {
+            if ((merged.drafts[id] || '') !== (back.drafts[id] || '') ||
+                (merged.notes[id] || '') !== (back.notes[id] || ''))
+              throw new Error('sealed copy could not be verified');
+          }
+          legacy.removeItem(KEY);
+          if (!alive()) return;
+          render();
+          say('Moved into sealed storage and verified; the plain-text copy was removed. Every draft and note was preserved.');
+        } catch (e) {
+          if (!alive()) return;
+          move.disabled = leave.disabled = false;
+          say('Could NOT move the earlier course state — nothing was deleted. Unlock this library, free some space if needed, and try again.');
+        }
+      });
+      leave.addEventListener('click', () => { box.remove(); say('Left as found. It stays plain-text on this device until you move it; it is not shown in this library.'); });
+      box.append(move, doc.createTextNode(' '), leave);
+      panel.appendChild(box);
+    }
 
     function render() {
+      if (!alive() || !state) return;
       const p = progress(state), rows = schedule(state);
       panel.textContent = '';
       panel.appendChild(el('p',
@@ -201,6 +335,10 @@
         ? `Progress ${p.doneCount}/${p.total} lectures (${p.pct}%). Next: ${p.next.title}. Manuscript: ${p.words} of ${p.goalWords} words (${p.goalPct}%).${finishDate(state) ? ' Planned finish ' + finishDate(state) + '.' : ''}`
         : `Course complete: ${p.total}/${p.total} lectures. Manuscript: ${p.words} of ${p.goalWords} words (${p.goalPct}%). Start the earlier years or write the next book.`;
       panel.appendChild(summary);
+      saveStatus = el('p', '', 'fine'); saveStatus.id = 'writing-course-save-status';
+      saveStatus.setAttribute('role', 'status');
+      panel.appendChild(saveStatus);
+      renderLegacyBox(legacyState());
 
       const controls = el('div', null, 'writing-course-controls');
       const paceLabel = el('label', 'Pace ');
@@ -208,15 +346,15 @@
       [[1, '1 lecture a week (a semester)'], [2, '2 a week'], [3, '3 a week'], [7, '1 a day']].forEach(([v, t]) => {
         const o = el('option', t); o.value = String(v); o.selected = state.pace === v; pace.appendChild(o);
       });
-      pace.addEventListener('change', () => { state.pace = Number(pace.value); if (!state.start) state.start = dayToISO(Math.floor(Date.now() / dayMs)); save(); render(); });
+      pace.addEventListener('change', () => { state.pace = Number(pace.value); if (!state.start) state.start = dayToISO(Math.floor(Date.now() / dayMs)); persist(); render(); });
       paceLabel.appendChild(pace); controls.appendChild(paceLabel);
       const goalLabel = el('label', ' Manuscript goal (words) ');
       const goal = doc.createElement('input'); goal.type = 'number'; goal.min = '1000'; goal.step = '1000'; goal.value = String(state.goalWords); goal.id = 'writing-course-goal';
-      goal.addEventListener('change', () => { state = normalizeState({ ...state, goalWords: Number(goal.value) }); save(); render(); });
+      goal.addEventListener('change', () => { state = normalizeState({ ...state, goalWords: Number(goal.value) }); persist(); render(); });
       goalLabel.appendChild(goal); controls.appendChild(goalLabel);
       const langBtn = el('button', state.lang === 'es' ? 'Practice prompts: Español' : 'Practice prompts: English', 'secondary');
       langBtn.type = 'button'; langBtn.id = 'writing-course-lang';
-      langBtn.addEventListener('click', () => { state.lang = state.lang === 'es' ? 'en' : 'es'; save(); render(); });
+      langBtn.addEventListener('click', () => { state.lang = state.lang === 'es' ? 'en' : 'es'; persist(); render(); });
       controls.appendChild(langBtn);
       const exportBtn = el('button', 'Export journal / critique packet (.md)', 'secondary');
       exportBtn.type = 'button'; exportBtn.id = 'writing-course-export';
@@ -228,7 +366,7 @@
       });
       controls.appendChild(exportBtn);
       panel.appendChild(controls);
-      panel.appendChild(el('p', 'Course progress, notes and drafts are stored on this device only and are not part of the encrypted library backup. Export the journal to keep or share them (for example with a writing group).', 'fine'));
+      panel.appendChild(el('p', 'Course progress, notes and drafts are sealed with your library key, readable only while this library is unlocked, and carried in its encrypted backup. Locking the library clears this panel. Export the journal to share it (for example with a writing group).', 'fine'));
 
       let unit = '';
       LECTURES.forEach((l, i) => {
@@ -240,7 +378,7 @@
         box.addEventListener('change', () => {
           if (box.checked) { state.done[l.id] = dayToISO(Math.floor(Date.now() / dayMs)); if (!state.start) state.start = state.done[l.id]; }
           else delete state.done[l.id];
-          save(); render();
+          persist(); render();
         });
         head.append(box, doc.createTextNode(' ' + l.title + (rows[i].due ? ' — due ' + rows[i].due : '') + (state.done[l.id] ? ' · done ' + state.done[l.id] : '')));
         card.appendChild(head);
@@ -251,7 +389,7 @@
         draft.setAttribute('aria-label', 'Draft for ' + l.title);
         const status = el('p', '', 'fine'); status.dataset.status = l.id;
         const showWords = () => { status.textContent = countWords(draft.value) + ' words in this draft.'; };
-        draft.addEventListener('input', () => { state.drafts[l.id] = draft.value.slice(0, 20000); save(); showWords(); });
+        draft.addEventListener('input', () => { state.drafts[l.id] = draft.value.slice(0, 20000); persist(); showWords(); });
         card.appendChild(draft);
         const row = el('div', null, 'writing-course-controls');
         const sprint = el('button', sprintLecture === l.id && sprintStart ? 'Finish sprint & log words' : 'Start writing sprint', 'secondary');
@@ -259,18 +397,26 @@
         sprint.addEventListener('click', () => {
           if (sprintLecture === l.id && sprintStart) {
             const mins = Math.max(1, Math.round((Date.now() - sprintStart) / 60000));
-            const words = countWords(draft.value);
-            state = logWords(state, words, l.id);
-            sprintStart = 0; sprintLecture = ''; save(); render();
+            const r = logSprint(state, sprintStartWords, draft.value, l.id);
+            state = r.state;
+            sprintStart = 0; sprintLecture = ''; sprintStartWords = 0; persist(); render();
             const s2 = panel.querySelector('[data-status="' + l.id + '"]');
-            if (s2) s2.textContent = `Sprint logged: ${words} words in about ${mins} minute(s). Manuscript total ${progress(state).words} words.`;
-          } else { sprintStart = Date.now(); sprintLecture = l.id; render(); }
+            if (s2) s2.textContent = r.words
+              ? `Sprint logged: ${r.words} new word(s) in about ${mins} minute(s). Manuscript total ${progress(state).words} words.`
+              : `Sprint finished: no new words since it started, so nothing was logged. Manuscript total ${progress(state).words} words.`;
+          } else {
+            // Update in place: a full re-render would drop the caret.
+            sprintStart = Date.now(); sprintLecture = l.id; sprintStartWords = countWords(draft.value);
+            sprint.textContent = 'Finish sprint & log words';
+            status.textContent = `Sprint started at ${sprintStartWords} words — only words added from here are logged.`;
+            draft.focus();
+          }
         });
         row.appendChild(sprint);
         const notes = doc.createElement('input');
         notes.type = 'text'; notes.placeholder = 'One-line note from this lecture…'; notes.value = state.notes[l.id] || '';
         notes.dataset.notes = l.id; notes.setAttribute('aria-label', 'Note for ' + l.title);
-        notes.addEventListener('change', () => { state.notes[l.id] = notes.value.slice(0, 4000); save(); });
+        notes.addEventListener('change', () => { state.notes[l.id] = notes.value.slice(0, 4000); persist(); });
         row.appendChild(notes);
         card.appendChild(row); card.appendChild(status); showWords();
         panel.appendChild(card);
@@ -282,7 +428,7 @@
           const lab = el('label', null, 'writing-course-head');
           const box = doc.createElement('input'); box.type = 'checkbox'; box.style.width = 'auto'; box.checked = !!state[key][i];
           box.dataset[key] = String(i);
-          box.addEventListener('change', () => { state[key][i] = box.checked; save(); });
+          box.addEventListener('change', () => { state[key][i] = box.checked; persist(); });
           lab.append(box, doc.createTextNode(' ' + t));
           panel.appendChild(lab);
         });
@@ -290,21 +436,50 @@
       checklist('Publishing checklist', PUBLISHING, 'publishing');
       checklist('Writing-group critique agreements', CRITIQUE, 'critique');
     }
-    if (!doc.__writingCourseMounted) {
-      doc.__writingCourseMounted = true;
-      openBtn.addEventListener('click', () => { render(); if (dialog.showModal) dialog.showModal(); else dialog.setAttribute('open', ''); });
+
+    function renderError(msg) {
+      if (!alive()) return;
+      panel.textContent = '';
+      saveStatus = el('p', msg, 'fine'); saveStatus.id = 'writing-course-save-status';
+      saveStatus.setAttribute('role', 'status');
+      panel.appendChild(saveStatus);
     }
-    render();
+
+    activeReset = () => {
+      state = null; sprintStart = 0; sprintLecture = ''; sprintStartWords = 0;
+      panel.textContent = '';
+      if (dialog.open && dialog.close) dialog.close();
+    };
+
+    renderError('Opening your sealed writing course…');
+    (async () => {
+      if (!store) {
+        renderError('Open your library first — your writing-course drafts and notes are sealed with your library key and cannot be read or written while it is locked. Nothing has been changed.');
+        return;
+      }
+      let sealed;
+      try { sealed = await store.load(); }
+      catch (e) {
+        // Fail closed: never replace an unreadable sealed record with
+        // a fresh state, and never pretend the drafts are gone.
+        renderError('Your sealed writing-course record could not be opened (it may be damaged, or the library changed). Nothing was overwritten and no fresh course was started. Lock and reopen this library, or restore an encrypted backup, then try again.');
+        return;
+      }
+      if (!alive()) return;
+      state = normalizeState(sealed);
+      render();
+    })();
     return render;
   }
   function open(doc) {
-    const render = mount(doc || document);
+    const d = doc || document;
+    const render = mount(d);
     if (!render) return false;
-    const dialog = (doc || document).getElementById('writing-course-dialog');
-    if (dialog.showModal) dialog.showModal(); else dialog.setAttribute('open', '');
+    const dialog = d.getElementById('writing-course-dialog');
+    // app.js owns the sidebar button; this is the single opener, and
+    // reopening an already-open dialog must not throw.
+    if (dialog && !dialog.open) { if (dialog.showModal) dialog.showModal(); else dialog.setAttribute('open', ''); }
     return true;
   }
-  if (typeof document !== 'undefined' && document.getElementById('writing-course') &&
-      document.querySelector('script[src$="vendor/writing-course.js"]')) mount(document);
-  return { LINKS, LECTURES, PACES, PUBLISHING, CRITIQUE, countWords, normalizeState, progress, schedule, finishDate, logWords, exportMarkdown, mount, open };
+  return { LINKS, LECTURES, PACES, PUBLISHING, CRITIQUE, countWords, normalizeState, progress, schedule, finishDate, logWords, logSprint, parseLegacy, mergeLegacy, exportMarkdown, mount, open, reset, KEY };
 });
