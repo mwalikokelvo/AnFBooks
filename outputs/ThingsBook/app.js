@@ -969,6 +969,16 @@ function librarySummary() {
 }
 window.librarySummary = librarySummary;
 
+// "Am I ready offline?" — lazy-loads vendor/offline-ready.js on first use
+// (eager-JS budget), then checks every book's local record and names gaps.
+async function offlineReadyCheck() {
+  if (!window.OfflineReady) await new Promise((resolve, reject) => {
+    const sc = document.createElement('script'); sc.src = 'vendor/offline-ready.js';
+    sc.onload = resolve; sc.onerror = reject; document.head.append(sc); });
+  return window.OfflineReady.check(books).verdict;
+}
+window.offlineReadyCheck = offlineReadyCheck;
+
 // An unfinished book's progress as spoken: rounded, but never "100 percent" for a book not yet finished.
 const unfinishedPercent = b => Math.min(99, Math.round(b.progress?.percent || 0));
 // "Which books haven't I finished?" in one sentence: up to three unfinished books, the most recently read
@@ -2090,20 +2100,8 @@ function readingStreak(nowMs = Date.now()) {
 }
 window.readingStreak = readingStreak;
 
-// "What is my longest reading streak?" in one sentence: the longest run
-// of consecutive days with reading activity anywhere in the library's
-// history, not just the current streak. A reading day is a calendar day
-// on which at least one book has a lastRead date — the same day-counting
-// convention readingStreak uses (local calendar day via dayKey, counted
-// with setDate arithmetic so daylight-saving shifts cannot move a
-// boundary) — plus a day on which a book was finished, where finishedAt
-// is stamped: finishing a book is reading activity on that day even when
-// its lastRead was stamped on another day. Runs are compared on local
-// calendar days, so a run is the same length in every timezone. Honest
-// limit, as with readingStreak: lastRead keeps only the latest read per
-// book, so consecutive days spent on the same single book are invisible
-// — the longest streak is a lower bound on days read. No nowMs: the
-// longest streak is over all history, not relative to today.
+// Longest reading streak in library history (local calendar days, DST-safe
+// via setDate). Lower bound: lastRead keeps only the latest read per book.
 function longestReadingStreak() {
   if (!books.length) return 'Your library is empty.';
   const dayKey = ts => { const d = new Date(ts); return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`; };
