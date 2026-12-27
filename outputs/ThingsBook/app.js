@@ -168,10 +168,21 @@ window.ThingsPronunciation={
 // Preview/proposal state lives only in the planner module's memory;
 // this bridge is called only after the user approves, or to load/remove
 // an already-approved plan.
+async function writeSyllabusPlan(plan) {
+  const vaultKey = key, vaultDb = db;
+  const check = () => { if (!vaultKey || key !== vaultKey || db !== vaultDb || !config) throw new Error('Open your library first.'); };
+  check();
+  const sealed = plan === null ? null : await ThingsVault.sealJSON(plan,vaultKey);
+  check();
+  const updated = {...config, syllabusPlanSealed:sealed};
+  await transaction(['settings'], tx => tx.objectStore('settings').put(updated,'vault'));
+  check(); // a late commit belongs to the old vault; never republish its settings
+  config = updated;
+}
 window.ThingsSyllabusStore={
   async load(){ if(!key||!config?.syllabusPlanSealed) return null; return readJSON(config.syllabusPlanSealed); },
-  async save(plan){ if(!key) throw new Error('Open your library first.'); await saveLibrarySettings({syllabusPlanSealed:await sealJSON(plan)}); },
-  async clear(){ if(!key) throw new Error('Open your library first.'); await saveLibrarySettings({syllabusPlanSealed:null}); },
+  async save(plan){ await writeSyllabusPlan(plan); },
+  async clear(){ await writeSyllabusPlan(null); },
 };
 // Offline share packet: only the fields a packet may carry, only
 // while unlocked. The panel queues packets locally; it never sends.
@@ -237,7 +248,9 @@ async function unlock(event) {
   try {
     let password = $('password').value;
     if (!config && !pendingBackup && password && password !== $('confirm-password').value) throw new Error('The passwords do not match.');
-    const source = pendingBackup?.config || config;
+    // A settings commit issued before lock can finish after its callback is stale.
+    const source = pendingBackup ? pendingBackup.config : config && await request(db.transaction('settings').objectStore('settings').get('vault'));
+    if (config && !source) throw new Error('The existing library settings are unavailable. Your books have not changed.');
     const salt = source?.salt || crypto.getRandomValues(new Uint8Array(16));
     let candidateKey, remembered;
     if (source && !pendingBackup && !password && hasDeviceAccess) {
