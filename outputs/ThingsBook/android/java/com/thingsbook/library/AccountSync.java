@@ -11,13 +11,15 @@ import java.util.HashSet;
 import java.util.Locale;
 import java.util.Set;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import org.json.JSONObject;
 
 /** Account-sync requests for the library page through the native shell, so a
  *  user-entered remote HTTPS (or loopback) sync server works without widening
  *  the page CSP to arbitrary origins. Narrow by design: only the account-sync
- *  API paths/methods below, only to the exact server the user entered and
- *  consented to in the panel, no URL credentials, no cookies, no redirects.
+ *  API paths/methods below, only to the server the user entered (the panel
+ *  remembers the exact address; this shell consents per origin), no URL
+ *  credentials, no cookies, no redirects.
  *  Bodies are the client's already-encrypted JSON. */
 final class AccountSync {
  private static final int LIMIT=16*1024*1024,TIMEOUT=60000;
@@ -26,7 +28,7 @@ final class AccountSync {
   try{
    String text=value==null?"":value.trim();
    URI u=new URI(text);
-   String host=u.getHost();
+   String host=u.getHost()==null?null:u.getHost().toLowerCase(Locale.ROOT);
    if(host==null||u.getUserInfo()!=null||u.getRawQuery()!=null||u.getRawFragment()!=null||text.length()>500)return null;
    boolean loopback=host.equals("localhost")||host.equals("127.0.0.1")||host.equals("::1");
    String scheme=u.getScheme()==null?"":u.getScheme().toLowerCase(Locale.ROOT);
@@ -67,35 +69,47 @@ final class AccountSync {
   if(context==null||origin==null)return;
   Set<String> set=new HashSet<>(prefs(context).getStringSet("origins",new HashSet<>()));
   set.remove(origin);
+  set.remove(origin.toLowerCase(Locale.ROOT));
   prefs(context).edit().putStringSet("origins",set).apply();
  }
  private static boolean shellConsent(Activity activity,String base)throws IOException{
   URI u;
   try{u=new URI(base);}catch(Exception e){return false;}
-  String host=u.getHost();
+  // Host case is normalised so the stored origin always matches
+  // the lowercased origin the panel passes to forget.
+  String host=u.getHost()==null?null:u.getHost().toLowerCase(Locale.ROOT);
   boolean loopback="localhost".equals(host)||"127.0.0.1".equals(host)||"::1".equals(host);
   if(!"https".equalsIgnoreCase(u.getScheme())||loopback)return true;
+  if(host==null||activity==null||activity.isFinishing()||activity.isDestroyed())return false;
   String origin="https://"+(host.contains(":")?"["+host+"]":host)+(u.getPort()>0?":"+u.getPort():"");
   if(prefs(activity).getStringSet("origins",new HashSet<>()).contains(origin))return true;
-  // Native dialog on the UI thread; this worker thread waits.
+  // Native dialog on the UI thread; this worker thread waits, but
+  // never forever: a finishing activity or an ignored dialog
+  // refuses the request instead of wedging the sync worker.
   CountDownLatch latch=new CountDownLatch(1);
   boolean[] approved={false};
-  activity.runOnUiThread(()->new AlertDialog.Builder(activity)
+  activity.runOnUiThread(()->{
+   if(activity.isFinishing()||activity.isDestroyed()){latch.countDown();return;}
+   new AlertDialog.Builder(activity)
    .setTitle("Account sync server")
    .setMessage("Connect AnF Books to your sync server at "+origin+"?\n\n"
      +"It will send your account email, a password proof (never the password), "
-     +"and your library metadata encrypted on this device. The app will only "
-     +"contact this exact server for account sync. You can forget it later in Account sync.")
-   .setPositiveButton("Connect",(d,which)->{approved[0]=true;latch.countDown();})
+     +"and your library metadata encrypted on this device. This app shell "
+     +"approves the server origin (scheme, host and port) and will only contact "
+     +"that origin for account sync; the Account sync panel remembers the exact "
+     +"address you entered. You can forget it later in Account sync.")
+   .setPositiveButton("Connect",(d,which)->{
+     approved[0]=true;
+     Set<String> set=new HashSet<>(prefs(activity).getStringSet("origins",new HashSet<>()));
+     set.add(origin);
+     prefs(activity).edit().putStringSet("origins",set).apply();
+     latch.countDown();})
    .setNegativeButton("Cancel",(d,which)->latch.countDown())
    .setOnCancelListener(d->latch.countDown())
-   .show());
-  try{latch.await();}catch(InterruptedException e){Thread.currentThread().interrupt();return false;}
-  if(approved[0]){
-   Set<String> set=new HashSet<>(prefs(activity).getStringSet("origins",new HashSet<>()));
-   set.add(origin);
-   prefs(activity).edit().putStringSet("origins",set).apply();
-  }
+   .show();});
+  try{
+   if(!latch.await(60,TimeUnit.SECONDS))return false;
+  }catch(InterruptedException e){Thread.currentThread().interrupt();return false;}
   return approved[0];
  }
 

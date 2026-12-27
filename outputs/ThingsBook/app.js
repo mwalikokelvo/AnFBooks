@@ -184,28 +184,26 @@ window.ThingsSyllabusStore={
   async save(plan){ await writeSyllabusPlan(plan); },
   async clear(){ await writeSyllabusPlan(null); },
 };
-// Offline share packet: only the fields a packet may carry, only
-// while unlocked. The panel queues packets locally; it never sends.
+// Offline share packet: unlocked only; panel queues, never sends.
 window.ThingsShareQueueStore={owner:()=>key,
 async load(o){const k=key;if(!k||o!==k)throw new Error('Locked');if(!config?.shareQueueSealed)return[];const q=await readJSON(config.shareQueueSealed,k);if(key!==k)throw new Error('Changed');return q;},
 save(q,o){return settingsWrite(async()=>{const k=key;if(!k||o!==k||!config)throw new Error('Locked');const s=await ThingsVault.sealJSON(q,k);if(key!==k)throw new Error('Changed');const u={...config,shareQueueSealed:s};await transaction(['settings'],x=>x.objectStore('settings').put(u,'vault'));if(key!==k)throw new Error('Changed');config=u;});}};
 window.ThingsShareSource={snapshot(){return key?books.map(b=>({id:b.id,title:b.title,author:b.author||'',percent:b.progress?.percent||0})):null;},queueStore:window.ThingsShareQueueStore};
-// Account sync host: sealed sync state + owner-fenced accessors (lazy panel does the rest).
-let accountSyncDeleted=new Map(),accountSyncAliases={},accountSyncKnownShelves=[],accountSyncDuplicates=[];
-const persistAccountSyncState=(vaultKey=key)=>settingsWrite(async()=>{if(!vaultKey||key!==vaultKey||!config)return;const sealed=await ThingsVault.sealJSON({deleted:Object.fromEntries(accountSyncDeleted),aliases:accountSyncAliases,knownShelfIds:accountSyncKnownShelves,duplicateRecordIds:accountSyncDuplicates},vaultKey);if(key!==vaultKey)return;const u={...config,accountSyncStateSealed:sealed};await transaction(['settings'],x=>x.objectStore('settings').put(u,'vault'));if(key===vaultKey)config=u;});
+// Account sync host (lazy panel does the rest); Gone = deleted-fingerprint markers.
+let accountSyncDeleted=new Map(),accountSyncAliases={},accountSyncKnownShelves=[],accountSyncDuplicates=[],accountSyncGone={};
+const persistAccountSyncState=(vaultKey=key)=>settingsWrite(async()=>{if(!vaultKey||key!==vaultKey||!config)return;const sealed=await ThingsVault.sealJSON({deleted:Object.fromEntries(accountSyncDeleted),aliases:accountSyncAliases,knownShelfIds:accountSyncKnownShelves,duplicateRecordIds:accountSyncDuplicates,deletedFingerprints:accountSyncGone},vaultKey);if(key!==vaultKey)return;const u={...config,accountSyncStateSealed:sealed};await transaction(['settings'],x=>x.objectStore('settings').put(u,'vault'));if(key===vaultKey)config=u;});
 const persistAccountSyncDeleted=persistAccountSyncState;
-async function loadAccountSyncDeleted(vaultKey){accountSyncDeleted=new Map();accountSyncAliases={};accountSyncKnownShelves=[];accountSyncDuplicates=[];try{
+async function loadAccountSyncDeleted(vaultKey){accountSyncDeleted=new Map();accountSyncAliases={};accountSyncKnownShelves=[];accountSyncDuplicates=[];accountSyncGone={};try{
  if(config?.accountSyncStateSealed){const st=await readJSON(config.accountSyncStateSealed,vaultKey);if(key!==vaultKey||!st)return;
-  accountSyncDeleted=new Map(Object.entries(st.deleted||{}));accountSyncAliases=st.aliases||{};accountSyncKnownShelves=Array.isArray(st.knownShelfIds)?st.knownShelfIds:[];accountSyncDuplicates=Array.isArray(st.duplicateRecordIds)?st.duplicateRecordIds:[];return;}
+  accountSyncDeleted=new Map(Object.entries(st.deleted||{}));accountSyncAliases=st.aliases||{};accountSyncKnownShelves=Array.isArray(st.knownShelfIds)?st.knownShelfIds:[];accountSyncDuplicates=Array.isArray(st.duplicateRecordIds)?st.duplicateRecordIds:[];accountSyncGone=st.deletedFingerprints||{};return;}
  if(config?.accountSyncDeletedSealed){const ids=await readJSON(config.accountSyncDeletedSealed,vaultKey);
   if(key===vaultKey&&Array.isArray(ids))accountSyncDeleted=new Map(ids.map(id=>[id,null]));}
 }catch{toast('Saved account-sync state could not be read; deletions re-check by record id only.');}}
 window.ThingsAccountHost={key:()=>key,config:()=>config,books:()=>books,setBooks:v=>{books=v;},shelves:()=>shelves,saveShelves,updateBook,render,toast,
  deleteBooks:ids=>transaction(['books','chunks','ocr'],tx=>deleteBooks(tx,ids)),
- state:()=>({deleted:accountSyncDeleted,aliases:accountSyncAliases,knownShelfIds:accountSyncKnownShelves,duplicateRecordIds:accountSyncDuplicates}),
- setState:st=>{accountSyncAliases=st.aliases;accountSyncKnownShelves=st.knownShelfIds;accountSyncDuplicates=st.duplicateRecordIds||[];},persistState:persistAccountSyncState};
-// Shelf lifecycle: renaming changes only the name, deleting moves the shelf's books to another shelf
-// and never deletes a book. Removing the last shelf creates the default shelf a new library starts with.
+ state:()=>({deleted:accountSyncDeleted,aliases:accountSyncAliases,knownShelfIds:accountSyncKnownShelves,duplicateRecordIds:accountSyncDuplicates,deletedFingerprints:accountSyncGone}),
+ setState:st=>{accountSyncAliases=st.aliases;accountSyncKnownShelves=st.knownShelfIds;accountSyncDuplicates=st.duplicateRecordIds||[];if(st.deletedFingerprints)accountSyncGone=st.deletedFingerprints;},persistState:persistAccountSyncState};
+// Shelf lifecycle: rename only; deleting moves books, never deletes a book.
 const DEFAULT_SHELF_NAME = 'My collection';
 function shelfNameError(value, id) {
   const name = String(value ?? '').trim();
@@ -256,7 +254,7 @@ async function lock() {
   window.ThingsNoteIntegrityLocked=true;window.ThingsNoteIntegrity?.clear();
   window.ThingsOfflineShare?.reset?.();pauseImport();try{await window.ThingsPrerendered?.clear();}catch{}window.ThingsBackground?.clear();window.ThingsProviders?.clear();window.ThingsDiscovery?.clear();window.ThingsReadingSources?.clear();window.ThingsReaderGestures?.reset();window.ThingsPrivacy?.show();window.ThingsNativeSearch?.clear();if(typeof ThingsReader!=='undefined')ThingsReader.stop();window.ThingsBookDesktop?.stopSpeech?.();window.ThingsBookAndroid?.stopSpeech?.();
   if(busy){if(!pendingLock)pendingLock=new Promise(resolve=>{const retry=()=>{if(busy){setTimeout(retry,100);return;}pendingLock=null;lock().then(resolve);};setTimeout(retry,100);});return pendingLock;}
-  busy = true; try { await closeReader(); window.ThingsKosync?.clear(); await Promise.all([metadataQueue,settingsChain.catch(()=>{})]);accountSyncDeleted=new Map();accountSyncAliases={};accountSyncKnownShelves=[];accountSyncDuplicates=[];window.ThingsAccountSync?.lockPanel?.(); document.querySelectorAll('dialog[open]').forEach(d => d.close()); key = null; $('offline-ready-result').textContent=''; clearTimeout(searchTimer);searchTimer=null;libraryNeedsRender=false;storagePreview++; $('upload-storage').textContent=''; $('backup-storage').textContent=''; $('import-status').textContent=''; $('upload-error').textContent=''; $('import-progress').hidden=true; books = []; shelves = []; activeBook = null;window.ThingsSanctuary?.locked(); $('backup-recovery').value = ''; $('book-detail').replaceChildren(); $('shelves').replaceChildren(); $('shelf-nav').replaceChildren(); $('continue-reading').replaceChildren(); $('upload-form').reset(); $('search').value = ''; clearTimeout(idleTimer); $('app').hidden = true; $('gate').hidden = false; gateState();window.ThingsPrivacy?.hide();window.ThingsSyllabusPlanner?.reset?.();window.ThingsOfflineShare?.reset?.(); (hasDeviceAccess && !pendingBackup ? $('unlock-button') : $('password')).focus(); } catch {window.ThingsPrivacy?.failed(); toast('Could not save your reading position. Retry locking after checking free space.'); } finally { busy = false; } }
+  busy = true; try { await closeReader(); window.ThingsKosync?.clear(); await Promise.all([metadataQueue,settingsChain.catch(()=>{})]);accountSyncDeleted=new Map();accountSyncAliases={};accountSyncKnownShelves=[];accountSyncDuplicates=[];accountSyncGone={};window.ThingsAccountSync?.lockPanel?.(); document.querySelectorAll('dialog[open]').forEach(d => d.close()); key = null; $('offline-ready-result').textContent=''; clearTimeout(searchTimer);searchTimer=null;libraryNeedsRender=false;storagePreview++; $('upload-storage').textContent=''; $('backup-storage').textContent=''; $('import-status').textContent=''; $('upload-error').textContent=''; $('import-progress').hidden=true; books = []; shelves = []; activeBook = null;window.ThingsSanctuary?.locked(); $('backup-recovery').value = ''; $('book-detail').replaceChildren(); $('shelves').replaceChildren(); $('shelf-nav').replaceChildren(); $('continue-reading').replaceChildren(); $('upload-form').reset(); $('search').value = ''; clearTimeout(idleTimer); $('app').hidden = true; $('gate').hidden = false; gateState();window.ThingsPrivacy?.hide();window.ThingsSyllabusPlanner?.reset?.();window.ThingsOfflineShare?.reset?.(); (hasDeviceAccess && !pendingBackup ? $('unlock-button') : $('password')).focus(); } catch {window.ThingsPrivacy?.failed(); toast('Could not save your reading position. Retry locking after checking free space.'); } finally { busy = false; } }
 async function unlock(event) {
   event.preventDefault(); if (busy) return; busy = true; $('unlock-button').disabled = true; $('gate-error').textContent = '';
   try {

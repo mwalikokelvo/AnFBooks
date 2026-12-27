@@ -256,6 +256,28 @@ const now = () => clock;
   const tombstone = { ...base, ciphertext: 'dA==', tombstone: true, vv: { d1: 3 }, updatedAt: 400, deviceId: 'd1' };
   const deleted = mergeRecords(newer, tombstone);
   assert.equal(deleted.winner.tombstone, true, 'dominating tombstone propagates');
+  // R2: concurrent delete-vs-edit, edited copy wins in BOTH clock
+  // orders, union vector dominates the tombstone, receipted.
+  for (const [editAt, deleteAt] of [[100, 900], [900, 100]]) {
+    const edit = { ...base, ciphertext: 'ZQ==', vv: { d1: 2, d2: 1 }, updatedAt: editAt, deviceId: 'd2' };
+    const del = { ...base, ciphertext: 'dA==', tombstone: true, vv: { d1: 3 }, updatedAt: deleteAt, deviceId: 'd1' };
+    for (const merged of [mergeRecords(edit, del), mergeRecords(del, edit)]) {
+      assert.equal(merged.winner.tombstone, false,
+        'R2: edited copy wins concurrent delete, editAt=' + editAt + ' deleteAt=' + deleteAt);
+      assert.deepEqual(merged.winner.vv, { d1: 3, d2: 1 }, 'R2: union vector dominates tombstone');
+      assert.equal(merged.receipt.reason, 'concurrent-delete-vs-edit', 'R2: receipted');
+      assert.equal(merged.receipt.loserTombstone, true);
+    }
+    // Causal tombstone (deleter had seen the edit) still deletes.
+    const causalDel = { ...del, vv: { d1: 3, d2: 1 }, updatedAt: deleteAt };
+    assert.equal(mergeRecords(edit, causalDel).winner.tombstone, true,
+      'R2: causal tombstone still deletes the edited copy');
+    // Causal revive/live over tombstone receipts the superseded deletion.
+    const revive = { ...edit, vv: { d1: 3, d2: 2 } };
+    const superseded = mergeRecords(del, revive);
+    assert.equal(superseded.winner.tombstone, false);
+    assert.equal(superseded.receipt.reason, 'deletion-superseded');
+  }
   console.log('merge dominance/concurrent/tie/tombstone + receipts: ok');
 }
 
@@ -1086,7 +1108,7 @@ console.log('wrong-password login rejected, fake salt for unknown email: ok');
   const makeHost = (books, shelves) => {
     const host = {
       _key: { library: true }, _books: books, _shelves: shelves,
-      _state: { deleted: new Map(), aliases: {}, knownShelfIds: [], duplicateRecordIds: [] },
+      _state: { deleted: new Map(), aliases: {}, knownShelfIds: [], duplicateRecordIds: [], deletedFingerprints: {} },
       deletedFiles: [], toasts: [],
       key: () => host._key,
       config: () => ({ salt: [1, 2, 3], check: { iv: [4, 5] } }),
@@ -1112,7 +1134,7 @@ console.log('wrong-password login rejected, fake salt for unknown email: ok');
     return runSyncRound({
       engine,
       collect: async () => source.snapshot(),
-      apply: async (records, owner, tombstones) => source.apply(records, owner, tombstones),
+      apply: async (records, owner, tombstones, context) => source.apply(records, owner, tombstones, context),
     });
   };
 
@@ -1180,6 +1202,131 @@ console.log('wrong-password login rejected, fake salt for unknown email: ok');
   await assert.rejects(() => engineJB.put('book:a-book', { title: 'Zombie' }), /deleted on another device/,
     'B1: tombstone dominates re-put');
   console.log('B1 explicit deletion applies locally, tombstone dominates: ok');
+
+  // R1: deliberate re-import after a synced deletion revives the
+  // canonical record; the re-imported file is kept, no stranded
+  // new record, no false "deleted on another device" / missing.
+  assert.equal(hostB._state.deletedFingerprints['c1:aaa'], 'a-book',
+    'R1: applying the deletion records a deleted-fingerprint marker');
+  hostB._books = [{ id: 'b-new', title: 'Same File', author: 'Writer',
+    shelfId: hostB._shelves[0].id, fingerprint: 'c1:aaa',
+    progress: { percent: 5 }, notes: '', status: 'reading' }];
+  const bRevive = await round(engineJB, hostB);
+  assert.deepEqual(bRevive.reviveIds, ['book:a-book'], 'R1: revive targets the canonical record');
+  assert.equal(hostB._books.length, 1, 'R1: re-imported book kept');
+  assert.equal(hostB._books[0].id, 'b-new', 'R1: local file id kept');
+  assert.deepEqual(hostB.deletedFiles, ['b-book'], 'R1: re-imported file not deleted');
+  assert.match(bRevive.applied, /deliberately re-added after a synced deletion/,
+    'R1: honest revive message');
+  assert.doesNotMatch(bRevive.applied, /deleted on another device|not on this device/,
+    'R1: no false deletion/missing message');
+  assert.equal(serverRecords.get('book:a-book').tombstone, false, 'R1: canonical record revived live');
+  assert.equal(serverRecords.has('book:b-new'), false, 'R1: no stranded new record');
+  assert.equal(hostB._state.aliases['b-new'], 'a-book', 'R1: re-import aliases to canonical');
+  assert.equal(hostB._state.deletedFingerprints['c1:aaa'], undefined,
+    'R1: marker consumed by the revive, not a standing exemption');
+  const bReviveAgain = await round(engineJB, hostB);
+  assert.deepEqual(bReviveAgain.reviveIds, [], 'R1: revive does not repeat');
+  assert.equal(hostB._books.length, 1, 'R1: stable on later syncs');
+  const aSuperseded = await round(engineJA, hostA);
+  assert.match(aSuperseded.applied, /deletion was superseded by a kept or re-added copy/,
+    'R1: deleting device is told its deletion was superseded');
+  console.log('R1 deliberate re-import revives canonical record, file kept: ok');
+
+  // Sequential deletion after a revive still deletes (marker was
+  // consumed), and the next deliberate re-import revives again.
+  hostB._books = [];
+  hostB._state.deleted.set('a-book', 'c1:aaa');
+  await round(engineJB, hostB);
+  assert.equal(serverRecords.get('book:a-book').tombstone, true, 'delete after revive tombstones');
+  await round(engineJA, hostA);
+  hostB._books = [{ id: 'b-new2', title: 'Same File', author: 'Writer',
+    shelfId: hostB._shelves[0].id, fingerprint: 'c1:aaa',
+    progress: { percent: 7 }, notes: '', status: 'reading' }];
+  const bRevive2 = await round(engineJB, hostB);
+  assert.match(bRevive2.applied, /deliberately re-added/, 'R1: second re-import revives again');
+  assert.equal(hostB._books.length, 1);
+  assert.deepEqual(hostB.deletedFiles, ['b-book'], 'R1: second re-import file kept');
+  // Self-delete then re-import before any sync: pending intent is
+  // recognised as deliberate too, never deletes the new copy.
+  hostB._books = [];
+  hostB._state.deleted.set('a-book', 'c1:aaa');
+  hostB._books = [{ id: 'b-new3', title: 'Same File', author: 'Writer',
+    shelfId: hostB._shelves[0].id, fingerprint: 'c1:aaa',
+    progress: { percent: 9 }, notes: '', status: 'reading' }];
+  const bRevive3 = await round(engineJB, hostB);
+  assert.match(bRevive3.applied, /deliberately re-added/, 'R1: re-import before sync revives');
+  assert.equal(hostB._books.length, 1, 'R1: pre-sync re-import kept');
+  assert.equal(serverRecords.get('book:a-book').tombstone, false, 'R1: record stays live');
+  console.log('R1 sequential delete after revive + pre-sync re-import: ok');
+
+  // R2: concurrent offline edit vs online delete, both clock
+  // orders — edited copy wins deterministically, receipts both
+  // sides; then a causal deletion still deletes.
+  for (const order of ['edit-clock-earlier', 'edit-clock-later']) {
+    const email = 'r2-' + order + '@example.com';
+    const hA = makeHost(
+      [{ id: 'a1', title: 'Race Book', author: 'Writer', shelfId: 'a-shelf', fingerprint: 'c1:race', progress: { percent: 40 }, notes: 'from A', status: 'reading' }],
+      [{ id: 'a-shelf', name: 'My collection' }]);
+    const hB = makeHost(
+      [{ id: 'b1', title: 'Race Book', author: 'Writer', shelfId: 'b-shelf', fingerprint: 'c1:race', progress: { percent: 90 }, notes: '', status: 'reading' }],
+      [{ id: 'b-shelf', name: 'My collection' }]);
+    const cA = new AccountClient({ server: 'https://sync.example.test', fetchFn });
+    await cA.register(email, 'race-password-one', 'Race A');
+    const eA = new SyncEngine({ client: cA, namespace: NS, storage: storage2(), now });
+    const cB = new AccountClient({ server: 'https://sync.example.test', fetchFn });
+    await cB.login(email, 'race-password-one', 'Race B');
+    const eB = new SyncEngine({ client: cB, namespace: NS, storage: storage2(), now });
+    await round(eA, hA); await round(eB, hB); await round(eB, hB);
+    await round(eA, hA); await round(eB, hB);
+    const records = server.accounts.get(email).records[NS];
+    assert.equal(records.get('book:a1').tombstone, false, 'R2 setup: canonical live ' + order);
+    // B edits offline; A deletes online.
+    hB._books = hB._books.map(b => ({ ...b, progress: { percent: 95 }, notes: 'edited offline' }));
+    if (order === 'edit-clock-earlier') clock += 100000;
+    hA._books = [];
+    hA._state.deleted.set('a1', 'c1:race');
+    await round(eA, hA);
+    assert.equal(records.get('book:a1').tombstone, true, 'R2 setup: deletion on server ' + order);
+    if (order === 'edit-clock-earlier') clock -= 50000; // B edit stamped earlier than delete
+    else clock += 100000; // B edit stamped later than delete
+    const bRound = await round(eB, hB);
+    assert.equal(hB._books.length, 1, 'R2: edited copy kept on B, ' + order);
+    assert.deepEqual(hB.deletedFiles, [], 'R2: edited file not deleted, ' + order);
+    assert.equal(hB._books[0].progress.percent, 95, 'R2: offline edit survives, ' + order);
+    assert.equal(records.get('book:a1').tombstone, false,
+      'R2: edited copy wins on server in both clock orders, ' + order);
+    assert.match(bRound.applied, /edited copy was kept over a concurrent deletion/,
+      'R2: editor told, ' + order);
+    assert.ok(eB.receipts.some(r => r.reason === 'concurrent-delete-vs-edit'),
+      'R2: editor receipt persisted, ' + order);
+    const aRound = await round(eA, hA);
+    assert.match(aRound.applied, /deletion was superseded by a kept or re-added copy/,
+      'R2: deleter told its deletion lost, ' + order);
+    assert.ok(eA.receipts.some(r => r.reason === 'deletion-superseded'),
+      'R2: deleter receipt persisted, ' + order);
+    await round(eB, hB);
+    assert.equal(records.get('book:a1').tombstone, false, 'R2: stable, no flip-flop, ' + order);
+    if (order === 'edit-clock-later') {
+      // Causal deletion: A re-imports (revive), syncs, then deletes
+      // having seen B's edit; B's unchanged copy now deletes.
+      hA._books = [{ id: 'a-new', title: 'Race Book', author: 'Writer',
+        shelfId: hA._shelves[0].id, fingerprint: 'c1:race',
+        progress: { percent: 95 }, notes: 'edited offline', status: 'reading' }];
+      await round(eA, hA);
+      await round(eB, hB);
+      hA._books = [];
+      hA._state.deleted.set('a1', 'c1:race');
+      await round(eA, hA);
+      assert.equal(records.get('book:a1').tombstone, true, 'R2: causal deletion tombstones');
+      const bCausal = await round(eB, hB);
+      assert.equal(hB._books.length, 0, 'R2: causal tombstone deletes B copy');
+      assert.deepEqual(hB.deletedFiles, ['b1'], 'R2: causal deletion removes file');
+      assert.match(bCausal.applied, /Removed 1 book\(s\) deleted on another device/,
+        'R2: causal deletion receipted by name');
+    }
+    console.log('R2 concurrent delete-vs-edit edited copy wins, ' + order + ': ok');
+  }
 
   // B2 probe: reset elsewhere, stale verifier unlock, edit, flush.
   const staleEmail = 'stale@example.com';
@@ -1303,5 +1450,18 @@ console.log('ALL ACCOUNT-SYNC TESTS PASSED for namespace ' + NS);
     'Android shell-side consent registry');
   assert.ok(androidSync.includes('path.equals("/api/sync/books")'), 'Android PUT restricted to books namespace');
   assert.ok(androidMain.includes('accountSyncForgetOrigin'), 'Android forget bridge wired');
+  assert.ok(androidSync.includes('u.getHost().toLowerCase(Locale.ROOT)'),
+    'Android shell consent host normalised lowercase so forget can revoke it');
+  assert.ok(androidSync.includes('latch.await(60,TimeUnit.SECONDS)')
+    && androidSync.includes('activity.isFinishing()'),
+    'Android consent dialog cannot wedge the sync worker');
+  assert.ok(syncSource.includes('panel remembers the exact address')
+    && syncSource.includes('shell separately approves the server origin'),
+    'panel consent wording: exact address (panel) vs origin (shell)');
+  assert.ok(app.includes('deletedFingerprints:accountSyncGone'),
+    'deleted-fingerprint markers sealed with sync state');
+  assert.ok(syncSource.includes('reviveIds') && syncSource.includes('protectedLocalIds')
+    && syncSource.includes('concurrent-delete-vs-edit'),
+    'R1 revive/protected ids + R2 edit-vs-delete wired');
 }
 console.log('account-sync wiring: lazy panel, CSP unchanged');

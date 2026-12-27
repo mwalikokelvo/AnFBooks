@@ -154,7 +154,7 @@ function configureIpc(){
  const syncConsent={has:origin=>readSyncConsent().has(origin),prompt:async origin=>{
    const choice=await dialog.showMessageBox(window,{type:'question',buttons:['Connect','Cancel'],defaultId:1,cancelId:1,
      title:'Account sync server',message:'Connect AnF Books to your sync server at '+origin+'?',
-     detail:'It will send your account email, a password proof (never the password), and your library metadata encrypted on this device. The app will only contact this exact server for account sync. You can forget it later in Account sync.'});
+     detail:'It will send your account email, a password proof (never the password), and your library metadata encrypted on this device. This app shell approves the server origin (scheme, host and port) and will only contact that origin for account sync; the Account sync panel remembers the exact address you entered. You can forget it later in Account sync.'});
    if(choice.response!==0)return false;
    const set=readSyncConsent();set.add(origin);writeSyncConsent(set);return true;}};
  ipcMain.handle('thingsbook:account-sync',(event,value)=>{if(!trusted(event)||!value||JSON.stringify(value).length>accountSync.LIMIT+8192)throw new Error('Invalid account-sync request');return accountSync.request(value,fetch,syncConsent);});

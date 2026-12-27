@@ -249,17 +249,49 @@ function sameContent(a, b) {
 }
 
 /**
- * Merge two versions of one record. Dominance wins; concurrent versions use
- * last-writer-wins on updatedAt, ties go to the larger device id. A concurrent
- * loser is never dropped silently: it is named in the returned receipt.
+ * Merge two versions of one record. Dominance wins (a causal tombstone
+ * still deletes; a causal revive still revives, receipted as a
+ * superseded deletion). Concurrent delete-vs-edit is deterministic,
+ * never clock luck: the edited copy wins in both clock orders, with
+ * the union version vector so it dominates the tombstone everywhere,
+ * and the superseded deletion is receipted on both devices. Other
+ * concurrent versions use last-writer-wins on updatedAt, ties go to
+ * the larger device id. A loser is never dropped silently.
  */
 function mergeRecords(a, b, now = Date.now()) {
   if (!a) return { winner: b, receipt: null };
   if (!b) return { winner: a, receipt: null };
   const order = compareVersionVectors(a.vv, b.vv);
-  if (order === 1) return { winner: a, receipt: null };
-  if (order === -1) return { winner: b, receipt: null };
+  if (order === 1 || order === -1) {
+    const winner = order === 1 ? a : b;
+    const loser = order === 1 ? b : a;
+    const receipt = !winner.tombstone && loser.tombstone ? {
+      id: winner.id, reason: 'deletion-superseded',
+      winnerVv: winner.vv, loserVv: loser.vv,
+      winnerDevice: writerOf(winner), loserDevice: writerOf(loser),
+      winnerTombstone: false, loserTombstone: true, at: now,
+    } : null;
+    return { winner, receipt };
+  }
   if (order === 0 && sameContent(a, b)) return { winner: a, receipt: null };
+  if (!!a.tombstone !== !!b.tombstone) {
+    const live = a.tombstone ? b : a;
+    const dead = a.tombstone ? a : b;
+    const vv = { ...dead.vv };
+    for (const [device, counter] of Object.entries(live.vv || {})) {
+      vv[device] = Math.max(vv[device] || 0, counter);
+    }
+    const winner = { ...live, vv };
+    return {
+      winner,
+      receipt: {
+        id: winner.id, reason: 'concurrent-delete-vs-edit',
+        winnerVv: winner.vv, loserVv: dead.vv,
+        winnerDevice: writerOf(live), loserDevice: writerOf(dead),
+        winnerTombstone: false, loserTombstone: true, at: now,
+      },
+    };
+  }
   let winner, reason;
   if (order === 0) {
     // Same vv, different bytes: deterministic pick, still receipted.
@@ -1437,14 +1469,37 @@ class SyncEngine {
     const merged = mergeRecordSets(this.records, incoming.good, this.now());
     this.records = merged.merged;
     receipts.push(...(Array.isArray(data.receipts) ? data.receipts : []), ...merged.receipts);
+    // Concurrent delete-vs-edit: the edited copy won locally with a
+    // union vector dominating the tombstone. Push that winner once
+    // more in the same flush so the server converges on it too,
+    // whatever merge rule the server itself runs.
+    const superseded = merged.receipts.filter(r => r.reason === 'concurrent-delete-vs-edit');
+    const uploadedVersions = new Map(good.map(r => [r.id, { key: contentKey(r), vv: r.vv }]));
+    if (superseded.length) {
+      const winners = this.records.filter(r => superseded.some(s => s.id === r.id));
+      const again = await this.client.request('/api/sync/' + this.namespace, {
+        method: 'PUT', auth: true, body: { records: winners.map(wireRecord) },
+      });
+      const againIncoming = await this.partitionByEpoch(Array.isArray(again.records) ? again.records : []);
+      if (againIncoming.refused.length) receipts.push(this.epochRefusalReceipt(againIncoming.refused, 'flush-response'));
+      const remerged = mergeRecordSets(this.records, againIncoming.good, this.now());
+      this.records = remerged.merged;
+      receipts.push(...(Array.isArray(again.receipts) ? again.receipts : []), ...remerged.receipts);
+      for (const winner of winners) uploadedVersions.set(winner.id, { key: contentKey(winner), vv: winner.vv });
+    }
     this.receipts = this.receipts.concat(receipts).slice(-50);
-    // Acknowledge only the exact versions this upload carried: an
-    // edit queued while the request was in flight stays queued.
-    const uploadedVersions = new Map(good.map(r => [r.id, contentKey(r) + '|' + JSON.stringify(r.vv)]));
+    // Acknowledge only what this upload carried: an edit queued
+    // while the request was in flight (different content) stays
+    // queued. Same content under a dominating vector (the server
+    // merged a delete-vs-edit winner) is acknowledged.
     this.queue = this.queue.filter(id => {
       if (!uploadedVersions.has(id)) return true;
       const current = this.records.find(r => r.id === id);
-      return !current || (contentKey(current) + '|' + JSON.stringify(current.vv)) !== uploadedVersions.get(id);
+      if (!current) return true;
+      const uploaded = uploadedVersions.get(id);
+      if (contentKey(current) !== uploaded.key) return true;
+      const order = compareVersionVectors(current.vv, uploaded.vv);
+      return order !== 0 && order !== 1;
     });
     this.lastSyncAt = this.now();
     this.persist();
@@ -1469,20 +1524,31 @@ class SyncEngine {
     const merged = mergeRecordSets(this.records, incoming.good, this.now());
     this.records = merged.merged;
     receipts.push(...merged.receipts);
+    // Edited copy beat a concurrent tombstone here: queue the
+    // union-vector winner so the next flush makes it dominate on
+    // the server and on the deleting device too.
+    const requeued = merged.receipts
+      .filter(r => r.reason === 'concurrent-delete-vs-edit').map(r => r.id);
+    for (const id of requeued) if (!this.queue.includes(id)) this.queue.push(id);
     this.receipts = this.receipts.concat(receipts).slice(-50);
     this.lastSyncAt = this.now();
     this.persist();
-    return { receipts, refused: incoming.refused.map(r => r.id) };
+    return { receipts, refused: incoming.refused.map(r => r.id), requeued };
   }
 
   async sync() {
     const flushed = await this.flush();
     const pulled = await this.pull();
-    return {
-      uploaded: flushed.uploaded,
-      receipts: [...flushed.receipts, ...pulled.receipts],
-      refused: [...(flushed.refused || []), ...(pulled.refused || [])],
-    };
+    let uploaded = flushed.uploaded;
+    const receipts = [...flushed.receipts, ...pulled.receipts];
+    const refused = [...(flushed.refused || []), ...(pulled.refused || [])];
+    if (pulled.requeued && pulled.requeued.length) {
+      const again = await this.flush();
+      uploaded += again.uploaded;
+      receipts.push(...again.receipts);
+      refused.push(...(again.refused || []));
+    }
+    return { uploaded, receipts, refused };
   }
 
   /**
@@ -1584,9 +1650,16 @@ async function runSyncRound({ engine, collect, apply }) {
   if (!isCurrent()) {
     throw new Error('The library changed while sync was starting, so nothing was uploaded or applied. Open the library you mean to sync and try again.');
   }
+  const reviveIds = Array.isArray(local && local.reviveIds) ? local.reviveIds : [];
+  const protectedLocalIds = Array.isArray(local && local.protectedLocalIds)
+    ? local.protectedLocalIds : [];
   const skipped = [];
   for (const [id, value] of Object.entries(recordsToPut)) {
-    try { await engine.put(id, value); } catch (error) { skipped.push(error.message); }
+    // Deliberate re-import after a synced deletion revives the
+    // canonical record; every other re-put over a tombstone is
+    // still refused and named in skipped.
+    try { await engine.put(id, value, { revive: reviveIds.includes(id) }); }
+    catch (error) { skipped.push(error.message); }
   }
   // Only explicit deletion intents tombstone. A record absent from
   // this device (partial library, file not downloaded) is kept.
@@ -1614,9 +1687,13 @@ async function runSyncRound({ engine, collect, apply }) {
     });
     engine.persist();
   }
-  if (!isCurrent()) return { result, skipped, applied: null, appliedSkipped: true };
-  const applied = apply ? await apply(decrypted, local && local.owner, tombstones) : null;
-  return { result, skipped, applied, appliedSkipped: false };
+  if (!isCurrent()) {
+    return { result, skipped, applied: null, appliedSkipped: true, reviveIds, protectedLocalIds };
+  }
+  const applied = apply ? await apply(decrypted, local && local.owner, tombstones, {
+    protectedLocalIds, reviveIds, receipts: result.receipts || [],
+  }) : null;
+  return { result, skipped, applied, appliedSkipped: false, reviveIds, protectedLocalIds };
 }
 
 function accountSyncPanel(options) {
@@ -1652,8 +1729,8 @@ function accountSyncPanel(options) {
       + ' Everything is encrypted on this device before it leaves; the server stores ciphertext only and cannot read it.'
       + ' If you lose both your password and your recovery key, the synced data cannot be recovered — by design.'
       + (nativeBridgeAvailable()
-        ? ' Enter your own sync server (remote HTTPS or this device); the installed app connects to exactly that server after you approve its address, and only for account-sync requests.'
-        : ' In this browser build, use a sync server on this device (http://127.0.0.1:3001) or the same origin serving the app; a remote HTTPS server works in the installed AnF Books app, which connects to exactly the server you enter and approve.'),
+        ? ' Enter your own sync server (remote HTTPS or this device). This panel remembers the exact address you enter, including any path, and asks again if that exact address changes; the installed app shell separately approves the server origin (scheme, host and port) in a system dialog and only ever contacts that origin for account-sync requests.'
+        : ' In this browser build, use a sync server on this device (http://127.0.0.1:3001) or the same origin serving the app; a remote HTTPS server works in the installed AnF Books app, where this panel remembers the exact address you enter and the app shell separately approves the server origin (scheme, host and port).'),
   });
   const status = el('p', { role: 'status', class: 'account-sync-status', text: 'Not signed in.' });
 
@@ -1773,7 +1850,7 @@ function accountSyncPanel(options) {
         consentedOrigins: readConsented(),
         confirmFn: origin => typeof globalThis.confirm === 'function' && globalThis.confirm(
           'Connect AnF Books to your sync server at ' + origin + ' again?\n\n'
-          + 'Consent for this server was forgotten or never given on this device. '
+          + 'Consent for this exact server address was forgotten or never given on this device. '
           + 'Nothing has been sent there yet.'),
       });
       try { store.setItem(consentKey, JSON.stringify(updated)); } catch { /* asked again next time */ }
@@ -1824,8 +1901,18 @@ function accountSyncPanel(options) {
       }
       if (receipt.kind === 'remote-deletion') {
         return el('li', { text: 'Deletion receipt ' + new Date(receipt.at).toLocaleString() + ': '
-          + (receipt.refusedIds || []).length + ' explicit deletion(s) from another device apply here ('
-          + (receipt.refusedIds || []).join(', ') + '); the local copy is removed, not re-uploaded.' });
+          + (receipt.refusedIds || []).length + ' explicit deletion(s) from another device were checked here ('
+          + (receipt.refusedIds || []).join(', ') + '); a copy you did not deliberately re-add is removed, not re-uploaded.' });
+      }
+      if (receipt.reason === 'concurrent-delete-vs-edit') {
+        return el('li', { text: 'Edit-vs-delete receipt ' + new Date(receipt.at).toLocaleString() + ': record "'
+          + receipt.id + '" was edited on one device and deleted on another at the same time; the edited copy was kept '
+          + 'and the deletion superseded, in either clock order. Delete it again if you still want it gone.' });
+      }
+      if (receipt.reason === 'deletion-superseded') {
+        return el('li', { text: 'Deletion-superseded receipt ' + new Date(receipt.at).toLocaleString() + ': record "'
+          + receipt.id + '" — a kept or deliberately re-added copy superseded its deletion, so the book stays in sync. '
+          + 'Delete it again if you still want it gone.' });
       }
       if (receipt.kind === 'undecryptable' || receipt.kind === 'local-state-corrupt') {
         return el('li', { text: 'Receipt ' + new Date(receipt.at).toLocaleString() + ': '
@@ -1897,8 +1984,9 @@ function accountSyncPanel(options) {
           || (typeof globalThis.confirm === 'function' && globalThis.confirm(
             'Connect AnF Books to your sync server at ' + origin + '?\n\n'
             + 'It will send your account email, a password proof (never the password), '
-            + 'and your library metadata encrypted on this device. The app will only '
-            + 'contact this exact server for account sync.')),
+            + 'and your library metadata encrypted on this device. This panel remembers '
+            + 'this exact address and asks again if it changes; in the installed app the '
+            + 'app shell separately approves the server origin (scheme, host and port).')),
       });
       try { store.setItem(consentKey, JSON.stringify(updated)); } catch { /* consent asked again next time */ }
     }
@@ -1998,7 +2086,7 @@ function accountSyncPanel(options) {
     forgetServer(server, email);
     store.removeItem(sessionKey);
     say('Forgotten: consent, saved session and the offline verifier for ' + server
-      + ' were cleared on this device, and the app shell will refuse that server until you approve it again. '
+      + ' were cleared on this device, and the app shell will refuse that server origin until you approve it again. '
       + 'Queued encrypted changes stay queued; your account on the server was not touched.');
   }));
   signedOutBox.append(
@@ -2051,9 +2139,11 @@ function accountSyncPanel(options) {
     assertRoute();
     assertOwnerBinding();
     bindEngine();
-    const { result, skipped, applied, appliedSkipped } = await runSyncRound({ engine, collect, apply });
+    const { result, skipped, applied, appliedSkipped, reviveIds } = await runSyncRound({ engine, collect, apply });
     if (appliedSkipped) {
-      say('Sync uploaded ' + result.uploaded + ' queued change(s), but the library changed before applying, so nothing was applied to the library now open.');
+      say('Sync uploaded ' + result.uploaded + ' queued change(s), but the library changed before applying, so nothing was applied to the library now open.'
+        + (reviveIds && reviveIds.length
+          ? ' ' + reviveIds.length + ' deliberately re-added book(s) were revived in sync and kept.' : ''));
       await refreshDevices();
       return;
     }
@@ -2168,6 +2258,11 @@ function planBooksApply(decrypted, localBooks, localShelves, options = {}) {
   const books = Array.isArray(localBooks) ? localBooks : [];
   const shelvesNow = Array.isArray(localShelves) ? localShelves : [];
   const tombstones = Array.isArray(options.tombstones) ? options.tombstones : [];
+  // Local ids deliberately re-imported after a synced deletion:
+  // apply must never delete them again in the round that revives
+  // them, whatever fingerprint tombstone is still in flight.
+  const protectedLocal = new Set(Array.isArray(options.protectedLocalIds)
+    ? options.protectedLocalIds : []);
   const knownShelfIds = new Set(Array.isArray(options.knownShelfIds) ? options.knownShelfIds : []);
   // Aliases: local book id -> canonical synced record book id, for
   // independently imported copies matched by fingerprint. The local
@@ -2181,13 +2276,33 @@ function planBooksApply(decrypted, localBooks, localShelves, options = {}) {
   // imported independently under another local id).
   const deletions = [];
   const deletedLocal = new Set();
+  // Deleted-fingerprint markers: fingerprint -> canonical id for
+  // every explicit deletion this device has seen. A later import of
+  // the same file is then recognised as deliberate and revived
+  // instead of being deleted again; a copy that merely never saw
+  // the deletion has no marker on its device and still deletes.
+  const deletedFingerprints = {};
+  const liveFingerprints = new Set();
+  for (const [id, value] of Object.entries(decrypted || {})) {
+    if (id.startsWith('book:') && value && typeof value.fingerprint === 'string') {
+      liveFingerprints.add(value.fingerprint);
+    }
+  }
   for (const tombstone of tombstones) {
     if (!tombstone || typeof tombstone.id !== 'string' || !tombstone.id.startsWith('book:')) continue;
     const canonical = tombstone.id.slice('book:'.length);
     const fingerprint = tombstone.value && typeof tombstone.value.fingerprint === 'string'
       ? tombstone.value.fingerprint : null;
+    // A live record for the same file (kept/re-added elsewhere)
+    // supersedes this tombstone: never delete the local copy or
+    // mark it deleted while that live record stands.
+    if (fingerprint && liveFingerprints.has(fingerprint)) continue;
+    const protectedMatch = books.some(book => protectedLocal.has(book.id)
+      && (book.id === canonical || aliases[book.id] === canonical
+        || (fingerprint && book.fingerprint === fingerprint)));
+    if (fingerprint && !protectedMatch) deletedFingerprints[fingerprint] = canonical;
     for (const book of books) {
-      if (deletedLocal.has(book.id)) continue;
+      if (deletedLocal.has(book.id) || protectedLocal.has(book.id)) continue;
       // Duplicate-cleanup tombstone: this local copy already syncs
       // under a different canonical id, so tombstoning its old
       // record id is housekeeping, not a deletion of the book.
@@ -2346,6 +2461,7 @@ function planBooksApply(decrypted, localBooks, localShelves, options = {}) {
     .map(([bookId, patch]) => ({ bookId, patch }));
   return {
     shelves, patches, missing, deletions, aliases, matchedByFingerprint, duplicateRecordIds,
+    deletedFingerprints,
     knownShelfIds: remoteShelves ? remoteShelves.map(sh => sh.id) : [...knownShelfIds],
   };
 }
@@ -2355,8 +2471,12 @@ function planBooksApply(decrypted, localBooks, localShelves, options = {}) {
  * Books source over the host library (app.js ThingsAccountHost):
  * snapshot collects metadata/shelves under canonical record ids
  * (fingerprint-matched aliases), explicit deletion intents carry
- * the fingerprint; apply honours tombstones locally (file +
- * metadata deleted, receipted in the returned summary), patches
+ * the fingerprint; a present book whose fingerprint matches a
+ * deleted-fingerprint marker (or a pending deletion intent) is a
+ * deliberate re-import, so snapshot revives the canonical record
+ * and protects the local copy in apply. Apply honours tombstones
+ * locally (file + metadata deleted, receipted in the returned
+ * summary), records markers for deletions it has seen, patches
  * matched books, dedupes shelves. Owner-fenced throughout.
  */
 function makeBooksSource(host) {
@@ -2373,11 +2493,36 @@ function makeBooksSource(host) {
     snapshot() {
       const owner = host.key();
       if (!owner) return null;
-      const { deleted, aliases, duplicateRecordIds } = host.state();
+      const state = host.state();
+      const { deleted, aliases, duplicateRecordIds } = state;
+      const markers = state.deletedFingerprints
+        && typeof state.deletedFingerprints === 'object' ? state.deletedFingerprints : {};
+      const deletedByFingerprint = new Map();
+      for (const [canonical, fingerprint] of deleted.entries()) {
+        if (typeof fingerprint === 'string') deletedByFingerprint.set(fingerprint, canonical);
+      }
       const records = { shelves: { shelves: JSON.parse(JSON.stringify(host.shelves())) } };
       const present = new Set();
+      const reviveIds = [];
+      const protectedLocalIds = [];
+      const reviveFingerprints = [];
       for (const book of host.books()) {
-        const canonical = aliases[book.id] || book.id;
+        // Deliberate re-import: this device already saw the synced
+        // deletion (marker) or deleted it here itself (intent), and
+        // the file is present again. Revive the canonical record —
+        // never mint a stranded new record, never delete the file.
+        const reviveCanonical = typeof book.fingerprint === 'string'
+          ? (markers[book.fingerprint] || deletedByFingerprint.get(book.fingerprint) || null)
+          : null;
+        const canonical = reviveCanonical || aliases[book.id] || book.id;
+        if (reviveCanonical) {
+          aliases[book.id] = canonical;
+          if (!reviveIds.includes('book:' + canonical)) reviveIds.push('book:' + canonical);
+          protectedLocalIds.push(book.id);
+          if (!reviveFingerprints.includes(book.fingerprint)) {
+            reviveFingerprints.push(book.fingerprint);
+          }
+        }
         present.add(canonical);
         const record = {};
         for (const field of FIELDS) if (book[field] !== undefined) record[field] = book[field];
@@ -2390,6 +2535,7 @@ function makeBooksSource(host) {
       const duplicateIds = (duplicateRecordIds || []).filter(id => !present.has(id));
       return {
         records, owner, isCurrent: () => host.key() === owner,
+        reviveIds, protectedLocalIds,
         remove: [
           ...removeIds.map(id => ({
             id: 'book:' + id,
@@ -2400,24 +2546,33 @@ function makeBooksSource(host) {
         onSynced: async () => {
           if (host.key() !== owner) return;
           for (const id of removeIds) deleted.delete(id);
-          if (duplicateIds.length) {
-            const state = host.state();
-            host.setState({
-              aliases: state.aliases, knownShelfIds: state.knownShelfIds,
-              duplicateRecordIds: (state.duplicateRecordIds || []).filter(id => !duplicateIds.includes(id)),
-            });
-          }
+          // Revive landed: the deletion intent and marker are
+          // consumed, so a later deletion elsewhere is a fresh
+          // sequential deletion again, not a standing revive.
+          for (const id of reviveIds) deleted.delete(id.slice('book:'.length));
+          const nextMarkers = { ...markers };
+          for (const fingerprint of reviveFingerprints) delete nextMarkers[fingerprint];
+          const fresh = host.state();
+          host.setState({
+            aliases, knownShelfIds: fresh.knownShelfIds,
+            duplicateRecordIds: (fresh.duplicateRecordIds || [])
+              .filter(id => !duplicateIds.includes(id)),
+            deletedFingerprints: nextMarkers,
+          });
           await host.persistState(owner).catch(() => host.toast(
             'Deletion intents could not be saved; they will be sent again next sync.'));
         },
       };
     },
-    async apply(decrypted, owner, tombstones) {
+    async apply(decrypted, owner, tombstones, context = {}) {
       const vaultKey = owner || host.key();
       if (!host.key() || host.key() !== vaultKey) return 'Library changed, so nothing was applied locally.';
       const state = host.state();
+      const protectedLocalIds = Array.isArray(context.protectedLocalIds)
+        ? context.protectedLocalIds : [];
       const plan = planBooksApply(decrypted, host.books(), host.shelves(), {
-        tombstones: tombstones || [], knownShelfIds: state.knownShelfIds, aliases: state.aliases,
+        tombstones: tombstones || [], knownShelfIds: state.knownShelfIds,
+        aliases: state.aliases, protectedLocalIds,
       });
       let titles = [];
       if (plan.deletions.length) {
@@ -2433,16 +2588,43 @@ function makeBooksSource(host) {
         await host.updateBook(bookId, patch);
         updated++;
       }
+      const markers = {
+        ...(state.deletedFingerprints && typeof state.deletedFingerprints === 'object'
+          ? state.deletedFingerprints : {}),
+        ...plan.deletedFingerprints,
+      };
+      // A protected re-import consumes its marker here too, so the
+      // revive is one deliberate act, not a standing exemption.
+      for (const book of host.books()) {
+        if (protectedLocalIds.includes(book.id) && book.fingerprint) {
+          delete markers[book.fingerprint];
+        }
+      }
       host.setState({
         aliases: plan.aliases, knownShelfIds: plan.knownShelfIds,
         duplicateRecordIds: [...new Set([...(state.duplicateRecordIds || []), ...plan.duplicateRecordIds])],
+        deletedFingerprints: markers,
       });
       await host.persistState(vaultKey).catch(() => host.toast(
         'Synced book matching could not be saved; it will re-match by fingerprint next sync.'));
       if (plan.deletions.length || plan.shelves) host.render();
+      const revivedTitles = host.books()
+        .filter(b => protectedLocalIds.includes(b.id)).map(b => b.title);
+      const receipts = Array.isArray(context.receipts) ? context.receipts : [];
+      const editVsDelete = receipts.filter(r => r.reason === 'concurrent-delete-vs-edit');
+      const superseded = receipts.filter(r => r.reason === 'deletion-superseded');
       return 'Applied synced metadata for ' + updated + ' book(s) on this device.'
         + (titles.length ? ' Removed ' + titles.length + ' book(s) deleted on another device ('
           + titles.join(', ') + '), file included; not re-uploaded from here.' : '')
+        + (revivedTitles.length ? ' Kept ' + revivedTitles.length
+          + ' book(s) you deliberately re-added after a synced deletion ('
+          + revivedTitles.join(', ') + '); the deletion was revived in sync and the file was kept.' : '')
+        + (editVsDelete.length ? ' An edited copy was kept over a concurrent deletion for '
+          + editVsDelete.length + ' record(s) (' + editVsDelete.map(r => r.id).join(', ')
+          + '); the deletion did not apply — delete it again if you still want it gone.' : '')
+        + (superseded.length ? ' A deletion was superseded by a kept or re-added copy for '
+          + superseded.length + ' record(s) (' + superseded.map(r => r.id).join(', ')
+          + '); delete it again if you still want it gone.' : '')
         + (plan.matchedByFingerprint ? ' Matched ' + plan.matchedByFingerprint
           + ' independently imported copy/copies by fingerprint; progress and notes now sync.' : '')
         + (plan.missing ? ' ' + plan.missing + ' synced book(s) are not on this device'
@@ -2479,10 +2661,10 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
         const host = window.ThingsAccountHost;
         return host ? makeBooksSource(host).ownerTag() : null;
       },
-      apply: async (records, owner, tombstones) => {
+      apply: async (records, owner, tombstones, context) => {
         const host = window.ThingsAccountHost;
         if (!host) return 'Library is locked, so nothing was applied locally.';
-        return makeBooksSource(host).apply(records, owner, tombstones);
+        return makeBooksSource(host).apply(records, owner, tombstones, context);
       },
       extraNote: el => {
         const box = el('div', { class: 'account-sync-files' });
