@@ -7,6 +7,7 @@ const ORIGIN='thingsbook://library';
 const {NativeCore}=require('./native-core.cjs');
 const {voiceCatalog}=require('./voice-catalog.cjs');
 const kosync=require('./kosync.cjs');
+const accountSync=require('./account-sync.cjs');
 const {findPiper,findVoiceModel,synthesizeWithPiper}=require('./piper-engine.cjs');
 const {isExternalLink}=require('./external-links.cjs');
 const {createFileStore}=require('./readaloud-file-store.cjs');
@@ -147,6 +148,7 @@ let voicesCache;
 function configureIpc(){
  ipcMain.handle('thingsbook:check-release',metadataHandler(trusted));
  ipcMain.handle('thingsbook:kosync',(event,value)=>{if(!trusted(event)||!value||JSON.stringify(value).length>4000)throw new Error('Invalid sync request');return kosync.request(value);});
+ ipcMain.handle('thingsbook:account-sync',(event,value)=>{if(!trusted(event)||!value||JSON.stringify(value).length>accountSync.LIMIT+8192)throw new Error('Invalid account-sync request');return accountSync.request(value);});
  ipcMain.handle('thingsbook:protect-access',(event,secret)=>{
   if(!trusted(event)||typeof secret!=='string'||!secret.length||secret.length>4096||!safeStorage.isEncryptionAvailable()||process.platform!=='win32')throw new Error('Windows device protection is unavailable');
   return safeStorage.encryptString(secret).toString('base64');

@@ -169,7 +169,7 @@ function makeMockServer() {
 // merge dominance/concurrent/tombstone, offline queue flush, two-client
 // change propagation, revoke, export/delete, password reset re-encryption.
 const assert = require('node:assert/strict');
-const { AccountClient, SyncEngine, deriveMasterKey, encryptRecord, decryptRecord, mergeRecords, compareVersionVectors, formatRecoveryKey, parseRecoveryKey, wrapMasterKey, unwrapMasterKey, randomBytes, bytesToBase64, base64ToBytes, defaultStorage } = require('../../outputs/ThingsBook/vendor/account-sync.js');
+const { AccountClient, SyncEngine, deriveMasterKey, encryptRecord, decryptRecord, mergeRecords, compareVersionVectors, formatRecoveryKey, parseRecoveryKey, wrapMasterKey, unwrapMasterKey, randomBytes, bytesToBase64, base64ToBytes, defaultStorage, sameContent, assertServerAllowedInBuild, planServerRoute, ensureOriginConsent, runSyncRound, ThingsAccountSyncNative, planBooksApply, makeVerifier } = require('../../outputs/ThingsBook/vendor/account-sync.js');
 
 
 const NS = 'books';
@@ -300,7 +300,7 @@ console.log('wrong-password login rejected, fake salt for unknown email: ok');
   };
   const clientC = new AccountClient({ server: 'https://sync.example.test', fetchFn: flaky });
   clientC.token = clientA.token; clientC.deviceId = clientA.deviceId;
-  clientC.email = email; clientC.masterKey = clientA.masterKey;
+  clientC.email = email; await clientC.setMasterKey(clientA.masterKey, true); // proven session, as after login
   const engineC = new SyncEngine({ client: clientC, namespace: NS, storage: defaultStorage(), now });
   clock += 1000;
   await engineC.put('tasks', { items: ['queued while offline'] });
@@ -608,6 +608,439 @@ console.log('wrong-password login rejected, fake salt for unknown email: ok');
   console.log('reset retry after lost commit response preserves queued edit: ok');
 }
 
+
+// --- reviewer P1 fixes (Dec 27) -------------------------------------------
+{
+  const makeStorage = () => {
+    const map = new Map();
+    return { map,
+      getItem: k => (map.has(k) ? map.get(k) : null),
+      setItem: (k, v) => map.set(k, String(v)),
+      removeItem: k => map.delete(k) };
+  };
+
+  // IV-blind identity: same ciphertext, different iv is different
+  // content; merge is commutative and receipted either order.
+  const ivA = { id: 'r', vv: { d1: 1 }, updatedAt: 100, deviceId: 'd1', tombstone: false, iv: 'YQ==', ciphertext: 'Y2lwaGVy' };
+  const ivB = { ...ivA, iv: 'Yg==' };
+  assert.equal(sameContent(ivA, ivB), false, 'different iv is different content');
+  const ivMergeAB = mergeRecords(ivA, ivB);
+  const ivMergeBA = mergeRecords(ivB, ivA);
+  assert.equal(ivMergeAB.winner.iv, ivMergeBA.winner.iv, 'iv-differing merge is order-independent');
+  assert.ok(ivMergeAB.receipt && ivMergeBA.receipt, 'iv-differing merge is receipted, never silent');
+  // Encoding spelling is not identity: base64url vs standard, same bytes.
+  assert.equal(sameContent(
+    { iv: '-_8=', ciphertext: '+/8=', tombstone: false },
+    { iv: '+/8=', ciphertext: '-_8', tombstone: false }), true,
+    'base64/base64url spellings of same bytes are the same content');
+  const tombSame = mergeRecords(ivA, { ...ivA, tombstone: true });
+  assert.ok(tombSame.receipt, 'same bytes, different tombstone is receipted');
+  assert.equal(mergeRecords({ ...ivA, tombstone: true }, ivA).winner.tombstone,
+    tombSame.winner.tombstone, 'tombstone identity merge is order-independent');
+  console.log('IV/tombstone content identity: commutative + receipted: ok');
+
+  // Fresh passkey session (token, no key, no verifier) + wrong
+  // password: stays locked, zero PUTs, nothing queued or uploaded.
+  let putCount = 0;
+  const countingFetch = async (url, options = {}) => {
+    if ((options.method || 'GET') === 'PUT') putCount++;
+    return fetchFn(url, options);
+  };
+  const pkEmail = 'passkey@example.com';
+  const clientPkOwner = new AccountClient({ server: 'https://sync.example.test', fetchFn: countingFetch });
+  await clientPkOwner.register(pkEmail, 'passkey-password-one', 'Owner device');
+  const enginePkOwner = new SyncEngine({ client: clientPkOwner, namespace: NS, storage: makeStorage(), now });
+  clock += 1000;
+  await enginePkOwner.put('book:1', { title: 'Synced book' });
+  await enginePkOwner.sync();
+  const clientPk = new AccountClient({ server: 'https://sync.example.test', fetchFn: countingFetch });
+  await clientPk.login(pkEmail, 'passkey-password-one', 'Passkey device');
+  await clientPk.setMasterKey(null); // passkey session: signed in, decryption locked
+  const enginePk = new SyncEngine({ client: clientPk, namespace: NS, storage: makeStorage(), now });
+  putCount = 0;
+  await assert.rejects(() => clientPk.unlockWithPassword('wrong-password-entirely', {}),
+    /does not unlock|incorrect/, 'wrong password on fresh passkey device is refused');
+  assert.equal(clientPk.masterKey, null, 'wrong password adopts no key');
+  assert.equal(clientPk.masterKeyProven, false);
+  await assert.rejects(() => enginePk.put('book:evil', { title: 'wrong-key record' }),
+    /proven/, 'unproven key cannot queue records');
+  await assert.rejects(() => enginePk.flush(), /proven/);
+  assert.equal(putCount, 0, 'zero PUTs before server-authenticated proof');
+  const provenBy = await clientPk.unlockWithPassword('passkey-password-one', {});
+  assert.equal(provenBy, 'server-record', 'correct password proves against a server record');
+  assert.equal(clientPk.masterKeyProven, true);
+  await enginePk.sync();
+  assert.deepEqual((await enginePk.decrypted())['book:1'], { title: 'Synced book' });
+  console.log('fresh passkey wrong password: locked, zero PUT; correct password proves: ok');
+
+  // Empty account: no record to decrypt, login-proof decides.
+  const emptyEmail = 'empty@example.com';
+  const clientEmptyOwner = new AccountClient({ server: 'https://sync.example.test', fetchFn: countingFetch });
+  await clientEmptyOwner.register(emptyEmail, 'empty-password-one', 'Owner device');
+  const clientEmpty = new AccountClient({ server: 'https://sync.example.test', fetchFn: countingFetch });
+  await clientEmpty.login(emptyEmail, 'empty-password-one', 'Passkey device');
+  await clientEmpty.setMasterKey(null);
+  putCount = 0;
+  await assert.rejects(() => clientEmpty.unlockWithPassword('not-the-password', {}), /does not unlock/);
+  assert.equal(clientEmpty.masterKey, null);
+  assert.equal(putCount, 0, 'empty-account wrong password uploads nothing');
+  assert.equal(await clientEmpty.unlockWithPassword('empty-password-one', {}),
+    'login-proof-empty-account');
+  console.log('empty-account unlock proof via authProof, wrong password refused: ok');
+
+  // Bound verifier unlocks offline; wrong password does not.
+  const verifierBlob = JSON.stringify({
+    salt: clientPkOwner.salt, verifier: await makeVerifier(clientPkOwner.masterKey),
+  });
+  const offlineFetch = async () => { throw new TypeError('network down'); };
+  const clientOffline = new AccountClient({ server: 'https://sync.example.test', fetchFn: offlineFetch });
+  clientOffline.token = 'token-x'; clientOffline.deviceId = 'device-x'; clientOffline.email = pkEmail;
+  assert.equal(await clientOffline.unlockWithPassword('passkey-password-one', { verifier: verifierBlob }),
+    'local-verifier', 'bound verifier unlocks offline');
+  const clientOfflineWrong = new AccountClient({ server: 'https://sync.example.test', fetchFn: offlineFetch });
+  clientOfflineWrong.token = 'token-x'; clientOfflineWrong.deviceId = 'device-x'; clientOfflineWrong.email = pkEmail;
+  await assert.rejects(() => clientOfflineWrong.unlockWithPassword('wrong-password-entirely', { verifier: verifierBlob }));
+  assert.equal(clientOfflineWrong.masterKey, null, 'offline wrong password adopts no key');
+  console.log('bound local verifier: offline unlock only with the right password: ok');
+
+  // Partitioned state: account B sharing storage sees none of A's
+  // records/queue and uploads none of it; A's queue survives intact.
+  const shared = makeStorage();
+  const partEmailA = 'part-a@example.com';
+  const clientPartA = new AccountClient({ server: 'https://sync.example.test', fetchFn });
+  await clientPartA.register(partEmailA, 'part-password-a', 'A device');
+  const enginePartA = new SyncEngine({ client: clientPartA, namespace: NS, storage: shared, now });
+  clock += 1000;
+  await enginePartA.put('book:a-only', { title: 'A queued edit' });
+  assert.deepEqual(enginePartA.queue, ['book:a-only']);
+  const partEmailB = 'part-b@example.com';
+  const clientPartB = new AccountClient({ server: 'https://sync.example.test', fetchFn });
+  await clientPartB.register(partEmailB, 'part-password-b', 'B device');
+  const enginePartB = new SyncEngine({ client: clientPartB, namespace: NS, storage: shared, now });
+  assert.deepEqual(enginePartB.records, [], 'account B loads none of A records');
+  assert.deepEqual(enginePartB.queue, [], 'account B loads none of A queue');
+  const flushedB = await enginePartB.flush();
+  assert.equal(flushedB.uploaded, 0);
+  assert.equal(server.accounts.get(partEmailB).records[NS].size, 0,
+    'nothing of A was uploaded into B');
+  const enginePartAAgain = new SyncEngine({ client: clientPartA, namespace: NS, storage: shared, now });
+  assert.deepEqual(enginePartAAgain.queue, ['book:a-only'], 'A queue intact in its partition');
+  // Unbound engine (identity unknown) holds and uploads nothing.
+  const clientAnon = new AccountClient({ server: 'https://sync.example.test', fetchFn });
+  const engineAnon = new SyncEngine({ client: clientAnon, namespace: NS, storage: shared, now });
+  assert.deepEqual(engineAnon.records, []);
+  await assert.rejects(() => engineAnon.put('x', {}), /Sign in/);
+  console.log('persisted state partitioned by server+account: ok');
+
+  // Legacy unpartitioned state adopts only if it decrypts under
+  // this account proven key; foreign legacy state is left untouched.
+  const legacyStorage = makeStorage();
+  const legacySealed = await encryptRecord(clientPartA.masterKey, NS, 'book:legacy', { title: 'Legacy' });
+  legacyStorage.setItem('account-sync:' + NS + ':records', JSON.stringify([
+    { id: 'book:legacy', vv: { d1: 1 }, updatedAt: 100, deviceId: 'd1', tombstone: false, ...legacySealed },
+  ]));
+  legacyStorage.setItem('account-sync:' + NS + ':queue', JSON.stringify(['book:legacy']));
+  const engineLegacyB = new SyncEngine({ client: clientPartB, namespace: NS, storage: legacyStorage, now });
+  assert.equal(await engineLegacyB.adoptLegacyIfProven(), null,
+    'foreign legacy state is not adopted into B');
+  assert.ok(legacyStorage.getItem('account-sync:' + NS + ':records'),
+    'foreign legacy state left untouched');
+  const engineLegacyA = new SyncEngine({ client: clientPartA, namespace: NS, storage: legacyStorage, now });
+  const adopted = await engineLegacyA.adoptLegacyIfProven();
+  assert.equal(adopted.kind, 'legacy-adopted');
+  assert.deepEqual(engineLegacyA.queue, ['book:legacy']);
+  assert.equal(legacyStorage.getItem('account-sync:' + NS + ':records'), null,
+    'adopted legacy keys removed after durable partition write');
+  console.log('legacy state adoption is decrypt-proven only: ok');
+
+  // Reset durability: storage refusing the prepared copy aborts the
+  // reset BEFORE any server mutation; old password + queue intact.
+  const resetEmail = 'durable@example.com';
+  const clientDur = new AccountClient({ server: 'https://sync.example.test', fetchFn });
+  const { recoveryKey: durRecovery } = await clientDur.register(resetEmail, 'durable-password-one', 'Durable device');
+  const durStorage = makeStorage();
+  const engineDur = new SyncEngine({ client: clientDur, namespace: NS, storage: durStorage, now });
+  clock += 1000;
+  await engineDur.put('settings', { theme: 'before' });
+  await engineDur.sync();
+  clock += 1000;
+  await engineDur.put('settings', { theme: 'queued-edit' });
+  const saltBefore = server.accounts.get(resetEmail).salt;
+  const realSet = durStorage.setItem;
+  durStorage.setItem = (k, v) => {
+    if (k.includes('pendingReset')) throw new Error('QuotaExceededError');
+    return realSet(k, v);
+  };
+  await assert.rejects(
+    () => clientDur.resetPassword(resetEmail, durRecovery, 'durable-password-two', 'Durable device', null, [engineDur]),
+    /durably|verified/, 'reset aborts when the prepared copy cannot persist');
+  assert.equal(server.accounts.get(resetEmail).salt, saltBefore, 'no server mutation happened');
+  assert.deepEqual(engineDur.queue, ['settings'], 'queue intact after aborted reset');
+  const clientDurOld = new AccountClient({ server: 'https://sync.example.test', fetchFn });
+  await clientDurOld.login(resetEmail, 'durable-password-one', 'Old password still works');
+  // Failure only on the serverVv-bearing write also aborts pre-commit.
+  durStorage.setItem = (k, v) => {
+    if (k.includes('pendingReset') && String(v).includes('"serverVv"')) throw new Error('QuotaExceededError');
+    return realSet(k, v);
+  };
+  await assert.rejects(
+    () => clientDur.resetPassword(resetEmail, durRecovery, 'durable-password-two', 'Durable device', null, [engineDur]),
+    /durably|verified/, 'reset aborts when serverVv copy cannot persist');
+  assert.equal(server.accounts.get(resetEmail).salt, saltBefore, 'still no server mutation');
+  durStorage.setItem = realSet;
+  const durOut = await clientDur.resetPassword(resetEmail, durRecovery, 'durable-password-two', 'Durable device', null, [engineDur]);
+  assert.equal(durOut.queuedReencrypted, 1, 'reset succeeds once storage is durable');
+  await engineDur.flush();
+  assert.deepEqual((await engineDur.decrypted()).settings, { theme: 'queued-edit' });
+  console.log('reset durability: abort pre-commit without durable journal: ok');
+
+  // Partial device: absence is not deletion. B holds only book:1
+  // locally; syncing must not tombstone remote-only book:2. Only an
+  // explicit remove tombstones.
+  const partialEmail = 'partial@example.com';
+  const clientFull = new AccountClient({ server: 'https://sync.example.test', fetchFn });
+  await clientFull.register(partialEmail, 'partial-password-one', 'Full device');
+  const engineFull = new SyncEngine({ client: clientFull, namespace: NS, storage: makeStorage(), now });
+  clock += 1000;
+  await engineFull.put('book:1', { title: 'On both' });
+  await engineFull.put('book:2', { title: 'Remote only' });
+  await engineFull.sync();
+  const clientPartial = new AccountClient({ server: 'https://sync.example.test', fetchFn });
+  await clientPartial.login(partialEmail, 'partial-password-one', 'Partial device');
+  const enginePartial = new SyncEngine({ client: clientPartial, namespace: NS, storage: makeStorage(), now });
+  await enginePartial.sync(); // downloads metadata for both
+  // Panel contract: collect returns only local books + explicit
+  // remove intents (none here); absence queues no tombstone.
+  clock += 1000;
+  await enginePartial.put('book:1', { title: 'On both', progress: 0.5 });
+  await enginePartial.sync();
+  await enginePartial.sync(); // second sync was the tombstoning one
+  const serverBook2 = server.accounts.get(partialEmail).records[NS].get('book:2');
+  assert.equal(serverBook2.tombstone, false, 'remote-only book survives partial-device syncs');
+  assert.deepEqual((await enginePartial.decrypted())['book:2'], { title: 'Remote only' });
+  clock += 1000;
+  await enginePartial.remove('book:2'); // explicit deletion intent
+  await enginePartial.sync();
+  assert.equal(server.accounts.get(partialEmail).records[NS].get('book:2').tombstone, true,
+    'explicit remove still tombstones');
+  console.log('partial device: absence keeps remote-only books, explicit remove deletes: ok');
+
+  // Flush in flight: an edit queued during the upload is not acked.
+  const flightEmail = 'flight@example.com';
+  let releasePut = null;
+  let holdPut = false;
+  const flightFetch = async (url, options = {}) => {
+    if (holdPut && (options.method || 'GET') === 'PUT') {
+      holdPut = false;
+      await new Promise(resolve => { releasePut = resolve; });
+    }
+    return fetchFn(url, options);
+  };
+  const clientFlight = new AccountClient({ server: 'https://sync.example.test', fetchFn: flightFetch });
+  await clientFlight.register(flightEmail, 'flight-password-one', 'Flight device');
+  const engineFlight = new SyncEngine({ client: clientFlight, namespace: NS, storage: makeStorage(), now });
+  clock += 1000;
+  await engineFlight.put('settings', { theme: 'first' });
+  holdPut = true;
+  const flushing = engineFlight.flush();
+  await new Promise(resolve => setTimeout(resolve, 20));
+  clock += 1000;
+  await engineFlight.put('settings', { theme: 'second' });
+  releasePut();
+  await flushing;
+  assert.deepEqual(engineFlight.queue, ['settings'], 'in-flight edit stays queued');
+  await engineFlight.flush();
+  assert.deepEqual(engineFlight.queue, []);
+  const clientFlight2 = new AccountClient({ server: 'https://sync.example.test', fetchFn });
+  await clientFlight2.login(flightEmail, 'flight-password-one', 'Flight second');
+  const engineFlight2 = new SyncEngine({ client: clientFlight2, namespace: NS, storage: makeStorage(), now });
+  await engineFlight2.sync();
+  assert.deepEqual((await engineFlight2.decrypted()).settings, { theme: 'second' },
+    'newer in-flight edit reaches the server');
+  console.log('flush acknowledges only exact uploaded versions: ok');
+
+  // Books apply plan: shelves merge, orphan shelfId repaired,
+  // timestamps applied, missing books counted not invented.
+  const plan = planBooksApply({
+    shelves: { shelves: [{ id: 'remote-shelf', name: 'Remote' }] },
+    'book:local': { title: 'Local', shelfId: 'gone-shelf', lastRead: 111, finishedAt: 222, status: 'finished' },
+    'book:remote-only': { title: 'Elsewhere' },
+  }, [{ id: 'local', shelfId: 'local-shelf' }],
+  [{ id: 'local-shelf', name: 'Mine' }, { id: 'unused-shelf', name: 'Unused' }]);
+  assert.deepEqual(plan.shelves.map(sh => sh.id), ['remote-shelf', 'local-shelf'],
+    'referenced local shelf kept beside remote shelves');
+  assert.equal(plan.patches[0].patch.shelfId, 'remote-shelf', 'orphan shelfId reassigned, book stays visible');
+  assert.equal(plan.patches[0].patch.lastRead, 111, 'lastRead applies');
+  assert.equal(plan.patches[0].patch.finishedAt, 222, 'finishedAt applies');
+  assert.equal(plan.missing, 1);
+  console.log('books apply plan: shelf merge/repair + timestamps: ok');
+
+  // Route planning: remote HTTPS via native shell with consent;
+  // browser direct only same-origin/loopback, remote refused with
+  // the working route named (never invited then CSP-blocked).
+  assert.equal(assertServerAllowedInBuild('http://127.0.0.1:3001'), 'http://127.0.0.1:3001');
+  assert.equal(assertServerAllowedInBuild('https://books.example.test', 'https://books.example.test'),
+    'https://books.example.test', 'same-origin server allowed');
+  assert.throws(() => assertServerAllowedInBuild('https://sync.example.com', 'https://books.example.test'),
+    /needs the installed AnF Books app/, 'browser remote refused with route named');
+  assert.throws(() => planServerRoute('https://user:pass@sync.example.com', { nativeAvailable: true }),
+    /username or password/, 'URL credentials refused even on native route');
+  assert.throws(() => planServerRoute('http://sync.example.com', { nativeAvailable: true }),
+    /HTTPS/, 'plain http remote refused even on native route');
+  const nativePlan = planServerRoute('https://sync.example.com', { nativeAvailable: true, origin: 'thingsbook://library' });
+  assert.equal(nativePlan.route, 'native');
+  assert.equal(nativePlan.needsConsent, true, 'remote origin needs explicit consent');
+  assert.equal(planServerRoute('http://127.0.0.1:3001', { nativeAvailable: true }).needsConsent, false);
+  assert.throws(() => ensureOriginConsent('https://sync.example.com', { consentedOrigins: [], confirmFn: () => false }),
+    /not approved/, 'declined consent sends nothing');
+  assert.deepEqual(
+    ensureOriginConsent('https://sync.example.com', { consentedOrigins: [], confirmFn: () => true }),
+    ['https://sync.example.com']);
+  assert.deepEqual(
+    ensureOriginConsent('https://sync.example.com', { consentedOrigins: ['https://sync.example.com'], confirmFn: () => false }),
+    ['https://sync.example.com'], 'remembered consent is not re-asked');
+  console.log('server route planning + origin consent: ok');
+
+  // Desktop native transport module: allowlist, no credentials,
+  // redirect refusal, auth header, response cap.
+  const desktopSync = require('../thingsbook-desktop/account-sync.cjs');
+  assert.ok(desktopSync.allowedCall('PUT', '/api/sync/books'));
+  assert.ok(desktopSync.allowedCall('POST', '/api/account/reset'));
+  assert.ok(!desktopSync.allowedCall('GET', '/api/sync/unknown'));
+  assert.ok(!desktopSync.allowedCall('POST', '/api/sync/books'), 'method allowlist enforced');
+  assert.ok(!desktopSync.allowedCall('GET', '/etc/passwd'));
+  assert.ok(!desktopSync.allowedCall('GET', '/api/account/devices?x=1'));
+  assert.equal(desktopSync.server('https://user:pass@sync.example.com'), null);
+  assert.equal(desktopSync.server('http://sync.example.com'), null);
+  assert.equal(desktopSync.server('http://127.0.0.1:3001'), 'http://127.0.0.1:3001');
+  assert.equal(desktopSync.server('https://sync.example.com/base/'), 'https://sync.example.com/base');
+  let seenOptions = null;
+  const fakeResponse = (status, text) => ({
+    status,
+    headers: { get: () => String(Buffer.byteLength(text)) },
+    body: { getReader: () => {
+      let sent = false;
+      return { read: async () => {
+        if (sent) return { done: true };
+        sent = true;
+        return { done: false, value: new TextEncoder().encode(text) };
+      } };
+    } },
+  });
+  const desktopResult = await desktopSync.request(
+    { server: 'https://sync.example.com', path: '/api/sync/books', method: 'GET', token: 'tok-1' },
+    async (url, options) => { seenOptions = { url, options }; return fakeResponse(200, '{"records":[]}'); });
+  assert.deepEqual(desktopResult, { status: 200, bodyText: '{"records":[]}' });
+  assert.equal(seenOptions.url, 'https://sync.example.com/api/sync/books');
+  assert.equal(seenOptions.options.headers.Authorization, 'Bearer tok-1');
+  assert.equal(seenOptions.options.redirect, 'error', 'redirects refused');
+  assert.equal(seenOptions.options.credentials, 'omit', 'no cookies');
+  const blockedCall = await desktopSync.request(
+    { server: 'https://sync.example.com', path: '/admin', method: 'GET' },
+    async () => { throw new Error('must not fetch'); });
+  assert.match(blockedCall.error, /Invalid account-sync request/);
+  console.log('desktop native transport allowlist + hardening: ok');
+
+  // Full synthetic remote-HTTPS journey through the native route:
+  // two devices create/sign in/sync against https://sync.example.test
+  // with NO direct fetch (client picks the native adapter itself).
+  const nativeFetcher = async (url, options = {}) => {
+    // Real HTTP header names are case-insensitive; the mock is not.
+    const headers = Object.fromEntries(
+      Object.entries(options.headers || {}).map(([k, v]) => [k.toLowerCase(), v]));
+    const reply = await fetchFn(url, { ...options, headers });
+    const text = JSON.stringify(await reply.json());
+    return fakeResponse(reply.status, text);
+  };
+  globalThis.ThingsBookDesktop = {
+    accountSync: value => desktopSync.request(value, nativeFetcher),
+  };
+  try {
+    const remoteEmail = 'remote@example.com';
+    const clientRemoteA = new AccountClient({ server: 'https://sync.example.test' });
+    await clientRemoteA.register(remoteEmail, 'remote-password-one', 'Remote A');
+    const engineRemoteA = new SyncEngine({ client: clientRemoteA, namespace: NS, storage: makeStorage(), now });
+    clock += 1000;
+    await engineRemoteA.put('book:remote', { title: 'Via native route' });
+    await engineRemoteA.sync();
+    const clientRemoteB = new AccountClient({ server: 'https://sync.example.test' });
+    await clientRemoteB.login(remoteEmail, 'remote-password-one', 'Remote B');
+    const engineRemoteB = new SyncEngine({ client: clientRemoteB, namespace: NS, storage: makeStorage(), now });
+    await engineRemoteB.sync();
+    assert.deepEqual((await engineRemoteB.decrypted())['book:remote'], { title: 'Via native route' },
+      'remote HTTPS sync works through the native route, two devices');
+    await assert.rejects(
+      () => new AccountClient({ server: 'https://sync.example.test' })
+        .login(remoteEmail, 'wrong-password', 'Remote X'),
+      /incorrect/, 'wrong password refused on remote route too');
+  } finally { delete globalThis.ThingsBookDesktop; }
+  console.log('remote HTTPS two-device journey via native route: ok');
+
+  // Android bridge adapter: request out by id, reply via receive().
+  globalThis.ThingsBookAndroid = {
+    accountSyncRequest: (id, json) => {
+      const value = JSON.parse(json);
+      desktopSync.request(value, nativeFetcher).then(result => {
+        ThingsAccountSyncNative.receive(id, JSON.stringify(result));
+      });
+    },
+  };
+  try {
+    const clientAndroid = new AccountClient({ server: 'https://sync.example.test' });
+    await clientAndroid.login('remote@example.com', 'remote-password-one', 'Android device');
+    const engineAndroid = new SyncEngine({ client: clientAndroid, namespace: NS, storage: makeStorage(), now });
+    await engineAndroid.sync();
+    assert.deepEqual((await engineAndroid.decrypted())['book:remote'], { title: 'Via native route' },
+      'Android native bridge carries remote sync');
+  } finally { delete globalThis.ThingsBookAndroid; }
+  console.log('Android native bridge adapter: ok');
+
+  // Lock/switch fencing in a sync round: switch before upload =>
+  // zero PUTs and no apply; switch after upload => no apply.
+  const switchEmail = 'switch@example.com';
+  let switchPuts = 0;
+  const switchFetch = async (url, options = {}) => {
+    if ((options.method || 'GET') === 'PUT') switchPuts++;
+    return fetchFn(url, options);
+  };
+  const clientSwitch = new AccountClient({ server: 'https://sync.example.test', fetchFn: switchFetch });
+  await clientSwitch.register(switchEmail, 'switch-password-one', 'Switch device');
+  const engineSwitch = new SyncEngine({ client: clientSwitch, namespace: NS, storage: makeStorage(), now });
+  let current = true;
+  let appliedTo = null;
+  clock += 1000;
+  await assert.rejects(() => runSyncRound({
+    engine: engineSwitch,
+    collect: async () => {
+      const snapshot = { records: { 'book:a': { title: 'Library A book' } }, remove: [], owner: 'A', isCurrent: () => current };
+      current = false; // locked/switched to library B during collect
+      return snapshot;
+    },
+    apply: async () => { appliedTo = 'B'; },
+  }), /library changed/i);
+  assert.equal(switchPuts, 0, 'switch before upload: zero PUTs');
+  assert.equal(appliedTo, null, 'switch before upload: nothing applied');
+  current = true;
+  const round = await runSyncRound({
+    engine: engineSwitch,
+    collect: async () => ({ records: { 'book:a': { title: 'Library A book' } }, remove: [], owner: 'A', isCurrent: () => current }),
+    apply: async () => { appliedTo = 'A'; return 'applied to A'; },
+  });
+  assert.equal(round.applied, 'applied to A');
+  assert.ok(switchPuts >= 1, 'steady library uploads');
+  appliedTo = null;
+  let fenceChecks = 0;
+  const lateSwitch = await runSyncRound({
+    engine: engineSwitch,
+    // Current at collect + pre-upload checks, switched by apply time.
+    collect: async () => ({ records: {}, remove: [], owner: 'A', isCurrent: () => ++fenceChecks <= 2 }),
+    apply: async () => { appliedTo = 'B'; },
+  });
+  assert.equal(lateSwitch.appliedSkipped, true, 'late switch skips apply');
+  assert.equal(appliedTo, null, 'nothing applied to the library now open');
+  console.log('lock/switch fencing: no upload/apply across libraries: ok');
+}
+
 console.log('ALL ACCOUNT-SYNC TESTS PASSED for namespace ' + NS);
 
 })().catch(error => { console.error(error); process.exit(1); });
@@ -626,5 +1059,21 @@ console.log('ALL ACCOUNT-SYNC TESTS PASSED for namespace ' + NS);
   assert.ok(app.includes("sc.src = 'vendor/account-sync.js'"), 'loaded on first use');
   assert.ok(index.includes("connect-src 'self' http://127.0.0.1:3001 https://api.groq.com"), 'CSP not widened for sync');
   assert.ok(!/connect-src[^;]*\shttps:(\s|;)/.test(index), 'no any-https connect-src');
+  const syncSource = fs.readFileSync(path.join(root, 'outputs/ThingsBook/vendor/account-sync.js'), 'utf8');
+  assert.ok(syncSource.includes("nativeBridgeAvailable() ? 'https://sync.example.com' : 'http://127.0.0.1:3001'"),
+    'remote placeholder only where the native route can reach it');
+  assert.ok(syncSource.includes('ensureOriginConsent'), 'explicit per-origin consent wired');
+  const desktopMain = fs.readFileSync(path.join(root, 'work/thingsbook-desktop/main.cjs'), 'utf8');
+  const desktopPreload = fs.readFileSync(path.join(root, 'work/thingsbook-desktop/preload.cjs'), 'utf8');
+  assert.ok(desktopMain.includes("ipcMain.handle('thingsbook:account-sync'"), 'desktop native route wired');
+  assert.ok(desktopPreload.includes('accountSync:'), 'desktop bridge exposed');
+  const androidMain = fs.readFileSync(path.join(root, 'outputs/ThingsBook/android/java/com/thingsbook/library/MainActivity.java'), 'utf8');
+  assert.ok(androidMain.includes('accountSyncRequest'), 'Android native route wired');
+  assert.ok(syncSource.includes('root.append(heading, intro, status, messageBox, recoveryBox, signedOutBox, signedInBox)'),
+    'recovery key box lives outside the signed-out form, visible after registration');
+  assert.ok(!syncSource.includes('known.filter'), 'absence-as-deletion collect logic is gone');
+  assert.ok(app.includes('accountSyncDeleted') && app.includes('isCurrent:()=>key===owner'),
+    'explicit deletion intents + owner/generation fence wired in app.js');
+  assert.ok(app.includes('planBooksApply'), 'shelf-safe apply plan wired in app.js');
 }
 console.log('account-sync wiring: lazy panel, CSP unchanged');

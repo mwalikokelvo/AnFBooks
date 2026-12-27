@@ -231,10 +231,21 @@ function writerOf(record) {
   return Object.keys(record?.vv || {}).sort().pop() || '';
 }
 
+function canonicalBase64(text) {
+  // Server canonicalises to base64url, this client emits standard
+  // base64: identity must compare decoded bytes, not spellings.
+  try { return bytesToBase64(base64ToBytes(text)); } catch { return String(text || ''); }
+}
+function contentKey(record) {
+  // Full authenticated identity: ciphertext AND iv AND tombstone.
+  // Same ciphertext under a different iv decrypts differently (or
+  // fails), so iv-blind identity made merge order decide the winner
+  // with no receipt — noncommutative data loss.
+  return canonicalBase64(record.ciphertext) + '.' + canonicalBase64(record.iv)
+    + '.' + (record.tombstone ? '1' : '0');
+}
 function sameContent(a, b) {
-  // Ciphertext + tombstone only, matching the server and other clients:
-  // same vv and ciphertext is the same record even if iv differs.
-  return a.ciphertext === b.ciphertext && !!a.tombstone === !!b.tombstone;
+  return contentKey(a) === contentKey(b);
 }
 
 /**
@@ -252,7 +263,7 @@ function mergeRecords(a, b, now = Date.now()) {
   let winner, reason;
   if (order === 0) {
     // Same vv, different bytes: deterministic pick, still receipted.
-    winner = a.ciphertext >= b.ciphertext ? a : b;
+    winner = contentKey(a) >= contentKey(b) ? a : b;
     reason = 'same-vv';
   } else if (a.updatedAt !== b.updatedAt) {
     winner = a.updatedAt > b.updatedAt ? a : b;
@@ -261,7 +272,7 @@ function mergeRecords(a, b, now = Date.now()) {
     winner = writerOf(a) > writerOf(b) ? a : b;
     reason = 'concurrent-tie-device';
   } else {
-    winner = a.ciphertext >= b.ciphertext ? a : b;
+    winner = contentKey(a) >= contentKey(b) ? a : b;
     reason = 'concurrent-tie-ciphertext';
   }
   const loser = winner === a ? b : a;
@@ -295,7 +306,7 @@ function mergeRecordSets(local, remote, now = Date.now()) {
 
 function normalizeServerUrl(value) {
   let url;
-  try { url = new URL(String(value || '').trim()); } catch { throw new Error('Enter your sync server address, for example https://sync.example.com'); }
+  try { url = new URL(String(value || '').trim()); } catch { throw new Error('Enter your sync server address, for example http://127.0.0.1:3001'); }
   const loopback = url.hostname === 'localhost' || url.hostname === '127.0.0.1' || url.hostname === '[::1]';
   if (url.protocol !== 'https:' && !(url.protocol === 'http:' && loopback)) {
     throw new Error('The sync server must use HTTPS (plain HTTP is only accepted for localhost).');
@@ -304,15 +315,135 @@ function normalizeServerUrl(value) {
   return url.href.replace(/\/+$/, '');
 }
 
+/**
+ * Transport routes. The page CSP allows direct fetch only to the
+ * app's own origin and http://127.0.0.1:3001, and a static meta CSP
+ * cannot bind a runtime user-entered origin — widening it to any
+ * https would let any script reach arbitrary origins. So remote
+ * HTTPS goes through the installed app's native shell (desktop IPC
+ * / Android bridge, same pattern as KOReader sync): the shell
+ * validates the exact user-entered server, an allowlist of
+ * account-sync paths/methods, no URL credentials, no cookies, no
+ * redirects. In a plain browser, same-origin and loopback servers
+ * work directly; a remote server is refused plainly with the route
+ * named, never invited and then CSP-blocked.
+ */
+function isLoopbackServer(url) {
+  return url.hostname === 'localhost' || url.hostname === '127.0.0.1' || url.hostname === '[::1]';
+}
+function nativeBridgeAvailable() {
+  return typeof globalThis !== 'undefined' && !!(
+    (globalThis.ThingsBookDesktop && typeof globalThis.ThingsBookDesktop.accountSync === 'function')
+    || (globalThis.ThingsBookAndroid && typeof globalThis.ThingsBookAndroid.accountSyncRequest === 'function'));
+}
+function planServerRoute(server, { nativeAvailable, origin } = {}) {
+  const normalized = normalizeServerUrl(server);
+  const url = new URL(normalized);
+  const ownOrigin = origin !== undefined ? origin
+    : (typeof globalThis.location !== 'undefined' ? globalThis.location.origin : null);
+  const direct = url.origin === 'http://127.0.0.1:3001' || (ownOrigin && url.origin === ownOrigin);
+  if (nativeAvailable) {
+    return {
+      route: 'native', server: normalized, origin: url.origin,
+      needsConsent: url.protocol === 'https:' && !isLoopbackServer(url) && url.origin !== ownOrigin,
+    };
+  }
+  if (direct) return { route: 'direct', server: normalized, origin: url.origin, needsConsent: false };
+  throw new Error('A remote sync server (' + url.origin + ') needs the installed AnF Books app, '
+    + 'whose native shell connects to exactly the server you enter and approve. In this browser '
+    + 'build, use a sync server on this device (http://127.0.0.1:3001) or the same origin serving '
+    + 'the app. Nothing was sent to ' + url.origin + '.');
+}
+// Back-compat name: direct-fetch gate used by tests/panel fallback.
+function assertServerAllowedInBuild(server, origin) {
+  return planServerRoute(server, { nativeAvailable: false, origin }).server;
+}
+/**
+ * Explicit consent for one remote origin, remembered per origin.
+ * confirmFn(origin) must return true to proceed; declining throws
+ * before anything is sent.
+ */
+function ensureOriginConsent(server, { consentedOrigins = [], confirmFn } = {}) {
+  const url = new URL(normalizeServerUrl(server));
+  if (consentedOrigins.includes(url.origin)) return consentedOrigins;
+  const approved = typeof confirmFn === 'function' && confirmFn(url.origin);
+  if (!approved) {
+    throw new Error('Connection to ' + url.origin + ' was not approved, so nothing was sent there.');
+  }
+  return [...consentedOrigins, url.origin];
+}
+
+// Android bridge replies arrive by id (see MainActivity).
+const nativePending = new Map();
+const ThingsAccountSyncNative = {
+    receive(id, resultText) {
+      const pending = nativePending.get(id);
+      if (!pending) return;
+      nativePending.delete(id);
+      clearTimeout(pending.wait);
+      try { pending.resolve(JSON.parse(resultText)); }
+      catch { pending.reject(new Error('The sync server sent an unreadable reply.')); }
+    },
+};
+if (typeof window !== 'undefined') window.ThingsAccountSyncNative = ThingsAccountSyncNative;
+function nativeRequest(value) {
+  if (globalThis.ThingsBookDesktop && typeof globalThis.ThingsBookDesktop.accountSync === 'function') {
+    return globalThis.ThingsBookDesktop.accountSync(value);
+  }
+  return new Promise((resolve, reject) => {
+    const id = (globalThis.crypto && globalThis.crypto.randomUUID)
+      ? globalThis.crypto.randomUUID() : 'sync-' + Date.now() + '-' + Math.random().toString(36).slice(2);
+    const wait = setTimeout(() => {
+      nativePending.delete(id);
+      reject(new Error('The sync server did not answer.'));
+    }, 90000);
+    nativePending.set(id, { resolve, reject, wait });
+    globalThis.ThingsBookAndroid.accountSyncRequest(id, JSON.stringify(value));
+  });
+}
+/** fetch-shaped adapter over the native shell for one exact server. */
+function nativeFetchFor(server) {
+  if (!nativeBridgeAvailable()) return null;
+  return async (url, options = {}) => {
+    const text = String(url);
+    if (!text.startsWith(server + '/api/')) throw new Error('Invalid account-sync request.');
+    const headers = options.headers || {};
+    const authorization = headers.authorization || headers.Authorization || '';
+    const result = await nativeRequest({
+      server,
+      path: text.slice(server.length),
+      method: options.method || 'GET',
+      token: authorization.startsWith('Bearer ') ? authorization.slice(7) : null,
+      bodyText: options.body === undefined ? null : String(options.body),
+    });
+    if (!result || result.error) throw new Error((result && result.error) || 'Could not reach the sync server.');
+    return {
+      ok: result.status >= 200 && result.status < 300,
+      status: result.status,
+      json: async () => (result.bodyText ? JSON.parse(result.bodyText) : {}),
+    };
+  };
+}
+
 class AccountClient {
   constructor({ server, fetchFn } = {}) {
     this.server = normalizeServerUrl(server);
-    this.fetchFn = fetchFn || ((...args) => globalThis.fetch(...args));
+    // Installed app: native shell transport (remote HTTPS works,
+    // CSP untouched). Browser: direct fetch, route-gated by panel.
+    this.fetchFn = fetchFn || nativeFetchFor(this.server) || ((...args) => globalThis.fetch(...args));
     this.token = null;
     this.deviceId = null;
     this.email = null;
     this.masterKey = null; // memory only, never persisted
     this.keyId = null; // epoch tag of masterKey (see keyIdFor)
+    // True only when this key was proven against the server (login /
+    // register / recovery reset / server-record decrypt / login-proof
+    // check) or a local verifier created after such a proof and bound
+    // to this server+account. A passkey session alone never proves
+    // it, so a wrong password on a fresh passkey device stays locked
+    // and no record is encrypted or uploaded under an unproven key.
+    this.masterKeyProven = false;
+    this.salt = null; // account salt, kept so a bound verifier can unlock offline
     this.resetting = false; // true while resetPassword runs; engines refuse mutations
   }
 
@@ -346,12 +477,14 @@ class AccountClient {
   async fetchSalt(email) {
     const data = await this.request('/api/account/salt', { method: 'POST', body: { email } });
     if (!data.salt) throw new Error('The sync server did not return an account salt.');
+    this.salt = data.salt;
     return data.salt;
   }
 
   /** Create the account. Returns the recovery key text, shown to the user once. */
   async register(email, password, deviceName) {
     const salt = bytesToBase64(randomBytes(16));
+    this.salt = salt;
     const masterKey = await deriveMasterKey(password, salt);
     const recoveryKeyBytes = randomBytes(32);
     const wrappedKey = await wrapMasterKey(masterKey, recoveryKeyBytes, salt);
@@ -378,9 +511,89 @@ class AccountClient {
     return { deviceId: this.deviceId };
   }
 
-  async setMasterKey(masterKey) {
+  async setMasterKey(masterKey, proven = false) {
     this.masterKey = masterKey || null;
     this.keyId = masterKey ? await keyIdFor(masterKey) : null;
+    this.masterKeyProven = !!(masterKey && proven);
+  }
+
+  /**
+   * Prove a derived master key belongs to this account BEFORE it is
+   * adopted: decrypt any server record across namespaces (the
+   * passkey session token authorises the read), else ask the server
+   * to verify the auth proof via login (empty account, or every
+   * record stranded under an older epoch). Throws — and adopts
+   * nothing — on a wrong password. Returns how it was proven.
+   */
+  async proveMasterKey(masterKey, deviceName) {
+    if (!this.token || !this.email) throw new Error('Sign in to your account first.');
+    let sawRecords = false;
+    for (const namespace of NAMESPACES) {
+      const data = await this.request('/api/sync/' + namespace, { auth: true });
+      const held = Array.isArray(data.records) ? data.records : [];
+      if (held.length) sawRecords = true;
+      for (const record of held) {
+        try {
+          await decryptRecordRaw(masterKey, namespace, record);
+          return 'server-record';
+        } catch { /* not this key, or a stranded old-epoch record */ }
+      }
+    }
+    try {
+      const data = await this.request('/api/account/login', {
+        method: 'POST',
+        body: { email: this.email, deviceName: deviceName || 'This device', authProof: await authProof(masterKey) },
+      });
+      if (!data.token || !data.deviceId) throw new Error('The sync server did not return a session.');
+      // Adopt the proof session: it is this device, freshly verified.
+      this.token = data.token;
+      this.deviceId = data.deviceId;
+      return sawRecords ? 'login-proof' : 'login-proof-empty-account';
+    } catch (error) {
+      if (error && error.status === 401) {
+        throw new Error('That password does not unlock this account. Nothing was decrypted, queued or uploaded.');
+      }
+      throw error;
+    }
+  }
+
+  /**
+   * Unlock decryption with a password. A bound local verifier (made
+   * only after a server proof, for this server+account) allows
+   * offline unlock; otherwise the key must prove itself against the
+   * server first. A wrong password adopts nothing and writes
+   * nothing. `pendingKeyId` (a prepared reset copy for this account
+   * whose epoch matches the derived key) also proves the new
+   * password, because that copy was prepared inside an authenticated
+   * reset. Returns how the key was proven.
+   */
+  async unlockWithPassword(password, { verifier = null, deviceName, pendingKeyId = null } = {}) {
+    if (!this.token || !this.email) throw new Error('Sign in to your account first.');
+    // Bound verifier blob {salt, verifier}: offline unlock without
+    // a server round-trip. A mismatch falls through to server proof
+    // (the password may have been reset on another device).
+    let verifierText = verifier;
+    try {
+      const blob = verifier ? JSON.parse(verifier) : null;
+      if (blob && blob.salt && blob.verifier) {
+        const offlineKey = await deriveMasterKey(password, blob.salt);
+        if (await checkVerifier(offlineKey, blob.verifier)) {
+          this.salt = blob.salt;
+          await this.setMasterKey(offlineKey, true);
+          return 'local-verifier';
+        }
+        verifierText = blob.verifier;
+      }
+    } catch { /* unreadable verifier: server proof below decides */ }
+    const salt = await this.fetchSalt(this.email);
+    const masterKey = await deriveMasterKey(password, salt);
+    const derivedKeyId = await keyIdFor(masterKey);
+    let provenBy = null;
+    if (verifierText && await checkVerifier(masterKey, verifierText)) provenBy = 'local-verifier';
+    else if (pendingKeyId && pendingKeyId === derivedKeyId) provenBy = 'pending-reset';
+    else provenBy = await this.proveMasterKey(masterKey, deviceName);
+    await this.setMasterKey(masterKey, true);
+    return provenBy;
   }
 
   async adoptSession(data, email, masterKey) {
@@ -388,7 +601,9 @@ class AccountClient {
     this.token = data.token;
     this.deviceId = data.deviceId;
     this.email = email;
-    if (masterKey) await this.setMasterKey(masterKey);
+    // Always replace the key state: a passkey session (masterKey
+    // null) must not inherit a previous account's proven key.
+    await this.setMasterKey(masterKey || null, !!masterKey);
   }
 
   signOutLocal() {
@@ -397,6 +612,7 @@ class AccountClient {
     this.email = null;
     this.masterKey = null;
     this.keyId = null;
+    this.masterKeyProven = false;
   }
 
   async devices() {
@@ -458,9 +674,11 @@ class AccountClient {
       method: 'POST', body: { email, recoveryProof: proof, deviceName },
     });
     if (!start.wrappedKey || !start.salt) throw new Error('The sync server did not return the recovery wrap.');
+    this.salt = start.salt;
     const oldMaster = await unwrapMasterKey(start.wrappedKey, recoveryKeyBytes, start.salt);
     await this.adoptSession(start, email, oldMaster);
     const newSalt = bytesToBase64(randomBytes(16));
+    this.salt = newSalt;
     const newMaster = await deriveMasterKey(newPassword, newSalt);
     const wrappedKey = await wrapMasterKey(newMaster, recoveryKeyBytes, newSalt);
     // Offline queues live in separate local storage from this client:
@@ -513,7 +731,10 @@ class AccountClient {
       for (const { engine, pending } of prepared) {
         pending.serverVv = Object.fromEntries(
           (records[engine.namespace] || []).map(r => [r.id, r.vv]));
-        engine.write('pendingReset', pending);
+        // Durable + readback-verified BEFORE the commit POST: a
+        // crash after the server swaps credentials recovers the
+        // queue from exactly this copy, vectors included.
+        engine.persistPendingResetVerified();
       }
       try {
         const done = await this.request('/api/account/reset', {
@@ -629,6 +850,26 @@ function defaultStorage() {
   } catch { return memoryStorage(); }
 }
 
+function identityTag(server, email) {
+  // Partition tag for persisted state (not a secret): two cyrb53
+  // hashes of server + account, so one account's records/queue can
+  // never be reloaded into another account or server sharing this
+  // storage. The email itself never appears in a storage key.
+  const text = String(server || '') + '\n' + String(email || '').trim().toLowerCase();
+  const hash = seed => {
+    let h1 = 0xdeadbeef ^ seed, h2 = 0x41c6ce57 ^ seed;
+    for (let i = 0; i < text.length; i++) {
+      const ch = text.charCodeAt(i);
+      h1 = Math.imul(h1 ^ ch, 2654435761);
+      h2 = Math.imul(h2 ^ ch, 1597334677);
+    }
+    h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+    h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+    return (h2 >>> 0).toString(16).padStart(8, '0') + (h1 >>> 0).toString(16).padStart(8, '0');
+  };
+  return hash(0) + hash(1);
+}
+
 class SyncEngine {
   constructor({ client, namespace, storage, now } = {}) {
     if (!NAMESPACES.includes(namespace)) throw new Error('Unknown sync namespace: ' + namespace);
@@ -636,12 +877,74 @@ class SyncEngine {
     this.namespace = namespace;
     this.storage = storage || defaultStorage();
     this.now = now || (() => Date.now());
-    this.prefix = 'account-sync:' + namespace + ':';
+    this.identity = null;
+    this.prefix = null;
+    this.records = [];
+    this.queue = []; // record ids waiting to upload
+    this.receipts = [];
+    this.lastSyncAt = null;
+    this.pendingReset = null; // re-encrypted queue copy awaiting a reset commit
+    if (client && client.server && client.email) this.bindIdentity(client.server, client.email);
+  }
+  /**
+   * Bind persisted state to one server+account and load only that
+   * partition. Until identity is known (before sign-in) the engine
+   * holds nothing and refuses work, so a previous account's queue
+   * cannot ride into the next sign-in.
+   */
+  bindIdentity(server, email) {
+    const tag = identityTag(server, email);
+    if (this.identity === tag) return this;
+    this.identity = tag;
+    this.prefix = 'account-sync:' + this.namespace + ':' + tag + ':';
     this.records = this.read('records', []);
-    this.queue = this.read('queue', []); // record ids waiting to upload
+    this.queue = this.read('queue', []);
     this.receipts = this.read('receipts', []);
     this.lastSyncAt = this.read('lastSyncAt', null);
-    this.pendingReset = this.read('pendingReset', null); // re-encrypted queue copy awaiting a reset commit
+    this.pendingReset = this.read('pendingReset', null);
+    return this;
+  }
+  requireBound() {
+    if (!this.prefix) throw new Error('Sign in to your account first.');
+  }
+  /**
+   * Adopt pre-partitioning state (namespace-only keys) only when it
+   * cryptographically belongs to this account: every legacy record
+   * must decrypt under the proven master key. Anything else is left
+   * exactly where it was — never uploaded into the wrong account,
+   * never deleted on a guess.
+   */
+  async adoptLegacyIfProven() {
+    this.requireBound();
+    if (!this.client.masterKey || !this.client.masterKeyProven) return null;
+    const legacyPrefix = 'account-sync:' + this.namespace + ':';
+    let legacyRecords = [];
+    try {
+      const raw = this.storage.getItem(legacyPrefix + 'records');
+      legacyRecords = raw ? JSON.parse(raw) : [];
+    } catch { return null; }
+    if (!Array.isArray(legacyRecords) || !legacyRecords.length) return null;
+    for (const record of legacyRecords) {
+      try { await decryptRecordRaw(this.client.masterKey, this.namespace, record); }
+      catch { return null; } // not provably this account's: leave untouched
+    }
+    let legacyQueue = [], legacyPending = null;
+    try { legacyQueue = JSON.parse(this.storage.getItem(legacyPrefix + 'queue') || '[]'); } catch { legacyQueue = []; }
+    try { legacyPending = JSON.parse(this.storage.getItem(legacyPrefix + 'pendingReset') || 'null'); } catch { legacyPending = null; }
+    const merged = mergeRecordSets(this.records, legacyRecords, this.now());
+    this.records = merged.merged;
+    this.queue = [...new Set([...this.queue, ...(Array.isArray(legacyQueue) ? legacyQueue : [])])];
+    if (!this.pendingReset && legacyPending) this.pendingReset = legacyPending;
+    const receipt = this.addReceipt({
+      kind: 'legacy-adopted', id: '(offline queue)', at: this.now(),
+      queuedCount: this.queue.length, adoptedIds: legacyRecords.map(r => r.id),
+    });
+    if (this.persist()) {
+      for (const name of ['records', 'queue', 'receipts', 'lastSyncAt', 'pendingReset']) {
+        try { this.storage.removeItem(legacyPrefix + name); } catch { /* ignore */ }
+      }
+    }
+    return receipt;
   }
   read(name, fallback) {
     try {
@@ -650,15 +953,52 @@ class SyncEngine {
     } catch { return fallback; }
   }
   write(name, value) {
-    try { this.storage.setItem(this.prefix + name, JSON.stringify(value)); } catch { /* quota: sync still works in memory */ }
+    if (!this.prefix) return false;
+    try { this.storage.setItem(this.prefix + name, JSON.stringify(value)); return true; }
+    catch { return false; }
   }
   persist() {
-    this.write('records', this.records);
-    this.write('queue', this.queue);
-    this.write('receipts', this.receipts.slice(-50));
-    this.write('lastSyncAt', this.lastSyncAt);
-    if (this.pendingReset) this.write('pendingReset', this.pendingReset);
-    else { try { this.storage.removeItem(this.prefix + 'pendingReset'); } catch { /* ignore */ } }
+    if (!this.prefix) return false;
+    const ok = [
+      this.write('records', this.records),
+      this.write('queue', this.queue),
+      this.write('receipts', this.receipts.slice(-50)),
+      this.write('lastSyncAt', this.lastSyncAt),
+    ].every(Boolean);
+    if (this.pendingReset) return this.write('pendingReset', this.pendingReset) && ok;
+    // Removing the prepared reset copy is only safe once the live
+    // records/queue it protected are durably stored; a failed write
+    // above keeps the copy for recovery instead of losing the queue.
+    if (!ok) return false;
+    try { this.storage.removeItem(this.prefix + 'pendingReset'); } catch { return false; }
+    return true;
+  }
+  /**
+   * Persist the prepared reset copy and read it back byte-for-byte
+   * (key epoch, every record's ciphertext+iv, queue, server vectors).
+   * Reset must not commit unless this succeeds: after the server
+   * swaps credentials, this copy is the only resumable form of the
+   * offline queue.
+   */
+  persistPendingResetVerified() {
+    const pending = this.pendingReset;
+    if (!pending) throw new Error('No prepared reset copy to persist.');
+    const fingerprint = value => JSON.stringify({
+      keyId: value.keyId,
+      records: (value.records || []).map(r => [r.id, r.ciphertext, r.iv, !!r.tombstone]),
+      queue: value.queue || [],
+      serverVv: value.serverVv || null,
+      unreadableIds: value.unreadableIds || [],
+    });
+    if (!this.write('pendingReset', pending)) {
+      throw new Error('Could not durably save the prepared reset copy on this device, so the password reset was stopped before anything changed on the server. Free some storage and try again.');
+    }
+    const readback = this.read('pendingReset', null);
+    if (!readback || fingerprint(readback) !== fingerprint(pending)) {
+      throw new Error('The prepared reset copy could not be verified in local storage, so the password reset was stopped before anything changed on the server.');
+    }
+    pending.persisted = true;
+    return true;
   }
   addReceipt(receipt) {
     this.receipts = this.receipts.concat([receipt]).slice(-50);
@@ -713,14 +1053,20 @@ class SyncEngine {
       keyId: newKeyId, records, queue: [...this.queue], source,
       unreadableIds, preparedAt: this.now(),
     };
+    const previous = this.pendingReset;
     this.pendingReset = pending;
-    this.write('pendingReset', pending);
-    // Quota failures are swallowed by write(); verify the copy really
-    // persisted, because crash recovery depends on it. The in-memory
-    // copy still applies on commit success either way.
-    const readback = this.read('pendingReset', null);
-    pending.persisted = !!(readback && readback.keyId === newKeyId
-      && Array.isArray(readback.records) && readback.records.length === records.length);
+    try {
+      // Abort the reset before any server mutation unless the
+      // complete copy is durably stored and read back intact.
+      this.persistPendingResetVerified();
+    } catch (error) {
+      this.pendingReset = previous;
+      try {
+        if (previous) this.write('pendingReset', previous);
+        else this.storage.removeItem(this.prefix + 'pendingReset');
+      } catch { /* storage already failing; live queue is intact */ }
+      throw error;
+    }
     return pending;
   }
 
@@ -780,14 +1126,23 @@ class SyncEngine {
     }
     this.records = [...byId.values()];
     this.queue = queue;
-    this.pendingReset = null;
     const receipt = this.addReceipt({
       kind: 'reset-queue', id: '(offline queue)', at: this.now(),
       queuedCount: queue.length, queuedIds: [...queue],
       reencryptedCount: pending.records.length - (pending.unreadableIds || []).length,
       unreadableIds,
     });
-    this.persist();
+    // Only drop the prepared copy once the applied records/queue
+    // are durably stored; otherwise keep it so recovery can retry
+    // instead of losing queued edits in a crash.
+    const appliedPending = this.pendingReset;
+    this.pendingReset = null;
+    if (!this.persist()) {
+      this.pendingReset = appliedPending || pending;
+      const error = new Error('The re-encrypted queue could not be saved durably on this device; the prepared reset copy was kept so recovery can retry. Free some storage, then unlock again.');
+      error.code = 'persist-failed';
+      throw error;
+    }
     return receipt;
   }
 
@@ -818,7 +1173,8 @@ class SyncEngine {
     }
     try {
       return await this.applyPendingReset(pending, {});
-    } catch {
+    } catch (error) {
+      if (error && error.code === 'persist-failed') throw error; // copy kept for retry
       // Corrupt/unreadable copy: name it, drop only the copy, keep
       // live records and queue (flush refuses old-epoch records).
       this.pendingReset = null;
@@ -857,8 +1213,11 @@ class SyncEngine {
     });
   }
   requireUnlocked() {
+    this.requireBound();
     if (!this.client.token || !this.client.deviceId) throw new Error('Sign in to your account first.');
-    if (!this.client.masterKey) throw new Error('Enter your account password to unlock decryption on this device.');
+    if (!this.client.masterKey || !this.client.masterKeyProven) {
+      throw new Error('Enter your account password to unlock decryption on this device. Nothing is queued or uploaded until the password is proven against the account.');
+    }
   }
 
   /** Encrypt and queue one record. Works offline; flush() uploads later. */
@@ -953,8 +1312,14 @@ class SyncEngine {
     this.records = merged.merged;
     receipts.push(...(Array.isArray(data.receipts) ? data.receipts : []), ...merged.receipts);
     this.receipts = this.receipts.concat(receipts).slice(-50);
-    const uploadedIds = new Set(good.map(r => r.id));
-    this.queue = this.queue.filter(id => !uploadedIds.has(id));
+    // Acknowledge only the exact versions this upload carried: an
+    // edit queued while the request was in flight stays queued.
+    const uploadedVersions = new Map(good.map(r => [r.id, contentKey(r) + '|' + JSON.stringify(r.vv)]));
+    this.queue = this.queue.filter(id => {
+      if (!uploadedVersions.has(id)) return true;
+      const current = this.records.find(r => r.id === id);
+      return !current || (contentKey(current) + '|' + JSON.stringify(current.vv)) !== uploadedVersions.get(id);
+    });
     this.lastSyncAt = this.now();
     this.persist();
     return { uploaded: good.length, receipts, refused: refused.map(r => r.id) };
@@ -1011,6 +1376,7 @@ class SyncEngine {
   }
 
   clearLocal() {
+    if (!this.prefix) return;
     this.records = [];
     this.queue = [];
     this.receipts = [];
@@ -1048,6 +1414,40 @@ async function checkVerifier(masterKeyBytes, verifier) {
 // (local data -> { recordId: value }) and apply(records) (decrypted winners
 // -> local data). Text is set with textContent only.
 
+/**
+ * One sync round, owner-fenced at every stage: collect from the
+ * library open at start, queue its records + explicit deletion
+ * intents, exchange, then apply only if that same library is still
+ * open. A lock/switch mid-round stops before upload or before
+ * apply — never applies one library's data into another.
+ */
+async function runSyncRound({ engine, collect, apply }) {
+  const local = collect ? await collect(engine) : {};
+  const recordsToPut = (local && local.records) || local || {};
+  const isCurrent = local && typeof local.isCurrent === 'function' ? local.isCurrent : () => true;
+  if (!isCurrent()) {
+    throw new Error('The library changed while sync was starting, so nothing was uploaded or applied. Open the library you mean to sync and try again.');
+  }
+  const skipped = [];
+  for (const [id, value] of Object.entries(recordsToPut)) {
+    try { await engine.put(id, value); } catch (error) { skipped.push(error.message); }
+  }
+  // Only explicit deletion intents tombstone. A record absent from
+  // this device (partial library, file not downloaded) is kept.
+  for (const id of (local && local.remove) || []) {
+    await engine.remove(id);
+  }
+  if (!isCurrent()) {
+    throw new Error('The library changed during sync, so the exchange was stopped before upload/apply. Queued encrypted changes stay queued for the original library.');
+  }
+  const result = await engine.sync();
+  if (local && typeof local.onSynced === 'function') await local.onSynced();
+  const decrypted = await engine.decrypted();
+  if (!isCurrent()) return { result, skipped, applied: null, appliedSkipped: true };
+  const applied = apply ? await apply(decrypted, local && local.owner) : null;
+  return { result, skipped, applied, appliedSkipped: false };
+}
+
 function accountSyncPanel(options) {
   const {
     namespace, appLabel, scopeNote, extraNote,
@@ -1055,7 +1455,9 @@ function accountSyncPanel(options) {
   } = options;
   const store = storage || defaultStorage();
   const sessionKey = 'account-sync:session';
-  const verifierKey = 'account-sync:verifier';
+  // Verifier is bound to one server+account and only ever written
+  // after a server proof; the old unbound verifier key is ignored.
+  const verifierKeyFor = (server, email) => 'account-sync:verifier:' + identityTag(server, email);
   let client = null;
   let engine = null;
 
@@ -1069,7 +1471,8 @@ function accountSyncPanel(options) {
     for (const child of children) if (child) node.append(child);
     return node;
   };
-  const say = message => { status.textContent = message; if (notify) notify(message); };
+  const messageBox = el('p', { role: 'status', class: 'account-sync-message', text: '' });
+  const say = message => { messageBox.textContent = message; if (notify) notify(message); };
 
   const root = el('section', { class: 'account-sync-panel', 'aria-label': 'Account sync' });
   const heading = el('h2', { text: 'Account sync — same account, many devices' });
@@ -1077,11 +1480,13 @@ function accountSyncPanel(options) {
     text: 'Optional and off until you sign in. ' + scopeNote
       + ' Everything is encrypted on this device before it leaves; the server stores ciphertext only and cannot read it.'
       + ' If you lose both your password and your recovery key, the synced data cannot be recovered — by design.'
-      + ' This build only connects to a sync server on this device (127.0.0.1:3001) or the same origin serving the app; a remote HTTPS server needs a deliberate security-policy change first.',
+      + (nativeBridgeAvailable()
+        ? ' Enter your own sync server (remote HTTPS or this device); the installed app connects to exactly that server after you approve its address, and only for account-sync requests.'
+        : ' In this browser build, use a sync server on this device (http://127.0.0.1:3001) or the same origin serving the app; a remote HTTPS server works in the installed AnF Books app, which connects to exactly the server you enter and approve.'),
   });
   const status = el('p', { role: 'status', class: 'account-sync-status', text: 'Not signed in.' });
 
-  const serverInput = el('input', { type: 'url', placeholder: 'https://sync.example.com', 'aria-label': 'Sync server address', autocomplete: 'url' });
+  const serverInput = el('input', { type: 'url', placeholder: nativeBridgeAvailable() ? 'https://sync.example.com' : 'http://127.0.0.1:3001', 'aria-label': 'Sync server address', autocomplete: 'url' });
   const emailInput = el('input', { type: 'email', placeholder: 'you@example.com', 'aria-label': 'Account email', autocomplete: 'email' });
   const passwordInput = el('input', { type: 'password', placeholder: 'Account password', 'aria-label': 'Account password', autocomplete: 'current-password' });
   const deviceInput = el('input', { type: 'text', placeholder: 'This device name', 'aria-label': 'This device name' });
@@ -1100,12 +1505,31 @@ function accountSyncPanel(options) {
     }));
   }
   async function saveVerifier() {
-    if (client && client.masterKey) store.setItem(verifierKey, await makeVerifier(client.masterKey));
+    if (client && client.masterKey && client.masterKeyProven && client.email) {
+      store.setItem(verifierKeyFor(client.server, client.email),
+        JSON.stringify({ salt: client.salt, verifier: await makeVerifier(client.masterKey) }));
+    }
+  }
+  function bindEngine() {
+    if (engine && client && client.email) engine.bindIdentity(client.server, client.email);
+  }
+  async function afterProvenAuth() {
+    bindEngine();
+    if (engine) {
+      await engine.adoptLegacyIfProven();
+      await engine.recoverPendingReset({ provenCurrent: true });
+    }
+    saveSession();
+    await saveVerifier();
   }
   function restoreSession() {
     try {
       const saved = JSON.parse(store.getItem(sessionKey) || 'null');
       if (!saved || !saved.token) return false;
+      try { planServerRoute(saved.server, { nativeAvailable: nativeBridgeAvailable() }); } catch (error) {
+        say(error.message + ' The saved session was not restored.');
+        return false;
+      }
       client = new AccountClient({ server: saved.server, fetchFn });
       client.token = saved.token;
       client.deviceId = saved.deviceId;
@@ -1184,15 +1608,39 @@ function accountSyncPanel(options) {
     }
   }
 
+  let operationRunning = false;
   async function guard(fn) {
+    if (operationRunning) { say('Another account-sync action is still running; wait for it to finish.'); return; }
+    operationRunning = true;
     try { await fn(); } catch (error) { say(error.message || String(error)); }
+    finally { operationRunning = false; }
     render();
   }
 
   function newClient() {
-    client = new AccountClient({ server: serverInput.value, fetchFn });
+    // Exact user-entered origin, route-planned before any fetch:
+    // native shell for remote HTTPS (with explicit consent per
+    // origin), direct only for same-origin/loopback in a browser.
+    const plan = planServerRoute(serverInput.value, { nativeAvailable: nativeBridgeAvailable() });
+    if (plan.needsConsent) {
+      let consented = [];
+      try { consented = JSON.parse(store.getItem('account-sync:consented-origins') || '[]'); } catch { consented = []; }
+      const updated = ensureOriginConsent(plan.server, {
+        consentedOrigins: Array.isArray(consented) ? consented : [],
+        confirmFn: origin => typeof globalThis.confirm === 'function' && globalThis.confirm(
+          'Connect AnF Books to your sync server at ' + origin + '?\n\n'
+          + 'It will send your account email, a password proof (never the password), '
+          + 'and your library metadata encrypted on this device. The app will only '
+          + 'contact this exact server for account sync.'),
+      });
+      try { store.setItem('account-sync:consented-origins', JSON.stringify(updated)); } catch { /* consent asked again next time */ }
+    }
+    client = new AccountClient({ server: plan.server, fetchFn });
     engine = new SyncEngine({ client, namespace, storage: store });
     return client;
+  }
+  function assertRoute() {
+    planServerRoute(client.server, { nativeAvailable: nativeBridgeAvailable() });
   }
 
   const createButton = el('button', { type: 'button', text: 'Create account' });
@@ -1200,13 +1648,17 @@ function accountSyncPanel(options) {
     newClient();
     const result = await client.register(emailInput.value.trim(), passwordInput.value, deviceInput.value.trim() || 'This device');
     passwordInput.value = '';
-    if (engine) await engine.recoverPendingReset({ provenCurrent: true });
-    saveSession();
-    await saveVerifier();
+    await afterProvenAuth();
+    const savedButton = el('button', { type: 'button', text: 'I saved my recovery key' });
+    savedButton.addEventListener('click', () => {
+      recoveryBox.replaceChildren();
+      recoveryBox.hidden = true;
+    });
     recoveryBox.hidden = false;
     recoveryBox.replaceChildren(
       el('p', { text: 'Save this recovery key now — it is shown once. It is the only way back in if you forget your password.' }),
-      el('p', { class: 'account-sync-recovery-key', text: result.recoveryKey }));
+      el('p', { class: 'account-sync-recovery-key', text: result.recoveryKey }),
+      savedButton);
     say('Account created and signed in on this device. Save the recovery key above.');
     await refreshDevices();
   }));
@@ -1216,9 +1668,7 @@ function accountSyncPanel(options) {
     newClient();
     await client.login(emailInput.value.trim(), passwordInput.value, deviceInput.value.trim() || 'This device');
     passwordInput.value = '';
-    if (engine) await engine.recoverPendingReset({ provenCurrent: true });
-    saveSession();
-    await saveVerifier();
+    await afterProvenAuth();
     say('Signed in. Use "Sync now" to exchange encrypted changes with your other devices.');
     await refreshDevices();
   }));
@@ -1233,6 +1683,7 @@ function accountSyncPanel(options) {
   passkeyButton.addEventListener('click', () => void guard(async () => {
     newClient();
     await client.passkeyLogin(emailInput.value.trim(), deviceInput.value.trim() || 'This device');
+    bindEngine();
     saveSession();
     say('Signed in with passkey. Enter your password below to unlock decryption.');
     await refreshDevices();
@@ -1243,6 +1694,9 @@ function accountSyncPanel(options) {
   const resetButton = el('button', { type: 'button', text: 'Reset password with recovery key' });
   resetButton.addEventListener('click', () => void guard(async () => {
     newClient();
+    // Bind the queue partition to this server+account before the
+    // reset prepares its durable copy, so it lands in the right place.
+    if (engine) engine.bindIdentity(client.server, emailInput.value.trim());
     say('Resetting: re-encrypting every namespace under the new password…');
     const resetResult = await client.resetPassword(emailInput.value.trim(), resetRecoveryInput.value, resetPasswordInput.value,
       deviceInput.value.trim() || 'This device',
@@ -1250,8 +1704,7 @@ function accountSyncPanel(options) {
       engine ? [engine] : []);
     resetRecoveryInput.value = '';
     resetPasswordInput.value = '';
-    saveSession();
-    await saveVerifier();
+    await afterProvenAuth();
     say('Password reset complete. ' + (resetResult.queuedReencrypted || 0)
       + ' queued change(s) on this device were re-encrypted under the new password and stay queued to upload. '
       + 'Sign in again on your other devices with the new password.');
@@ -1270,49 +1723,39 @@ function accountSyncPanel(options) {
       el('p', { text: 'Use the recovery key you saved when the account was created. Reset re-encrypts all synced data under the new password in one step; if anything fails, nothing changes.' }),
       el('label', { text: 'Recovery key ' }, resetRecoveryInput),
       el('label', { text: 'New password ' }, resetPasswordInput),
-      resetButton),
-    recoveryBox);
+      resetButton));
 
   const unlockInput = el('input', { type: 'password', placeholder: 'Password to unlock decryption', 'aria-label': 'Password to unlock decryption', autocomplete: 'current-password' });
   const unlockButton = el('button', { type: 'button', text: 'Unlock decryption' });
   unlockButton.addEventListener('click', () => void guard(async () => {
     if (!client) throw new Error('Sign in first.');
-    const salt = await client.fetchSalt(client.email);
-    const masterKey = await deriveMasterKey(unlockInput.value, salt);
-    const verifier = store.getItem(verifierKey);
-    if (verifier && !(await checkVerifier(masterKey, verifier))) {
-      // Stale verifier after a reset that committed before this
-      // device applied its prepared queue copy: a pendingReset whose
-      // keyId matches the derived key proves this is the new password.
-      const pendingMatches = engine && engine.pendingReset
-        && engine.pendingReset.keyId === await keyIdFor(masterKey);
-      if (!pendingMatches) {
-        throw new Error('That password does not unlock this account on this device.');
-      }
-    }
-    await client.setMasterKey(masterKey);
+    assertRoute();
+    bindEngine();
+    const verifier = store.getItem(verifierKeyFor(client.server, client.email));
+    // Fresh device (e.g. passkey sign-in, no local verifier): the
+    // derived key must prove itself against the server before it is
+    // adopted. A wrong password stays locked and writes nothing.
+    await client.unlockWithPassword(unlockInput.value, {
+      verifier,
+      deviceName: deviceInput.value.trim() || 'This device',
+      pendingKeyId: engine && engine.pendingReset ? engine.pendingReset.keyId : null,
+    });
     unlockInput.value = '';
-    if (engine) await engine.recoverPendingReset({ provenCurrent: true });
-    await saveVerifier();
-    if (!verifier) await saveVerifier();
+    await afterProvenAuth();
     say('Decryption unlocked on this device.');
   }));
 
   const syncButton = el('button', { type: 'button', text: 'Sync now' });
   syncButton.addEventListener('click', () => void guard(async () => {
-    if (!engine) throw new Error('Sign in first.');
-    const local = collect ? await collect(engine) : {};
-    const recordsToPut = (local && local.records) || local || {};
-    const skipped = [];
-    for (const [id, value] of Object.entries(recordsToPut)) {
-      try { await engine.put(id, value); } catch (error) { skipped.push(error.message); }
+    if (!engine || !client) throw new Error('Sign in first.');
+    assertRoute();
+    bindEngine();
+    const { result, skipped, applied, appliedSkipped } = await runSyncRound({ engine, collect, apply });
+    if (appliedSkipped) {
+      say('Sync uploaded ' + result.uploaded + ' queued change(s), but the library changed before applying, so nothing was applied to the library now open.');
+      await refreshDevices();
+      return;
     }
-    for (const id of (local && local.remove) || []) {
-      await engine.remove(id);
-    }
-    const result = await engine.sync();
-    const decrypted = await engine.decrypted();
-    const applied = apply ? await apply(decrypted) : null;
     say('Sync complete: uploaded ' + result.uploaded + ' queued change(s), '
       + result.receipts.length + ' receipt(s) this round.'
       + (result.refused && result.refused.length
@@ -1364,12 +1807,13 @@ function accountSyncPanel(options) {
   const deleteInput = el('input', { type: 'password', placeholder: 'Password to confirm deletion', 'aria-label': 'Password to confirm account deletion', autocomplete: 'current-password' });
   const deleteButton = el('button', { type: 'button', text: 'Delete my account and all synced data' });
   deleteButton.addEventListener('click', () => void guard(async () => {
+    const deletedServer = client.server, deletedEmail = client.email;
     await client.deleteAccount(deleteInput.value);
     deleteInput.value = '';
     if (engine) engine.clearLocal();
     client.signOutLocal();
     saveSession();
-    store.removeItem(verifierKey);
+    if (deletedEmail) store.removeItem(verifierKeyFor(deletedServer, deletedEmail));
     say('Account deleted on the server. Local data in this app was not touched.');
   }));
 
@@ -1387,7 +1831,7 @@ function accountSyncPanel(options) {
       el('label', { text: 'Confirm with password ' }, deleteInput),
       deleteButton));
 
-  root.append(heading, intro, status, signedOutBox, signedInBox);
+  root.append(heading, intro, status, messageBox, recoveryBox, signedOutBox, signedInBox);
   if (extraNote) root.append(extraNote(el));
 
   if (restoreSession()) {
@@ -1399,11 +1843,54 @@ function accountSyncPanel(options) {
   return { root, refresh: render };
 }
 
+/**
+ * Plan applying decrypted books records to this device (pure, so it
+ * is testable without the library): remote shelves merge with —
+ * never silently replace — local shelves that local books still
+ * reference; a synced shelfId pointing at no surviving shelf is
+ * reassigned instead of making the book vanish from every group;
+ * reading timestamps apply with the rest of the record. Books not
+ * on this device are counted, not invented.
+ */
+function planBooksApply(decrypted, localBooks, localShelves) {
+  const books = Array.isArray(localBooks) ? localBooks : [];
+  const shelvesNow = Array.isArray(localShelves) ? localShelves : [];
+  let shelves = null;
+  const remoteShelves = decrypted && decrypted.shelves && Array.isArray(decrypted.shelves.shelves)
+    ? decrypted.shelves.shelves.filter(sh => sh && typeof sh.id === 'string' && typeof sh.name === 'string')
+    : null;
+  if (remoteShelves && remoteShelves.length) {
+    const remoteIds = new Set(remoteShelves.map(sh => sh.id));
+    const referenced = new Set(books.map(b => b.shelfId).filter(Boolean));
+    const keptLocal = shelvesNow.filter(sh => !remoteIds.has(sh.id) && referenced.has(sh.id));
+    shelves = [...remoteShelves, ...keptLocal];
+  }
+  const shelfIds = new Set((shelves || shelvesNow).map(sh => sh.id));
+  const fallbackShelf = (shelves || shelvesNow)[0] && (shelves || shelvesNow)[0].id;
+  const patchFields = ['title', 'author', 'status', 'shelfId', 'progress', 'notes', 'bookmarks',
+    'highlights', 'tags', 'rating', 'isbn', 'year', 'pages', 'dueDate', 'series', 'seriesNumber',
+    'lastRead', 'finishedAt'];
+  const patches = [];
+  let missing = 0;
+  for (const [id, value] of Object.entries(decrypted || {})) {
+    if (!id.startsWith('book:') || !value || typeof value !== 'object') continue;
+    const bookId = id.slice('book:'.length);
+    if (!books.some(book => book.id === bookId)) { missing++; continue; }
+    const patch = {};
+    for (const field of patchFields) if (value[field] !== undefined) patch[field] = value[field];
+    if (patch.shelfId !== undefined && !shelfIds.has(patch.shelfId) && fallbackShelf) {
+      patch.shelfId = fallbackShelf;
+    }
+    patches.push({ bookId, patch });
+  }
+  return { shelves, patches, missing };
+}
+
 // --- AnF Books mounting ---------------------------------------------------
 // Library metadata, progress, notes and bookmarks sync; book files do not
 // (see the disabled opt-in note in the panel). The host app exposes
 // window.ThingsAccountSource only while the library is unlocked.
-const ThingsAccountSync = { PBKDF2_ITERATIONS, NAMESPACES, MAX_RECORD_BYTES, bytesToBase64, base64ToBytes, bytesToHex, randomBytes, deriveMasterKey, authProof, recoveryProof, keyIdFor, encryptRecord, decryptRecord, formatRecoveryKey, parseRecoveryKey, wrapMasterKey, unwrapMasterKey, compareVersionVectors, mergeRecords, mergeRecordSets, normalizeServerUrl, AccountClient, passkeyAvailable, defaultStorage, SyncEngine, makeVerifier, checkVerifier, accountSyncPanel };
+const ThingsAccountSync = { PBKDF2_ITERATIONS, NAMESPACES, MAX_RECORD_BYTES, bytesToBase64, base64ToBytes, bytesToHex, randomBytes, deriveMasterKey, authProof, recoveryProof, keyIdFor, encryptRecord, decryptRecord, formatRecoveryKey, parseRecoveryKey, wrapMasterKey, unwrapMasterKey, compareVersionVectors, mergeRecords, mergeRecordSets, sameContent, contentKey, normalizeServerUrl, assertServerAllowedInBuild, planServerRoute, ensureOriginConsent, nativeBridgeAvailable, nativeFetchFor, runSyncRound, ThingsAccountSyncNative, identityTag, AccountClient, passkeyAvailable, defaultStorage, SyncEngine, makeVerifier, checkVerifier, planBooksApply, accountSyncPanel };
 if (typeof module !== 'undefined') module.exports = ThingsAccountSync;
 if (typeof window !== 'undefined' && typeof document !== 'undefined') {
   window.ThingsAccountSync = ThingsAccountSync;
@@ -1414,18 +1901,19 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
       namespace: 'books',
       appLabel: 'AnF Books',
       scopeNote: 'Syncs library metadata, reading progress, notes, bookmarks and highlights for each book, plus your shelves.',
-      collect: async engine => {
+      collect: async () => {
         const source = window.ThingsAccountSource;
         const snapshot = source && source.snapshot();
         if (!snapshot) throw new Error('Open your library first, then sync.');
-        const known = engine.records.filter(r => !r.tombstone).map(r => r.id);
-        const remove = known.filter(id => !(id in snapshot.records));
-        return { records: snapshot.records, remove };
+        // Absence is not deletion: only the snapshot's explicit
+        // deletion intents (books the user removed in this library)
+        // tombstone. Remote-only books survive a partial device.
+        return snapshot;
       },
-      apply: async records => {
+      apply: async (records, owner) => {
         const source = window.ThingsAccountSource;
         if (!source) return 'Library is locked, so nothing was applied locally.';
-        return source.apply(records);
+        return source.apply(records, owner);
       },
       extraNote: el => {
         const box = el('div', { class: 'account-sync-files' });

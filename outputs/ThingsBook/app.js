@@ -148,7 +148,7 @@ async function allMetadata() { return new Promise((resolve,reject) => {
 }); }
 function storageError(e) { return e?.name === 'QuotaExceededError' ? 'Your browser storage is full. Export a backup, then free some space.' : 'Could not save this change. Your existing library is intact. Try again.'; }
 let settingsChain=Promise.resolve();const settingsWrite=fn=>{const r=settingsChain.then(fn,fn);settingsChain=r.catch(()=>{});return r;};
-function saveShelves(next){return settingsWrite(async()=>{const u={...config,library:await sealJSON(next)};await transaction(['settings'],x=>x.objectStore('settings').put(u,'vault'));config=u;shelves=next;});}
+function saveShelves(next,vaultKey=key){return settingsWrite(async()=>{if(!vaultKey||key!==vaultKey)throw new Error('The library changed.');const sealed=await ThingsVault.sealJSON(next,vaultKey);if(key!==vaultKey)throw new Error('The library changed.');const u={...config,library:sealed};await transaction(['settings'],x=>x.objectStore('settings').put(u,'vault'));if(key===vaultKey){config=u;shelves=next;}});}
 // Preferences persist in the vault settings record; nothing written while locked.
 function saveLibrarySettings(patch){return settingsWrite(async()=>{
   if(typeof config==='undefined'||!config||(typeof key!=='undefined'&&!key))return;
@@ -190,42 +190,23 @@ window.ThingsShareQueueStore={owner:()=>key,
 async load(o){const k=key;if(!k||o!==k)throw new Error('Locked');if(!config?.shareQueueSealed)return[];const q=await readJSON(config.shareQueueSealed,k);if(key!==k)throw new Error('Changed');return q;},
 save(q,o){return settingsWrite(async()=>{const k=key;if(!k||o!==k||!config)throw new Error('Locked');const s=await ThingsVault.sealJSON(q,k);if(key!==k)throw new Error('Changed');const u={...config,shareQueueSealed:s};await transaction(['settings'],x=>x.objectStore('settings').put(u,'vault'));if(key!==k)throw new Error('Changed');config=u;});}};
 window.ThingsShareSource={snapshot(){return key?books.map(b=>({id:b.id,title:b.title,author:b.author||'',percent:b.progress?.percent||0})):null;},queueStore:window.ThingsShareQueueStore};
-// Account sync bridge (vendor/account-sync.js): library metadata, progress,
-// notes, bookmarks and highlights per book, plus shelves. Book files and
-// voice-pack data are never included. Snapshot is null while locked; apply
-// only touches books already on this device and reports the rest honestly.
-window.ThingsAccountSource = {
-  snapshot() {
-    if (!key) return null;
-    const fields = ['title', 'author', 'status', 'shelfId', 'progress', 'notes', 'bookmarks',
-      'highlights', 'tags', 'rating', 'isbn', 'year', 'pages', 'format', 'size', 'added',
-      'lastRead', 'finishedAt', 'dueDate', 'series', 'seriesNumber'];
-    const records = { shelves: { shelves } };
-    for (const book of books) {
-      const record = {};
-      for (const field of fields) if (book[field] !== undefined) record[field] = book[field];
-      records['book:' + book.id] = record;
-    }
-    return { records };
-  },
-  async apply(decrypted) {
-    if (!key) return 'Library is locked, so nothing was applied locally.';
-    let updated = 0, missing = 0;
-    if (Array.isArray(decrypted?.shelves?.shelves)) await saveShelves(decrypted.shelves.shelves);
-    const patchFields = ['title', 'author', 'status', 'shelfId', 'progress', 'notes', 'bookmarks',
-      'highlights', 'tags', 'rating', 'isbn', 'year', 'pages', 'dueDate', 'series', 'seriesNumber'];
-    for (const [id, value] of Object.entries(decrypted || {})) {
-      if (!id.startsWith('book:') || !value || typeof value !== 'object') continue;
-      const bookId = id.slice('book:'.length);
-      if (!books.some(book => book.id === bookId)) { missing++; continue; }
-      const patch = {};
-      for (const field of patchFields) if (value[field] !== undefined) patch[field] = value[field];
-      await updateBook(bookId, patch);
-      updated++;
-    }
-    return 'Applied metadata/progress/notes/bookmarks for ' + updated + ' book(s) on this device.'
-      + (missing ? ' ' + missing + ' synced book(s) are not on this device — their metadata is kept in sync, but the book file itself was not synced.' : '');
-  },
+// Account sync bridge: metadata/progress/notes/bookmarks/highlights + shelves;
+// files/voice-pack never sync. Owner-fenced; only explicit removals tombstone.
+let accountSyncDeleted=new Set();
+const persistAccountSyncDeleted=(vaultKey=key)=>settingsWrite(async()=>{if(!vaultKey||key!==vaultKey||!config)return;const sealed=await ThingsVault.sealJSON([...accountSyncDeleted],vaultKey);if(key!==vaultKey)return;const u={...config,accountSyncDeletedSealed:sealed};await transaction(['settings'],x=>x.objectStore('settings').put(u,'vault'));if(key===vaultKey)config=u;});
+async function loadAccountSyncDeleted(vaultKey){accountSyncDeleted=new Set();try{if(!config?.accountSyncDeletedSealed)return;const ids=await readJSON(config.accountSyncDeletedSealed,vaultKey);if(key===vaultKey&&Array.isArray(ids))accountSyncDeleted=new Set(ids.filter(id=>typeof id==='string'));}catch{}}
+window.ThingsAccountSource={
+ snapshot(){if(!key)return null;const owner=key,fields=['title','author','status','shelfId','progress','notes','bookmarks','highlights','tags','rating','isbn','year','pages','format','size','added','lastRead','finishedAt','dueDate','series','seriesNumber'],records={shelves:{shelves:JSON.parse(JSON.stringify(shelves))}};
+  for(const book of books){const record={};for(const f of fields)if(book[f]!==undefined)record[f]=book[f];records['book:'+book.id]=JSON.parse(JSON.stringify(record));}
+  const present=new Set(books.map(b=>b.id));
+  const removeIds=[...accountSyncDeleted].filter(id=>!present.has(id));
+  return{records,owner,isCurrent:()=>key===owner,remove:removeIds.map(id=>'book:'+id),
+   onSynced:async()=>{if(key!==owner)return;for(const id of removeIds)accountSyncDeleted.delete(id);await persistAccountSyncDeleted(owner).catch(()=>{});}};},
+ async apply(decrypted,owner){const vaultKey=owner||key;if(!key||key!==vaultKey)return'Library changed, so nothing was applied locally.';
+  const plan=window.ThingsAccountSync.planBooksApply(decrypted,books,shelves);let updated=0;
+  if(plan.shelves)await saveShelves(plan.shelves,vaultKey);
+  for(const{bookId,patch}of plan.patches){if(key!==vaultKey)return'Library changed during apply; stopped after '+updated+' book(s), nothing applied to the library now open.';await updateBook(bookId,patch);updated++;}
+  return'Applied synced metadata for '+updated+' book(s) on this device.'+(plan.missing?' '+plan.missing+' synced book(s) are not on this device — metadata kept in sync, file not synced.':'');},
 };
 // Shelf lifecycle: renaming changes only the name, deleting moves the shelf's books to another shelf
 // and never deletes a book. Removing the last shelf creates the default shelf a new library starts with.
@@ -279,7 +260,7 @@ async function lock() {
   window.ThingsNoteIntegrityLocked=true;window.ThingsNoteIntegrity?.clear();
   window.ThingsOfflineShare?.reset?.();pauseImport();try{await window.ThingsPrerendered?.clear();}catch{}window.ThingsBackground?.clear();window.ThingsProviders?.clear();window.ThingsDiscovery?.clear();window.ThingsReadingSources?.clear();window.ThingsReaderGestures?.reset();window.ThingsPrivacy?.show();window.ThingsNativeSearch?.clear();if(typeof ThingsReader!=='undefined')ThingsReader.stop();window.ThingsBookDesktop?.stopSpeech?.();window.ThingsBookAndroid?.stopSpeech?.();
   if(busy){if(!pendingLock)pendingLock=new Promise(resolve=>{const retry=()=>{if(busy){setTimeout(retry,100);return;}pendingLock=null;lock().then(resolve);};setTimeout(retry,100);});return pendingLock;}
-  busy = true; try { await closeReader(); window.ThingsKosync?.clear(); await metadataQueue; document.querySelectorAll('dialog[open]').forEach(d => d.close()); key = null; $('offline-ready-result').textContent=''; clearTimeout(searchTimer);searchTimer=null;libraryNeedsRender=false;storagePreview++; $('upload-storage').textContent=''; $('backup-storage').textContent=''; $('import-status').textContent=''; $('upload-error').textContent=''; $('import-progress').hidden=true; books = []; shelves = []; activeBook = null;window.ThingsSanctuary?.locked(); $('backup-recovery').value = ''; $('book-detail').replaceChildren(); $('shelves').replaceChildren(); $('shelf-nav').replaceChildren(); $('continue-reading').replaceChildren(); $('upload-form').reset(); $('search').value = ''; clearTimeout(idleTimer); $('app').hidden = true; $('gate').hidden = false; gateState();window.ThingsPrivacy?.hide();window.ThingsSyllabusPlanner?.reset?.();window.ThingsOfflineShare?.reset?.(); (hasDeviceAccess && !pendingBackup ? $('unlock-button') : $('password')).focus(); } catch {window.ThingsPrivacy?.failed(); toast('Could not save your reading position. Retry locking after checking free space.'); } finally { busy = false; } }
+  busy = true; try { await closeReader(); window.ThingsKosync?.clear(); await Promise.all([metadataQueue,settingsChain.catch(()=>{})]);accountSyncDeleted=new Set(); document.querySelectorAll('dialog[open]').forEach(d => d.close()); key = null; $('offline-ready-result').textContent=''; clearTimeout(searchTimer);searchTimer=null;libraryNeedsRender=false;storagePreview++; $('upload-storage').textContent=''; $('backup-storage').textContent=''; $('import-status').textContent=''; $('upload-error').textContent=''; $('import-progress').hidden=true; books = []; shelves = []; activeBook = null;window.ThingsSanctuary?.locked(); $('backup-recovery').value = ''; $('book-detail').replaceChildren(); $('shelves').replaceChildren(); $('shelf-nav').replaceChildren(); $('continue-reading').replaceChildren(); $('upload-form').reset(); $('search').value = ''; clearTimeout(idleTimer); $('app').hidden = true; $('gate').hidden = false; gateState();window.ThingsPrivacy?.hide();window.ThingsSyllabusPlanner?.reset?.();window.ThingsOfflineShare?.reset?.(); (hasDeviceAccess && !pendingBackup ? $('unlock-button') : $('password')).focus(); } catch {window.ThingsPrivacy?.failed(); toast('Could not save your reading position. Retry locking after checking free space.'); } finally { busy = false; } }
 async function unlock(event) {
   event.preventDefault(); if (busy) return; busy = true; $('unlock-button').disabled = true; $('gate-error').textContent = '';
   try {
@@ -329,6 +310,7 @@ async function unlock(event) {
       remembered = await ThingsDeviceAccess.remember(password,candidateKey,Array.from(created.check.iv).join(','));
       await transaction(['settings'], tx => { tx.objectStore('settings').put(created,'vault'); tx.objectStore('settings').put(remembered,'device-access'); }); config = created; shelves = initial; books = [];
     }
+    await loadAccountSyncDeleted(key);
     hasDeviceAccess = true;
     window.ThingsTriageOwner={};
     window.ThingsNoteIntegrityLocked=false;
@@ -3526,7 +3508,7 @@ function showDetail(id, fromReader = false) {
   }
   const save = el('button','primary wide','Save details'); form.append(save);
   form.onsubmit = async e => { e.preventDefault(); if (busy||!owner||key!==owner||!form.isConnected||!$('detail-dialog').open||$('app').inert) return; busy = true; save.disabled = true; try { if (!title.value.trim()) throw new Error('Enter a title.'); let customCover=importedCover===undefined?book.cover||null:importedCover;if(clearCover.checked)customCover=null;if(coverInput.files[0])customCover=await makeCover(coverInput.files[0]);await updateBook(id,{cover:customCover,title:title.value.trim(),author:author.value.trim() || 'Unknown author',publisher:publisher.value.trim(),shelfId:shelfSelect.value,status:status.value,dueDate:dueDate.value.length===10?dueDate.value:null,rating:Number(rating.value),notes:notes.value,series:series.value.trim(),seriesNumber:seriesNumber.value.trim(),year:year.value?Number(year.value):null,detailsTidied:1,tags:window.SanctuaryCore?.tags(tags.value)||[]}); $('detail-dialog').close(); toast('Book details saved.'); } catch(e) { toast(e.message === 'Enter a title.' ? e.message : storageError(e)); } finally { busy = false; save.disabled = false; } };
-  content.append(form); const remove = el('button','text-button danger','Remove this book'); remove.onclick = async () => { if (busy || !confirm(`Remove “${book.title}” and its stored file from this library?`)) return; busy = true; try { await transaction(['books','chunks','ocr'],tx => deleteBooks(tx,[id])); books = books.filter(b => b.id !== id); $('detail-dialog').close(); render(); toast('Book removed.'); } catch(e) { toast(storageError(e)); } finally { busy = false; } }; if (!fromReader) content.append(remove);
+  content.append(form); const remove = el('button','text-button danger','Remove this book'); remove.onclick = async () => { if (busy || !confirm(`Remove “${book.title}” and its stored file from this library?`)) return; busy = true; try { await transaction(['books','chunks','ocr'],tx => deleteBooks(tx,[id])); books = books.filter(b => b.id !== id); accountSyncDeleted.add(id); await persistAccountSyncDeleted().catch(()=>{}); $('detail-dialog').close(); render(); toast('Book removed.'); } catch(e) { toast(storageError(e)); } finally { busy = false; } }; if (!fromReader) content.append(remove);
   if (!$('detail-dialog').open) $('detail-dialog').showModal();
 }
 async function nativeTransfer(blob, filename, mode) {
