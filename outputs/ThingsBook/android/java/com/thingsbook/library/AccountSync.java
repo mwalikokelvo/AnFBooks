@@ -1,8 +1,16 @@
 package com.thingsbook.library;
 
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.Context;
+import android.content.SharedPreferences;
 import java.io.*;
 import java.net.*;
 import java.nio.charset.StandardCharsets;
+import java.util.HashSet;
+import java.util.Locale;
+import java.util.Set;
+import java.util.concurrent.CountDownLatch;
 import org.json.JSONObject;
 
 /** Account-sync requests for the library page through the native shell, so a
@@ -21,7 +29,8 @@ final class AccountSync {
    String host=u.getHost();
    if(host==null||u.getUserInfo()!=null||u.getRawQuery()!=null||u.getRawFragment()!=null||text.length()>500)return null;
    boolean loopback=host.equals("localhost")||host.equals("127.0.0.1")||host.equals("::1");
-   if(!"https".equals(u.getScheme())&&!("http".equals(u.getScheme())&&loopback))return null;
+   String scheme=u.getScheme()==null?"":u.getScheme().toLowerCase(Locale.ROOT);
+   if(!"https".equals(scheme)&&!("http".equals(scheme)&&loopback))return null;
    return text.replaceAll("/+$","");
   }catch(Exception e){return null;}
  }
@@ -42,16 +51,61 @@ final class AccountSync {
   }
   if(method.equals("GET")&&(path.equals("/api/account/devices")||path.equals("/api/account/export")))return true;
   if(method.equals("DELETE")&&path.equals("/api/account"))return true;
-  if((method.equals("GET")||method.equals("PUT"))
-    &&path.matches("/api/sync/(anf|books|spanish|kevoroom)"))return true;
+  // Reads span namespaces (proof/reset); this app writes only its own.
+  if(method.equals("GET")&&path.matches("/api/sync/(anf|books|spanish|kevoroom)"))return true;
+  if(method.equals("PUT")&&path.equals("/api/sync/books"))return true;
   return false;
  }
 
+ // Shell-side consent registry: remote origins the user approved in
+ // the native dialog. Page script alone cannot add one; forget
+ // revokes. Loopback needs no consent, matching the panel.
+ private static SharedPreferences prefs(Context context){
+  return context.getSharedPreferences("account-sync-consent",Context.MODE_PRIVATE);
+ }
+ static void forgetOrigin(Context context,String origin){
+  if(context==null||origin==null)return;
+  Set<String> set=new HashSet<>(prefs(context).getStringSet("origins",new HashSet<>()));
+  set.remove(origin);
+  prefs(context).edit().putStringSet("origins",set).apply();
+ }
+ private static boolean shellConsent(Activity activity,String base)throws IOException{
+  URI u;
+  try{u=new URI(base);}catch(Exception e){return false;}
+  String host=u.getHost();
+  boolean loopback="localhost".equals(host)||"127.0.0.1".equals(host)||"::1".equals(host);
+  if(!"https".equalsIgnoreCase(u.getScheme())||loopback)return true;
+  String origin="https://"+(host.contains(":")?"["+host+"]":host)+(u.getPort()>0?":"+u.getPort():"");
+  if(prefs(activity).getStringSet("origins",new HashSet<>()).contains(origin))return true;
+  // Native dialog on the UI thread; this worker thread waits.
+  CountDownLatch latch=new CountDownLatch(1);
+  boolean[] approved={false};
+  activity.runOnUiThread(()->new AlertDialog.Builder(activity)
+   .setTitle("Account sync server")
+   .setMessage("Connect AnF Books to your sync server at "+origin+"?\n\n"
+     +"It will send your account email, a password proof (never the password), "
+     +"and your library metadata encrypted on this device. The app will only "
+     +"contact this exact server for account sync. You can forget it later in Account sync.")
+   .setPositiveButton("Connect",(d,which)->{approved[0]=true;latch.countDown();})
+   .setNegativeButton("Cancel",(d,which)->latch.countDown())
+   .setOnCancelListener(d->latch.countDown())
+   .show());
+  try{latch.await();}catch(InterruptedException e){Thread.currentThread().interrupt();return false;}
+  if(approved[0]){
+   Set<String> set=new HashSet<>(prefs(activity).getStringSet("origins",new HashSet<>()));
+   set.add(origin);
+   prefs(activity).edit().putStringSet("origins",set).apply();
+  }
+  return approved[0];
+ }
+
  /** Returns {"status":…,"bodyText":…} or {"error":plain message} as JSON text. */
- static String request(JSONObject value){
+ static String request(Activity activity,JSONObject value){
   try{
    String base=server(value.optString("server"));
    if(base==null)throw new IOException("Enter the sync server address: an https address, or http on this device (localhost).");
+   if(!shellConsent(activity,base))
+    throw new IOException("Connection to that sync server was not approved in the app, so nothing was sent there.");
    String method=value.optString("method"),path=value.optString("path");
    if(!allowedCall(method,path))throw new IOException("Invalid account-sync request.");
    String token=value.has("token")&&!value.isNull("token")?value.optString("token"):null;
@@ -60,8 +114,8 @@ final class AccountSync {
    String bodyText=value.has("bodyText")&&!value.isNull("bodyText")?value.optString("bodyText"):null;
    byte[] body=null;
    if(bodyText!=null){
-    if(bodyText.length()>LIMIT)throw new IOException("The account-sync request is too large.");
     body=bodyText.getBytes(StandardCharsets.UTF_8);
+    if(body.length>LIMIT)throw new IOException("The account-sync request is too large.");
    }
    HttpURLConnection c=(HttpURLConnection)new URL(base+path).openConnection();
    try{

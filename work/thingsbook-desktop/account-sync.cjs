@@ -34,12 +34,27 @@ function allowedCall(method, path) {
   if (method === 'DELETE' && path === '/api/account') return true;
   if (method === 'POST' && /^\/api\/account\/devices\/[A-Za-z0-9._-]{1,100}\/revoke$/.test(path)) return true;
   const sync = path.match(/^\/api\/sync\/([a-z]+)$/);
-  if (sync && NAMESPACES.includes(sync[1]) && (method === 'GET' || method === 'PUT')) return true;
+  // Reads span namespaces (password proof / reset re-encryption);
+  // this app only ever writes its own namespace.
+  if (sync && NAMESPACES.includes(sync[1]) && method === 'GET') return true;
+  if (sync && sync[1] === 'books' && method === 'PUT') return true;
   return false;
 }
 
 // Turns the page's request into {url, method, headers, body}; throws a
 // plain message when it is not valid.
+function originOf(base) {
+  try { return new URL(base).origin; } catch { return null; }
+}
+function needsShellConsent(base) {
+  // Remote HTTPS only: loopback stays consent-free, matching panel.
+  try {
+    const u = new URL(base);
+    const loopback = u.hostname === 'localhost' || u.hostname === '127.0.0.1' || u.hostname === '[::1]';
+    return u.protocol === 'https:' && !loopback;
+  } catch { return false; }
+}
+
 function build(value) {
   const base = server(value && value.server);
   if (!base) throw new Error('Enter the sync server address: an https address, or http on this device (localhost).');
@@ -54,7 +69,7 @@ function build(value) {
   }
   let body;
   if (value.bodyText !== undefined && value.bodyText !== null) {
-    if (typeof value.bodyText !== 'string' || value.bodyText.length > LIMIT) {
+    if (typeof value.bodyText !== 'string' || Buffer.byteLength(value.bodyText, 'utf8') > LIMIT) {
       throw new Error('The account-sync request is too large.');
     }
     body = value.bodyText;
@@ -64,9 +79,23 @@ function build(value) {
 }
 
 /** Returns {status, bodyText} or {error: plain message}. */
-async function request(value, fetcher = fetch) {
+async function request(value, fetcher = fetch, consent = null) {
   let call;
   try { call = build(value); } catch (e) { return { error: e.message }; }
+  // Shell-side consent: a remote origin the user never approved in
+  // the native dialog is refused here, whatever page script asks.
+  // consent = { has(origin), prompt(origin) -> Promise<boolean> }.
+  const base = server(value && value.server);
+  if (consent && needsShellConsent(base)) {
+    const origin = originOf(base);
+    if (!consent.has(origin)) {
+      let approved = false;
+      try { approved = await consent.prompt(origin); } catch { approved = false; }
+      if (!approved) {
+        return { error: 'Connection to ' + origin + ' was not approved in the app, so nothing was sent there.' };
+      }
+    }
+  }
   const controller = new AbortController(), timer = setTimeout(() => controller.abort(), TIMEOUT);
   try {
     const response = await fetcher(call.url, {
@@ -95,4 +124,4 @@ async function request(value, fetcher = fetch) {
   } finally { clearTimeout(timer); }
 }
 
-module.exports = { server, allowedCall, build, request, LIMIT };
+module.exports = { server, allowedCall, build, request, LIMIT, originOf, needsShellConsent };

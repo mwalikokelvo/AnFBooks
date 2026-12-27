@@ -312,6 +312,7 @@ function normalizeServerUrl(value) {
     throw new Error('The sync server must use HTTPS (plain HTTP is only accepted for localhost).');
   }
   if (url.username || url.password) throw new Error('The sync server address must not contain a username or password.');
+  if (url.search || url.hash) throw new Error('The sync server address must not contain a query or fragment.');
   return url.href.replace(/\/+$/, '');
 }
 
@@ -364,13 +365,34 @@ function assertServerAllowedInBuild(server, origin) {
  * before anything is sent.
  */
 function ensureOriginConsent(server, { consentedOrigins = [], confirmFn } = {}) {
-  const url = new URL(normalizeServerUrl(server));
-  if (consentedOrigins.includes(url.origin)) return consentedOrigins;
+  // Consent is for the exact server address (origin + any path
+  // prefix): changing the prefix re-prompts instead of riding the
+  // old approval to a different endpoint on the same host.
+  const exact = normalizeServerUrl(server);
+  const url = new URL(exact);
+  if (consentedOrigins.includes(exact)) return consentedOrigins;
   const approved = typeof confirmFn === 'function' && confirmFn(url.origin);
   if (!approved) {
     throw new Error('Connection to ' + url.origin + ' was not approved, so nothing was sent there.');
   }
-  return [...consentedOrigins, url.origin];
+  return [...consentedOrigins, exact];
+}
+/** Revoke consent for one exact server (and any legacy origin entry). */
+function forgetOriginConsent(server, consentedOrigins = []) {
+  let exact = null, origin = null;
+  try { exact = normalizeServerUrl(server); origin = new URL(exact).origin; } catch { /* forget by raw text below */ }
+  return (Array.isArray(consentedOrigins) ? consentedOrigins : [])
+    .filter(entry => entry !== exact && entry !== origin && entry !== server);
+}
+/**
+ * Sync-account <-> library-owner binding: 'ok' (same pair), 'bind'
+ * (nothing bound yet), 'mismatch' (a different library or account —
+ * needs explicit re-confirmation before any round, so one library
+ * is never collected into another library's account by accident).
+ */
+function checkOwnerBinding(stored, accountTag, ownerTag) {
+  if (!stored || !stored.accountTag || !stored.ownerTag) return 'bind';
+  return stored.accountTag === accountTag && stored.ownerTag === ownerTag ? 'ok' : 'mismatch';
 }
 
 // Android bridge replies arrive by id (see MainActivity).
@@ -443,6 +465,13 @@ class AccountClient {
     // it, so a wrong password on a fresh passkey device stays locked
     // and no record is encrypted or uploaded under an unproven key.
     this.masterKeyProven = false;
+    // True only when the proof is against the server's CURRENT
+    // salt (login/register/reset/server proof, or a verifier whose
+    // salt was just confirmed current). A bound-verifier offline
+    // unlock is proven but NOT current: the password may have been
+    // reset on another device, so uploading under it could strand
+    // records under a dead epoch. flush/pull confirm first.
+    this.proofCurrent = false;
     this.salt = null; // account salt, kept so a bound verifier can unlock offline
     this.resetting = false; // true while resetPassword runs; engines refuse mutations
   }
@@ -452,6 +481,8 @@ class AccountClient {
     try {
       response = await this.fetchFn(this.server + path, {
         method,
+        credentials: 'omit',
+        redirect: 'error',
         headers: {
           'content-type': 'application/json',
           ...(auth && this.token ? { authorization: 'Bearer ' + this.token } : {}),
@@ -464,6 +495,9 @@ class AccountClient {
       offline.cause = error;
       throw offline;
     }
+    const declared = Number(response.headers && response.headers.get
+      && response.headers.get('content-length'));
+    if (declared > 16 * 1024 * 1024) throw new Error('The sync server sent too much data.');
     let data = null;
     try { data = await response.json(); } catch { /* empty body */ }
     if (!response.ok) {
@@ -483,6 +517,7 @@ class AccountClient {
 
   /** Create the account. Returns the recovery key text, shown to the user once. */
   async register(email, password, deviceName) {
+    if (!password || String(password).length < 8) throw new Error('Choose an account password of at least 8 characters.');
     const salt = bytesToBase64(randomBytes(16));
     this.salt = salt;
     const masterKey = await deriveMasterKey(password, salt);
@@ -511,10 +546,37 @@ class AccountClient {
     return { deviceId: this.deviceId };
   }
 
-  async setMasterKey(masterKey, proven = false) {
+  async setMasterKey(masterKey, proven = false, current = proven) {
     this.masterKey = masterKey || null;
     this.keyId = masterKey ? await keyIdFor(masterKey) : null;
     this.masterKeyProven = !!(masterKey && proven);
+    this.proofCurrent = !!(masterKey && proven && current);
+  }
+  /**
+   * Confirm a verifier-unlocked key is still the current epoch:
+   * fetch the server's current salt and compare with the verifier
+   * salt. Match: uploads/discards may proceed. Mismatch: the
+   * password was reset elsewhere — lock the key and demand sign-in
+   * with the new password; nothing uploads under the stale epoch
+   * and no pending reset copy is discarded on stale proof.
+   * Offline: throws, queue stays queued.
+   */
+  async confirmCurrentEpoch() {
+    if (!this.masterKey || !this.masterKeyProven) {
+      throw new Error('Enter your account password to unlock decryption on this device.');
+    }
+    if (this.proofCurrent) return true;
+    const verifierSalt = this.salt;
+    const currentSalt = await this.fetchSalt(this.email);
+    if (verifierSalt && currentSalt === verifierSalt) {
+      this.proofCurrent = true;
+      return true;
+    }
+    await this.setMasterKey(null, false);
+    const error = new Error('Your account password was reset on another device, so this device is locked again. '
+      + 'Sign in with the new password; queued changes stay queued on this device and nothing was uploaded under the old password.');
+    error.code = 'epoch-stale';
+    throw error;
   }
 
   /**
@@ -579,7 +641,9 @@ class AccountClient {
         const offlineKey = await deriveMasterKey(password, blob.salt);
         if (await checkVerifier(offlineKey, blob.verifier)) {
           this.salt = blob.salt;
-          await this.setMasterKey(offlineKey, true);
+          // Proven offline, NOT proven current (see proofCurrent):
+          // flush/pull must confirm the salt before any upload.
+          await this.setMasterKey(offlineKey, true, false);
           return 'local-verifier';
         }
         verifierText = blob.verifier;
@@ -592,7 +656,9 @@ class AccountClient {
     if (verifierText && await checkVerifier(masterKey, verifierText)) provenBy = 'local-verifier';
     else if (pendingKeyId && pendingKeyId === derivedKeyId) provenBy = 'pending-reset';
     else provenBy = await this.proveMasterKey(masterKey, deviceName);
-    await this.setMasterKey(masterKey, true);
+    // Salt came from the server just now, so this proof is current
+    // even when the verifier blob matched it.
+    await this.setMasterKey(masterKey, true, true);
     return provenBy;
   }
 
@@ -613,7 +679,10 @@ class AccountClient {
     this.masterKey = null;
     this.keyId = null;
     this.masterKeyProven = false;
+    this.proofCurrent = false;
   }
+  /** Library lock: drop token + master key from memory at once. */
+  lockLocal() { this.signOutLocal(); }
 
   async devices() {
     const data = await this.request('/api/account/devices', { auth: true });
@@ -638,6 +707,10 @@ class AccountClient {
 
   // Passkeys: sign-in only. Decryption still needs password/recovery (above).
   async passkeyRegister() {
+    if (!this.masterKey || !this.masterKeyProven) {
+      throw new Error('Unlock decryption with your account password before adding a passkey, so a stolen session token alone cannot add one.');
+    }
+    await this.confirmCurrentEpoch();
     const options = await this.request('/api/account/passkey/register/options', { method: 'POST', auth: true, body: {} });
     const credential = await createPasskeyCredential(options);
     return this.request('/api/account/passkey/register/verify', { method: 'POST', auth: true, body: { credential } });
@@ -665,6 +738,7 @@ class AccountClient {
    * nothing changed) and this retries from a fresh download.
    */
   async resetPassword(email, recoveryKeyText, newPassword, deviceName, onProgress, engines) {
+    if (!newPassword || String(newPassword).length < 8) throw new Error('Choose a new account password of at least 8 characters.');
     if (this.resetting) throw new Error('A password reset is already running on this device.');
     this.resetting = true;
     try {
@@ -707,6 +781,7 @@ class AccountClient {
       prepared.push({ engine, pending: await engine.preparePendingReset(oldMaster, newMaster) });
     }
     let lastError = null;
+    const quarantinedIds = [];
     for (let attempt = 0; attempt < 3; attempt++) {
       const records = {};
       for (const namespace of NAMESPACES) {
@@ -715,7 +790,17 @@ class AccountClient {
         const held = Array.isArray(data.records) ? data.records : [];
         records[namespace] = [];
         for (const record of held) {
-          const plaintext = await decryptRecordRaw(oldMaster, namespace, record);
+          let plaintext;
+          try { plaintext = await decryptRecordRaw(oldMaster, namespace, record); }
+          catch {
+            // Stranded under an older epoch: carry it unchanged and
+            // name it, instead of making reset impossible forever.
+            // It stays unreadable (flush/pull refuse it by name);
+            // every other record re-encrypts normally.
+            if (!quarantinedIds.includes(namespace + '/' + record.id)) quarantinedIds.push(namespace + '/' + record.id);
+            records[namespace].push({ ...record });
+            continue;
+          }
           const sealed = await encryptRecordRaw(newMaster, namespace, record.id, plaintext);
           records[namespace].push({
             ...record, ...sealed,
@@ -755,7 +840,7 @@ class AccountClient {
         }
         return {
           deviceId: this.deviceId, recordsReencrypted: done.recordsReencrypted,
-          queuedReencrypted, queueReceipts,
+          queuedReencrypted, queueReceipts, quarantinedIds,
         };
       } catch (error) {
         lastError = error;
@@ -896,12 +981,20 @@ class SyncEngine {
     const tag = identityTag(server, email);
     if (this.identity === tag) return this;
     this.identity = tag;
+    this.corruptReads = [];
     this.prefix = 'account-sync:' + this.namespace + ':' + tag + ':';
     this.records = this.read('records', []);
     this.queue = this.read('queue', []);
     this.receipts = this.read('receipts', []);
     this.lastSyncAt = this.read('lastSyncAt', null);
     this.pendingReset = this.read('pendingReset', null);
+    if (this.corruptReads.length) {
+      this.addReceipt({
+        kind: 'local-state-corrupt', id: '(offline queue)', at: this.now(),
+        queuedCount: this.queue.length, refusedIds: [...this.corruptReads],
+      });
+      this.corruptReads = [];
+    }
     return this;
   }
   requireBound() {
@@ -950,7 +1043,12 @@ class SyncEngine {
     try {
       const raw = this.storage.getItem(this.prefix + name);
       return raw ? JSON.parse(raw) : fallback;
-    } catch { return fallback; }
+    } catch {
+      // Corrupt local state falls back, but never silently: bind
+      // receipts it by name so the panel can show what was lost.
+      if (Array.isArray(this.corruptReads)) this.corruptReads.push(name);
+      return fallback;
+    }
   }
   write(name, value) {
     if (!this.prefix) return false;
@@ -1220,12 +1318,24 @@ class SyncEngine {
     }
   }
 
-  /** Encrypt and queue one record. Works offline; flush() uploads later. */
-  async put(id, value) {
+  /**
+   * Encrypt and queue one record. Works offline; flush() uploads
+   * later. A tombstone dominates a re-put: collecting a book that
+   * was explicitly deleted on another device must never resurrect
+   * it (apply deletes the local copy; this guard covers a skipped
+   * or failed apply). Only an explicit revive (the user re-added
+   * it here on purpose) may put over a tombstone.
+   */
+  async put(id, value, { revive = false } = {}) {
     this.requireUnlocked();
     this.requireNotResetting();
     await this.recoverPendingReset();
     const existing = this.records.find(r => r.id === id);
+    if (existing && existing.tombstone && !revive) {
+      const error = new Error('Record "' + id + '" was deleted on another device, so it was not re-uploaded from this device.');
+      error.code = 'tombstoned';
+      throw error;
+    }
     if (existing && !existing.tombstone) {
       // Unchanged value: do not bump the version vector, or every routine
       // sync would manufacture concurrent-edit conflicts on other devices.
@@ -1242,18 +1352,27 @@ class SyncEngine {
     };
     this.records = this.records.filter(r => r.id !== id).concat(record);
     if (!this.queue.includes(id)) this.queue.push(id);
-    this.persist();
+    if (!this.persist()) {
+      const error = new Error('Record "' + id + '" could not be saved durably on this device; it stays queued in memory only. Free some storage, then sync again.');
+      error.code = 'persist-failed';
+      throw error;
+    }
     return record;
   }
 
-  /** Queue a tombstone so the deletion propagates to every device. */
-  async remove(id) {
+  /**
+   * Queue a tombstone so the deletion propagates to every device.
+   * The sealed value may carry identity hints (a book fingerprint)
+   * so a device holding the same file under a different local id
+   * still applies the deletion.
+   */
+  async remove(id, value = null) {
     this.requireUnlocked();
     this.requireNotResetting();
     await this.recoverPendingReset();
     const existing = this.records.find(r => r.id === id);
     if (existing && existing.tombstone) return existing;
-    const sealed = await encryptRecord(this.client.masterKey, this.namespace, id, null);
+    const sealed = await encryptRecord(this.client.masterKey, this.namespace, id, value);
     const record = {
       id, ...sealed, tombstone: true, keyId: await this.currentKeyId(),
       vv: { ...(existing && existing.vv), [this.client.deviceId]: ((existing && existing.vv[this.client.deviceId]) || 0) + 1 },
@@ -1261,7 +1380,11 @@ class SyncEngine {
     };
     this.records = this.records.filter(r => r.id !== id).concat(record);
     if (!this.queue.includes(id)) this.queue.push(id);
-    this.persist();
+    if (!this.persist()) {
+      const error = new Error('The deletion of "' + id + '" could not be saved durably on this device; it stays queued in memory only. Free some storage, then sync again.');
+      error.code = 'persist-failed';
+      throw error;
+    }
     return record;
   }
 
@@ -1277,6 +1400,9 @@ class SyncEngine {
   async flush() {
     this.requireUnlocked();
     this.requireNotResetting();
+    // A verifier-only unlock must confirm the server salt is still
+    // current before anything uploads (reset-elsewhere guard).
+    await this.client.confirmCurrentEpoch();
     await this.recoverPendingReset();
     if (!this.queue.length) return { uploaded: 0, receipts: [], refused: [] };
     const queued = this.records.filter(r => this.queue.includes(r.id));
@@ -1334,6 +1460,7 @@ class SyncEngine {
   async pull() {
     this.requireUnlocked();
     this.requireNotResetting();
+    await this.client.confirmCurrentEpoch();
     await this.recoverPendingReset();
     const data = await this.client.request('/api/sync/' + this.namespace, { auth: true });
     const incoming = await this.partitionByEpoch(Array.isArray(data.records) ? data.records : []);
@@ -1358,19 +1485,48 @@ class SyncEngine {
     };
   }
 
-  /** Decrypted live records as { id: value }; tombstones are omitted. */
+  /**
+   * Decrypted live records as { id: value }; tombstones omitted.
+   * One undecryptable record no longer blocks apply for everything:
+   * it is named in this.undecryptableIds (and receipted) while the
+   * rest apply normally.
+   */
   async decrypted() {
     this.requireUnlocked();
     if (!this.client.resetting) await this.recoverPendingReset();
     const out = {};
+    const bad = [];
     for (const record of this.records) {
       if (record.tombstone) continue;
       try {
         out[record.id] = await decryptRecord(this.client.masterKey, this.namespace, record);
-      } catch {
-        throw new Error('Record "' + record.id + '" cannot be decrypted under the current password key'
-          + (this.queue.includes(record.id) ? '; it stays queued on this device and was not uploaded.' : '.'));
-      }
+      } catch { bad.push(record.id); }
+    }
+    this.undecryptableIds = bad;
+    if (bad.length) {
+      this.addReceipt({
+        kind: 'undecryptable', id: '(offline queue)', at: this.now(),
+        queuedCount: this.queue.length, refusedIds: bad,
+      });
+      this.persist();
+    }
+    return out;
+  }
+  /**
+   * Tombstones as [{ id, value }]: explicit deletions apply must
+   * honour locally (delete the local copy), with the sealed value
+   * carrying identity hints such as a book fingerprint.
+   */
+  async tombstones() {
+    this.requireUnlocked();
+    if (!this.client.resetting) await this.recoverPendingReset();
+    const out = [];
+    for (const record of this.records) {
+      if (!record.tombstone) continue;
+      let value = null;
+      try { value = await decryptRecord(this.client.masterKey, this.namespace, record); }
+      catch { /* identity hint unreadable; the id still applies */ }
+      out.push({ id: record.id, value });
     }
     return out;
   }
@@ -1434,8 +1590,11 @@ async function runSyncRound({ engine, collect, apply }) {
   }
   // Only explicit deletion intents tombstone. A record absent from
   // this device (partial library, file not downloaded) is kept.
-  for (const id of (local && local.remove) || []) {
-    await engine.remove(id);
+  // Intents are ids or { id, value } (value = identity hints such
+  // as a book fingerprint, sealed inside the tombstone).
+  for (const intent of (local && local.remove) || []) {
+    if (intent && typeof intent === 'object') await engine.remove(intent.id, intent.value || null);
+    else await engine.remove(intent);
   }
   if (!isCurrent()) {
     throw new Error('The library changed during sync, so the exchange was stopped before upload/apply. Queued encrypted changes stay queued for the original library.');
@@ -1443,15 +1602,27 @@ async function runSyncRound({ engine, collect, apply }) {
   const result = await engine.sync();
   if (local && typeof local.onSynced === 'function') await local.onSynced();
   const decrypted = await engine.decrypted();
+  const tombstones = await engine.tombstones();
+  if (engine.undecryptableIds && engine.undecryptableIds.length) {
+    result.refused = [...(result.refused || []), ...engine.undecryptableIds];
+  }
+  if (tombstones.length) {
+    // Explicit deletions are receipted by name, never silent.
+    engine.addReceipt({
+      kind: 'remote-deletion', id: '(offline queue)', at: engine.now(),
+      queuedCount: engine.queue.length, refusedIds: tombstones.map(t => t.id),
+    });
+    engine.persist();
+  }
   if (!isCurrent()) return { result, skipped, applied: null, appliedSkipped: true };
-  const applied = apply ? await apply(decrypted, local && local.owner) : null;
+  const applied = apply ? await apply(decrypted, local && local.owner, tombstones) : null;
   return { result, skipped, applied, appliedSkipped: false };
 }
 
 function accountSyncPanel(options) {
   const {
     namespace, appLabel, scopeNote, extraNote,
-    collect, apply, notify, storage, fetchFn,
+    collect, apply, notify, storage, fetchFn, ownerTag,
   } = options;
   const store = storage || defaultStorage();
   const sessionKey = 'account-sync:session';
@@ -1513,32 +1684,109 @@ function accountSyncPanel(options) {
   function bindEngine() {
     if (engine && client && client.email) engine.bindIdentity(client.server, client.email);
   }
+  const consentKey = 'account-sync:consented-origins';
+  const bindingKey = 'account-sync:owner-binding';
+  function readConsented() {
+    try {
+      const parsed = JSON.parse(store.getItem(consentKey) || '[]');
+      return Array.isArray(parsed) ? parsed : [];
+    } catch { return []; }
+  }
+  function shellForget(server) {
+    // Shell-side consent registry (native dialog + persisted set)
+    // is revoked too, so the shell refuses the origin afterwards.
+    try {
+      const origin = new URL(normalizeServerUrl(server)).origin;
+      if (globalThis.ThingsBookDesktop && typeof globalThis.ThingsBookDesktop.accountSyncForget === 'function') {
+        void globalThis.ThingsBookDesktop.accountSyncForget(origin);
+      }
+      if (globalThis.ThingsBookAndroid && typeof globalThis.ThingsBookAndroid.accountSyncForgetOrigin === 'function') {
+        globalThis.ThingsBookAndroid.accountSyncForgetOrigin(origin);
+      }
+    } catch { /* local consent still cleared below */ }
+  }
+  /** Revoke consent + saved session + verifier for one server. */
+  function forgetServer(server, email) {
+    try { store.setItem(consentKey, JSON.stringify(forgetOriginConsent(server, readConsented()))); } catch { /* ignore */ }
+    shellForget(server);
+    try {
+      const saved = JSON.parse(store.getItem(sessionKey) || 'null');
+      if (saved && saved.server === server) store.removeItem(sessionKey);
+    } catch { store.removeItem(sessionKey); }
+    if (email) { try { store.removeItem(verifierKeyFor(server, email)); } catch { /* ignore */ } }
+  }
+  /**
+   * Bind this sync account to the library open now. A different
+   * library (or account) than the bound pair needs explicit
+   * re-confirmation; declining aborts before anything is collected
+   * or applied. No library open: binding is checked at sync time.
+   */
+  function assertOwnerBinding() {
+    if (!client || !client.email || typeof ownerTag !== 'function') return;
+    const currentOwner = ownerTag();
+    if (!currentOwner) return;
+    const accountTag = identityTag(client.server, client.email);
+    let stored = null;
+    try { stored = JSON.parse(store.getItem(bindingKey) || 'null'); } catch { stored = null; }
+    const verdict = checkOwnerBinding(stored, accountTag, currentOwner);
+    if (verdict === 'ok') return;
+    if (verdict === 'mismatch') {
+      const approved = typeof globalThis.confirm === 'function' && globalThis.confirm(
+        'This library was last synced with a different account, or this account was bound to a different library.\n\n'
+        + 'Sync THIS library with ' + client.email + ' at ' + client.server + '? '
+        + 'Its metadata will be collected into that account and that account\'s data applied here.');
+      if (!approved) {
+        throw new Error('Sync was not re-confirmed for this library and account, so nothing was collected, uploaded or applied.');
+      }
+    }
+    try { store.setItem(bindingKey, JSON.stringify({ accountTag, ownerTag: currentOwner })); } catch { /* re-asked next time */ }
+  }
   async function afterProvenAuth() {
+    assertOwnerBinding();
     bindEngine();
     if (engine) {
       await engine.adoptLegacyIfProven();
-      await engine.recoverPendingReset({ provenCurrent: true });
+      // Only a proof against the server's current salt may discard
+      // a pending reset copy; a verifier-only unlock may not.
+      await engine.recoverPendingReset({ provenCurrent: !!(client && client.proofCurrent) });
     }
     saveSession();
     await saveVerifier();
   }
-  function restoreSession() {
+  function savedSession() {
     try {
       const saved = JSON.parse(store.getItem(sessionKey) || 'null');
-      if (!saved || !saved.token) return false;
-      try { planServerRoute(saved.server, { nativeAvailable: nativeBridgeAvailable() }); } catch (error) {
-        say(error.message + ' The saved session was not restored.');
-        return false;
-      }
-      client = new AccountClient({ server: saved.server, fetchFn });
-      client.token = saved.token;
-      client.deviceId = saved.deviceId;
-      client.email = saved.email;
-      engine = new SyncEngine({ client, namespace, storage: store });
-      serverInput.value = saved.server;
-      emailInput.value = saved.email || '';
-      return true;
-    } catch { return false; }
+      return saved && saved.token && saved.server ? saved : null;
+    } catch { return null; }
+  }
+  /**
+   * Explicit resume of a saved session: route + consent are
+   * re-checked BEFORE the token is adopted or the remote origin is
+   * contacted. Panel mount never contacts the server by itself.
+   */
+  function resumeSession() {
+    const saved = savedSession();
+    if (!saved) throw new Error('No saved session on this device. Sign in first.');
+    const plan = planServerRoute(saved.server, { nativeAvailable: nativeBridgeAvailable() });
+    if (plan.needsConsent && !readConsented().includes(plan.server)) {
+      const updated = ensureOriginConsent(plan.server, {
+        consentedOrigins: readConsented(),
+        confirmFn: origin => typeof globalThis.confirm === 'function' && globalThis.confirm(
+          'Connect AnF Books to your sync server at ' + origin + ' again?\n\n'
+          + 'Consent for this server was forgotten or never given on this device. '
+          + 'Nothing has been sent there yet.'),
+      });
+      try { store.setItem(consentKey, JSON.stringify(updated)); } catch { /* asked again next time */ }
+    }
+    client = new AccountClient({ server: saved.server, fetchFn });
+    client.token = saved.token;
+    client.deviceId = saved.deviceId;
+    client.email = saved.email;
+    engine = new SyncEngine({ client, namespace, storage: store });
+    serverInput.value = saved.server;
+    emailInput.value = saved.email || '';
+    assertOwnerBinding();
+    return true;
   }
 
   function render() {
@@ -1546,7 +1794,13 @@ function accountSyncPanel(options) {
     signedOutBox.hidden = signedIn;
     signedInBox.hidden = !signedIn;
     if (!signedIn) {
-      status.textContent = 'Not signed in. Your data stays only on this device.';
+      const saved = savedSession();
+      status.textContent = saved
+        ? 'Saved session for ' + (saved.email || 'your account') + ' at ' + saved.server
+          + ' is not active. Resume it, sign in, or forget this server below. Nothing contacts the server until you choose.'
+        : 'Not signed in. Your data stays only on this device.';
+      resumeButton.hidden = !saved;
+      forgetButton.hidden = !(saved || readConsented().length);
       return;
     }
     const queued = engine ? engine.queue.length : 0;
@@ -1567,6 +1821,16 @@ function accountSyncPanel(options) {
           + (receipt.refusedIds || []).length + ' record(s) encrypted under the previous password key were not '
           + (receipt.where === 'flush' ? 'uploaded' : 'merged') + ' (' + (receipt.refusedIds || []).join(', ')
           + '), so nothing is stranded on the server. They stay on this device; re-enter the change to sync it.' });
+      }
+      if (receipt.kind === 'remote-deletion') {
+        return el('li', { text: 'Deletion receipt ' + new Date(receipt.at).toLocaleString() + ': '
+          + (receipt.refusedIds || []).length + ' explicit deletion(s) from another device apply here ('
+          + (receipt.refusedIds || []).join(', ') + '); the local copy is removed, not re-uploaded.' });
+      }
+      if (receipt.kind === 'undecryptable' || receipt.kind === 'local-state-corrupt') {
+        return el('li', { text: 'Receipt ' + new Date(receipt.at).toLocaleString() + ': '
+          + (receipt.refusedIds || []).join(', ') + ' could not be read under the current password key / local state; '
+          + 'everything else applied normally and nothing was uploaded for those records.' });
       }
       if (receipt.kind) {
         return el('li', { text: 'Queue receipt ' + new Date(receipt.at).toLocaleString() + ': a prepared reset copy of '
@@ -1623,17 +1887,20 @@ function accountSyncPanel(options) {
     // origin), direct only for same-origin/loopback in a browser.
     const plan = planServerRoute(serverInput.value, { nativeAvailable: nativeBridgeAvailable() });
     if (plan.needsConsent) {
-      let consented = [];
-      try { consented = JSON.parse(store.getItem('account-sync:consented-origins') || '[]'); } catch { consented = []; }
+      // Installed app: the native shell itself prompts (system
+      // dialog) and remembers per origin, so consent is enforced
+      // shell-side, not only by page script. The panel still
+      // records the exact server for forget/revoke.
       const updated = ensureOriginConsent(plan.server, {
-        consentedOrigins: Array.isArray(consented) ? consented : [],
-        confirmFn: origin => typeof globalThis.confirm === 'function' && globalThis.confirm(
-          'Connect AnF Books to your sync server at ' + origin + '?\n\n'
-          + 'It will send your account email, a password proof (never the password), '
-          + 'and your library metadata encrypted on this device. The app will only '
-          + 'contact this exact server for account sync.'),
+        consentedOrigins: readConsented(),
+        confirmFn: origin => nativeBridgeAvailable()
+          || (typeof globalThis.confirm === 'function' && globalThis.confirm(
+            'Connect AnF Books to your sync server at ' + origin + '?\n\n'
+            + 'It will send your account email, a password proof (never the password), '
+            + 'and your library metadata encrypted on this device. The app will only '
+            + 'contact this exact server for account sync.')),
       });
-      try { store.setItem('account-sync:consented-origins', JSON.stringify(updated)); } catch { /* consent asked again next time */ }
+      try { store.setItem(consentKey, JSON.stringify(updated)); } catch { /* consent asked again next time */ }
     }
     client = new AccountClient({ server: plan.server, fetchFn });
     engine = new SyncEngine({ client, namespace, storage: store });
@@ -1707,11 +1974,35 @@ function accountSyncPanel(options) {
     await afterProvenAuth();
     say('Password reset complete. ' + (resetResult.queuedReencrypted || 0)
       + ' queued change(s) on this device were re-encrypted under the new password and stay queued to upload. '
-      + 'Sign in again on your other devices with the new password.');
+      + 'On your other devices, sign in with the new password before syncing again; '
+      + 'a device still holding the old password is locked out of uploading until it does, and its queued changes stay on that device.'
+      + (resetResult.quarantinedIds && resetResult.quarantinedIds.length
+        ? ' ' + resetResult.quarantinedIds.length + ' already-unreadable record(s) were carried unchanged and named (' + resetResult.quarantinedIds.join(', ') + '); they stay unreadable.'
+        : ''));
     await refreshDevices();
   }));
 
+  const resumeButton = el('button', { type: 'button', text: 'Resume saved session' });
+  resumeButton.addEventListener('click', () => void guard(async () => {
+    resumeSession();
+    say('Session resumed. Enter your password below to unlock decryption.');
+    await refreshDevices();
+  }));
+  const forgetButton = el('button', { type: 'button', text: 'Forget this sync server' });
+  forgetButton.addEventListener('click', () => void guard(async () => {
+    const saved = savedSession();
+    const server = (client && client.server) || (saved && saved.server) || serverInput.value.trim();
+    const email = (client && client.email) || (saved && saved.email) || emailInput.value.trim();
+    if (!server) throw new Error('Enter the sync server address to forget first.');
+    if (client) client.signOutLocal();
+    forgetServer(server, email);
+    store.removeItem(sessionKey);
+    say('Forgotten: consent, saved session and the offline verifier for ' + server
+      + ' were cleared on this device, and the app shell will refuse that server until you approve it again. '
+      + 'Queued encrypted changes stay queued; your account on the server was not touched.');
+  }));
   signedOutBox.append(
+    el('div', { class: 'account-sync-row' }, resumeButton, forgetButton),
     el('label', { text: 'Sync server ' }, serverInput),
     el('label', { text: 'Email ' }, emailInput),
     el('label', { text: 'Password ' }, passwordInput),
@@ -1735,20 +2026,30 @@ function accountSyncPanel(options) {
     // Fresh device (e.g. passkey sign-in, no local verifier): the
     // derived key must prove itself against the server before it is
     // adopted. A wrong password stays locked and writes nothing.
-    await client.unlockWithPassword(unlockInput.value, {
+    const provenBy = await client.unlockWithPassword(unlockInput.value, {
       verifier,
       deviceName: deviceInput.value.trim() || 'This device',
       pendingKeyId: engine && engine.pendingReset ? engine.pendingReset.keyId : null,
     });
     unlockInput.value = '';
+    let epochNote = '';
+    if (provenBy === 'local-verifier' && !client.proofCurrent) {
+      try { await client.confirmCurrentEpoch(); }
+      catch (error) {
+        if (error && error.code === 'epoch-stale') throw error;
+        epochNote = ' The server could not be reached to confirm the password is still current, '
+          + 'so changes may queue but will not upload until that check passes.';
+      }
+    }
     await afterProvenAuth();
-    say('Decryption unlocked on this device.');
+    say('Decryption unlocked on this device.' + epochNote);
   }));
 
   const syncButton = el('button', { type: 'button', text: 'Sync now' });
   syncButton.addEventListener('click', () => void guard(async () => {
     if (!engine || !client) throw new Error('Sign in first.');
     assertRoute();
+    assertOwnerBinding();
     bindEngine();
     const { result, skipped, applied, appliedSkipped } = await runSyncRound({ engine, collect, apply });
     if (appliedSkipped) {
@@ -1779,17 +2080,21 @@ function accountSyncPanel(options) {
 
   const signOutButton = el('button', { type: 'button', text: 'Sign out on this device' });
   signOutButton.addEventListener('click', () => void guard(async () => {
+    const server = client && client.server, email = client && client.email;
     if (client) client.signOutLocal();
-    saveSession();
-    say('Signed out on this device. Queued encrypted changes stay queued for the next sign-in.');
+    if (server) forgetServer(server, email);
+    store.removeItem(sessionKey);
+    say('Signed out on this device and consent for that server forgotten. Queued encrypted changes stay queued for the next sign-in, which will ask for consent again.');
   }));
 
   const signOutEverywhereButton = el('button', { type: 'button', text: 'Sign out everywhere' });
   signOutEverywhereButton.addEventListener('click', () => void guard(async () => {
+    const server = client.server, email = client.email;
     await client.signOutEverywhere();
     client.signOutLocal();
-    saveSession();
-    say('Signed out everywhere. Every device must sign in again.');
+    forgetServer(server, email);
+    store.removeItem(sessionKey);
+    say('Signed out everywhere and consent for that server forgotten on this device. Every device must sign in again.');
   }));
 
   const exportButton = el('button', { type: 'button', text: 'Export my account data (encrypted)' });
@@ -1812,9 +2117,9 @@ function accountSyncPanel(options) {
     deleteInput.value = '';
     if (engine) engine.clearLocal();
     client.signOutLocal();
-    saveSession();
-    if (deletedEmail) store.removeItem(verifierKeyFor(deletedServer, deletedEmail));
-    say('Account deleted on the server. Local data in this app was not touched.');
+    forgetServer(deletedServer, deletedEmail);
+    store.removeItem(sessionKey);
+    say('Account deleted on the server and consent for that server forgotten. Local data in this app was not touched.');
   }));
 
   signedInBox.append(
@@ -1834,13 +2139,20 @@ function accountSyncPanel(options) {
   root.append(heading, intro, status, messageBox, recoveryBox, signedOutBox, signedInBox);
   if (extraNote) root.append(extraNote(el));
 
-  if (restoreSession()) {
-    render();
-    void refreshDevices();
-  } else {
-    render();
-  }
-  return { root, refresh: render };
+  // Mount never adopts a saved token or contacts the server:
+  // resuming is an explicit, consent-re-checked user action.
+  render();
+  return {
+    root,
+    refresh: render,
+    // Library lock: token + master key leave memory at once. The
+    // saved session stays for an explicit resume after unlock.
+    lockSync() {
+      if (client) client.lockLocal();
+      render();
+    },
+    forgetServer,
+  };
 }
 
 /**
@@ -1852,45 +2164,298 @@ function accountSyncPanel(options) {
  * reading timestamps apply with the rest of the record. Books not
  * on this device are counted, not invented.
  */
-function planBooksApply(decrypted, localBooks, localShelves) {
+function planBooksApply(decrypted, localBooks, localShelves, options = {}) {
   const books = Array.isArray(localBooks) ? localBooks : [];
   const shelvesNow = Array.isArray(localShelves) ? localShelves : [];
+  const tombstones = Array.isArray(options.tombstones) ? options.tombstones : [];
+  const knownShelfIds = new Set(Array.isArray(options.knownShelfIds) ? options.knownShelfIds : []);
+  // Aliases: local book id -> canonical synced record book id, for
+  // independently imported copies matched by fingerprint. The local
+  // file keeps its id (chunks are keyed by it); sync speaks the
+  // canonical id, so progress/notes transfer and no duplicate
+  // record is minted for the same file.
+  const aliases = { ...(options.aliases && typeof options.aliases === 'object' ? options.aliases : {}) };
+
+  // Explicit deletions apply locally: match by canonical id, by
+  // alias, or by the fingerprint sealed in the tombstone (same file
+  // imported independently under another local id).
+  const deletions = [];
+  const deletedLocal = new Set();
+  for (const tombstone of tombstones) {
+    if (!tombstone || typeof tombstone.id !== 'string' || !tombstone.id.startsWith('book:')) continue;
+    const canonical = tombstone.id.slice('book:'.length);
+    const fingerprint = tombstone.value && typeof tombstone.value.fingerprint === 'string'
+      ? tombstone.value.fingerprint : null;
+    for (const book of books) {
+      if (deletedLocal.has(book.id)) continue;
+      // Duplicate-cleanup tombstone: this local copy already syncs
+      // under a different canonical id, so tombstoning its old
+      // record id is housekeeping, not a deletion of the book.
+      if (!fingerprint && book.id === canonical && aliases[book.id] && aliases[book.id] !== canonical) continue;
+      if (book.id === canonical || aliases[book.id] === canonical
+        || (fingerprint && book.fingerprint === fingerprint)) {
+        deletions.push(book.id);
+        deletedLocal.add(book.id);
+        delete aliases[book.id];
+      }
+    }
+  }
+  const surviving = books.filter(book => !deletedLocal.has(book.id));
+
+  // Shelves: remote list wins for shelves it knows; a local shelf
+  // absent from remote but present in the last synced set was
+  // deleted on another device (drop it, move its books — never
+  // resurrect it by keeping + re-collecting); a local shelf never
+  // synced is new here and kept. Same-name shelves under different
+  // ids (independently created, e.g. two "My collection") dedupe
+  // onto the remote id and their books move with them.
   let shelves = null;
+  const shelfRemap = new Map(); // local shelf id -> surviving shelf id
   const remoteShelves = decrypted && decrypted.shelves && Array.isArray(decrypted.shelves.shelves)
     ? decrypted.shelves.shelves.filter(sh => sh && typeof sh.id === 'string' && typeof sh.name === 'string')
     : null;
   if (remoteShelves && remoteShelves.length) {
     const remoteIds = new Set(remoteShelves.map(sh => sh.id));
-    const referenced = new Set(books.map(b => b.shelfId).filter(Boolean));
-    const keptLocal = shelvesNow.filter(sh => !remoteIds.has(sh.id) && referenced.has(sh.id));
+    const remoteByName = new Map(remoteShelves.map(sh => [sh.name.trim().toLowerCase(), sh.id]));
+    const keptLocal = [];
+    for (const shelf of shelvesNow) {
+      if (remoteIds.has(shelf.id)) continue;
+      const sameName = remoteByName.get(String(shelf.name || '').trim().toLowerCase());
+      if (sameName) { shelfRemap.set(shelf.id, sameName); continue; }
+      if (knownShelfIds.has(shelf.id)) continue; // deleted elsewhere
+      keptLocal.push(shelf); // new on this device, not yet synced
+    }
     shelves = [...remoteShelves, ...keptLocal];
   }
   const shelfIds = new Set((shelves || shelvesNow).map(sh => sh.id));
   const fallbackShelf = (shelves || shelvesNow)[0] && (shelves || shelvesNow)[0].id;
-  const patchFields = ['title', 'author', 'status', 'shelfId', 'progress', 'notes', 'bookmarks',
-    'highlights', 'tags', 'rating', 'isbn', 'year', 'pages', 'dueDate', 'series', 'seriesNumber',
-    'lastRead', 'finishedAt'];
-  const patches = [];
+  const resolveShelf = shelfId => {
+    if (shelfRemap.has(shelfId)) return shelfRemap.get(shelfId);
+    if (shelfIds.has(shelfId)) return shelfId;
+    return fallbackShelf;
+  };
+
+  // Type-validated patch fields: a synced record never writes a
+  // wrong-typed value into the library.
+  const stringFields = ['title', 'author', 'status', 'shelfId', 'notes', 'isbn', 'dueDate',
+    'series', 'seriesNumber', 'format', 'fingerprint'];
+  const numberFields = ['rating', 'year', 'pages', 'size', 'added'];
+  const timeFields = ['lastRead', 'finishedAt']; // epoch ms in this app
+  const arrayFields = ['bookmarks', 'highlights', 'tags'];
+  const patchByLocal = new Map();
+  const patchFor = bookId => {
+    if (!patchByLocal.has(bookId)) patchByLocal.set(bookId, {});
+    return patchByLocal.get(bookId);
+  };
+  // Books sitting on a deduped/deleted shelf move to its survivor
+  // even when no remote book record patches them.
+  for (const book of surviving) {
+    if (book.shelfId && resolveShelf(book.shelfId) !== book.shelfId && resolveShelf(book.shelfId)) {
+      patchFor(book.id).shelfId = resolveShelf(book.shelfId);
+    }
+  }
+
+  const byId = new Map(surviving.map(book => [book.id, book]));
+  const byAlias = new Map();
+  for (const book of surviving) if (aliases[book.id]) byAlias.set(aliases[book.id], book);
+  const byFingerprint = new Map();
+  for (const book of surviving) {
+    if (book.fingerprint && !byFingerprint.has(book.fingerprint)) byFingerprint.set(book.fingerprint, book);
+  }
   let missing = 0;
+  let matchedByFingerprint = 0;
+  // Same file under two record ids (independently imported): one
+  // deterministic canonical winner (smallest id, same on every
+  // device); loser records are named for tombstone cleanup instead
+  // of patching over the winner or flipping the alias each round.
+  const duplicateRecordIds = [];
+  const fingerprintWinner = new Map();
   for (const [id, value] of Object.entries(decrypted || {})) {
     if (!id.startsWith('book:') || !value || typeof value !== 'object') continue;
-    const bookId = id.slice('book:'.length);
-    if (!books.some(book => book.id === bookId)) { missing++; continue; }
-    const patch = {};
-    for (const field of patchFields) if (value[field] !== undefined) patch[field] = value[field];
-    if (patch.shelfId !== undefined && !shelfIds.has(patch.shelfId) && fallbackShelf) {
-      patch.shelfId = fallbackShelf;
-    }
-    patches.push({ bookId, patch });
+    if (typeof value.fingerprint !== 'string') continue;
+    const canonical = id.slice('book:'.length);
+    const current = fingerprintWinner.get(value.fingerprint);
+    if (!current || canonical < current) fingerprintWinner.set(value.fingerprint, canonical);
   }
-  return { shelves, patches, missing };
+  const loserProgress = new Map(); // fingerprint -> best progress/lastRead among losers
+  for (const [id, value] of Object.entries(decrypted || {})) {
+    if (!id.startsWith('book:') || !value || typeof value !== 'object') continue;
+    const canonical = id.slice('book:'.length);
+    if (typeof value.fingerprint === 'string'
+      && fingerprintWinner.get(value.fingerprint) !== canonical) {
+      duplicateRecordIds.push(canonical);
+      const best = loserProgress.get(value.fingerprint) || {};
+      if (value.progress && typeof value.progress.percent === 'number'
+        && (best.percent === undefined || value.progress.percent > best.percent)) {
+        best.progress = value.progress; best.percent = value.progress.percent;
+      }
+      if (typeof value.lastRead === 'number' && (best.lastRead === undefined || value.lastRead > best.lastRead)) {
+        best.lastRead = value.lastRead;
+      }
+      loserProgress.set(value.fingerprint, best);
+      continue;
+    }
+    let book = byId.get(canonical) || byAlias.get(canonical) || null;
+    if (!book && typeof value.fingerprint === 'string' && byFingerprint.has(value.fingerprint)) {
+      book = byFingerprint.get(value.fingerprint);
+    }
+    if (book && typeof value.fingerprint === 'string' && book.fingerprint === value.fingerprint
+      && aliases[book.id] !== canonical && book.id !== canonical) {
+      aliases[book.id] = canonical;
+      matchedByFingerprint++;
+    }
+    if (!book) { missing++; continue; }
+    const patch = patchFor(book.id);
+    for (const field of stringFields) {
+      if (typeof value[field] === 'string') patch[field] = value[field];
+      else if (value[field] === null && field === 'dueDate') patch[field] = null;
+    }
+    for (const field of numberFields) {
+      if (typeof value[field] === 'number' && Number.isFinite(value[field])) patch[field] = value[field];
+      else if (value[field] === null && field === 'year') patch[field] = null;
+    }
+    for (const field of arrayFields) if (Array.isArray(value[field])) patch[field] = value[field];
+    for (const field of timeFields) {
+      if (typeof value[field] === 'number' && Number.isFinite(value[field])) patch[field] = value[field];
+      else if (value[field] === null) patch[field] = null;
+    }
+    if (value.progress && typeof value.progress === 'object' && !Array.isArray(value.progress)) {
+      patch.progress = value.progress;
+    }
+    // Reading progress never goes backwards because the duplicate
+    // record lost: keep the furthest progress / latest read.
+    const loser = typeof value.fingerprint === 'string' ? loserProgress.get(value.fingerprint) : null;
+    if (loser) {
+      if (loser.progress && (!patch.progress || typeof patch.progress.percent !== 'number'
+        || loser.percent > patch.progress.percent)) patch.progress = loser.progress;
+      if (loser.lastRead !== undefined && (patch.lastRead === undefined || loser.lastRead > patch.lastRead)) {
+        patch.lastRead = loser.lastRead;
+      }
+    }
+    if (patch.shelfId !== undefined) {
+      const resolved = resolveShelf(patch.shelfId);
+      if (resolved) patch.shelfId = resolved;
+      else delete patch.shelfId;
+    }
+    // Identity is not a patch: never overwrite a local fingerprint
+    // with a different file's, and never patch the alias away.
+    if (patch.fingerprint && book.fingerprint && patch.fingerprint !== book.fingerprint) delete patch.fingerprint;
+  }
+  const patches = [...patchByLocal.entries()]
+    .filter(([, patch]) => Object.keys(patch).length)
+    .map(([bookId, patch]) => ({ bookId, patch }));
+  return {
+    shelves, patches, missing, deletions, aliases, matchedByFingerprint, duplicateRecordIds,
+    knownShelfIds: remoteShelves ? remoteShelves.map(sh => sh.id) : [...knownShelfIds],
+  };
+}
+
+
+/**
+ * Books source over the host library (app.js ThingsAccountHost):
+ * snapshot collects metadata/shelves under canonical record ids
+ * (fingerprint-matched aliases), explicit deletion intents carry
+ * the fingerprint; apply honours tombstones locally (file +
+ * metadata deleted, receipted in the returned summary), patches
+ * matched books, dedupes shelves. Owner-fenced throughout.
+ */
+function makeBooksSource(host) {
+  const FIELDS = ['title', 'author', 'status', 'shelfId', 'progress', 'notes', 'bookmarks',
+    'highlights', 'tags', 'rating', 'isbn', 'year', 'pages', 'format', 'size', 'added',
+    'lastRead', 'finishedAt', 'dueDate', 'series', 'seriesNumber', 'fingerprint'];
+  return {
+    ownerTag() {
+      const key = host.key(), config = host.config();
+      if (!key || !config) return null;
+      const tag = [...(config.salt || [])].join(',') + '/' + [...((config.check && config.check.iv) || [])].join(',');
+      return tag !== '/' ? identityTag('library', tag) : null;
+    },
+    snapshot() {
+      const owner = host.key();
+      if (!owner) return null;
+      const { deleted, aliases, duplicateRecordIds } = host.state();
+      const records = { shelves: { shelves: JSON.parse(JSON.stringify(host.shelves())) } };
+      const present = new Set();
+      for (const book of host.books()) {
+        const canonical = aliases[book.id] || book.id;
+        present.add(canonical);
+        const record = {};
+        for (const field of FIELDS) if (book[field] !== undefined) record[field] = book[field];
+        records['book:' + canonical] = JSON.parse(JSON.stringify(record));
+      }
+      const removeIds = [...deleted.keys()].filter(id => !present.has(id));
+      // Duplicate record ids for fingerprint-matched books are
+      // tombstoned (no fingerprint in the tombstone: housekeeping,
+      // not a book deletion) so one canonical record remains.
+      const duplicateIds = (duplicateRecordIds || []).filter(id => !present.has(id));
+      return {
+        records, owner, isCurrent: () => host.key() === owner,
+        remove: [
+          ...removeIds.map(id => ({
+            id: 'book:' + id,
+            value: deleted.get(id) ? { fingerprint: deleted.get(id) } : null,
+          })),
+          ...duplicateIds.map(id => ({ id: 'book:' + id, value: null })),
+        ],
+        onSynced: async () => {
+          if (host.key() !== owner) return;
+          for (const id of removeIds) deleted.delete(id);
+          if (duplicateIds.length) {
+            const state = host.state();
+            host.setState({
+              aliases: state.aliases, knownShelfIds: state.knownShelfIds,
+              duplicateRecordIds: (state.duplicateRecordIds || []).filter(id => !duplicateIds.includes(id)),
+            });
+          }
+          await host.persistState(owner).catch(() => host.toast(
+            'Deletion intents could not be saved; they will be sent again next sync.'));
+        },
+      };
+    },
+    async apply(decrypted, owner, tombstones) {
+      const vaultKey = owner || host.key();
+      if (!host.key() || host.key() !== vaultKey) return 'Library changed, so nothing was applied locally.';
+      const state = host.state();
+      const plan = planBooksApply(decrypted, host.books(), host.shelves(), {
+        tombstones: tombstones || [], knownShelfIds: state.knownShelfIds, aliases: state.aliases,
+      });
+      let titles = [];
+      if (plan.deletions.length) {
+        titles = host.books().filter(b => plan.deletions.includes(b.id)).map(b => b.title);
+        await host.deleteBooks(plan.deletions);
+        if (host.key() !== vaultKey) return 'Library changed during apply; nothing applied to the library now open.';
+        host.setBooks(host.books().filter(b => !plan.deletions.includes(b.id)));
+      }
+      if (plan.shelves) await host.saveShelves(plan.shelves, vaultKey);
+      let updated = 0;
+      for (const { bookId, patch } of plan.patches) {
+        if (host.key() !== vaultKey) return 'Library changed during apply; stopped after ' + updated + ' book(s).';
+        await host.updateBook(bookId, patch);
+        updated++;
+      }
+      host.setState({
+        aliases: plan.aliases, knownShelfIds: plan.knownShelfIds,
+        duplicateRecordIds: [...new Set([...(state.duplicateRecordIds || []), ...plan.duplicateRecordIds])],
+      });
+      await host.persistState(vaultKey).catch(() => host.toast(
+        'Synced book matching could not be saved; it will re-match by fingerprint next sync.'));
+      if (plan.deletions.length || plan.shelves) host.render();
+      return 'Applied synced metadata for ' + updated + ' book(s) on this device.'
+        + (titles.length ? ' Removed ' + titles.length + ' book(s) deleted on another device ('
+          + titles.join(', ') + '), file included; not re-uploaded from here.' : '')
+        + (plan.matchedByFingerprint ? ' Matched ' + plan.matchedByFingerprint
+          + ' independently imported copy/copies by fingerprint; progress and notes now sync.' : '')
+        + (plan.missing ? ' ' + plan.missing + ' synced book(s) are not on this device'
+          + ' — metadata kept in sync, file not synced.' : '');
+    },
+  };
 }
 
 // --- AnF Books mounting ---------------------------------------------------
 // Library metadata, progress, notes and bookmarks sync; book files do not
 // (see the disabled opt-in note in the panel). The host app exposes
-// window.ThingsAccountSource only while the library is unlocked.
-const ThingsAccountSync = { PBKDF2_ITERATIONS, NAMESPACES, MAX_RECORD_BYTES, bytesToBase64, base64ToBytes, bytesToHex, randomBytes, deriveMasterKey, authProof, recoveryProof, keyIdFor, encryptRecord, decryptRecord, formatRecoveryKey, parseRecoveryKey, wrapMasterKey, unwrapMasterKey, compareVersionVectors, mergeRecords, mergeRecordSets, sameContent, contentKey, normalizeServerUrl, assertServerAllowedInBuild, planServerRoute, ensureOriginConsent, nativeBridgeAvailable, nativeFetchFor, runSyncRound, ThingsAccountSyncNative, identityTag, AccountClient, passkeyAvailable, defaultStorage, SyncEngine, makeVerifier, checkVerifier, planBooksApply, accountSyncPanel };
+// window.ThingsAccountHost only while the library is unlocked.
+const ThingsAccountSync = { PBKDF2_ITERATIONS, NAMESPACES, MAX_RECORD_BYTES, bytesToBase64, base64ToBytes, bytesToHex, randomBytes, deriveMasterKey, authProof, recoveryProof, keyIdFor, encryptRecord, decryptRecord, formatRecoveryKey, parseRecoveryKey, wrapMasterKey, unwrapMasterKey, compareVersionVectors, mergeRecords, mergeRecordSets, sameContent, contentKey, normalizeServerUrl, assertServerAllowedInBuild, planServerRoute, ensureOriginConsent, forgetOriginConsent, checkOwnerBinding, nativeBridgeAvailable, nativeFetchFor, runSyncRound, ThingsAccountSyncNative, identityTag, AccountClient, passkeyAvailable, defaultStorage, SyncEngine, makeVerifier, checkVerifier, planBooksApply, makeBooksSource, accountSyncPanel };
 if (typeof module !== 'undefined') module.exports = ThingsAccountSync;
 if (typeof window !== 'undefined' && typeof document !== 'undefined') {
   window.ThingsAccountSync = ThingsAccountSync;
@@ -1902,7 +2467,7 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
       appLabel: 'AnF Books',
       scopeNote: 'Syncs library metadata, reading progress, notes, bookmarks and highlights for each book, plus your shelves.',
       collect: async () => {
-        const source = window.ThingsAccountSource;
+        const source = window.ThingsAccountHost && makeBooksSource(window.ThingsAccountHost);
         const snapshot = source && source.snapshot();
         if (!snapshot) throw new Error('Open your library first, then sync.');
         // Absence is not deletion: only the snapshot's explicit
@@ -1910,10 +2475,14 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
         // tombstone. Remote-only books survive a partial device.
         return snapshot;
       },
-      apply: async (records, owner) => {
-        const source = window.ThingsAccountSource;
-        if (!source) return 'Library is locked, so nothing was applied locally.';
-        return source.apply(records, owner);
+      ownerTag: () => {
+        const host = window.ThingsAccountHost;
+        return host ? makeBooksSource(host).ownerTag() : null;
+      },
+      apply: async (records, owner, tombstones) => {
+        const host = window.ThingsAccountHost;
+        if (!host) return 'Library is locked, so nothing was applied locally.';
+        return makeBooksSource(host).apply(records, owner, tombstones);
       },
       extraNote: el => {
         const box = el('div', { class: 'account-sync-files' });
@@ -1932,6 +2501,8 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
         return box;
       },
     });
+    // Library lock clears the sync token + master key from memory.
+    ThingsAccountSync.lockPanel = () => panel.lockSync();
     const footer = main.querySelector('footer');
     if (footer) main.insertBefore(panel.root, footer); else main.append(panel.root);
   };

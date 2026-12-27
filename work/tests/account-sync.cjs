@@ -169,7 +169,7 @@ function makeMockServer() {
 // merge dominance/concurrent/tombstone, offline queue flush, two-client
 // change propagation, revoke, export/delete, password reset re-encryption.
 const assert = require('node:assert/strict');
-const { AccountClient, SyncEngine, deriveMasterKey, encryptRecord, decryptRecord, mergeRecords, compareVersionVectors, formatRecoveryKey, parseRecoveryKey, wrapMasterKey, unwrapMasterKey, randomBytes, bytesToBase64, base64ToBytes, defaultStorage, sameContent, assertServerAllowedInBuild, planServerRoute, ensureOriginConsent, runSyncRound, ThingsAccountSyncNative, planBooksApply, makeVerifier } = require('../../outputs/ThingsBook/vendor/account-sync.js');
+const { AccountClient, SyncEngine, deriveMasterKey, encryptRecord, decryptRecord, mergeRecords, compareVersionVectors, formatRecoveryKey, parseRecoveryKey, wrapMasterKey, unwrapMasterKey, randomBytes, bytesToBase64, base64ToBytes, defaultStorage, sameContent, assertServerAllowedInBuild, planServerRoute, ensureOriginConsent, forgetOriginConsent, checkOwnerBinding, runSyncRound, ThingsAccountSyncNative, planBooksApply, makeBooksSource, makeVerifier } = require('../../outputs/ThingsBook/vendor/account-sync.js');
 
 
 const NS = 'books';
@@ -867,8 +867,17 @@ console.log('wrong-password login rejected, fake salt for unknown email: ok');
     'book:remote-only': { title: 'Elsewhere' },
   }, [{ id: 'local', shelfId: 'local-shelf' }],
   [{ id: 'local-shelf', name: 'Mine' }, { id: 'unused-shelf', name: 'Unused' }]);
-  assert.deepEqual(plan.shelves.map(sh => sh.id), ['remote-shelf', 'local-shelf'],
-    'referenced local shelf kept beside remote shelves');
+  assert.deepEqual(plan.shelves.map(sh => sh.id), ['remote-shelf', 'local-shelf', 'unused-shelf'],
+    'never-synced local shelves kept beside remote shelves');
+  const planDeletedShelf = planBooksApply(
+    { shelves: { shelves: [{ id: 'remote-shelf', name: 'Remote' }] } },
+    [{ id: 'local', shelfId: 'local-shelf' }],
+    [{ id: 'local-shelf', name: 'Mine' }],
+    { knownShelfIds: ['local-shelf', 'remote-shelf'] });
+  assert.deepEqual(planDeletedShelf.shelves.map(sh => sh.id), ['remote-shelf'],
+    'known shelf absent from remote was deleted elsewhere: dropped, not resurrected');
+  assert.equal(planDeletedShelf.patches[0].patch.shelfId, 'remote-shelf',
+    'books on a deleted shelf move to a surviving shelf');
   assert.equal(plan.patches[0].patch.shelfId, 'remote-shelf', 'orphan shelfId reassigned, book stays visible');
   assert.equal(plan.patches[0].patch.lastRead, 111, 'lastRead applies');
   assert.equal(plan.patches[0].patch.finishedAt, 222, 'finishedAt applies');
@@ -905,6 +914,8 @@ console.log('wrong-password login rejected, fake salt for unknown email: ok');
   // redirect refusal, auth header, response cap.
   const desktopSync = require('../thingsbook-desktop/account-sync.cjs');
   assert.ok(desktopSync.allowedCall('PUT', '/api/sync/books'));
+  assert.ok(!desktopSync.allowedCall('PUT', '/api/sync/anf'), 'PUT restricted to books namespace');
+  assert.ok(desktopSync.allowedCall('GET', '/api/sync/anf'), 'cross-namespace GET kept for proof/reset');
   assert.ok(desktopSync.allowedCall('POST', '/api/account/reset'));
   assert.ok(!desktopSync.allowedCall('GET', '/api/sync/unknown'));
   assert.ok(!desktopSync.allowedCall('POST', '/api/sync/books'), 'method allowlist enforced');
@@ -939,7 +950,23 @@ console.log('wrong-password login rejected, fake salt for unknown email: ok');
     { server: 'https://sync.example.com', path: '/admin', method: 'GET' },
     async () => { throw new Error('must not fetch'); });
   assert.match(blockedCall.error, /Invalid account-sync request/);
-  console.log('desktop native transport allowlist + hardening: ok');
+  // Shell-side consent: unapproved remote origin refused before fetch.
+  let consentFetches = 0;
+  const countingFetcher = async () => { consentFetches++; return fakeResponse(200, '{}'); };
+  const refused = await desktopSync.request(
+    { server: 'https://sync.example.com', path: '/api/account/devices', method: 'GET', token: 'tok-1' },
+    countingFetcher, { has: () => false, prompt: async () => false });
+  assert.match(refused.error, /not approved/);
+  assert.equal(consentFetches, 0, 'shell consent refusal sends nothing');
+  const approved = await desktopSync.request(
+    { server: 'https://sync.example.com', path: '/api/account/devices', method: 'GET', token: 'tok-1' },
+    countingFetcher, { has: () => false, prompt: async () => true });
+  assert.equal(approved.status, 200);
+  const loopback = await desktopSync.request(
+    { server: 'http://127.0.0.1:3001', path: '/api/account/devices', method: 'GET', token: 'tok-1' },
+    countingFetcher, { has: () => false, prompt: async () => { throw new Error('must not prompt'); } });
+  assert.equal(loopback.status, 200, 'loopback needs no shell consent');
+  console.log('desktop native transport allowlist + hardening + shell consent: ok');
 
   // Full synthetic remote-HTTPS journey through the native route:
   // two devices create/sign in/sync against https://sync.example.test
@@ -1041,6 +1068,192 @@ console.log('wrong-password login rejected, fake salt for unknown email: ok');
   console.log('lock/switch fencing: no upload/apply across libraries: ok');
 }
 
+
+// --- reviewer blockers B1/B2/B5: two-device library journey --------------
+// Independently imported copies (different local ids + shelf ids, same
+// file fingerprint) must match and sync; explicit deletion must apply
+// on the device still holding the book and never resurrect; a stale
+// verifier after a reset elsewhere must not upload poison.
+{
+  const storage2 = () => {
+    const map = new Map();
+    return {
+      getItem: k => (map.has(k) ? map.get(k) : null),
+      setItem: (k, v) => map.set(k, String(v)),
+      removeItem: k => map.delete(k),
+    };
+  };
+  const makeHost = (books, shelves) => {
+    const host = {
+      _key: { library: true }, _books: books, _shelves: shelves,
+      _state: { deleted: new Map(), aliases: {}, knownShelfIds: [], duplicateRecordIds: [] },
+      deletedFiles: [], toasts: [],
+      key: () => host._key,
+      config: () => ({ salt: [1, 2, 3], check: { iv: [4, 5] } }),
+      books: () => host._books,
+      setBooks: v => { host._books = v; },
+      shelves: () => host._shelves,
+      saveShelves: async next => { host._shelves = next; },
+      updateBook: async (id, patch) => {
+        host._books = host._books.map(b => (b.id === id ? { ...b, ...patch } : b));
+      },
+      deleteBooks: async ids => { host.deletedFiles.push(...ids); },
+      render: () => {},
+      toast: m => host.toasts.push(m),
+      state: () => host._state,
+      setState: st => { host._state = { ...host._state, ...st }; },
+      persistState: async () => {},
+    };
+    return host;
+  };
+  const round = async (engine, host) => {
+    const source = makeBooksSource(host);
+    clock += 1000;
+    return runSyncRound({
+      engine,
+      collect: async () => source.snapshot(),
+      apply: async (records, owner, tombstones) => source.apply(records, owner, tombstones),
+    });
+  };
+
+  const journeyEmail = 'journey@example.com';
+  const hostA = makeHost(
+    [{ id: 'a-book', title: 'Same File', author: 'Writer', shelfId: 'a-shelf', fingerprint: 'c1:aaa', progress: { percent: 40 }, notes: 'from A', status: 'reading' }],
+    [{ id: 'a-shelf', name: 'My collection' }]);
+  const hostB = makeHost(
+    [{ id: 'b-book', title: 'Same File', author: 'Writer', shelfId: 'b-shelf', fingerprint: 'c1:aaa', progress: { percent: 90 }, notes: '', status: 'reading' }],
+    [{ id: 'b-shelf', name: 'My collection' }]);
+  const clientJA = new AccountClient({ server: 'https://sync.example.test', fetchFn });
+  const { recoveryKey: journeyRecovery } = await clientJA.register(journeyEmail, 'journey-password-one', 'Journey A');
+  const engineJA = new SyncEngine({ client: clientJA, namespace: NS, storage: storage2(), now });
+  const clientJB = new AccountClient({ server: 'https://sync.example.test', fetchFn });
+  await clientJB.login(journeyEmail, 'journey-password-one', 'Journey B');
+  const engineJB = new SyncEngine({ client: clientJB, namespace: NS, storage: storage2(), now });
+
+  await round(engineJA, hostA);
+  const bFirst = await round(engineJB, hostB);
+  assert.match(bFirst.applied, /Matched 1 independently imported/, 'B5: fingerprint match named');
+  assert.equal(hostB._state.aliases['b-book'], 'a-book', 'B5: B adopts canonical record id');
+  assert.equal(hostB._books[0].notes, 'from A', 'B5: notes transfer to independently imported copy');
+  assert.equal(hostB._books[0].progress.percent, 90, 'B5: furthest progress survives duplicate merge');
+  await round(engineJB, hostB); // tombstones duplicate book:b-book
+  await round(engineJA, hostA);
+  await round(engineJB, hostB);
+  const serverRecords = server.accounts.get(journeyEmail).records[NS];
+  assert.equal(serverRecords.get('book:a-book').tombstone, false, 'canonical record live');
+  assert.equal(serverRecords.get('book:b-book').tombstone, true, 'duplicate record tombstoned, one canonical remains');
+  assert.equal(hostA._books.length, 1, 'duplicate cleanup did not delete A copy');
+  assert.equal(hostB._books.length, 1, 'duplicate cleanup did not delete B copy');
+  assert.equal(hostA._shelves.filter(sh => sh.name === 'My collection').length, 1, 'B5: no duplicate My collection on A');
+  assert.equal(hostB._shelves.filter(sh => sh.name === 'My collection').length, 1, 'B5: no duplicate My collection on B');
+  assert.equal(hostA._books[0].progress.percent, 90, 'B5: progress synced back to A');
+  console.log('B5 independently imported copies match by fingerprint and sync: ok');
+
+  // Shelf deletion applies and does not resurrect.
+  hostA._shelves = [...hostA._shelves, { id: 'a-scifi', name: 'Sci-fi' }];
+  await round(engineJA, hostA);
+  await round(engineJB, hostB);
+  assert.ok(hostB._shelves.some(sh => sh.name === 'Sci-fi'), 'new shelf reaches B');
+  hostA._shelves = hostA._shelves.filter(sh => sh.id !== 'a-scifi');
+  await round(engineJA, hostA);
+  await round(engineJB, hostB);
+  assert.ok(!hostB._shelves.some(sh => sh.name === 'Sci-fi'), 'B1: shelf deletion applies on B');
+  await round(engineJB, hostB);
+  await round(engineJA, hostA);
+  const shelvesNow = (await engineJA.decrypted()).shelves.shelves;
+  assert.ok(!shelvesNow.some(sh => sh.name === 'Sci-fi'), 'B1: shelf deletion does not resurrect');
+  console.log('B1 shelf deletion applies, no resurrection: ok');
+
+  // Explicit book deletion applies on the holder and never resurrects
+  // (reviewer probe B1, full collect->apply journey).
+  hostA._books = [];
+  hostA._state.deleted.set('a-book', 'c1:aaa');
+  await round(engineJA, hostA);
+  assert.equal(serverRecords.get('book:a-book').tombstone, true, 'deletion tombstoned on server');
+  const bDelete = await round(engineJB, hostB);
+  assert.equal(hostB._books.length, 0, 'B1: local book deleted on B');
+  assert.deepEqual(hostB.deletedFiles, ['b-book'], 'B1: local file deleted on B');
+  assert.match(bDelete.applied, /Removed 1 book\(s\) deleted on another device/, 'B1: deletion receipted by name');
+  await round(engineJB, hostB);
+  await round(engineJB, hostB);
+  assert.equal(serverRecords.get('book:a-book').tombstone, true, 'B1: second B sync does not resurrect');
+  await assert.rejects(() => engineJB.put('book:a-book', { title: 'Zombie' }), /deleted on another device/,
+    'B1: tombstone dominates re-put');
+  console.log('B1 explicit deletion applies locally, tombstone dominates: ok');
+
+  // B2 probe: reset elsewhere, stale verifier unlock, edit, flush.
+  const staleEmail = 'stale@example.com';
+  const clientStale = new AccountClient({ server: 'https://sync.example.test', fetchFn });
+  const { recoveryKey: staleRecovery } = await clientStale.register(staleEmail, 'stale-password-one', 'Stale device');
+  const engineStale = new SyncEngine({ client: clientStale, namespace: NS, storage: storage2(), now });
+  clock += 1000;
+  await engineStale.put('book:1', { title: 'Original' });
+  await engineStale.sync();
+  const verifierBlob = JSON.stringify({ salt: clientStale.salt, verifier: await makeVerifier(clientStale.masterKey) });
+  const staleToken = clientStale.token, staleDevice = clientStale.deviceId;
+  const clientResetter = new AccountClient({ server: 'https://sync.example.test', fetchFn });
+  await clientResetter.resetPassword(staleEmail, staleRecovery, 'stale-password-two', 'Resetter', null, []);
+  // This device still holds its old session (mock does not revoke,
+  // exactly the reviewer probe) and its bound verifier.
+  const clientOld = new AccountClient({ server: 'https://sync.example.test', fetchFn });
+  clientOld.token = staleToken; clientOld.deviceId = staleDevice; clientOld.email = staleEmail;
+  const engineOld2 = new SyncEngine({ client: clientOld, namespace: NS, storage: storage2(), now });
+  const provenBy = await clientOld.unlockWithPassword('stale-password-one', { verifier: verifierBlob });
+  assert.equal(provenBy, 'local-verifier');
+  assert.equal(clientOld.proofCurrent, false, 'B2: verifier proof is not current proof');
+  engineOld2.pendingReset = { keyId: 'new-epoch', records: [], queue: ['book:1'] };
+  assert.equal(await engineOld2.recoverPendingReset({ provenCurrent: clientOld.proofCurrent }), null,
+    'B2: pending reset copy not discarded on stale proof');
+  assert.ok(engineOld2.pendingReset, 'B2: pending copy kept');
+  engineOld2.pendingReset = null;
+  clock += 1000;
+  await engineOld2.put('book:1', { title: 'Poison edit' }); // queueing offline is allowed
+  await assert.rejects(() => engineOld2.flush(), /reset on another device/,
+    'B2: flush refuses upload under stale epoch');
+  assert.equal(clientOld.masterKey, null, 'B2: stale key locked after salt mismatch');
+  const clientFresh = new AccountClient({ server: 'https://sync.example.test', fetchFn });
+  await clientFresh.login(staleEmail, 'stale-password-two', 'Fresh device');
+  const engineFresh = new SyncEngine({ client: clientFresh, namespace: NS, storage: storage2(), now });
+  await engineFresh.sync();
+  assert.deepEqual((await engineFresh.decrypted())['book:1'], { title: 'Original' },
+    'B2: no poison upload; fresh device reads the reset copy');
+  console.log('B2 stale verifier cannot upload or discard after reset elsewhere: ok');
+
+  // B3/B4 pure gates + consent revocation + exact-server consent.
+  assert.equal(checkOwnerBinding(null, 'acct', 'lib'), 'bind');
+  assert.equal(checkOwnerBinding({ accountTag: 'acct', ownerTag: 'lib' }, 'acct', 'lib'), 'ok');
+  assert.equal(checkOwnerBinding({ accountTag: 'acct', ownerTag: 'lib' }, 'acct', 'other-lib'), 'mismatch');
+  assert.equal(checkOwnerBinding({ accountTag: 'acct', ownerTag: 'lib' }, 'other-acct', 'lib'), 'mismatch');
+  const consented = ensureOriginConsent('https://sync.example.com/base', { consentedOrigins: [], confirmFn: () => true });
+  assert.deepEqual(consented, ['https://sync.example.com/base'], 'consent keyed by exact server');
+  assert.throws(() => ensureOriginConsent('https://sync.example.com/other', { consentedOrigins: consented, confirmFn: () => false }),
+    /not approved/, 'path-prefix change re-prompts');
+  assert.deepEqual(forgetOriginConsent('https://sync.example.com/base', consented), [], 'consent revocable');
+  assert.throws(() => ensureOriginConsent('https://sync.example.com/?x=1', { consentedOrigins: [], confirmFn: () => true }),
+    /query or fragment/, 'query in server address refused');
+  console.log('B3 owner binding + B4 consent revoke/exact-server: ok');
+
+  // Passkey-add needs a proven key, not a token alone (P2).
+  const clientTokenOnly = new AccountClient({ server: 'https://sync.example.test', fetchFn });
+  clientTokenOnly.token = staleToken; clientTokenOnly.email = staleEmail;
+  await assert.rejects(() => clientTokenOnly.passkeyRegister(), /Unlock decryption/);
+  // One undecryptable record does not block the rest (P2).
+  const bad = engineFresh.records.find(r => r.id === 'book:1');
+  const goodCipher = bad.ciphertext;
+  bad.ciphertext = Buffer.from('corrupted-ciphertext-bytes!!').toString('base64');
+  await engineFresh.put('book:2', { title: 'Still applies' });
+  const partial = await engineFresh.decrypted();
+  assert.deepEqual(partial['book:2'], { title: 'Still applies' });
+  assert.deepEqual(engineFresh.undecryptableIds, ['book:1'], 'undecryptable record named, rest apply');
+  bad.ciphertext = goodCipher;
+  // Apply patches are type-validated (P2).
+  const typed = planBooksApply(
+    { 'book:x': { title: 42, rating: 'five', progress: 'half', notes: 'ok', lastRead: 123 } },
+    [{ id: 'x', shelfId: 's1' }], [{ id: 's1', name: 'Mine' }]);
+  assert.deepEqual(typed.patches[0].patch, { notes: 'ok', lastRead: 123 }, 'wrong-typed synced fields dropped');
+  console.log('P2 passkey gate, partial decrypt, typed patches: ok');
+}
+
 console.log('ALL ACCOUNT-SYNC TESTS PASSED for namespace ' + NS);
 
 })().catch(error => { console.error(error); process.exit(1); });
@@ -1072,8 +1285,23 @@ console.log('ALL ACCOUNT-SYNC TESTS PASSED for namespace ' + NS);
   assert.ok(syncSource.includes('root.append(heading, intro, status, messageBox, recoveryBox, signedOutBox, signedInBox)'),
     'recovery key box lives outside the signed-out form, visible after registration');
   assert.ok(!syncSource.includes('known.filter'), 'absence-as-deletion collect logic is gone');
-  assert.ok(app.includes('accountSyncDeleted') && app.includes('isCurrent:()=>key===owner'),
-    'explicit deletion intents + owner/generation fence wired in app.js');
-  assert.ok(app.includes('planBooksApply'), 'shelf-safe apply plan wired in app.js');
+  assert.ok(app.includes('accountSyncDeleted') && app.includes('ThingsAccountHost'),
+    'sealed deletion/alias state + owner host wired in app.js');
+  assert.ok(app.includes('lockPanel'), 'library lock clears sync token/master key');
+  assert.ok(syncSource.includes('makeBooksSource') && syncSource.includes('isCurrent: () => host.key() === owner'),
+    'owner-fenced snapshot/apply in lazy module');
+  assert.ok(syncSource.includes('Forget this sync server') && syncSource.includes('Resume saved session'),
+    'consent forget + explicit resume wired; mount never auto-contacts');
+  assert.ok(!syncSource.includes('void refreshDevices();\n  } else'), 'no restore-time network on mount');
+  const manifest = fs.readFileSync(path.join(root, 'outputs/ThingsBook/android/AndroidManifest.xml'), 'utf8');
+  const nsc = fs.readFileSync(path.join(root, 'outputs/ThingsBook/android/res/xml/network_security_config.xml'), 'utf8');
+  assert.ok(manifest.includes('networkSecurityConfig'), 'Android NSC wired');
+  assert.ok(nsc.includes('127.0.0.1') && nsc.includes('base-config cleartextTrafficPermitted="false"'),
+    'cleartext loopback-only exception');
+  const androidSync = fs.readFileSync(path.join(root, 'outputs/ThingsBook/android/java/com/thingsbook/library/AccountSync.java'), 'utf8');
+  assert.ok(androidSync.includes('shellConsent') && androidSync.includes('accountSyncForgetOrigin') === false,
+    'Android shell-side consent registry');
+  assert.ok(androidSync.includes('path.equals("/api/sync/books")'), 'Android PUT restricted to books namespace');
+  assert.ok(androidMain.includes('accountSyncForgetOrigin'), 'Android forget bridge wired');
 }
 console.log('account-sync wiring: lazy panel, CSP unchanged');
