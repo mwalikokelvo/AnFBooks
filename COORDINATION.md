@@ -1862,3 +1862,26 @@ deleting deployments, storage, or data; messages to other people.
 - Research: Existing reading list or recent books. Common reader query. Local only.
 - Interview: none — read-only.
 - Real example/taste: short reply "The next book is The River."
+
+## Proposed by Grok research Dec 27 2026 (queue empty — waiting for claim)
+
+### Spoken pages remaining in the current chapter
+- Outcome: Replies with the estimated remaining pages in the open chapter from existing page data.
+- Pass/fail: Synthetic chapter with 10 pages at page 4 reports about 6 remaining; no book stated; no write.
+- Research: Existing chapter and page tracking in the reader; common e-reader progress query. Local only.
+- Interview: none — read-only.
+- Real example/taste: short reply "About 6 pages left in this chapter."
+
+### Spoken total number of books in the library
+- Outcome: Replies with the count of books in the library store.
+- Pass/fail: Synthetic library with 12 books reports 12; zero stated; no write.
+- Research: Existing book list; no total-count voice path. Common library query.
+- Interview: none.
+- Real example/taste: short reply "You have 12 books in your library."
+
+### Spoken books finished this week
+- Outcome: Replies with the count of books finished in the current week from existing finish dates.
+- Pass/fail: Synthetic two finished this week reports 2; none reports zero; no write.
+- Research: Existing finished tracking; week filter new. Local only.
+- Interview: none.
+- Real example/taste: short reply "You finished 2 books this week."
