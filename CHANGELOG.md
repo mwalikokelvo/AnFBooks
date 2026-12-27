@@ -6,6 +6,10 @@
 
 - Offline-ready check ("Am I ready offline?"): the app now verifies every book's local record on this device and gives one plain verdict — how many books are ready offline, how much space they take here, and the gaps to fix while internet still works (no local file size, page count or read-aloud excerpt recorded), ending with a Wi-Fi-off test reminder. Adopted from a Dec 26, 2026 Lastbook video study (download and verify before you need it; name gaps, never hide them), built originally for this library; nothing downloaded, no account, no network. The checker lazy-loads on first use and app.js shrank by 332 bytes net, so the eager-JS budget improves. Covered by `work/tests/offline-ready.cjs`. Device UNVERIFIED; no release in this change.
 - Library inbox keeps the current unlocked owner and exact confirmed record, preserves edits to the follow-up draft during refresh, and recognizes unopened imported books without a progress record. Installed-device verification remains outstanding.
+- Dictionary: delayed word and sentence definitions stay bound to the current unlocked reader, and close, chapter changes or locking clear stale result UI. Covered by `work/tests/dictionary-owner-browser.cjs`. Installed-device behavior UNVERIFIED; no release in this change.
+
+- Free book catalogs: optional LibriVox audiobook-title metadata search (20 results) opens supported official recording pages, never downloads or plays audio here. Search requires visit consent; the catalog parser loads on demand. Device UNVERIFIED.
+
 
 
 
@@ -41,6 +45,7 @@
 - Reader: in Tools → Notes, EPUB chapter recall lets you try one sentence and optionally compare it with a short excerpt from that chapter. Nothing is saved or graded, and reading and narration never wait for an answer. Packaged-device behavior is UNVERIFIED.
 
 - Voice chapter jumps prefer an exact title in the open book, keep unique partial matches, and ask for clarification instead of jumping on an ambiguous title.
+- Reader: after two weeks away, eligible EPUBs offer one-tap return to the saved place, an optional unsaved recall prompt, and a verified earlier highlight when available.
 
 ## 1.19.0 — 2026-12-22
 
