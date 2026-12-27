@@ -987,6 +987,7 @@ async function offlineReadyCheck() {
 }
 window.offlineReadyCheck = offlineReadyCheck;
 
+async function openWritingCourse(){if(!window.ThingsWritingCourse)await new Promise((res,rej)=>{const sc=document.createElement('script');sc.src='vendor/writing-course.js';sc.onload=res;sc.onerror=rej;document.head.append(sc)});window.ThingsWritingCourse.open(document)}
 async function openSurvivalLibrary(){if(!window.SurvivalLibrary)await new Promise((res,rej)=>{const sc=document.createElement('script');sc.src='vendor/survival-library.js';sc.onload=res;sc.onerror=rej;document.head.append(sc)});window.SurvivalLibrary.renderPanel($('survival-panel'),books,localStorage);$('survival-dialog').showModal()}
 window.openSurvivalLibrary = openSurvivalLibrary;
 
@@ -3650,7 +3651,7 @@ async function init() {
   const zone = $('drop-zone'); zone.onclick = () => openUpload(); zone.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openUpload(); } };
   for (const type of ['dragenter','dragover']) zone.addEventListener(type,e => { e.preventDefault(); zone.classList.add('dragover'); }); zone.ondragleave = () => zone.classList.remove('dragover'); zone.ondrop = e => { e.preventDefault(); zone.classList.remove('dragover'); openUpload(e.dataTransfer.files); };
   window.addEventListener('dragover',e => e.preventDefault()); window.addEventListener('drop',e => e.preventDefault());
-  $('rescan-metadata').onclick = rescanLibraryMetadata; $('what-was-i-reading').onclick = () => toast(whatWasIReading()); $('survival-library').onclick = () => openSurvivalLibrary().catch(() => toast('Could not load.')); $('mobile-rescan').onclick = rescanLibraryMetadata; $('backup').onclick = prepareBackup; for (const id of ['restore','gate-restore']) $(id).onclick = () => { if (!busy) $('backup-file').click(); }; $('backup-file').onchange = () => restoreFile($('backup-file').files[0]);
+  $('rescan-metadata').onclick = rescanLibraryMetadata; $('what-was-i-reading').onclick = () => toast(whatWasIReading()); $('writing-course').onclick = () => openWritingCourse().catch(() => toast('Could not load.')); $('survival-library').onclick = () => openSurvivalLibrary().catch(() => toast('Could not load.')); $('mobile-rescan').onclick = rescanLibraryMetadata; $('backup').onclick = prepareBackup; for (const id of ['restore','gate-restore']) $(id).onclick = () => { if (!busy) $('backup-file').click(); }; $('backup-file').onchange = () => restoreFile($('backup-file').files[0]);
   $('mobile-shelf').onclick = () => $('new-shelf').click(); $('mobile-backup').onclick = prepareBackup; $('mobile-restore').onclick = () => $('restore').click(); $('mobile-lock').onclick = lock;
   for (const type of ['pointerdown','keydown','scroll']) window.addEventListener(type,resetIdle,{passive:true});
   window.addEventListener('beforeunload',e => { if (busy) { e.preventDefault(); e.returnValue = ''; } });
