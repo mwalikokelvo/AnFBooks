@@ -24,7 +24,7 @@ const scripts = [...html.matchAll(/<script src="([^"]+)"/g)].map(m => m[1]);
 assert(scripts.length > 30, `index.html lists all its scripts (${scripts.length})`);
 for (const src of scripts) { const file = path.join(app, src); assert(fs.existsSync(file), `${src} exists`); if (/\.js$/.test(src)) new vm.Script(fs.readFileSync(file, 'utf8'), {filename:src}); }
 
-const vendor = fs.readdirSync(path.join(app, 'vendor')).filter(f => f.endsWith('.js')).map(f => read('vendor/' + f)).join('\n');
+const vendor = fs.readdirSync(path.join(app, 'vendor')).filter(f => /\.m?js$/.test(f)).map(f => read('vendor/' + f)).join('\n');
 const everything = vendor + read('app.js') + read('reader.js');
 const created = new Set([...everything.matchAll(/\.id\s*=\s*['"]([\w-]+)['"]/g), ...everything.matchAll(/dialog\('([\w-]+)'/g)].map(m => m[1]));
 for (const [file, pattern] of [['app.js', /\$\('([\w-]+)'\)/g], ['reader.js', /\bq\('([\w-]+)'\)/g]]) {
