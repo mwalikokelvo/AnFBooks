@@ -101,6 +101,14 @@ async function test(mode, size, color) {
     await fireNotice(newer);
     await notice.waitFor({state:'visible'});
     assert.ok((await notice.textContent()).includes(newer+' is available'));
+    assert.ok((await notice.textContent()).includes('do not uninstall first, or your on-device library is deleted'),
+      'prompt carries the install-over-existing rule');
+    const get=notice.getByRole('link',{name:'Get the update'});
+    assert.equal(await get.getAttribute('href'),
+      `https://github.com/mwalikokelvo/AnFBooks/releases/tag/v${newer}`,'prompt links to that exact release');
+    assert.equal(await get.getAttribute('target'),'_blank');
+    assert.ok(await get.evaluate(n=>{const r=n.getBoundingClientRect();
+      return r.height>=44 && r.left>=0 && r.right<=innerWidth;}),'Get the update is a 44px in-viewport control');
     for (const name of ['Later','Skip this version']) {
       const b=notice.getByRole('button',{name});
       assert.equal(await b.evaluate(n=>{const r=n.getBoundingClientRect();
@@ -130,7 +138,9 @@ async function test(mode, size, color) {
     await action.evaluate(n=>n.click());
     assert.equal(await count(),0,'do not check before a real tap or key');
     assert.equal(await status.textContent(),'');
-    await attempt(newer,newer+'. No installer was downloaded or run.',true);
+    await attempt(newer,newer+'. Install it over this app — do not uninstall first',true);
+    assert.equal(await status.getByRole('link',{name:'Get the update'}).getAttribute('href'),
+      `https://github.com/mwalikokelvo/AnFBooks/releases/tag/v${newer}`,'manual result links to that exact release');
     assert.equal(await action.evaluate(n=>{
       const r=n.getBoundingClientRect(), p=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);
       return r.left>=0 && r.right<=innerWidth && r.height>=44 && n.contains(p);
