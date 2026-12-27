@@ -22,15 +22,7 @@
 // voice's audio under another voice's key, and the onVoiceFallback callback
 // lets the reader say so once.
 //
-// Synthesis runs one chunk at a time, in order: Piper is CPU-bound, so
-// parallel synthesis would thrash and slow the chunk that is playing. A
-// chunk that fails is reported through onError with a plain message and
-// never blocks the chunks after it; a chunk that never answers is cut off
-// by the timeout and reported the same way. A failed chunk is retried once
-// on demand — two attempts in total — and after that the stored failure is
-// reported without calling the voice again, so a broken voice is not
-// hammered. Nothing here hangs, and nothing fails silently: every failure
-// reaches onError and rejects the matching get().
+// One synthesis at a time; failed chunks retry on demand and time out.
 const ThingsReadAloudScheduler = (() => {
   const DEFAULT_LOOKAHEAD = 2; // chunks prepared ahead, like the reader today
   const DEFAULT_TIMEOUT_MS = 30000; // a hung voice becomes an error, not a stall
@@ -52,7 +44,7 @@ const ThingsReadAloudScheduler = (() => {
     const onVoiceFallback = (options && typeof options.onVoiceFallback === 'function') ? options.onVoiceFallback : null;
     let chunks = [];
     let voiceId = engine.id;
-    let cancelled = false;
+    let cancelled = false, generation = 0;
     let queue = Promise.resolve();
     const state = new Map(); // index -> {status, audio, error, promise}
 
@@ -68,6 +60,7 @@ const ThingsReadAloudScheduler = (() => {
     }
 
     async function synthesizeOne(index) {
+      const run = generation, stale = () => cancelled || run !== generation;
       const item = slot(index);
       if (item.status === 'ready' || item.status === 'preparing') return item.promise;
       const chunk = chunks[index];
@@ -80,7 +73,7 @@ const ThingsReadAloudScheduler = (() => {
         let effectiveVoiceId = chunkVoiceId;
         let effectiveEngine = chunkEngine;
         const cached = await cache.get(effectiveVoiceId, chunk.text);
-        if (cancelled) throw new Error('Narration was stopped.');
+        if (stale()) throw new Error('Narration was stopped.');
         if (cached) { item.audio = cached; item.status = 'ready'; onReady(index); return cached; }
         let audio;
         try {
@@ -92,35 +85,37 @@ const ThingsReadAloudScheduler = (() => {
           // tell the reader once — the passage still reads, and the cache
           // stays honest about whose audio it holds.
           const fallbackVoiceId = error && typeof error.fallbackVoiceId === 'string' ? error.fallbackVoiceId : null;
+          if (stale()) throw new Error('Narration was stopped.');
           if (fallbackVoiceId && fallbackVoiceId !== effectiveVoiceId) {
             try { if (onVoiceFallback) onVoiceFallback({index, voiceId: effectiveVoiceId, fallbackVoiceId}); } catch { /* a reporting failure never stops playback */ }
             const fallbackEngine = (engineFor && engineFor(fallbackVoiceId)) || engine;
             const fallbackCached = await cache.get(fallbackVoiceId, chunk.text);
-            if (cancelled) throw new Error('Narration was stopped.');
-            if (fallbackCached) { item.audio = fallbackCached; item.status = 'ready'; onReady(index); return fallbackCached; }
+            if (stale()) throw new Error('Narration was stopped.');
+            if (fallbackCached) { item.fallback = true; item.audio = fallbackCached; item.status = 'ready'; onReady(index); return fallbackCached; }
             try {
               item.attempts = (item.attempts || 0) + 1;
               audio = await withTimeout(fallbackEngine.synthesize(chunk.text), 'The free voice took too long on this passage. Try again, or choose another voice.');
-              effectiveVoiceId = fallbackVoiceId;
+              effectiveVoiceId = fallbackVoiceId; item.fallback = true;
             } catch (fallbackError) {
-              if (cancelled) throw new Error('Narration was stopped.');
+              if (stale()) throw new Error('Narration was stopped.');
               item.status = 'failed';
               item.error = fallbackError && fallbackError.message ? fallbackError.message : 'The free voice could not read this passage.';
               onError({index, message: item.error});
               throw new Error(item.error);
             }
           } else {
-            if (cancelled) throw new Error('Narration was stopped.');
+            if (stale()) throw new Error('Narration was stopped.');
             item.status = 'failed';
             item.error = error && error.message ? error.message : 'The free voice could not read this passage.';
             onError({index, message: item.error});
             throw new Error(item.error);
           }
         }
-        if (cancelled) throw new Error('Narration was stopped.');
+        if (stale()) throw new Error('Narration was stopped.');
         item.audio = audio;
         item.status = 'ready';
         try { await cache.put(effectiveVoiceId, chunk.text, audio); } catch { /* a cache failure never stops playback */ }
+        if (stale()) throw new Error('Narration was stopped.');
         onReady(index);
         return audio;
       })();
@@ -132,10 +127,11 @@ const ThingsReadAloudScheduler = (() => {
 
     function prepare(index) {
       if (cancelled) return;
+      const run = generation;
       for (let i = index; i <= index + lookahead && i < chunks.length; i++) {
         const item = slot(i);
         if (item.status === 'idle') {
-          queue = queue.then(() => { if (!cancelled && slot(i).status === 'idle') return synthesizeOne(i).catch(() => {}); return null; });
+          queue = queue.then(() => { if (!cancelled && run === generation && slot(i).status === 'idle') return synthesizeOne(i).catch(() => {}); return null; });
         }
       }
     }
@@ -144,7 +140,7 @@ const ThingsReadAloudScheduler = (() => {
       setChunks(nextChunks, nextVoiceId) {
         chunks = Array.isArray(nextChunks) ? nextChunks : [];
         if (typeof nextVoiceId === 'string' && nextVoiceId) voiceId = nextVoiceId;
-        cancelled = false;
+        generation++; cancelled = false;
         queue = Promise.resolve();
         state.clear();
       },
@@ -161,21 +157,21 @@ const ThingsReadAloudScheduler = (() => {
           item.error = null;
           item.promise = null;
         }
-        // On-demand synthesis goes through the same queue as lookahead
-        // preparation, so only one chunk is ever synthesised at a time.
-        // The chain itself never stays rejected: the caller sees the
-        // failure through run while queue moves on.
-        const run = queue.then(() => synthesizeOne(index));
+        // Demand and lookahead share one queue.
+        const gen = generation;
+        const run = queue.then(() => {if(cancelled||gen!==generation)throw new Error("Narration was stopped.");return synthesizeOne(index);});
         queue = run.catch(() => {});
         const audio = await run;
+        if(cancelled||gen!==generation)throw new Error("Narration was stopped.");
         prepare(index + 1);
         return audio;
       },
       status(index) {
         return slot(index).status;
       },
+      fallback(index) {const item=state.get(index);return !cancelled&&item?.status==="ready"&&item.fallback===true;},
       cancel() {
-        cancelled = true;
+        generation++; cancelled = true;
         queue = Promise.resolve();
         for (const item of state.values()) { if (item.status === 'preparing') item.status = 'idle'; item.promise = null; }
       },
