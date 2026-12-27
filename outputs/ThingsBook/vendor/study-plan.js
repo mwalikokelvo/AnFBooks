@@ -78,7 +78,8 @@
     opts = opts || {};
     var start = startISO ? new Date(startISO + 'T00:00:00') : new Date();
     var days = [];
-    function iso(d){ return d.toISOString().slice(0,10); }
+    function iso(d){ var m = d.getMonth() + 1, day = d.getDate();
+      return d.getFullYear() + '-' + (m < 10 ? '0' : '') + m + '-' + (day < 10 ? '0' : '') + day; }
     function add(d,n){ var x=new Date(d); x.setDate(x.getDate()+n); return x; }
     TOPICS.forEach(function(t,i){
       days.push({ day:i+1, date:iso(add(start,i)), kind:'topic', topic:t.id,
