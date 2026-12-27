@@ -2978,17 +2978,7 @@ function currentBookHighlightCount() {
 window.currentBookHighlightCount = currentBookHighlightCount;
 
 
-// Highlight of the day: the library home shows one of your own saved
-// passages, a different one each day and the same one all day, so old
-// highlights come back to mind (Proposed, Competitor Watch Dec 11 PM).
-// Picks from passages with text in the real highlights store
-// (book.highlights[]), in a stable order (book id, then highlight id,
-// location, paragraph), stepping one per local calendar day. A passage
-// graded in the recall check below carries recallDue (a local
-// YYYY-MM-DD day): due passages come first, oldest due first, and a
-// passage graded into the future rests until its day — rereading a
-// passage you just recalled is recognition, not memory. Returns
-// {book, highlight} or null when there is nothing to show. Read-only, no AI.
+// Local-day rotation; due first, remembering preferred without excluding other intentions.
 function highlightOfTheDay(list, date = new Date()) {
   const pool = [];
   for (const book of list || []) for (const h of (book && book.highlights) || []) if (h && String(h.text || '').trim()) pool.push({book, highlight: h});
@@ -2996,28 +2986,25 @@ function highlightOfTheDay(list, date = new Date()) {
   const key = x => [x.book.id, x.highlight.id, x.highlight.location, x.highlight.paragraph].map(v => String(v ?? '')).join('\u0000');
   const pad = n => String(n).padStart(2, '0');
   const today = `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+  const priority = x => Number(x.highlight.intent === 'remember');
   const due = pool.filter(x => /^\d{4}-\d{2}-\d{2}$/.test(x.highlight.recallDue || '') && x.highlight.recallDue <= today)
-    .sort((a, b) => a.highlight.recallDue < b.highlight.recallDue ? -1 : a.highlight.recallDue > b.highlight.recallDue ? 1 : key(a) < key(b) ? -1 : 1);
+    .sort((a, b) => a.highlight.recallDue < b.highlight.recallDue ? -1 : a.highlight.recallDue > b.highlight.recallDue ? 1 : priority(b)-priority(a) || (key(a) < key(b) ? -1 : 1));
   if (due.length) return due[0];
   const fresh = pool.filter(x => !/^\d{4}-\d{2}-\d{2}$/.test(x.highlight.recallDue || ''));
   if (!fresh.length) return null;
   fresh.sort((a, b) => { const ka = key(a), kb = key(b); return ka < kb ? -1 : ka > kb ? 1 : 0; });
   const day = Math.floor(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / 86400000);
-  return fresh[((day % fresh.length) + fresh.length) % fresh.length];
+  const weighted = [...fresh, ...fresh.filter(priority)];
+  return weighted[((day % weighted.length) + weighted.length) % weighted.length];
 }
 window.highlightOfTheDay = highlightOfTheDay;
 
-// Recall-first grading for the highlight of the day: hide the passage,
-// say the idea in your own words, reveal, then grade honestly. Still
-// fuzzy comes back tomorrow; remembered rests 3, then 7, 16, 35, then
-// 75 days (spaced retrieval beats rereading after a delay). Pure: the
-// caller persists the returned fields on the highlight itself, so the
-// schedule travels with the book record and its encrypted backup.
+// Fuzzy: tomorrow. Remembered: normal spacing; quote/question gets a longer rest.
 function highlightRecallNext(highlight, remembered, date = new Date()) {
   const pad = n => String(n).padStart(2, '0');
   const dayKey = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
   const step = remembered ? Math.min(Math.max(Math.floor(Number(highlight?.recallStep)) || 0, 0) + 1, 5) : 0;
-  const rest = remembered ? [3, 7, 16, 35, 75][step - 1] : 1;
+  const rest = remembered ? [3, 7, 16, 35, 75][step - 1] + (['quote','question'].includes(highlight?.intent) ? 3 : 0) : 1;
   const due = new Date(date.getFullYear(), date.getMonth(), date.getDate() + rest);
   return {recallStep: step, recallDue: dayKey(due), recallLast: dayKey(date)};
 }

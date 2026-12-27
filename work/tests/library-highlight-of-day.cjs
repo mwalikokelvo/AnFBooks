@@ -92,3 +92,22 @@ assert.equal(context.next({recallStep: 5}, true, day(13)).recallStep, 5, 'step c
 assert.deepEqual({...context.next({recallStep: -4}, true, day(13))}, {recallStep: 1, recallDue: '2026-12-16', recallLast: '2026-12-13'}, 'a damaged step reads as fresh, never an invalid due day');
 
 console.log('PASS highlightOfTheDay: one passage per day, same all day, cycles through every passage with text, order-independent, null when empty; recall grading: due first, resting hidden, fuzzy tomorrow, remembered rests 3-75 days');
+
+// Intent adds weight, never excludes legacy, quote or question.
+const intentPool=[{id:'fixture',title:'Fixture',highlights:[
+  {id:'a',text:'remember',intent:'remember'},{id:'b',text:'quote',intent:'quote'},
+  {id:'c',text:'question',intent:'question'},{id:'d',text:'legacy'}
+]}];
+const picks=[1,2,3,4,5].map(n=>context.pick(intentPool,day(n)).highlight.text);
+assert.equal(picks.filter(x=>x==='remember').length,2);
+for(const text of ['legacy','quote','question'])assert.equal(picks.filter(x=>x===text).length,1);
+const tied=[{id:'b',highlights:[{id:'1',text:'quote',intent:'quote',recallDue:'2026-12-13'},{id:'2',text:'remember',intent:'remember',recallDue:'2026-12-13'}]}];
+assert.equal(context.pick(tied,day(13)).highlight.text,'remember');
+tied[0].highlights[0].recallDue='2026-12-12';
+assert.equal(context.pick(tied,day(13)).highlight.text,'quote');
+for(const intent of ['quote','question']){
+  assert.equal(context.next({intent},true,day(13)).recallDue,'2026-12-19');
+  assert.equal(context.next({intent},false,day(13)).recallDue,'2026-12-14');
+}
+assert.equal(context.next({intent:'invalid'},true,day(13)).recallDue,'2026-12-16');
+console.log('PASS highlight intent weighted full rotation, due-first tie break and explicit remembered rest');
