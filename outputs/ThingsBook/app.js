@@ -228,6 +228,7 @@ function resetIdle() { if (!key) return; clearTimeout(idleTimer); idleTimer = se
 async function closeReader() { if (typeof ThingsReader !== 'undefined') await ThingsReader.close(); window.ThingsKosync?.closed(); $('reader-content').replaceChildren(); if (readerUrl) URL.revokeObjectURL(readerUrl); readerUrl = null; }
 async function lock() {
   window.ThingsTriageOwner=null;window.ThingsLibraryTriage?.reset();
+  window.ThingsNoteIntegrityLocked=true;window.ThingsNoteIntegrity?.clear();
   window.ThingsOfflineShare?.reset?.();pauseImport();try{await window.ThingsPrerendered?.clear();}catch{}window.ThingsBackground?.clear();window.ThingsProviders?.clear();window.ThingsDiscovery?.clear();window.ThingsReadingSources?.clear();window.ThingsReaderGestures?.reset();window.ThingsPrivacy?.show();window.ThingsNativeSearch?.clear();if(typeof ThingsReader!=='undefined')ThingsReader.stop();window.ThingsBookDesktop?.stopSpeech?.();window.ThingsBookAndroid?.stopSpeech?.();
   if(busy){if(!pendingLock)pendingLock=new Promise(resolve=>{const retry=()=>{if(busy){setTimeout(retry,100);return;}pendingLock=null;lock().then(resolve);};setTimeout(retry,100);});return pendingLock;}
   busy = true; try { await closeReader(); window.ThingsKosync?.clear(); await metadataQueue; document.querySelectorAll('dialog[open]').forEach(d => d.close()); key = null; $('offline-ready-result').textContent=''; clearTimeout(searchTimer);searchTimer=null;libraryNeedsRender=false;storagePreview++; $('upload-storage').textContent=''; $('backup-storage').textContent=''; $('import-status').textContent=''; $('upload-error').textContent=''; $('import-progress').hidden=true; books = []; shelves = []; activeBook = null;window.ThingsSanctuary?.locked(); $('backup-recovery').value = ''; $('book-detail').replaceChildren(); $('shelves').replaceChildren(); $('shelf-nav').replaceChildren(); $('continue-reading').replaceChildren(); $('upload-form').reset(); $('search').value = ''; clearTimeout(idleTimer); $('app').hidden = true; $('gate').hidden = false; gateState();window.ThingsPrivacy?.hide();window.ThingsSyllabusPlanner?.reset?.();window.ThingsOfflineShare?.reset?.(); (hasDeviceAccess && !pendingBackup ? $('unlock-button') : $('password')).focus(); } catch {window.ThingsPrivacy?.failed(); toast('Could not save your reading position. Retry locking after checking free space.'); } finally { busy = false; } }
@@ -280,6 +281,7 @@ async function unlock(event) {
     }
     hasDeviceAccess = true;
     window.ThingsTriageOwner={};
+    window.ThingsNoteIntegrityLocked=false;
     restoreVoiceSettings();
     $('password').value = ''; $('confirm-password').value = ''; filter = 'all'; tagFilter = ''; $('gate').hidden = true; $('app').hidden = false; render(); resetIdle();
     if (navigator.storage?.persist) navigator.storage.persist().catch(() => {});
@@ -2975,17 +2977,7 @@ function currentBookHighlightCount() {
 window.currentBookHighlightCount = currentBookHighlightCount;
 
 
-// Highlight of the day: the library home shows one of your own saved
-// passages, a different one each day and the same one all day, so old
-// highlights come back to mind (Proposed, Competitor Watch Dec 11 PM).
-// Picks from passages with text in the real highlights store
-// (book.highlights[]), in a stable order (book id, then highlight id,
-// location, paragraph), stepping one per local calendar day. A passage
-// graded in the recall check below carries recallDue (a local
-// YYYY-MM-DD day): due passages come first, oldest due first, and a
-// passage graded into the future rests until its day — rereading a
-// passage you just recalled is recognition, not memory. Returns
-// {book, highlight} or null when there is nothing to show. Read-only, no AI.
+// Local-day rotation; due first, remembering preferred without excluding other intentions.
 function highlightOfTheDay(list, date = new Date()) {
   const pool = [];
   for (const book of list || []) for (const h of (book && book.highlights) || []) if (h && String(h.text || '').trim()) pool.push({book, highlight: h});
@@ -2993,28 +2985,25 @@ function highlightOfTheDay(list, date = new Date()) {
   const key = x => [x.book.id, x.highlight.id, x.highlight.location, x.highlight.paragraph].map(v => String(v ?? '')).join('\u0000');
   const pad = n => String(n).padStart(2, '0');
   const today = `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+  const priority = x => Number(x.highlight.intent === 'remember');
   const due = pool.filter(x => /^\d{4}-\d{2}-\d{2}$/.test(x.highlight.recallDue || '') && x.highlight.recallDue <= today)
-    .sort((a, b) => a.highlight.recallDue < b.highlight.recallDue ? -1 : a.highlight.recallDue > b.highlight.recallDue ? 1 : key(a) < key(b) ? -1 : 1);
+    .sort((a, b) => a.highlight.recallDue < b.highlight.recallDue ? -1 : a.highlight.recallDue > b.highlight.recallDue ? 1 : priority(b)-priority(a) || (key(a) < key(b) ? -1 : 1));
   if (due.length) return due[0];
   const fresh = pool.filter(x => !/^\d{4}-\d{2}-\d{2}$/.test(x.highlight.recallDue || ''));
   if (!fresh.length) return null;
   fresh.sort((a, b) => { const ka = key(a), kb = key(b); return ka < kb ? -1 : ka > kb ? 1 : 0; });
   const day = Math.floor(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / 86400000);
-  return fresh[((day % fresh.length) + fresh.length) % fresh.length];
+  const weighted = [...fresh, ...fresh.filter(priority)];
+  return weighted[((day % weighted.length) + weighted.length) % weighted.length];
 }
 window.highlightOfTheDay = highlightOfTheDay;
 
-// Recall-first grading for the highlight of the day: hide the passage,
-// say the idea in your own words, reveal, then grade honestly. Still
-// fuzzy comes back tomorrow; remembered rests 3, then 7, 16, 35, then
-// 75 days (spaced retrieval beats rereading after a delay). Pure: the
-// caller persists the returned fields on the highlight itself, so the
-// schedule travels with the book record and its encrypted backup.
+// Fuzzy: tomorrow. Remembered: normal spacing; quote/question gets a longer rest.
 function highlightRecallNext(highlight, remembered, date = new Date()) {
   const pad = n => String(n).padStart(2, '0');
   const dayKey = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
   const step = remembered ? Math.min(Math.max(Math.floor(Number(highlight?.recallStep)) || 0, 0) + 1, 5) : 0;
-  const rest = remembered ? [3, 7, 16, 35, 75][step - 1] : 1;
+  const rest = remembered ? [3, 7, 16, 35, 75][step - 1] + (['quote','question'].includes(highlight?.intent) ? 3 : 0) : 1;
   const due = new Date(date.getFullYear(), date.getMonth(), date.getDate() + rest);
   return {recallStep: step, recallDue: dayKey(due), recallLast: dayKey(date)};
 }
@@ -3166,6 +3155,12 @@ const statusRank = book => ({reading:0, unread:1, finished:2}[book.status] ?? 3)
 // Minutes left at about 1.5 minutes a page; 0 when the page count is unknown.
 function readingMinutesLeft(book) { const pages = timeLeft(book); return Number.isFinite(pages) ? Math.max(1, Math.round(pages * 1.5)) : 0; }
 function readingLeft(book) { const minutes = readingMinutesLeft(book); if (!minutes) return ''; return ` · about ${minutes >= 60 ? `${Math.floor(minutes / 60)} h ${minutes % 60} min` : `${minutes} min`} left`; }
+async function dueBadge(book,host,cls){
+  if(!book.dueDate)return;
+  const anchor=host.lastChild,owner=key,valid=()=>owner&&key===owner&&anchor.isConnected&&books.includes(book)&&!$('app').inert&&(!anchor.closest('dialog')||anchor.closest('dialog').open);
+  try{const {readingDueNote}=await import('./vendor/reading-due.mjs');if(valid()){const note=readingDueNote(book,readingMinutesLeft(book));if(note)anchor.after(el('p',cls,note));}}
+  catch{if(valid())anchor.after(el('p',cls,'Due information unavailable.'));}
+}
 function libraryShuffle(sortBy, list) { if (sortBy !== 'random') return null; const keys = new Map(); for (const book of list) keys.set(book.id, Math.random()); return keys; }
 function compareBooks(sortBy, a, b, keys) {
   const [field, direction] = sortBy.split('-'), down = direction === 'desc' ? -1 : 1, up = direction === 'asc' ? -1 : 1;
@@ -3234,7 +3229,7 @@ function render() {
   libraryPage=Math.max(0,Math.min(libraryPage,Math.ceil(found.length/60)-1));const visibleBooks=found.slice(libraryPage*60,(libraryPage+1)*60);window.ThingsSanctuary?.pages(found.length,libraryPage,next=>{libraryPage=next;render();});
   $('nav-count').textContent = books.length; $('total-books').textContent = books.length; $('total-shelves').textContent = shelves.length; $('total-reading').textContent = books.filter(b => b.status === 'reading').length; $('total-storage').textContent = size(books.reduce((n,b) => n + b.size + 16,0));
   const resume = lastBookInProgress(); const resumeHost = $('continue-reading'); resumeHost.replaceChildren(); resumeHost.hidden = !resume;
-  if (resume) { const text = el('div'); text.append(el('strong','',resume.title),el('p','',`${Math.round(resume.progress?.percent || 0)}% read${readingLeft(resume)} · your next chapter is waiting`)); const button = el('button','primary','Continue reading →'); button.onclick = () => readBook(resume.id); resumeHost.append(text,button); }
+  if (resume) { const text = el('div'); text.append(el('strong','',resume.title),el('p','',`${Math.round(resume.progress?.percent || 0)}% read${readingLeft(resume)} · your next chapter is waiting`)); dueBadge(resume,text,'reading-due'); const button = el('button','primary','Continue reading →'); button.onclick = () => readBook(resume.id); resumeHost.append(text,button); }
   const daily = highlightOfTheDay(books), dailyHost = $('highlight-of-day'); dailyHost.replaceChildren(); const notesOnly = !daily && books.some(b => (b.highlights || []).some(h => h && String(h.note || '').trim())); dailyHost.hidden = !daily && !notesOnly;
   if (daily) {
     const passage = String(daily.highlight.text).trim(), open = el('button','secondary','Open this page →');
@@ -3447,9 +3442,10 @@ function showDetail(id, fromReader = false) {
   const cover = el('div','detail-cover'); cover.style.setProperty('--book-color',/^#[0-9a-f]{6}$/i.test(book.color) ? book.color : '#31534a'); cover.append(el('span','',book.title),el('span','book-ornament','✦'),el('span','book-format',book.format));
   if (/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(book.cover||'')) {const image=el('img','detail-cover-image');image.src=book.cover;image.alt='';cover.append(image);}
   content.append(cover,el('h2','detail-title',book.title),el('p','detail-meta',`${book.author}\n${book.format}${book.pages?' · '+book.pages+' pages':''} · ${size(book.size)} · ${book.rating ? '★'.repeat(book.rating) : 'Not rated'}${book.progress?.percent ? ` · ${Math.round(book.progress.percent)}% read` : ''}${readingLeft(book)}`));
+  dueBadge(book,content,'detail-meta reading-due');
   const actions = el('div','detail-actions'), read = el('button','primary','Open book →'), download = el('button','secondary',book.sourceFormat ? 'Download EPUB ↓' : 'Download original ↓'); if (book.sourceFormat) download.title = `Converted from ${book.sourceFilename || book.sourceFormat} when imported; the original file was not kept.`; read.onclick = () => readBook(id); download.onclick = () => downloadBook(id); actions.append(read,download); const narrate = el('button','secondary','🎧 Narrate with…'); narrate.type = 'button'; narrate.id = 'narrate-book'; narrate.title = 'Pick any pack voice for this book. Your computer renders the chapters in order; each plays here as it arrives.'; narrate.onclick = () => window.ThingsPrerendered?.narrate(id); actions.append(narrate); if (!fromReader) content.append(actions);
   content.append(el('p','fine','Read and listen inside your library. Downloaded originals are unencrypted files.'));
-  const form = el('form','detail-form');
+  const form = el('form','detail-form'),owner=key;
   function field(labelText, input) { const label = el('label','',labelText); label.append(input); form.append(label); return input; }
   const title = field('Title',el('input')); title.value = book.title; title.required = true; title.maxLength = 200;
   const author = field('Author',el('input')); author.value = book.author; author.maxLength = 200;
@@ -3457,6 +3453,7 @@ function showDetail(id, fromReader = false) {
   const row = el('div','form-row'); form.append(row);
   const shelfSelect = el('select'); fillShelves(shelfSelect,book.shelfId); const shelfLabel = el('label','','Shelf'); shelfLabel.append(shelfSelect); row.append(shelfLabel);
   const status = el('select'); for (const [value,text] of [['unread','To read'],['reading','Currently reading'],['finished','Finished']]) { const o = el('option','',text); o.value = value; status.append(o); } status.value = book.status; const statusLabel = el('label','','Reading status'); statusLabel.append(status); row.append(statusLabel);
+  const dueDate = field('Reading due date (optional)',el('input')); dueDate.type='date';dueDate.max='9999-12-31';dueDate.value=book.dueDate||'';
   const rating = field('Rating',el('select')); for (let n = 0; n <= 5; n++) { const o = el('option','',n ? '★'.repeat(n) : 'Not rated'); o.value = n; rating.append(o); } rating.value = book.rating;
   const notes = field('Reading note / bookmark',el('input')); notes.value = book.notes || ''; notes.maxLength = 1000; notes.placeholder = 'e.g. Continue at page 42…';
   const series=field('Series',el('input'));series.maxLength=200;series.value=book.series||'';const year=field('Release year',el('input'));year.type='number';year.min=0;year.max=9999;year.value=book.year||'';const tags=field('Tags',el('input'));tags.maxLength=400;tags.value=(book.tags||[]).join(' ');
@@ -3478,7 +3475,7 @@ function showDetail(id, fromReader = false) {
     form.append(rescan);
   }
   const save = el('button','primary wide','Save details'); form.append(save);
-  form.onsubmit = async e => { e.preventDefault(); if (busy) return; busy = true; save.disabled = true; try { if (!title.value.trim()) throw new Error('Enter a title.'); let customCover=importedCover===undefined?book.cover||null:importedCover;if(clearCover.checked)customCover=null;if(coverInput.files[0])customCover=await makeCover(coverInput.files[0]);await updateBook(id,{cover:customCover,title:title.value.trim(),author:author.value.trim() || 'Unknown author',publisher:publisher.value.trim(),shelfId:shelfSelect.value,status:status.value,rating:Number(rating.value),notes:notes.value,series:series.value.trim(),seriesNumber:seriesNumber.value.trim(),year:year.value?Number(year.value):null,detailsTidied:1,tags:window.SanctuaryCore?.tags(tags.value)||[]}); $('detail-dialog').close(); toast('Book details saved.'); } catch(e) { toast(e.message === 'Enter a title.' ? e.message : storageError(e)); } finally { busy = false; save.disabled = false; } };
+  form.onsubmit = async e => { e.preventDefault(); if (busy||!owner||key!==owner||!form.isConnected||!$('detail-dialog').open||$('app').inert) return; busy = true; save.disabled = true; try { if (!title.value.trim()) throw new Error('Enter a title.'); let customCover=importedCover===undefined?book.cover||null:importedCover;if(clearCover.checked)customCover=null;if(coverInput.files[0])customCover=await makeCover(coverInput.files[0]);await updateBook(id,{cover:customCover,title:title.value.trim(),author:author.value.trim() || 'Unknown author',publisher:publisher.value.trim(),shelfId:shelfSelect.value,status:status.value,dueDate:dueDate.value.length===10?dueDate.value:null,rating:Number(rating.value),notes:notes.value,series:series.value.trim(),seriesNumber:seriesNumber.value.trim(),year:year.value?Number(year.value):null,detailsTidied:1,tags:window.SanctuaryCore?.tags(tags.value)||[]}); $('detail-dialog').close(); toast('Book details saved.'); } catch(e) { toast(e.message === 'Enter a title.' ? e.message : storageError(e)); } finally { busy = false; save.disabled = false; } };
   content.append(form); const remove = el('button','text-button danger','Remove this book'); remove.onclick = async () => { if (busy || !confirm(`Remove “${book.title}” and its stored file from this library?`)) return; busy = true; try { await transaction(['books','chunks','ocr'],tx => deleteBooks(tx,[id])); books = books.filter(b => b.id !== id); $('detail-dialog').close(); render(); toast('Book removed.'); } catch(e) { toast(storageError(e)); } finally { busy = false; } }; if (!fromReader) content.append(remove);
   if (!$('detail-dialog').open) $('detail-dialog').showModal();
 }
