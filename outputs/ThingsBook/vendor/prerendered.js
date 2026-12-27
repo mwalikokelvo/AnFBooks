@@ -243,7 +243,35 @@ if (typeof document !== 'undefined') window.ThingsPrerendered = (() => {
   const chapterLabel = el('label', '', 'Chapter'); chapterLabel.append(chapterSelect);
   const speedLabel = el('label', '', 'Speed'); speedLabel.append(speed);
   controls.append(chapterLabel, speedLabel, back, forward);
-  playerBox.append(nowTitle, nowTruth, audio, controls);
+  const findLineButton = el('button', 'secondary', 'Find a line…'); findLineButton.type = 'button'; findLineButton.id = 'audiobook-find-line-button';
+  let findPanel = null, findLoad = null, findEpoch = 0, findMediaVisit = 0, findReady = null, cancelFindMetadata = null;
+  function clearFindLine() { findEpoch++; findPanel?.clear(); findPanel = null; }
+  close.onclick = () => { clearFindLine(); dialog.close(); };
+  dialog.addEventListener('close', clearFindLine);
+  dialog.addEventListener('cancel', clearFindLine);
+  findLineButton.onclick = async () => {
+    const item = current, vaultKey = key, mine = generation, visit = findEpoch;
+    const active = () => !!vaultKey && key === vaultKey && generation === mine && findEpoch === visit &&
+      !!item && current === item && findReady === item && dialog.open && !switching;
+    if (!active()) return;
+    if (!Number.isFinite(audio.duration) || audio.duration <= 0) { say('Open an audiobook with a known duration first.'); return; }
+    if (findPanel) return;
+    try {
+      if (!window.ThingsAudiobookFindLine) {
+        findLoad ??= new Promise((resolve, reject) => {
+          const s = el('script'); s.src = 'vendor/audiobook-find-line.js';
+          s.onload = resolve; s.onerror = () => { s.remove(); reject(new Error('Find a line did not load.')); };
+          document.head.append(s);
+        });
+        await findLoad;
+      }
+      if (active() && !findPanel) findPanel = window.ThingsAudiobookFindLine.open({host: playerBox, audio, active});
+    } catch {
+      findLoad = null;
+      if (active()) say('Find a line could not open. Try again.');
+    }
+  };
+  playerBox.append(nowTitle, nowTruth, audio, controls, findLineButton);
   dialog.append(heading, intro, fileLabel, file, status, playerBox, list);
   document.body.append(dialog);
 
@@ -375,47 +403,80 @@ if (typeof document !== 'undefined') window.ThingsPrerendered = (() => {
   async function playItem(id) {
     if (!key) throw new Error('Open your library first.');
     if (typeof ThingsReader !== 'undefined') ThingsReader.stop();
-    if (current?.id === id && objectUrl) { await audio.play(); return; }
+    const vaultKey = key, mine = generation;
+    if (current?.id === id && objectUrl && !switching) {
+      const visit = ++findMediaVisit;
+      findReady = current;
+      try { await audio.play(); }
+      catch (error) { if (key === vaultKey && mine === generation && visit === findMediaVisit) throw error; }
+      return;
+    }
     const item = items.find(x => x.id === id);
     if (!item) throw new Error('That audiobook is no longer here.');
-    await savePosition().catch(() => {});
-    say('Decrypting on this device…');
-    const vaultKey = key, mine = generation, resume = item.position || 0, mime = item.kind === 'mp3' ? 'audio/mpeg' : 'audio/mp4';
-    let blob = new Blob([], {type: mime});
-    for (let index = 0; index < item.chunks.count; index++) {
-      blob = new Blob([blob, await ThingsChunks.piece({id: item.id, chunks: item.chunks}, vaultKey,
-        i => request(db.transaction('audiochunks').objectStore('audiochunks').get([item.id, i])), index)], {type: mime});
-      if (key !== vaultKey || mine !== generation) return;
-    }
-    switching = true;
-    if (objectUrl) URL.revokeObjectURL(objectUrl);
-    objectUrl = URL.createObjectURL(blob); current = item; savedAt = item.position || 0;
-    const truth = core.truthLabel(item);
-    nowTitle.textContent = item.title;
-    nowTruth.textContent = `Now playing: ${truth.narrator}. ${truth.detail}`;
-    chapterSelect.replaceChildren();
-    item.chapters.forEach((chapter, index) => {
-      const option = el('option', '', `${core.formatTime(chapter.start)} · ${chapter.title}`);
-      option.value = index; chapterSelect.append(option);
-    });
-    chapterSelect.disabled = !item.chapters.length;
-    if (!item.chapters.length) { const option = el('option', '', 'No chapter marks in this file'); option.value = ''; chapterSelect.append(option); }
-    speed.value = String(item.speed || 1); if (!speed.value) speed.value = '1';
-    playerBox.hidden = false;
-    audio.src = objectUrl; audio.playbackRate = Number(speed.value) || 1;
+    const findVisit = ++findMediaVisit; findReady = null; clearFindLine(); cancelFindMetadata?.();
+    const owns = () => key === vaultKey && mine === generation && findMediaVisit === findVisit;
+    const resume = item.position || 0, mime = item.kind === 'mp3' ? 'audio/mpeg' : 'audio/mp4';
     try {
-      await new Promise((resolve, reject) => {
-        audio.onloadedmetadata = resolve;
-        audio.onerror = () => reject(new Error('This device could not play that audio file. An AAC .m4b from the render tool is the safe form; nothing was relabelled or substituted.'));
+      await savePosition().catch(() => {});
+      if (!owns()) return;
+      say('Decrypting on this device…');
+      let blob = new Blob([], {type: mime});
+      for (let index = 0; index < item.chunks.count; index++) {
+        const piece = await ThingsChunks.piece({id: item.id, chunks: item.chunks}, vaultKey,
+          i => request(db.transaction('audiochunks').objectStore('audiochunks').get([item.id, i])), index);
+        if (!owns()) return;
+        blob = new Blob([blob, piece], {type: mime});
+      }
+      if (!owns()) return;
+      switching = true;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+      objectUrl = URL.createObjectURL(blob); current = item; savedAt = item.position || 0;
+      const truth = core.truthLabel(item);
+      nowTitle.textContent = item.title;
+      nowTruth.textContent = `Now playing: ${truth.narrator}. ${truth.detail}`;
+      chapterSelect.replaceChildren();
+      item.chapters.forEach((chapter, index) => {
+        const option = el('option', '', `${core.formatTime(chapter.start)} · ${chapter.title}`);
+        option.value = index; chapterSelect.append(option);
       });
-    } catch (error) { switching = false; throw error; }
-    if (key !== vaultKey || mine !== generation) { switching = false; return; }
-    audio.currentTime = core.resumeAt(resume, audio.duration);
-    switching = false;
-    syncChapter();
-    await audio.play();
-    say('Playing offline. Closing this dialog keeps it playing; Audiobooks brings the controls back.');
-    render(); announce();
+      chapterSelect.disabled = !item.chapters.length;
+      if (!item.chapters.length) { const option = el('option', '', 'No chapter marks in this file'); option.value = ''; chapterSelect.append(option); }
+      speed.value = String(item.speed || 1); if (!speed.value) speed.value = '1';
+      playerBox.hidden = false;
+      const source = objectUrl;
+      await new Promise((resolve, reject) => {
+        const finish = error => {
+          if (audio.onloadedmetadata === loaded) audio.onloadedmetadata = null;
+          if (audio.onerror === failed) audio.onerror = null;
+          if (cancelFindMetadata === cancel) cancelFindMetadata = null;
+          if (error) reject(error); else resolve();
+        };
+        const cancel = () => finish();
+        const loaded = () => {
+          if (owns() && audio.currentSrc === source) finish();
+        };
+        const failed = () => {
+          if (owns() && audio.src === source && (!audio.currentSrc || audio.currentSrc === source))
+            finish(new Error('This device could not play that audio file. An AAC .m4b from the render tool is the safe form; nothing was relabelled or substituted.'));
+        };
+        cancelFindMetadata = cancel;
+        audio.onloadedmetadata = loaded; audio.onerror = failed;
+        audio.src = source; audio.playbackRate = Number(speed.value) || 1;
+      });
+      if (!owns()) return;
+      audio.currentTime = core.resumeAt(resume, audio.duration);
+      findReady = item;
+      switching = false;
+      syncChapter();
+      await audio.play();
+      if (!owns()) return;
+      say('Playing offline. Closing this dialog keeps it playing; Audiobooks brings the controls back.');
+      render(); announce();
+    } catch (error) {
+      if (!owns()) return;
+      switching = false;
+      throw error;
+    }
   }
 
   function syncChapter() {
@@ -738,7 +799,7 @@ if (typeof document !== 'undefined') window.ThingsPrerendered = (() => {
   }
 
   async function stop() {
-    generation++;
+    generation++; findMediaVisit++; findReady = null; clearFindLine(); cancelFindMetadata?.();
     await savePosition().catch(() => {});
     switching = false; audio.pause(); audio.removeAttribute('src'); audio.load();
     if (objectUrl) URL.revokeObjectURL(objectUrl);
@@ -751,7 +812,7 @@ if (typeof document !== 'undefined') window.ThingsPrerendered = (() => {
     const vaultKey = key, mine = generation;
     await load();
     if (key !== vaultKey || mine !== generation) return;
-    render(); if (!dialog.open) dialog.showModal();
+    render(); if (!dialog.open) { clearFindLine(); dialog.showModal(); }
   }
   return {open, narrate, openJobs, jobs: () => jobs, importReturned, clear: stop, isPlaying: () => !!current && !audio.paused && !audio.ended, signal, importFiles, play: playItem, load};
 })();
