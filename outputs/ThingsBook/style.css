@@ -62,3 +62,10 @@
 .share-row{display:grid;grid-template-columns:1fr 1fr auto;gap:8px;align-items:start}
 .share-queue-item{border:1px solid #d9e0d1;border-radius:9px;padding:10px 12px;margin:8px 0}
 @media (max-width:640px){.library-triage{padding:14px}.offline-share{padding:14px}.share-row{grid-template-columns:1fr}}
+
+/* A real gate operation, not a guessed shelf count or percentage. */
+.gate-progress{visibility:hidden;display:flex;align-items:center;gap:8px;min-height:22px;font-size:12px;line-height:1.7;color:var(--ink)}
+#unlock-button:disabled + #gate-error:empty + .gate-progress{visibility:visible}
+.gate-progress span{flex:none;width:12px;height:12px;border:2px solid var(--line);border-top-color:var(--green);border-radius:50%}
+@keyframes gate-progress-turn{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:no-preference){#unlock-button:disabled + #gate-error:empty + .gate-progress span{animation:gate-progress-turn .9s linear infinite}}
