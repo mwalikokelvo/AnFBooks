@@ -14,8 +14,11 @@
   const days = n => n === 1 ? '1 day' : n + ' days';
   const dayKey = t => { const d = new Date(t); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }; // local day, same as recallDue
 
-  /* books: [{id,title,author,status,added,lastRead,pages,
-              progress:{percent},highlights:[{text,note,recallDue}]}] */
+  /* books: [{id,title,status,added,lastRead,pages,dueDate,
+              progress:{percent},highlights:[{has,recallDue}]}]
+     dueDate ('YYYY-MM-DD', optional) is the reading due date set in
+     Book details; this panel only watches it — renewing or finishing
+     stays the user's own action outside the app. */
   function classify(books, now) {
     now = typeof now === 'number' ? now : Date.now();
     const today = dayKey(now);
@@ -28,7 +31,16 @@
       const highlights = (b.highlights || []).filter(h => h && (h.has || String(h.text || '').trim() || String(h.note || '').trim()));
       const dueNotes = highlights.filter(h => /^\d{4}-\d{2}-\d{2}$/.test(h.recallDue || '') && h.recallDue <= today);
       const staleDays = b.lastRead ? Math.floor((now - b.lastRead) / DAY) : null;
-      if (dueNotes.length) {
+      const dueOffset = (!finished && /^\d{4}-\d{2}-\d{2}$/.test(b.dueDate || ''))
+        ? Math.round((Date.parse(b.dueDate + 'T12:00:00Z') - Date.parse(today + 'T12:00:00Z')) / DAY) : null;
+      if (dueOffset !== null && dueOffset <= 3) {
+        piles.needs.push({ id: b.id, title,
+          summary: dueOffset < 0 ? 'Overdue — due back ' + days(-dueOffset) + ' ago'
+            : dueOffset === 0 ? 'Due back today' : 'Due back in ' + days(dueOffset),
+          why: 'Renew it, return it, or finish it — the date you set (' + b.dueDate +
+            ') ' + (dueOffset < 0 ? 'has passed' : 'is close') + '; nothing here renews anything for you',
+          sort: 10000 - dueOffset });
+      } else if (dueNotes.length) {
         piles.needs.push({ id: b.id, title,
           summary: dueNotes.length + (dueNotes.length === 1 ? ' note' : ' notes') + ' due for recall',
           why: 'You asked to remember ' + (dueNotes.length === 1 ? 'this passage' : 'these passages') +
@@ -46,6 +58,12 @@
         piles.worth.push({ id: b.id, title,
           summary: highlights.length + (highlights.length === 1 ? ' saved note' : ' saved notes') + ', not started',
           why: 'You marked passages before starting — worth a look before they cool', sort: -(b.added || 0) });
+      } else if (!finished && !b.lastRead && b.added && now - b.added >= 30 * DAY) {
+        const shelfDays = Math.floor((now - b.added) / DAY);
+        piles.worth.push({ id: b.id, title,
+          summary: 'Forgotten on the shelf — never opened',
+          why: 'Added ' + days(shelfDays) + ' ago and not opened yet; a first page today, or let it go guilt-free',
+          sort: -(b.added || 0) });
       } else if (!finished) {
         piles.worth.push({ id: b.id, title,
           summary: 'To read' + (b.pages ? ' · ' + b.pages + ' pages' : ''),
@@ -63,8 +81,19 @@
     return { ...piles, counts: { needs: piles.needs.length, worth: piles.worth.length, low: piles.low.length } };
   }
 
+  /* Draft-and-approve: a plain progress note the user can edit and
+     copy. It is never sent anywhere by the app. */
+  function progressDraft(books, now) {
+    const piles = classify(books, now);
+    const top = piles.needs.slice(0, 3).map(i => i.title + ' — ' + i.summary.toLowerCase());
+    return 'My reading follow-ups: ' + piles.counts.needs + ' needing me, ' +
+      piles.counts.worth + ' worth a look, ' + piles.counts.low + ' resting.' +
+      (top.length ? ' First up: ' + top.join('; ') + '.' : ' Nothing is overdue or stalled.') +
+      ' (Draft only — edit before sharing; the app sends nothing.)';
+  }
+
   const PILES = [
-    ['needs', 'Needs you', 'Notes due for recall, or reading gone quiet for two weeks.'],
+    ['needs', 'Needs you', 'Due back soon or overdue, notes due for recall, or reading gone quiet for two weeks.'],
     ['worth', 'Worth a look', 'In progress, freshly added, or marked before starting.'],
     ['low', 'Low priority', 'Finished. Nothing here needs you today.']
   ];
@@ -81,8 +110,8 @@
     const piles = classify(books);
     host.append(el('h2', null, 'Your library, sorted'));
     host.append(el('p', 'fine',
-      'Sorted on this device from your own progress, last-opened dates and note recall days. ' +
-      'Nothing is deleted, archived or moved here, and nothing opens until you confirm.'));
+      'Sorted on this device from your own progress, last-opened dates, due dates and note recall days. ' +
+      'Nothing is deleted, archived or moved here, nothing is renewed for you, and nothing opens until you confirm.'));
     const total = piles.counts.needs + piles.counts.worth + piles.counts.low;
     if (!total) {
       host.append(el('p', 'fine', 'Empty inbox: no books yet. Add one and it will sort itself here.'));
@@ -116,10 +145,23 @@
         box.append(el('p', 'fine', '…and ' + (items.length - CAP) + ' more in this pile — shown short on purpose, none removed.'));
       host.append(box);
     }
+    const draftBtn = el('button', 'secondary', 'Draft a progress note'); draftBtn.type = 'button';
+    const draftBox = el('div', 'triage-draft'); draftBox.hidden = true;
+    const draftText = el('textarea', 'triage-draft-text');
+    draftText.rows = 4; draftText.setAttribute('aria-label', 'Progress note draft — edit, then copy');
+    const copyBtn = el('button', 'primary', 'Copy draft'); copyBtn.type = 'button';
+    const draftNote = el('p', 'fine', 'Draft only: edit it, copy it, share it yourself. The app never sends it.');
+    draftBtn.onclick = () => { draftText.value = progressDraft(books); draftBox.hidden = false; draftText.focus(); };
+    copyBtn.onclick = async () => {
+      try { await navigator.clipboard.writeText(draftText.value); draftNote.textContent = 'Copied. Paste it wherever you choose — nothing was sent.'; }
+      catch { draftText.select(); draftNote.textContent = 'Copy was blocked — the draft is selected, copy it manually. Nothing was sent.'; }
+    };
+    draftBox.append(draftText, copyBtn, draftNote);
+    host.append(draftBtn, draftBox);
     return piles;
   }
 
-  const api = { classify, mount, CAP,
+  const api = { classify, mount, progressDraft, CAP,
     refresh() { return mount(document.getElementById('library-triage'), root.ThingsTriageSource); },
     reset() { const h = document.getElementById('library-triage'); if (h) { h.replaceChildren(); h.hidden = true; } } };
   root.ThingsLibraryTriage = api;

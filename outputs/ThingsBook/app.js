@@ -147,19 +147,13 @@ async function allMetadata() { return new Promise((resolve,reject) => {
   };
 }); }
 function storageError(e) { return e?.name === 'QuotaExceededError' ? 'Your browser storage is full. Export a backup, then free some space.' : 'Could not save this change. Your existing library is intact. Try again.'; }
-async function saveShelves(next) { const updated = {...config, library:await sealJSON(next)}; await transaction(['settings'], tx => tx.objectStore('settings').put(updated,'vault')); config = updated; shelves = next; }
-// Persist voice/library preferences (read-aloud style, reading theme,
-// reading session) in the vault's settings record — the same store
-// saveShelves writes, one plain field per preference, no new store.
-// Fire-and-forget from voice answers; a failed write leaves the
-// in-memory value in place, and nothing is written while locked.
-async function saveLibrarySettings(patch) {
-  if (typeof config === 'undefined' || !config) return;
-  if (typeof key !== 'undefined' && !key) return;
-  const updated = {...config, ...patch};
-  await transaction(['settings'], tx => tx.objectStore('settings').put(updated, 'vault'));
-  config = updated;
-}
+let settingsChain=Promise.resolve();const settingsWrite=fn=>{const r=settingsChain.then(fn,fn);settingsChain=r.catch(()=>{});return r;};
+function saveShelves(next){return settingsWrite(async()=>{const u={...config,library:await sealJSON(next)};await transaction(['settings'],x=>x.objectStore('settings').put(u,'vault'));config=u;shelves=next;});}
+// Preferences persist in the vault settings record; nothing written while locked.
+function saveLibrarySettings(patch){return settingsWrite(async()=>{
+  if(typeof config==='undefined'||!config||(typeof key!=='undefined'&&!key))return;
+  const u={...config,...patch};
+  await transaction(['settings'],x=>x.objectStore('settings').put(u,'vault'));config=u;});}
 // The pronunciation dictionary: profile-wide, stored in the vault settings
 // record via saveLibrarySettings, one plain field. The reader reads it
 // through this bridge and edits it from the reader; the page text itself
@@ -183,8 +177,14 @@ window.ThingsSyllabusStore={
 // only while unlocked, with the minimum fields it sorts by. Opening
 // goes through the normal detail view; the panel itself can never
 // delete, archive, move or edit a book or note.
+// Offline share packet: only the fields a packet may carry, only
+// while unlocked. The panel queues packets locally; it never sends.
+window.ThingsShareQueueStore={owner:()=>key,
+async load(o){const k=key;if(!k||o!==k)throw new Error('Locked');if(!config?.shareQueueSealed)return[];const q=await readJSON(config.shareQueueSealed,k);if(key!==k)throw new Error('Changed');return q;},
+save(q,o){return settingsWrite(async()=>{const k=key;if(!k||o!==k||!config)throw new Error('Locked');const s=await ThingsVault.sealJSON(q,k);if(key!==k)throw new Error('Changed');const u={...config,shareQueueSealed:s};await transaction(['settings'],x=>x.objectStore('settings').put(u,'vault'));if(key!==k)throw new Error('Changed');config=u;});}};
+window.ThingsShareSource={snapshot(){return key?books.map(b=>({id:b.id,title:b.title,author:b.author||'',percent:b.progress?.percent||0})):null;},queueStore:window.ThingsShareQueueStore};
 window.ThingsTriageSource={
-  snapshot(){ if(!key) return null; return books.map(b=>({id:b.id,title:b.title,status:b.status,added:b.added,lastRead:b.lastRead,pages:b.pages,progress:b.progress?{percent:b.progress.percent}:null,highlights:(b.highlights||[]).map(h=>({has:!!(String(h.text||'').trim()||String(h.note||'').trim()),recallDue:h.recallDue}))})); },
+  snapshot(){ if(!key) return null; return books.map(b=>({id:b.id,title:b.title,status:b.status,added:b.added,lastRead:b.lastRead,pages:b.pages,dueDate:b.dueDate||null,progress:b.progress?{percent:b.progress.percent}:null,highlights:(b.highlights||[]).map(h=>({has:!!(String(h.text||'').trim()||String(h.note||'').trim()),recallDue:h.recallDue}))})); },
   open(id){ if(key && books.some(b=>b.id===id)) showDetail(id); },
 };
 // Shelf lifecycle: renaming changes only the name, deleting moves the shelf's books to another shelf
@@ -235,9 +235,9 @@ function gateState() {
 function resetIdle() { if (!key) return; clearTimeout(idleTimer); idleTimer = setTimeout(() => { if (busy || (typeof ThingsReader !== 'undefined' && ThingsReader.isSpeaking()) || window.ThingsPrerendered?.isPlaying()) resetIdle(); else { lock(); toast('Library closed after 15 minutes of inactivity. Open it to continue.'); } },15 * 60 * 1000); }
 async function closeReader() { if (typeof ThingsReader !== 'undefined') await ThingsReader.close(); window.ThingsKosync?.closed(); $('reader-content').replaceChildren(); if (readerUrl) URL.revokeObjectURL(readerUrl); readerUrl = null; }
 async function lock() {
-  pauseImport();try{await window.ThingsPrerendered?.clear();}catch{}window.ThingsBackground?.clear();window.ThingsProviders?.clear();window.ThingsDiscovery?.clear();window.ThingsReadingSources?.clear();window.ThingsReaderGestures?.reset();window.ThingsPrivacy?.show();window.ThingsNativeSearch?.clear();if(typeof ThingsReader!=='undefined')ThingsReader.stop();window.ThingsBookDesktop?.stopSpeech?.();window.ThingsBookAndroid?.stopSpeech?.();
+  window.ThingsOfflineShare?.reset?.();pauseImport();try{await window.ThingsPrerendered?.clear();}catch{}window.ThingsBackground?.clear();window.ThingsProviders?.clear();window.ThingsDiscovery?.clear();window.ThingsReadingSources?.clear();window.ThingsReaderGestures?.reset();window.ThingsPrivacy?.show();window.ThingsNativeSearch?.clear();if(typeof ThingsReader!=='undefined')ThingsReader.stop();window.ThingsBookDesktop?.stopSpeech?.();window.ThingsBookAndroid?.stopSpeech?.();
   if(busy){if(!pendingLock)pendingLock=new Promise(resolve=>{const retry=()=>{if(busy){setTimeout(retry,100);return;}pendingLock=null;lock().then(resolve);};setTimeout(retry,100);});return pendingLock;}
-  busy = true; try { await closeReader(); window.ThingsKosync?.clear(); await metadataQueue; document.querySelectorAll('dialog[open]').forEach(d => d.close()); key = null; clearTimeout(searchTimer);searchTimer=null;libraryNeedsRender=false;storagePreview++; $('upload-storage').textContent=''; $('backup-storage').textContent=''; $('import-status').textContent=''; $('upload-error').textContent=''; $('import-progress').hidden=true; books = []; shelves = []; activeBook = null;window.ThingsSanctuary?.locked(); $('backup-recovery').value = ''; $('book-detail').replaceChildren(); $('shelves').replaceChildren(); $('shelf-nav').replaceChildren(); $('continue-reading').replaceChildren(); $('upload-form').reset(); $('search').value = ''; clearTimeout(idleTimer); $('app').hidden = true; $('gate').hidden = false; gateState();window.ThingsPrivacy?.hide();window.ThingsSyllabusPlanner?.reset?.();window.ThingsLibraryTriage?.reset?.(); (hasDeviceAccess && !pendingBackup ? $('unlock-button') : $('password')).focus(); } catch {window.ThingsPrivacy?.failed(); toast('Could not save your reading position. Retry locking after checking free space.'); } finally { busy = false; } }
+  busy = true; try { await closeReader(); window.ThingsKosync?.clear(); await metadataQueue; document.querySelectorAll('dialog[open]').forEach(d => d.close()); key = null; clearTimeout(searchTimer);searchTimer=null;libraryNeedsRender=false;storagePreview++; $('upload-storage').textContent=''; $('backup-storage').textContent=''; $('import-status').textContent=''; $('upload-error').textContent=''; $('import-progress').hidden=true; books = []; shelves = []; activeBook = null;window.ThingsSanctuary?.locked(); $('backup-recovery').value = ''; $('book-detail').replaceChildren(); $('shelves').replaceChildren(); $('shelf-nav').replaceChildren(); $('continue-reading').replaceChildren(); $('upload-form').reset(); $('search').value = ''; clearTimeout(idleTimer); $('app').hidden = true; $('gate').hidden = false; gateState();window.ThingsPrivacy?.hide();window.ThingsSyllabusPlanner?.reset?.();window.ThingsLibraryTriage?.reset?.();window.ThingsOfflineShare?.reset?.(); (hasDeviceAccess && !pendingBackup ? $('unlock-button') : $('password')).focus(); } catch {window.ThingsPrivacy?.failed(); toast('Could not save your reading position. Retry locking after checking free space.'); } finally { busy = false; } }
 async function unlock(event) {
   event.preventDefault(); if (busy) return; busy = true; $('unlock-button').disabled = true; $('gate-error').textContent = '';
   try {
@@ -974,6 +974,16 @@ function librarySummary() {
   return `You have ${plural(books.length, 'book')}: ${count('reading')} reading, ${count('unread')} unread and ${count('finished')} finished. Average progress is ${avg} percent.`;
 }
 window.librarySummary = librarySummary;
+
+// "Am I ready offline?" — lazy-loads vendor/offline-ready.js on first use
+// (eager-JS budget), then checks every book's local record and names gaps.
+async function offlineReadyCheck() {
+  if (!window.OfflineReady) await new Promise((resolve, reject) => {
+    const sc = document.createElement('script'); sc.src = 'vendor/offline-ready.js';
+    sc.onload = resolve; sc.onerror = reject; document.head.append(sc); });
+  return window.OfflineReady.check(books).verdict;
+}
+window.offlineReadyCheck = offlineReadyCheck;
 
 // An unfinished book's progress as spoken: rounded, but never "100 percent" for a book not yet finished.
 const unfinishedPercent = b => Math.min(99, Math.round(b.progress?.percent || 0));
@@ -2096,20 +2106,8 @@ function readingStreak(nowMs = Date.now()) {
 }
 window.readingStreak = readingStreak;
 
-// "What is my longest reading streak?" in one sentence: the longest run
-// of consecutive days with reading activity anywhere in the library's
-// history, not just the current streak. A reading day is a calendar day
-// on which at least one book has a lastRead date — the same day-counting
-// convention readingStreak uses (local calendar day via dayKey, counted
-// with setDate arithmetic so daylight-saving shifts cannot move a
-// boundary) — plus a day on which a book was finished, where finishedAt
-// is stamped: finishing a book is reading activity on that day even when
-// its lastRead was stamped on another day. Runs are compared on local
-// calendar days, so a run is the same length in every timezone. Honest
-// limit, as with readingStreak: lastRead keeps only the latest read per
-// book, so consecutive days spent on the same single book are invisible
-// — the longest streak is a lower bound on days read. No nowMs: the
-// longest streak is over all history, not relative to today.
+// Longest reading streak in library history (local calendar days, DST-safe
+// via setDate). Lower bound: lastRead keeps only the latest read per book.
 function longestReadingStreak() {
   if (!books.length) return 'Your library is empty.';
   const dayKey = ts => { const d = new Date(ts); return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`; };
@@ -3257,6 +3255,8 @@ function render() {
   else if (!window.__syllabusPlannerLoading) { window.__syllabusPlannerLoading = true; const sc = document.createElement('script'); sc.src = 'vendor/syllabus-planner.js'; sc.onload = () => window.ThingsSyllabusPlanner?.refresh?.(); document.head.append(sc); }
   if (window.ThingsLibraryTriage) window.ThingsLibraryTriage.refresh?.();
   else if (!window.__libraryTriageLoading) { window.__libraryTriageLoading = true; const sc = document.createElement('script'); sc.src = 'vendor/library-triage.js'; sc.onload = () => window.ThingsLibraryTriage?.refresh?.(); document.head.append(sc); }
+  if (window.ThingsOfflineShare) window.ThingsOfflineShare.refresh?.();
+  else if (!window.__offlineShareLoading) { window.__offlineShareLoading = true; const sc = document.createElement('script'); sc.src = 'vendor/offline-share.js'; sc.onload = () => window.ThingsOfflineShare?.refresh?.(); document.head.append(sc); }
   const current = shelves.find(s => s.id === filter), statusView = STATUS_VIEWS[filter]; $('location').textContent = current?.name || statusView?.name || 'All books'; $('library-heading').textContent = current?.name || statusView?.name || 'Your bookshelf'; $('result-count').textContent = books.length ? `${found.length} ${found.length === 1 ? 'book' : 'books'}${tagName ? ` tagged ${tagName}` : ''} · a little world of your own` : 'A collection that grows with you';
   renderTagRow(tags);
   $('all-books').classList.toggle('active',filter === 'all'); for (const status of Object.keys(STATUS_VIEWS)) $(`${status}-filter`).classList.toggle('active',filter === status);
