@@ -34,7 +34,9 @@ assert.ok(app.includes("key = null; $('offline-ready-result').textContent=''") )
 const loader=app.slice(app.indexOf('async function offlineReadyCheck()'),app.indexOf('window.offlineReadyCheck = offlineReadyCheck;')+'window.offlineReadyCheck = offlineReadyCheck;'.length);
 const start=app.indexOf("  $('offline-ready-check').onclick");
 assert.ok(start>=0);
-const handler=app.slice(start,app.indexOf("  $('search').oninput",start));
+const end=app.indexOf('\n  };',start);
+assert.ok(end>start,'offline-ready click handler must end independently');
+const handler=app.slice(start,end+'\n  };'.length);
 const nodes={'offline-ready-check':{},'offline-ready-result':{textContent:''}};
 let script, loads=0;
 const ctx=vm.createContext({key:{},busy:false,books:[epub,pdf],window:{},$:id=>nodes[id],document:{
