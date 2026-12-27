@@ -132,5 +132,8 @@ window.ThingsImport = (() => {
     finally{clearTimeout(timer);controller.abort();try{render?.cancel();}catch{}destroy();if(canvas){canvas.width=0;canvas.height=0;}}
     return {...result,warnings:[...result.warnings]};
   }
-  return {format,epub,pdf};
+  function txt(data){try{const lines=ReaderCore.decodeText(new Uint8Array(data).subarray(0,8192)).split(/\r?\n/).map(l=>l.trim()).filter(Boolean).slice(0,4);
+    const by=lines.slice(1).map(l=>l.match(/^by\s+(.{2,80})$/i)?.[1]).find(Boolean);
+    return {title:lines[0]?.length<=120&&!/^chapter\s/i.test(lines[0])?clean(lines[0]):'',author:by?clean(by):'',warnings:[]};}catch{return {title:'',author:'',warnings:[]};}}
+  return {format,epub,pdf,txt};
 })();
