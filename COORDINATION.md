@@ -1792,3 +1792,26 @@ deleting deployments, storage, or data; messages to other people.
 - Research: Existing position and pages; common "did I finish this". Local only.
 - Interview: none — read-only.
 - Real example/taste: short reply "Yes, you have finished this book."
+
+## Proposed by Grok research Dec 26 2026 evening (queue empty — waiting for claim)
+
+### Spoken number of chapters in the current book
+- Outcome: Replies with the chapter count from the existing TOC; no open book refused.
+- Pass/fail: Synthetic book with 12 chapters reports "This book has 12 chapters."; no book clear; no write.
+- Research: Existing TOC data; no current chapter-count voice path. Common e-reader query. Local only.
+- Interview: none — read-only.
+- Real example/taste: short reply "This book has 12 chapters."
+
+### Spoken current page number
+- Outcome: Replies with the current page from the reader position.
+- Pass/fail: Synthetic at page 87 reports "You are on page 87."; no book refused; no write.
+- Research: Existing position; common "what page am I on". Local only.
+- Interview: none — read-only.
+- Real example/taste: short reply "You are on page 87."
+
+### Spoken number of highlights in the current book
+- Outcome: Replies with the total highlight count for the open book.
+- Pass/fail: Synthetic 5 highlights reports "You have 5 highlights in this book."; zero clear; no write.
+- Research: Existing highlights array; common recap. Local only.
+- Interview: none — read-only.
+- Real example/taste: short reply "You have 5 highlights in this book."
