@@ -3351,6 +3351,12 @@ async function upload(event) {
   for(const file of files){const big=/\.(pdf|m4b|m4a|mp3|ogg|opus|wav|flac|zip|djvu?)$/i.test(file.name);const limit=big?MAX_PDF:MAX_FILE;if(!file.size||file.size>limit){$('upload-error').textContent=`${file.name}: choose a nonempty ${/\.pdf$/i.test(file.name)?'PDF':big?'audiobook or archive':'file'} under ${big?'500':'100'} MB.`;return;}}
   const details={title:$('book-title').value.trim(),author:$('book-author').value.trim(),rating:Number($('book-rating').value),color:$('book-color').value,shelfId:$('shelf-select').value};
   const run={paused:false,cancelled:false,owner:key};importRun=run;busy=true;$('save-book').disabled=true;$('book-files').disabled=true;let saved=0,count=0,fallbackCount=0,remaining=[],failed=[],skipped=[],receipts=[],started=false;const queue=files.map(file=>({file,depth:0}));const allowCopies=!!$('import-duplicates')?.checked;
+  // Run-level archive budget: per-archive caps alone let nested archives
+  // multiply (many inner archives each expanding to the per-archive cap,
+  // all queued in memory). Across the whole run, archives may expand to
+  // at most 300 MB / 1,000 queued books; beyond that, entries are named
+  // in the receipt as skipped and never queued.
+  let expandedBytes=0,expandedItems=0;
   try{
     if(!await confirmStorage(files.reduce((n,file)=>n+file.size,0),'import'))return;
     started=true;$('import-progress').hidden=false;$('import-progress').max=files.length;$('import-progress').value=0;$('pause-import').hidden=false;$('pause-import').disabled=false;$('pause-import').textContent='Pause after current book';$('cancel-import').hidden=false;$('cancel-import').disabled=false;$('cancel-import').textContent='Cancel remaining books';
@@ -3371,13 +3377,22 @@ async function upload(event) {
           await loadConverter(format);
           const expanded=ThingsMoreFormats.zipBooks(data,{name:file.name});
           for(const item of expanded.skipped)receipts.push(`${file.name} → ${item.name}: ${item.reason}`);
-          queue.splice(index+1,0,...expanded.items.map(item=>({file:new File([item.data],item.name),depth:depth+1})));
-          $('import-status').textContent=`${saved} saved · ${file.name} holds ${expanded.items.length} ${expanded.items.length===1?'book':'books'}${expanded.skipped.length?`, ${expanded.skipped.length} skipped`:''}`;
+          const queued=[];
+          for(const item of expanded.items){
+            if(expandedItems>=1000||expandedBytes+item.data.length>300*1024*1024){
+              receipts.push(`${file.name} → ${item.name}: skipped, this import run's archive limit (300 MB / 1,000 books from archives) was reached; import it directly`);
+              continue;
+            }
+            expandedItems++;expandedBytes+=item.data.length;
+            queued.push({file:new File([item.data],item.name),depth:depth+1});
+          }
+          queue.splice(index+1,0,...queued);
+          $('import-status').textContent=`${saved} saved · ${file.name} holds ${queued.length} ${queued.length===1?'book':'books'}${expanded.skipped.length?`, ${expanded.skipped.length} skipped`:''}`;
           continue;
         }
         if(format==='AUDIO'){
           $('save-book').textContent=`Adding audiobook ${count} of ${queue.length}…`;
-          const added=await window.ThingsPrerendered.importFiles([file]);
+          const added=await window.ThingsPrerendered.importFiles([file],null,fingerprint);
           if(added.duplicate)skipped.push({file,title:added.title});else saved++;
           continue;
         }

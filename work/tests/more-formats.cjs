@@ -11,7 +11,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs'), path = require('node:path'), vm = require('node:vm');
 const app = path.join(__dirname, '../../outputs/ThingsBook');
 const MF = require(path.join(app, 'vendor/more-formats.js'));
-const {bzzEncode, djvuSingle, djvuBundled, wavFile, id3Tag} = require('./more-formats-fixtures.cjs');
+const {bzzEncode, djvuSingle, djvuBundled, wavFile, id3Tag, chunk, pageForm} = require('./more-formats-fixtures.cjs');
 
 // Archive + EPUB writer globals the lazy module expects in the page.
 const sandbox = {console, TextEncoder, TextDecoder, crypto: require('node:crypto').webcrypto};
@@ -56,6 +56,34 @@ assert(bundled.length > single.length);
 assert.throws(() => MF.djvuToEPUB(djvuSingle(null), {name: 'scan.djvu'}), /no text layer/);
 assert.throws(() => MF.djvuToEPUB(Buffer.from('not a djvu file at all'), {name: 'x.djvu'}), /does not appear to be a DjVu/);
 
+// R1 aggregate expansion: a directory listing one component repeatedly,
+// many pages, or a large total text layer must be refused before pages
+// are multiplied into XHTML (per-page caps alone do not bound these).
+{
+  // Duplicate offsets: patch the second directory offset onto the first.
+  // Layout: AT&T(4) FORM head(8) DJVM(4) DIRM head(8) flag+count(3) offsets.
+  const dup = Buffer.from(djvuBundled([{text: 'One page.'}, {text: 'Another page.'}]));
+  dup.copy(dup, 31, 27, 31);
+  assert.throws(() => MF.djvuToEPUB(dup, {name: 'dup.djvu'}), /same component more than once/);
+  // Page count past the writer limit, distinct tiny pages, garbage
+  // directory tail (titles are decoration and may fail to parse).
+  const forms = Array.from({length: 5998}, () => pageForm('x', {compressed: false}));
+  const dirmBody = Buffer.concat([Buffer.from([0x81, 5998 >> 8, 5998 & 0xff]),
+    Buffer.alloc(4 * 5998)]);
+  const dirm = chunk('DIRM', dirmBody);
+  let offset = 4 + 8 + 4 + dirm.length;
+  forms.forEach((form, i) => { dirm.writeUInt32BE(offset, 8 + 3 + 4 * i); offset += form.length; });
+  const manyPages = Buffer.concat([Buffer.from('AT&T'),
+    chunk('FORM', Buffer.concat([Buffer.from('DJVM'), dirm, ...forms]))]);
+  assert.throws(() => MF.djvuToEPUB(manyPages, {name: 'many.djvu'}), /too many pages/);
+  // Aggregate decoded text over 64 MB across pages (each page under its
+  // own 16 MB cap) is refused as too large, not built.
+  const bigText = 'x'.repeat(14 * 1000 * 1000);
+  const bigBook = djvuBundled(Array.from({length: 5},
+    () => ({text: bigText, compressed: false})));
+  assert.throws(() => MF.djvuToEPUB(bigBook, {name: 'big.djvu'}), /too large/);
+}
+
 // ZIP of books: supported items extracted by base name, unsupported and
 // unsafe entries named in the receipt, nothing written to disk.
 const archive = zipSync({
@@ -75,10 +103,90 @@ for (let i = 0; i < 1001; i++) many[`b${i}.txt`] = Buffer.from('x');
 assert.throws(() => MF.zipBooks(zipSync(many), {name: 'many.zip'}), /too large/);
 assert.equal(MF.zipHasBooks(['a/b.txt']), true);
 assert.equal(MF.zipHasBooks(['a/b.xyz']), false);
+assert.equal(MF.zipHasBooks(['.hidden/b.txt']), true, 'hidden book routes to the archive receipt');
+
+// R2 receipt honesty: hidden entries are named as skipped (only true
+// junk is silent), and ".." inside a file name is not an unsafe path.
+{
+  const receipt = MF.zipBooks(zipSync({
+    'my..book.txt': Buffer.from('Dots\n\nIn the name.'),
+    '.hidden/secret.txt': Buffer.from('Hidden\n\nText.'),
+    'books/.hidden.txt': Buffer.from('Hidden\n\nFile.'),
+    '../evil.txt': Buffer.from('Evil\n\nText.'),
+    '__MACOSX/._my..book.txt': Buffer.from('junk'),
+    '.DS_Store': Buffer.from('junk'),
+  }), {name: 'receipt.zip'});
+  assert.deepEqual(receipt.items.map(i => i.name), ['my..book.txt'],
+    'my..book.txt imports; .. as a name is not a path segment');
+  assert.deepEqual(receipt.skipped.map(s => `${s.name}: ${s.reason}`).sort(), [
+    '.hidden.txt: hidden entry in the archive',
+    'evil.txt: unsafe path in archive',
+    'secret.txt: hidden entry in the archive',
+  ], 'hidden and unsafe entries named; __MACOSX/.DS_Store silent');
+}
+
+// R4 FB2-in-ZIP routing (vendor/import.js format()): the FB2 route only
+// when the .fb2 is the sole entry besides junk; anything else inside
+// falls through to the archive route so nothing is silently dropped.
+{
+  const formatSandbox = {console, TextEncoder, TextDecoder,
+    ThingsArchiveLib: sandbox.ThingsArchiveLib,
+    ReaderCore: {decodeText: b => new TextDecoder().decode(b), cleanPath: () => ''}};
+  formatSandbox.window = formatSandbox; formatSandbox.globalThis = formatSandbox;
+  vm.createContext(formatSandbox);
+  vm.runInContext(fs.readFileSync(path.join(app, 'vendor/import.js'), 'utf8'), formatSandbox);
+  const format = formatSandbox.window.ThingsImport.format;
+  const fb2 = Buffer.from('<?xml version="1.0"?><FictionBook></FictionBook>');
+  assert.equal(format('book.fb2.zip', zipSync({'a.fb2': fb2})), 'FB2', 'sole fb2');
+  assert.equal(format('book.fb2.zip', zipSync({'a.fb2': fb2, '__MACOSX/._a.fb2': Buffer.from('junk')})),
+    'FB2', 'sole fb2 besides junk');
+  assert.equal(format('shelf.zip', zipSync({'a.fb2': fb2, 'b.txt': Buffer.from('B\n\nText.')})),
+    'ZIP', 'fb2 + txt imports both through the archive route');
+  assert.equal(format('shelf.zip', zipSync({'a.fb2': fb2, 'notes.xyz': Buffer.from('x')})),
+    'ZIP', 'fb2 + unsupported is named in the archive receipt, not dropped');
+  assert.equal(format('shelf.zip', zipSync({'.hidden/b.txt': Buffer.from('B\n\nText.')})),
+    'ZIP', 'hidden book routes to the archive receipt');
+}
 
 // Image magic: SVG renamed .jpg is refused by contents.
 assert.equal(MF.imageKind(Buffer.from([0xff, 0xd8, 0xff, 0xe0])), 'jpg');
 assert.equal(MF.imageKind(Buffer.from('<svg onload=alert(1)>')), null);
+
+// R5 dimensions from the header, before any decode (and without OCR):
+// PNG IHDR, JPEG SOF, WebP VP8/VP8L/VP8X.
+let imageCheck;
+{
+  const pngHeader = (width, height) => {
+    const bytes = Buffer.alloc(33);
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).copy(bytes);
+    bytes.writeUInt32BE(13, 8); bytes.write('IHDR', 12, 'latin1');
+    bytes.writeUInt32BE(width, 16); bytes.writeUInt32BE(height, 20);
+    return bytes;
+  };
+  assert.deepEqual(MF.imageDimensions(pngHeader(800, 600), 'png'), {width: 800, height: 600});
+  const jpeg = Buffer.concat([
+    Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 16]), Buffer.from('JFIF\0'), Buffer.alloc(9),
+    Buffer.from([0xff, 0xc0, 0, 17, 8, 0x04, 0x38, 0x07, 0x80, 3]), Buffer.alloc(9)]);
+  assert.deepEqual(MF.imageDimensions(jpeg, 'jpg'), {width: 1920, height: 1080});
+  const webp = (chunkId, body) => Buffer.concat([Buffer.from('RIFF'), Buffer.alloc(4),
+    Buffer.from('WEBP' + chunkId), Buffer.alloc(4), body]);
+  const vp8x = Buffer.alloc(10); // flags/reserved, then width-1/height-1 LE24
+  vp8x[4] = 0x7f; vp8x[5] = 0x02; vp8x[7] = 0xdf; vp8x[8] = 0x01; // 639, 479
+  assert.deepEqual(MF.imageDimensions(webp('VP8X', vp8x), 'webp'), {width: 640, height: 480});
+  const vp8l = Buffer.alloc(5); vp8l[0] = 0x2f;
+  vp8l.writeUInt32LE((299 << 14) | 399, 1);
+  assert.deepEqual(MF.imageDimensions(webp('VP8L', vp8l), 'webp'), {width: 400, height: 300});
+  const vp8 = Buffer.alloc(10);
+  vp8[3] = 0x9d; vp8[4] = 0x01; vp8[5] = 0x2a;
+  vp8.writeUInt16LE(320, 6); vp8.writeUInt16LE(240, 8);
+  assert.deepEqual(MF.imageDimensions(webp('VP8 ', vp8), 'webp'), {width: 320, height: 240});
+  assert.equal(MF.imageDimensions(Buffer.from([0x89, 0x50, 0x4e, 0x47]), 'png'), null);
+  // A header declaring 400 MP is refused with no OCR recognizer at all,
+  // so no decoder ever sees it.
+  imageCheck = MF.imageToEPUB(pngHeader(20000, 20000), {name: 'huge.png'}).then(
+    () => { throw new Error('oversized image header was not refused'); },
+    error => assert.match(error.message, /too large to read safely \(20000 × 20000\)/));
+}
 
 // Audio kinds by magic, DRM named.
 assert.equal(MF.audioKind(Buffer.from('ID3\x03\x00')), 'mp3');
@@ -163,4 +271,5 @@ for (let i = 0; i < 200; i++) {
   try { MF.zipBooks(junk, {name: 'junk.zip'}); } catch (error) { assert(error instanceof Error); }
 }
 
-console.log('more-formats: OK (BZZ roundtrip, DjVu fixtures, ZIP receipts/guards, image magic, audio tags/chapters, fuzz)');
+imageCheck.then(() => console.log(
+  'more-formats: OK (BZZ roundtrip, DjVu fixtures + aggregate caps, ZIP receipts/guards, FB2 routing, image magic/header dimensions, audio tags/chapters, fuzz)'));

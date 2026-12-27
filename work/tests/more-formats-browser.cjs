@@ -221,7 +221,9 @@ async function main() {
   await page.evaluate(id => readBook(id), imageMeta.id);
   await until(page, () => !!document.querySelector('#reader-content img'));
   const imageText = await page.evaluate(() => $('reader-content').textContent);
-  const recognized = /lantern/i.test(imageText);
+  // Only OCR can produce this phrase: the title ("lantern page") must
+  // not count as recognition, or an OCR failure asserts success copy.
+  const recognized = /glowed over the water/i.test(imageText);
   assert.match(imageText, recognized ? /Text recognized on this device/ : /No text was recognized|recognition could not run/);
   await shot(page, 'more-formats-image.png');
   report.push(`image page imported and opens; OCR ${recognized ? 'recognized the text (searchable/narratable)' : 'found no text, honest image page'}`);
@@ -248,6 +250,104 @@ async function main() {
   await page.evaluate(() => upload({preventDefault() {}}));
   await until(page, () => books.some(b => b.title === 'Hi') && !$('upload-dialog').open);
   report.push('F3: short UTF-16-no-BOM TXT title detected, no NULs');
+
+  // R4: a zip holding an FB2 and a TXT imports both (archive route),
+  // instead of the FB2 route silently dropping the TXT.
+  {
+    const before = await page.evaluate(() => books.length);
+    const mixed = zipSync({
+      'keeper.fb2': fs.readFileSync(path.join(fixtures, 'fb2/sample.fb2')),
+      'companion.txt': Buffer.from('Companion Notes\nby Test Author\n\nAlongside the FB2.\n'),
+    });
+    await dropFiles(page, [['mixed.zip', mixed]]);
+    await page.evaluate(() => upload({preventDefault() {}}));
+    await until(page, n => books.length === n + 2 && !$('upload-dialog').open, before);
+    const titles = await page.evaluate(() => books.map(b => b.title));
+    assert(titles.includes('The Lantern Keeper') && titles.includes('Companion Notes'),
+      `fb2+txt both imported: ${JSON.stringify(titles)}`);
+    report.push('R4: FB2+TXT zip imports both books through the archive route');
+  }
+
+  // R3: audio duplicate means same content. Same size + same title tag
+  // with different samples is a different part and imports; the exact
+  // same file again is the duplicate; a legacy item without a stored
+  // fingerprint never false-duplicates.
+  {
+    const harbour = () => page.evaluate(async () =>
+      (await window.ThingsPrerendered.load()).filter(i => i.title === 'Harbour Audio'));
+    assert.equal((await harbour()).length, 1);
+    const part2 = Buffer.from(wav);
+    for (let i = 1; i <= 64; i++) part2[part2.length - i] ^= 0xff;
+    assert.equal(part2.length, wav.length, 'same size, same title tag, different content');
+    await dropFiles(page, [['harbour-part2.wav', part2]]);
+    await page.evaluate(() => upload({preventDefault() {}}));
+    await until(page, () => !$('upload-dialog').open && /1 book has found a home/.test($('toast').textContent));
+    let items = await harbour();
+    assert.equal(items.length, 2, 'same size+title, different content: both parts kept');
+    assert(items.every(i => /^c1:[0-9a-f]{64}$/.test(i.fingerprint || '')),
+      'content fingerprint stored in sealed meta');
+    assert.notEqual(items[0].fingerprint, items[1].fingerprint);
+    await dropFiles(page, [['harbour-part2-again.wav', part2]]);
+    await page.evaluate(() => upload({preventDefault() {}}));
+    await until(page, () => !$('upload-dialog').open && /Already in your library/.test($('toast').textContent));
+    assert.equal((await harbour()).length, 2, 'exact same content refused as duplicate');
+    // Legacy: strip the fingerprint from the original item's sealed
+    // meta; re-importing the original must not false-duplicate on it.
+    await page.evaluate(async () => {
+      const items = await window.ThingsPrerendered.load();
+      const legacy = items.filter(i => i.title === 'Harbour Audio')
+        .sort((a, b) => a.added - b.added)[0];
+      const record = await request(db.transaction('audiobooks').objectStore('audiobooks').get(legacy.id));
+      const {chunks, fingerprint, ...meta} = legacy;
+      record.meta = await ThingsVault.sealJSON(meta, key);
+      await transaction(['audiobooks'], tx => tx.objectStore('audiobooks').put(record));
+    });
+    await dropFiles(page, [['harbour-original.wav', wav]]);
+    await page.evaluate(() => upload({preventDefault() {}}));
+    await until(page, () => !$('upload-dialog').open && /1 book has found a home/.test($('toast').textContent));
+    items = await harbour();
+    assert.equal(items.length, 3, 'legacy item without fingerprint does not block re-import');
+    report.push('R3: audio dedupe by content fingerprint; same size+title parts kept, exact copy refused, legacy safe');
+  }
+
+  // R1 + R5 refusals: duplicate-offset DjVu and a PNG header declaring
+  // 400 MP are refused by name, nothing stored.
+  {
+    const before = await page.evaluate(() => books.length);
+    const dup = Buffer.from(djvuBundled([{text: 'One page.'}, {text: 'Another page.'}]));
+    dup.copy(dup, 31, 27, 31); // second directory offset onto the first
+    const hugePng = Buffer.alloc(33);
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).copy(hugePng);
+    hugePng.writeUInt32BE(13, 8); hugePng.write('IHDR', 12, 'latin1');
+    hugePng.writeUInt32BE(20000, 16); hugePng.writeUInt32BE(20000, 20);
+    await dropFiles(page, [['dup.djvu', dup], ['huge.png', hugePng]]);
+    await page.evaluate(() => upload({preventDefault() {}}));
+    await until(page, () => $('upload-dialog').open && /Retry remaining/.test($('save-book').textContent));
+    const failureText = await page.evaluate(() => $('upload-error').textContent);
+    assert.match(failureText, /dup\.djvu: .*same component more than once/);
+    assert.match(failureText, /huge\.png: This image is too large to read safely \(20000 × 20000\)/);
+    assert.equal(await page.evaluate(() => books.length), before, 'nothing stored');
+    await page.evaluate(() => $('upload-dialog').close());
+    report.push('R1/R5: duplicate-offset DjVu and 400 MP image header refused by name, nothing stored');
+  }
+
+  // R2 run-level archive budget: two inner archives of 600 books each
+  // cannot queue 1,200 books in one run; past 1,000 queued from
+  // archives the rest are named in the receipt and never queued.
+  // Identical tiny contents keep this fast (one saved, rest duplicates).
+  {
+    const inner = label => zipSync(Object.fromEntries(Array.from({length: 600},
+      (_, i) => [`${label}-${i}.txt`, Buffer.from('Same Tiny Book\n\nText.\n')])));
+    const outer = zipSync({'inner-a.zip': inner('a'), 'inner-b.zip': inner('b')});
+    await dropFiles(page, [['nested.zip', outer]]);
+    await page.evaluate(() => upload({preventDefault() {}}));
+    await until(page, () => !$('upload-dialog').open &&
+      /archive limit \(300 MB \/ 1,000 books from archives\) was reached/.test($('toast').textContent),
+      null, 180000);
+    const toast = await page.evaluate(() => $('toast').textContent);
+    assert.match(toast, /and 197 more/, `202 over-budget entries in receipt: ${toast}`);
+    report.push('R2: nested archives capped at 1,000 queued books per run, 202 named skipped in receipt');
+  }
 
   // T2 busy drop + F2 lock during import discards the remaining queue.
   const big = Buffer.from('Big Queue Book\nby Test Author\n\n' + 'A long paragraph about the harbour. '.repeat(40000));

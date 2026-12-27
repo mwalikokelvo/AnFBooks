@@ -194,7 +194,8 @@ function djvuBundled(pages, {annotation = '', outline = []} = {}) {
     chunk('ANTz', Buffer.from(bzzEncode(Buffer.from(annotation, 'utf8'))))])) : null;
   const components = [
     ...(shared ? [{form: shared, flag: 0, id: 'shared.iff'}] : []),
-    ...pages.map((page, i) => ({form: pageForm(page.text, {annotation: page.annotation || ''}),
+    ...pages.map((page, i) => ({form: pageForm(page.text,
+        {annotation: page.annotation || '', compressed: page.compressed !== false}),
       flag: 0x40 | 1, id: `page${i + 1}.djvu`, title: page.title || `Page ${i + 1}`})),
   ];
   const forms = components.map(c => c.form);
@@ -288,4 +289,4 @@ function id3Tag({title = '', author = '', album = '', chapters = []} = {}) {
   return Buffer.concat([head, body]);
 }
 
-module.exports = {bzzEncode, djvuSingle, djvuBundled, wavFile, id3Tag, ZP};
+module.exports = {bzzEncode, djvuSingle, djvuBundled, wavFile, id3Tag, ZP, chunk, pageForm};

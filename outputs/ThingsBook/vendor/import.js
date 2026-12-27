@@ -52,14 +52,19 @@ window.ThingsImport = (() => {
       finally{types?.fill(0);}
       // OpenDocument text (.odt): converted to EPUB on import.
       try{const mime=member(data,'mimetype',256);if(new TextDecoder().decode(mime).trim()==='application/vnd.oasis.opendocument.text')return 'ODT';}catch{}
-      // Zipped FictionBook (.fb2.zip, .fbz): exactly one .fb2 inside. Names are listed without extracting.
-      try{const names=[];ThingsArchiveLib.unzipSync(bytes,{filter:file=>{if(names.length>=10000||file.name.length>4096)throw new Error('Too many files in this archive.');names.push(file.name);return false;}});if(names.filter(n=>/\.fb2$/i.test(n)).length===1)return 'FB2';
+      // Names are listed without extracting. Zipped FictionBook (.fb2.zip, .fbz)
+      // only when the .fb2 is the sole entry besides junk (__MACOSX, .DS_Store):
+      // with anything else inside, the archive route imports every book and
+      // names the rest in its receipt instead of silently dropping them.
+      try{const names=[];ThingsArchiveLib.unzipSync(bytes,{filter:file=>{if(names.length>=10000||file.name.length>4096)throw new Error('Too many files in this archive.');names.push(file.name);return false;}});
+      const files=names.filter(n=>!n.endsWith('/')&&!/(^|\/)(__MACOSX\/|\.DS_Store$|Thumbs\.db$)/i.test(n));
+      if(files.length===1&&/\.fb2$/i.test(files[0]))return 'FB2';
       // Comic book archive (.cbz): only page images, plus an optional ComicInfo.xml.
-      {const files=names.filter(n=>!n.endsWith('/')&&!/(^|\/)(__MACOSX\/|\.DS_Store$|Thumbs\.db$)/i.test(n));
       const isPage=n=>!/(^|\/)(__MACOSX|\.)/.test(n)&&['jpg','jpeg','png','gif','webp','avif'].includes(n.split('.').pop().toLowerCase());
       if(files.some(isPage)&&files.every(n=>isPage(n)||/(^|\/)ComicInfo\.xml$/i.test(n)))return 'CBZ';
       // A ZIP archive of supported books: each book inside is imported.
-      if(files.some(n=>!/(^|\/)(__MACOSX\/|\.)/.test(n)&&(['pdf','epub','txt','mobi','azw','azw3','prc','docx','odt','rtf','fb2','fbz','cbz','md','markdown','html','htm','xhtml','djvu','djv','zip','m4b','mp3','m4a','ogg','opus','wav','flac','jpg','jpeg','png','webp'].includes(n.split('.').pop().toLowerCase())||/\.fb2\.zip$/i.test(n))))return 'ZIP';}}catch{}
+      // Hidden books count here so the receipt can name them as skipped.
+      if(files.some(n=>['pdf','epub','txt','mobi','azw','azw3','prc','docx','odt','rtf','fb2','fbz','cbz','md','markdown','html','htm','xhtml','djvu','djv','zip','m4b','mp3','m4a','ogg','opus','wav','flac','jpg','jpeg','png','webp'].includes(n.split('.').pop().toLowerCase())||/\.fb2\.zip$/i.test(n)))return 'ZIP';}catch{}
       throw new Error('This file does not appear to be an EPUB archive, a comic, or a ZIP archive of supported books.');
     }
     // Compound File (legacy .doc, or an encrypted .docx): not readable without Word.

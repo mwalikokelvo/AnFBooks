@@ -331,7 +331,10 @@ if (typeof document !== 'undefined') window.ThingsPrerendered = (() => {
   }
   const sha256 = async source => [...new Uint8Array(await crypto.subtle.digest('SHA-256', await source.arrayBuffer()))].map(b => b.toString(16).padStart(2, '0')).join('');
 
-  async function importFiles(files, attach = null) {
+  // fingerprint: the import queue's content fingerprint when it has one;
+  // the direct picker route computes it here instead. Either way the
+  // duplicate check below is by content, never by size and title.
+  async function importFiles(files, attach = null, fingerprint = null) {
     if (!key) throw new Error('Open your library first.');
     if (busyImport) throw new Error('An audiobook is already being added.');
     const chosen = [...files];
@@ -368,9 +371,16 @@ if (typeof document !== 'undefined') window.ThingsPrerendered = (() => {
       } catch {}
       const chapters = moov.chapters.length ? moov.chapters : tags.chapters?.length ? core.cleanChapters(tags.chapters) : receiptChapters;
       const title = receiptTitle || tags.title || audioFile.name.replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' ').trim().slice(0, 200) || 'Audiobook';
-      // Same bytes+title+receipt claim is a duplicate; a different
-      // receipt (or none) is a different copy and imports as before.
-      const existing = (await load()).find(item => item.bytes === audioFile.size && item.title === title &&
+      // Duplicate means same content (SHA-256 fingerprint, piece-wise)
+      // with the same receipt claim; a different receipt (or none) is a
+      // different copy and imports as before. Size+title alone never
+      // refuses: split parts share a title and can share a size. Items
+      // stored before fingerprints existed have none and never match,
+      // so a legacy copy can be imported once more rather than a new
+      // part being silently refused.
+      const print = fingerprint || (typeof ThingsFingerprint !== 'undefined'
+        ? await ThingsFingerprint.ofFile(audioFile).catch(() => null) : null);
+      const existing = print && (await load()).find(item => item.fingerprint === print &&
         !!item.receipt?.verified === !!receipt.verified &&
         (item.receipt?.narrator || '') === (receipt.narrator || ''));
       if (existing) return {...existing, duplicate: true};
@@ -380,6 +390,7 @@ if (typeof document !== 'undefined') window.ThingsPrerendered = (() => {
       if (key !== vaultKey) throw new Error('The library closed while adding; nothing was kept.');
       const meta = {id, title, author: tags.author || '', album: tags.album || '',
         kind: tags.kind || kind, bytes: audioFile.size, chapters, receipt, position: 0, speed: 1, added: Date.now(), lastPlayed: 0,
+        ...(print ? {fingerprint: print} : {}),
         ...(attach && receipt.verified ? {narration: attach} : {})};
       const sealed = await ThingsVault.sealJSON(meta, vaultKey);
       if (key !== vaultKey) throw new Error('The library closed while adding; nothing was kept.');

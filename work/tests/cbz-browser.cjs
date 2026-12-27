@@ -54,7 +54,14 @@ async function main() {
   await page.evaluate(() => closeReader());
   report.push('harbour-lights-3.cbz → EPUB: 3 pages in natural order, title "Harbour Lights #3" and writer from ComicInfo.xml, first page as cover; opens in the reader');
 
-  const mixed = await page.evaluate(async () => Array.from(ThingsArchiveLib.zipSync({'page1.png':new Uint8Array([0x89, 0x50, 0x4e, 0x47]), 'notes.txt':new TextEncoder().encode('not a comic')})));
+  // A real PNG page (a 4-byte magic-only stub is now refused as a
+  // damaged image by the header dimension check, before any decode).
+  const mixed = await page.evaluate(async () => {
+    const c = document.createElement('canvas'); c.width = 10; c.height = 40;
+    c.getContext('2d').fillRect(0, 0, 10, 40);
+    const png = new Uint8Array(await (await new Promise(r => c.toBlob(r, 'image/png'))).arrayBuffer());
+    return Array.from(ThingsArchiveLib.zipSync({'page1.png':png, 'notes.txt':new TextEncoder().encode('not a comic')}));
+  });
   // A zip that is not a comic but holds supported books imports as a
   // books archive instead (notes.txt + the image page), never as a comic.
   const mixedResult = await importFile(page, 'mixed.cbz', mixed);

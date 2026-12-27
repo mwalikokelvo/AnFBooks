@@ -168,15 +168,21 @@ const ThingsMoreFormats = (() => {
 
   // TXTa/TXTz body: 24-bit text length, UTF-8 text, then zone records
   // (layout only; the text itself is what reading/search/narration use).
-  function djvuPageText(bytes, chunk) {
-    const raw = chunk.id === 'TXTz' ? bzzDecode(bytes.subarray(chunk.start, chunk.start + chunk.size), 16 * 1024 * 1024)
+  // maxText is what is left of the whole book's decoded-text budget, so a
+  // page that would cross it is refused before its text is built.
+  function djvuPageText(bytes, chunk, maxText) {
+    const raw = chunk.id === 'TXTz'
+      ? bzzDecode(bytes.subarray(chunk.start, chunk.start + chunk.size),
+          Math.min(16 * 1024 * 1024, maxText + 3))
       : bytes.subarray(chunk.start, chunk.start + chunk.size);
     if (raw.length < 3) return '';
     const length = (raw[0] << 16) | (raw[1] << 8) | raw[2];
     if (length > raw.length - 3) fail('This DjVu file is damaged (text past end of page).');
+    if (length > maxText) fail('This DjVu book is too large when unpacked (its text layer is over 64 MB).');
     return new TextDecoder().decode(raw.subarray(3, 3 + length));
   }
   // ANTa/ANTz metadata: (metadata (key "value") ...) s-expressions.
+  // Returns the decoded size so the caller can cap annotations in total.
   function djvuMetadata(bytes, chunk, into) {
     try {
       const raw = chunk.id === 'ANTz' ? bzzDecode(bytes.subarray(chunk.start, chunk.start + chunk.size), 4 * 1024 * 1024)
@@ -186,7 +192,8 @@ const ThingsMoreFormats = (() => {
         const key = match[1].toLowerCase();
         if (!into[key]) into[key] = clean(match[2].replace(/\\(.)/g, '$1'));
       }
-    } catch { /* annotations are decoration; a bad one never blocks the book */ }
+      return raw.length;
+    } catch { return 0; /* annotations are decoration; a bad one never blocks the book */ }
   }
   function djvuOutline(bytes, chunk, pageCount) {
     try {
@@ -233,6 +240,15 @@ const ThingsMoreFormats = (() => {
     const kind = String.fromCharCode(...bytes.subarray(12, 16));
     const top = iffChunks(bytes, 16, formEnd);
     const metadata = {};
+    // Annotations are decoration: decode at most 8 MB of them in total,
+    // and stop once title and author are known, however many pages carry
+    // ANTa/ANTz chunks.
+    let annotationBytes = 0;
+    const noteMetadata = chunk => {
+      if (annotationBytes > 8 * 1024 * 1024) return;
+      if (metadata.title && (metadata.author || metadata.creator)) return;
+      annotationBytes += djvuMetadata(bytes, chunk, metadata);
+    };
     let outline = null;
     const pageForms = [];
     if (kind === 'DJVU') pageForms.push({start: 16, end: formEnd});
@@ -248,6 +264,11 @@ const ThingsMoreFormats = (() => {
       const view = new DataView(bytes.buffer, bytes.byteOffset);
       const offsets = [];
       for (let i = 0; i < count; i++) offsets.push(view.getUint32(dirm.start + 3 + 4 * i));
+      // One component listed many times would multiply its decoded text
+      // per listing (a small crafted file expanding to gigabytes of
+      // pages); a real directory lists each component once.
+      if (new Set(offsets).size !== offsets.length)
+        fail('This DjVu book is damaged (its page directory lists the same component more than once).');
       // The rest of DIRM (sizes, names, titles) is BZZ; titles name pages.
       let titles = [];
       try {
@@ -270,21 +291,28 @@ const ThingsMoreFormats = (() => {
         if (type === 'DJVU') pageForms.push({start: offset + 12, end, title: titles[i] || ''});
         else if (type === 'DJVI') {
           for (const chunk of iffChunks(bytes, offset + 12, end))
-            if (chunk.id === 'ANTa' || chunk.id === 'ANTz') djvuMetadata(bytes, chunk, metadata);
+            if (chunk.id === 'ANTa' || chunk.id === 'ANTz') noteMetadata(chunk);
         }
       }
       outline = top.find(c => c.id === 'NAVM') || null;
     } else fail(`This DjVu file (${clean(kind, 8)}) is not a book this app can open.`);
     if (!pageForms.length) fail('This DjVu book contains no pages.');
-    if (pageForms.length > 20000) fail('This DjVu book has too many pages.');
+    // Aggregate caps, checked before any page text is decoded or XHTML
+    // built: page count at the EPUB writer's item limit, and 64 MB of
+    // decoded text across the whole book (per-page caps alone let a
+    // directory of many large pages expand without bound).
+    if (pageForms.length > 5997) fail('This DjVu book has too many pages to import safely (over 5,997).');
+    let textBytes = 0;
     const pages = pageForms.map(form => {
       let text = '', width = 0, height = 0;
       for (const chunk of iffChunks(bytes, form.start, form.end)) {
         if (chunk.id === 'INFO' && chunk.size >= 4) {
           const view = new DataView(bytes.buffer, bytes.byteOffset + chunk.start, chunk.size);
           width = view.getUint16(0); height = view.getUint16(2);
-        } else if (chunk.id === 'TXTa' || chunk.id === 'TXTz') text = djvuPageText(bytes, chunk);
-        else if (chunk.id === 'ANTa' || chunk.id === 'ANTz') djvuMetadata(bytes, chunk, metadata);
+        } else if (chunk.id === 'TXTa' || chunk.id === 'TXTz') {
+          text = djvuPageText(bytes, chunk, 64 * 1024 * 1024 - textBytes);
+          textBytes += text.length;
+        } else if (chunk.id === 'ANTa' || chunk.id === 'ANTz') noteMetadata(chunk);
       }
       return {text, width, height, title: form.title || ''};
     });
@@ -341,9 +369,18 @@ const ThingsMoreFormats = (() => {
     const items = [], skipped = [];
     for (const entry of entries) {
       const base = entry.name.split(/[\\/]/).pop();
-      if (entry.name.endsWith('/') || /(^|\/)(__MACOSX\/|\.)/.test(entry.name) || !base) continue;
-      if (entry.name.includes('..') || entry.name.startsWith('/') || /^[a-zA-Z]:/.test(entry.name)) {
+      // Only true junk is silent (macOS resource forks, .DS_Store);
+      // anything else not imported is named in the receipt.
+      if (entry.name.endsWith('/') || !base || /(^|[\\/])__MACOSX[\\/]/.test(entry.name) ||
+          /^\.DS_Store$/i.test(base) || /^Thumbs\.db$/i.test(base)) continue;
+      // ".." is unsafe as a path segment only: "my..book.txt" is a name.
+      const segments = entry.name.split(/[\\/]/);
+      if (segments.includes('..') || entry.name.startsWith('/') || entry.name.startsWith('\\') ||
+          /^[a-zA-Z]:/.test(entry.name)) {
         skipped.push({name: base, reason: 'unsafe path in archive'}); continue;
+      }
+      if (segments.some(segment => segment.length > 1 && segment.startsWith('.'))) {
+        skipped.push({name: base, reason: 'hidden entry in the archive'}); continue;
       }
       if (!BOOK_EXTENSIONS.has(extensionOf(base)) && !/\.fb2\.zip$/i.test(base)) {
         skipped.push({name: base, reason: 'not a supported book format'}); continue;
@@ -356,8 +393,10 @@ const ThingsMoreFormats = (() => {
     return {items, skipped};
   }
   // Names only, nothing decompressed: is this zip a books archive?
+  // Hidden books count, so the archive route names them in its receipt
+  // instead of the file being refused without explanation.
   function zipHasBooks(names) {
-    return names.some(name => !name.endsWith('/') && !/(^|\/)(__MACOSX\/|\.)/.test(name) &&
+    return names.some(name => !name.endsWith('/') && !/(^|[\\/])__MACOSX[\\/]/.test(name) &&
       (BOOK_EXTENSIONS.has(extensionOf(name)) || /\.fb2\.zip$/i.test(name)));
   }
 
@@ -375,11 +414,71 @@ const ThingsMoreFormats = (() => {
     if (ascii(bytes, 0, 'RIFF') && ascii(bytes, 8, 'WEBP')) return 'webp';
     return null;
   }
+  // Dimensions from the header alone, before any decoder runs: a small
+  // solid-colour file can declare hundreds of megapixels, and decoding
+  // first would force that allocation before a size check could refuse
+  // it. PNG IHDR, JPEG SOF and WebP VP8/VP8L/VP8X are all fixed-offset
+  // or segment-walked. Returns null when the header does not parse.
+  function imageDimensions(bytes, kind) {
+    const be16 = at => (bytes[at] << 8) | bytes[at + 1];
+    const be32 = at => ((bytes[at] << 24) | (bytes[at + 1] << 16) | (bytes[at + 2] << 8) | bytes[at + 3]) >>> 0;
+    const le24 = at => bytes[at] | (bytes[at + 1] << 8) | (bytes[at + 2] << 16);
+    if (kind === 'png') {
+      if (bytes.length < 24 || !ascii(bytes, 12, 'IHDR')) return null;
+      return {width: be32(16), height: be32(20)};
+    }
+    if (kind === 'webp') {
+      if (bytes.length < 21) return null;
+      const chunk = String.fromCharCode(...bytes.subarray(12, 16));
+      if (chunk === 'VP8X') {
+        if (bytes.length < 30) return null;
+        return {width: le24(24) + 1, height: le24(27) + 1};
+      }
+      if (chunk === 'VP8L') {
+        if (bytes.length < 25 || bytes[20] !== 0x2f) return null;
+        const bits = (bytes[21] | (bytes[22] << 8) | (bytes[23] << 16) | (bytes[24] << 24)) >>> 0;
+        return {width: (bits & 0x3fff) + 1, height: ((bits >> 14) & 0x3fff) + 1};
+      }
+      if (chunk === 'VP8 ') {
+        if (bytes.length < 30 || bytes[23] !== 0x9d || bytes[24] !== 0x01 || bytes[25] !== 0x2a) return null;
+        return {width: (bytes[26] | (bytes[27] << 8)) & 0x3fff,
+          height: (bytes[28] | (bytes[29] << 8)) & 0x3fff};
+      }
+      return null;
+    }
+    if (kind === 'jpg') {
+      let at = 2;
+      for (let segments = 0; segments < 10000 && at + 4 <= bytes.length; segments++) {
+        if (bytes[at] !== 0xff) return null;
+        let marker = bytes[at + 1];
+        while (marker === 0xff && at + 2 < bytes.length) { at++; marker = bytes[at + 1]; }
+        if (marker === 0xda || marker === 0xd9) return null; // scan/EOI before any frame header
+        if (marker === 0x01 || (marker >= 0xd0 && marker <= 0xd8)) { at += 2; continue; }
+        const length = be16(at + 2);
+        if (length < 2 || at + 2 + length > bytes.length) return null;
+        // Start-of-frame markers (all but DHT C4, JPG C8, DAC CC).
+        if (marker >= 0xc0 && marker <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(marker)) {
+          if (length < 7) return null;
+          return {width: be16(at + 7), height: be16(at + 5)};
+        }
+        at += 2 + length;
+      }
+      return null;
+    }
+    return null;
+  }
   async function imageToEPUB(data, {name = '', recognize = null} = {}) {
     const bytes = data instanceof Uint8Array ? data : new Uint8Array(data);
     const kind = imageKind(bytes);
     if (!kind) fail('This image is not a JPEG, PNG or WebP picture by its contents, whatever its name says.');
     if (bytes.length > 40 * 1024 * 1024) fail('This image is over 40 MB; choose a smaller scan.');
+    // Size guard from the header, before decoding and whether or not
+    // OCR is available: decoding first is the allocation being refused.
+    const dimensions = imageDimensions(bytes, kind);
+    if (!dimensions || !dimensions.width || !dimensions.height)
+      fail('This image is damaged (its size could not be read from its header).');
+    if (dimensions.width * dimensions.height > 50000000)
+      fail(`This image is too large to read safely (${dimensions.width} × ${dimensions.height}); choose a smaller scan.`);
     const title = clean(String(name).replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ')) || 'Image page';
     let text = '', ocrNote = 'No text was recognized in this image; it is kept as an image page.';
     if (recognize) {
@@ -629,7 +728,7 @@ const ThingsMoreFormats = (() => {
   }
 
   return Object.freeze({djvuToEPUB, bzzDecode, zipBooks, zipHasBooks, imageToEPUB, imageKind,
-    audioKind, audioMeta, AUDIO_KINDS, BOOK_EXTENSIONS});
+    imageDimensions, audioKind, audioMeta, AUDIO_KINDS, BOOK_EXTENSIONS});
 })();
 if (typeof window !== 'undefined') window.ThingsMoreFormats = ThingsMoreFormats;
 if (typeof module !== 'undefined') module.exports = ThingsMoreFormats;
