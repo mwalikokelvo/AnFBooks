@@ -986,7 +986,7 @@ async function offlineReadyCheck() {
 window.offlineReadyCheck = offlineReadyCheck;
 
 async function openSurvivalLibrary(){if(!window.SurvivalLibrary)await new Promise((res,rej)=>{const sc=document.createElement('script');sc.src='vendor/survival-library.js';sc.onload=res;sc.onerror=rej;document.head.append(sc)});window.SurvivalLibrary.renderPanel($('survival-panel'),books,localStorage);$('survival-dialog').showModal()}
-window.openSurvivalLibrary=openSurvivalLibrary;
+window.openSurvivalLibrary = openSurvivalLibrary;
 
 // An unfinished book's progress as spoken: rounded, but never "100 percent" for a book not yet finished.
 const unfinishedPercent = b => Math.min(99, Math.round(b.progress?.percent || 0));
