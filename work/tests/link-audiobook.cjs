@@ -91,8 +91,16 @@ const ui = fs.readFileSync(path.join(root, 'outputs/ThingsBook/vendor/link-audio
 assert.match(app, /ThingsLinkJobsStore/);
 assert.match(app, /ThingsVault\.sealJSON\(j,k\)/, 'jobs sealed under the captured library key');
 assert.match(app, /key!==k/, 'a lock/owner switch fences the sealed write');
-assert.match(app, /ThingsOfflineShare\?\.reset\?\.\(\);pauseImport\(\);window\.ThingsLinkAudiobook\?\.reset/, 'panel invalidated at lock initiation, offline-share order kept');
+assert.match(app, /ThingsOfflineShare\?\.reset\?\.\(\);pauseImport\(\);window\.ThingsLinkAudiobook\?\.reset\?\.\(\);window\.ThingsLinkAudio\?\.reset\?\.\(\);/, 'both link panels invalidated at lock initiation, offline-share order kept');
 assert.match(app, /vendor\/link-audiobook\.js/);
+assert.match(app, /vendor\/link-player\.js/, 'combined slice lazy-loads the player beside the shelf');
+assert.match(app, /vendor\/link\.css/, 'link styles lazy-load with the modules, not at startup');
+assert.ok(!/link\.css/.test(index), 'link.css is not eager in index.html');
+const linkCss = fs.readFileSync(path.join(root, 'outputs/ThingsBook/vendor/link.css'), 'utf8');
+assert.match(linkCss, /\.link-audiobook\{/, 'shelf styles kept whole in lazy link.css');
+assert.match(linkCss, /\.la-card\{/, 'player styles kept whole in lazy link.css');
+const backup = fs.readFileSync(path.join(root, 'outputs/ThingsBook/vendor/backup.js'), 'utf8');
+assert.match(backup, /'linkAudioSealed', 'linkJobsSealed'\]/, 'encrypted backup carries both sealed link stores');
 assert.match(index, /id="link-audiobook"/);
 assert.ok(!/localStorage/.test(ui), 'jobs must never sit in plain storage');
 assert.match(ui, /\/catalog\?url=/);
