@@ -187,6 +187,43 @@ window.ThingsTriageSource={
   snapshot(){ if(!key) return null; return books.map(b=>({id:b.id,title:b.title,status:b.status,added:b.added,lastRead:b.lastRead,pages:b.pages,dueDate:b.dueDate||null,progress:b.progress?{percent:b.progress.percent}:null,highlights:(b.highlights||[]).map(h=>({has:!!(String(h.text||'').trim()||String(h.note||'').trim()),recallDue:h.recallDue}))})); },
   open(id){ if(key && books.some(b=>b.id===id)) showDetail(id); },
 };
+// Account sync bridge (vendor/account-sync.js): library metadata, progress,
+// notes, bookmarks and highlights per book, plus shelves. Book files and
+// voice-pack data are never included. Snapshot is null while locked; apply
+// only touches books already on this device and reports the rest honestly.
+window.ThingsAccountSource = {
+  snapshot() {
+    if (!key) return null;
+    const fields = ['title', 'author', 'status', 'shelfId', 'progress', 'notes', 'bookmarks',
+      'highlights', 'tags', 'rating', 'isbn', 'year', 'pages', 'format', 'size', 'added',
+      'lastRead', 'finishedAt', 'dueDate', 'series', 'seriesNumber'];
+    const records = { shelves: { shelves } };
+    for (const book of books) {
+      const record = {};
+      for (const field of fields) if (book[field] !== undefined) record[field] = book[field];
+      records['book:' + book.id] = record;
+    }
+    return { records };
+  },
+  async apply(decrypted) {
+    if (!key) return 'Library is locked, so nothing was applied locally.';
+    let updated = 0, missing = 0;
+    if (Array.isArray(decrypted?.shelves?.shelves)) await saveShelves(decrypted.shelves.shelves);
+    const patchFields = ['title', 'author', 'status', 'shelfId', 'progress', 'notes', 'bookmarks',
+      'highlights', 'tags', 'rating', 'isbn', 'year', 'pages', 'dueDate', 'series', 'seriesNumber'];
+    for (const [id, value] of Object.entries(decrypted || {})) {
+      if (!id.startsWith('book:') || !value || typeof value !== 'object') continue;
+      const bookId = id.slice('book:'.length);
+      if (!books.some(book => book.id === bookId)) { missing++; continue; }
+      const patch = {};
+      for (const field of patchFields) if (value[field] !== undefined) patch[field] = value[field];
+      await updateBook(bookId, patch);
+      updated++;
+    }
+    return 'Applied metadata/progress/notes/bookmarks for ' + updated + ' book(s) on this device.'
+      + (missing ? ' ' + missing + ' synced book(s) are not on this device — their metadata is kept in sync, but the book file itself was not synced.' : '');
+  },
+};
 // Shelf lifecycle: renaming changes only the name, deleting moves the shelf's books to another shelf
 // and never deletes a book. Removing the last shelf creates the default shelf a new library starts with.
 const DEFAULT_SHELF_NAME = 'My collection';
