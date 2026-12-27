@@ -179,6 +179,7 @@ async function writeSyllabusPlan(plan) {
   check(); // a late commit belongs to the old vault; never republish its settings
   config = updated;
 }
+window.ThingsLinkJobsStore={async load(){const k=key;if(!k||!config?.linkJobsSealed)return[];const jobs=await readJSON(config.linkJobsSealed,k);if(key!==k)throw Error('Changed');return jobs},async save(j){const k=key,d=db;const check=()=>{if(!k||key!==k||db!==d||!config)throw Error('Locked')};check();const sealed=await ThingsVault.sealJSON(j,k);check();const u={...config,linkJobsSealed:sealed};await transaction(['settings'],tx=>tx.objectStore('settings').put(u,'vault'));check();config=u}};
 window.ThingsSyllabusStore={
   async load(){ if(!key||!config?.syllabusPlanSealed) return null; return readJSON(config.syllabusPlanSealed); },
   async save(plan){ await writeSyllabusPlan(plan); },
@@ -192,6 +193,13 @@ save(scopes){const k=key;return settingsWrite(async()=>{if(!k||key!==k||!config)
 window.ThingsShareQueueStore={owner:()=>key,
 async load(o){const k=key;if(!k||o!==k)throw new Error('Locked');if(!config?.shareQueueSealed)return[];const q=await readJSON(config.shareQueueSealed,k);if(key!==k)throw new Error('Changed');return q;},
 save(q,o){return settingsWrite(async()=>{const k=key;if(!k||o!==k||!config)throw new Error('Locked');const s=await ThingsVault.sealJSON(q,k);if(key!==k)throw new Error('Changed');const u={...config,shareQueueSealed:s};await transaction(['settings'],x=>x.objectStore('settings').put(u,'vault'));if(key!==k)throw new Error('Changed');config=u;});}};
+// Add-by-link player: entries (links, supplied text, clips, positions,
+// approved streaming origin) sealed with the library key, fenced to the
+// unlocked owner like the share queue; a late write for a previous
+// owner is refused, never republished under the next library.
+window.ThingsLinkAudioStore={owner:()=>key,
+async load(o){const k=key;if(!k||o!==k)throw new Error('Locked');if(!config?.linkAudioSealed)return[];const e=await readJSON(config.linkAudioSealed,k);if(key!==k)throw new Error('Changed');return e;},
+save(entries,o){return settingsWrite(async()=>{const k=key;if(!k||o!==k||!config)throw new Error('Locked');const s=await ThingsVault.sealJSON(entries,k);if(key!==k)throw new Error('Changed');const u={...config,linkAudioSealed:s};await transaction(['settings'],x=>x.objectStore('settings').put(u,'vault'));if(key!==k)throw new Error('Changed');config=u;});}};
 window.ThingsShareSource={snapshot(){return key?books.map(b=>({id:b.id,title:b.title,author:b.author||'',percent:b.progress?.percent||0})):null;},queueStore:window.ThingsShareQueueStore};
 // Shelf lifecycle: renaming changes only the name, deleting moves the shelf's books to another shelf
 // and never deletes a book. Removing the last shelf creates the default shelf a new library starts with.
@@ -243,7 +251,7 @@ async function closeReader() { if (typeof ThingsReader !== 'undefined') await Th
 async function lock() {
   window.ThingsTriageOwner=null;window.ThingsLibraryTriage?.reset();window.ThingsOrbitShelves?.reset();
   window.ThingsNoteIntegrityLocked=true;window.ThingsNoteIntegrity?.clear();
-  window.ThingsOfflineShare?.reset?.();pauseImport();try{await window.ThingsPrerendered?.clear();}catch{}window.ThingsBackground?.clear();window.ThingsProviders?.clear();window.ThingsDiscovery?.clear();window.ThingsReadingSources?.clear();window.ThingsReaderGestures?.reset();window.ThingsPrivacy?.show();window.ThingsNativeSearch?.clear();if(typeof ThingsReader!=='undefined')ThingsReader.stop();window.ThingsBookDesktop?.stopSpeech?.();window.ThingsBookAndroid?.stopSpeech?.();
+  window.ThingsOfflineShare?.reset?.();pauseImport();window.ThingsLinkAudiobook?.reset?.();window.ThingsLinkAudio?.reset?.();try{await window.ThingsPrerendered?.clear();}catch{}window.ThingsBackground?.clear();window.ThingsProviders?.clear();window.ThingsDiscovery?.clear();window.ThingsReadingSources?.clear();window.ThingsReaderGestures?.reset();window.ThingsPrivacy?.show();window.ThingsNativeSearch?.clear();if(typeof ThingsReader!=='undefined')ThingsReader.stop();window.ThingsBookDesktop?.stopSpeech?.();window.ThingsBookAndroid?.stopSpeech?.();
   if(busy){if(!pendingLock)pendingLock=new Promise(resolve=>{const retry=()=>{if(busy){setTimeout(retry,100);return;}pendingLock=null;lock().then(resolve);};setTimeout(retry,100);});return pendingLock;}
   busy = true; try { await closeReader(); window.ThingsKosync?.clear(); await metadataQueue; document.querySelectorAll('dialog[open]').forEach(d => d.close()); key = null; $('offline-ready-result').textContent=''; clearTimeout(searchTimer);searchTimer=null;libraryNeedsRender=false;storagePreview++; $('upload-storage').textContent=''; $('backup-storage').textContent=''; $('import-status').textContent=''; $('upload-error').textContent=''; $('import-progress').hidden=true; books = []; shelves = []; activeBook = null;window.ThingsSanctuary?.locked(); $('backup-recovery').value = ''; $('book-detail').replaceChildren(); $('shelves').replaceChildren(); $('shelf-nav').replaceChildren(); $('continue-reading').replaceChildren(); $('upload-form').reset(); $('search').value = ''; clearTimeout(idleTimer); $('app').hidden = true; $('gate').hidden = false; gateState();window.ThingsPrivacy?.hide();window.ThingsSyllabusPlanner?.reset?.();window.ThingsOfflineShare?.reset?.(); (hasDeviceAccess && !pendingBackup ? $('unlock-button') : $('password')).focus(); } catch {window.ThingsPrivacy?.failed(); toast('Could not save your reading position. Retry locking after checking free space.'); } finally { busy = false; } }
 async function unlock(event) {
@@ -3279,6 +3287,8 @@ function render() {
   if(window.ThingsTriageOwner)import('./vendor/library-triage.js').then(()=>window.ThingsLibraryTriage?.refresh()).catch(()=>{});
   if(window.ThingsOrbitShelves)window.ThingsOrbitShelves.refresh();
   else if(!window.__orbitLoading){window.__orbitLoading=true;const sc=document.createElement('script');sc.src='vendor/orbit-shelves.js';sc.onload=()=>window.ThingsOrbitShelves?.refresh();document.head.append(sc);}
+  const linkLazy=(g,f)=>{if(window[g])window[g].refresh?.();else if(!window['__'+g]){window['__'+g]=1;if(!document.querySelector('link[href="vendor/link.css"]')){const l=document.createElement('link');l.rel='stylesheet';l.href='vendor/link.css';document.head.append(l);}const sc=document.createElement('script');sc.src=f;sc.onload=()=>window[g]?.refresh?.();sc.onerror=()=>{window['__'+g]=0;};document.head.append(sc);}};
+  linkLazy('ThingsLinkAudiobook','vendor/link-audiobook.js');linkLazy('ThingsLinkAudio','vendor/link-player.js');
   if (window.ThingsOfflineShare) window.ThingsOfflineShare.refresh?.();
   else if (!window.__offlineShareLoading) { window.__offlineShareLoading = true; const sc = document.createElement('script'); sc.src = 'vendor/offline-share.js'; sc.onload = () => window.ThingsOfflineShare?.refresh?.(); document.head.append(sc); }
   const current = shelves.find(s => s.id === filter), statusView = STATUS_VIEWS[filter]; $('location').textContent = current?.name || statusView?.name || 'All books'; $('library-heading').textContent = current?.name || statusView?.name || 'Your bookshelf'; $('result-count').textContent = books.length ? `${found.length} ${found.length === 1 ? 'book' : 'books'}${tagName ? ` tagged ${tagName}` : ''} · a little world of your own` : 'A collection that grows with you';
@@ -3348,12 +3358,12 @@ function openUpload(files) { if (!key || busy) return; $('upload-form').reset();
 function pauseImport(){if(!importRun)return;importRun.paused=true;$('pause-import').disabled=true;$('pause-import').textContent='Finishing current book…';}
 function retainImportFiles(files){try{const transfer=new DataTransfer();for(const file of files)transfer.items.add(file);$('book-files').files=transfer.files;return true;}catch{$('book-files').value='';return false;}}
 async function upload(event) {
-  event.preventDefault();if(busy)return;const files=[...$('book-files').files];if(!files.length)return;$('upload-error').textContent='';
-  for(const file of files){const limit=file.size>MAX_FILE&&file.size<=MAX_PDF&&await isPdfFile(file)?MAX_PDF:MAX_FILE;if(!file.size||file.size>limit){$('upload-error').textContent=file.size>MAX_FILE&&await isPdfFile(file)?`${file.name}: choose a PDF under 500 MB.`:`${file.name}: choose a nonempty file under 100 MB (PDFs up to 500 MB).`;return;}}
+  event.preventDefault();const none={saved:0,skipped:0,failed:0,remaining:0,started:false};if(busy)return none;const files=[...$('book-files').files];if(!files.length)return none;$('upload-error').textContent='';
+  for(const file of files){const limit=file.size>MAX_FILE&&file.size<=MAX_PDF&&await isPdfFile(file)?MAX_PDF:MAX_FILE;if(!file.size||file.size>limit){$('upload-error').textContent=file.size>MAX_FILE&&await isPdfFile(file)?`${file.name}: choose a PDF under 500 MB.`:`${file.name}: choose a nonempty file under 100 MB (PDFs up to 500 MB).`;return none;}}
   const details={title:$('book-title').value.trim(),author:$('book-author').value.trim(),rating:Number($('book-rating').value),color:$('book-color').value,shelfId:$('shelf-select').value};
-  const run={paused:false};importRun=run;busy=true;$('save-book').disabled=true;$('book-files').disabled=true;let saved=0,count=0,fallbackCount=0,remaining=[],failed=[],skipped=[],started=false;const allowCopies=!!$('import-duplicates')?.checked;
+  const run={paused:false};importRun=run;busy=true;$('save-book').disabled=true;$('book-files').disabled=true;let saved=0,count=0,fallbackCount=0,remaining=[],failed=[],skipped=[],started=false,threw=false;const allowCopies=!!$('import-duplicates')?.checked;
   try{
-    if(!await confirmStorage(files.reduce((n,file)=>n+file.size,0),'import'))return;
+    if(!await confirmStorage(files.reduce((n,file)=>n+file.size,0),'import'))return none;
     started=true;$('import-progress').hidden=false;$('import-progress').max=files.length;$('import-progress').value=0;$('pause-import').hidden=false;$('pause-import').disabled=false;$('pause-import').textContent='Pause after current book';
     for(let index=0;index<files.length;index++){
       if(run.paused){remaining.push(...files.slice(index));break;}
@@ -3402,8 +3412,9 @@ async function upload(event) {
     const skippedNote=skipped.length?`Already in your library, not added again: ${skipped.slice(0,5).map(item=>`${item.file.name} (${item.title})`).join(', ')}${skipped.length>5?` and ${skipped.length-5} more`:''}. To keep a second copy, tick “Also import books already in my library”.`:'';
     if(remaining.length){const retained=retainImportFiles(remaining);if(files.length>1)$('book-title').value='';fileSummary();$('upload-error').textContent=failed.length?failed.slice(0,10).map(item=>`${item.file.name}: ${item.message}`).join('\n')+(failed.length>10?`\nAnd ${failed.length-10} more failed files.`:'')+(skippedNote?`\n${skippedNote}`:'')+(retained?'\nOnly failed or waiting books remain selected. Saved books will not be imported again by Retry/Continue.':'\nChoose the failed or waiting files again; the file picker could not retain them.'):(retained?'':'Choose the waiting files again; the file picker could not retain them.');}
     else{$('book-files').value='';$('upload-dialog').close();toast(`${saved||!skipped.length?`${saved} ${saved===1?'book has':'books have'} found a home. `:''}${skippedNote}${fallbackCount?` Embedded details or covers were unavailable for ${fallbackCount}; you can edit their details.`:''}`.trim());}
-  }catch(error){$('upload-error').textContent=storageError(error)+' Earlier books in this batch remain saved.';}
+  }catch(error){threw=true;$('upload-error').textContent=storageError(error)+' Earlier books in this batch remain saved.';}
   finally{importRun=null;busy=false;$('save-book').disabled=false;$('book-files').disabled=false;$('pause-import').hidden=true;$('save-book').textContent=remaining.length?(run.paused?'Continue remaining books →':'Retry remaining books →'):'Add to my library →';if(!started)$('import-status').textContent='';render();resetIdle();}
+  return {saved,skipped:skipped.length,failed:failed.length,remaining:remaining.length,started,error:threw};
 }
 // A cover's declared type is not proof: JPEG/PNG/WebP magic bytes are checked before any decoder sees it (an SVG renamed .png is refused), then it is re-encoded, which strips EXIF.
 async function makeCover(file){if(!['image/jpeg','image/png','image/webp'].includes(file.type)||file.size>10*1024*1024)throw new Error('Choose a JPEG, PNG or WebP image under 10 MB.');const head=new Uint8Array(await file.slice(0,12).arrayBuffer()),ascii=(at,text)=>[...text].every((c,i)=>head[at+i]===c.charCodeAt(0));if(!((head[0]===0xff&&head[1]===0xd8&&head[2]===0xff)||(head[0]===0x89&&ascii(1,'PNG'))||(ascii(0,'RIFF')&&ascii(8,'WEBP'))))throw new Error('Choose a JPEG, PNG or WebP image under 10 MB.');const image=await createImageBitmap(file);try{if(!image.width||!image.height||image.width*image.height>50000000)throw new Error('Choose a smaller cover image.');const canvas=document.createElement('canvas');const scale=Math.min(1,720/Math.max(image.width,image.height));canvas.width=Math.max(1,Math.round(image.width*scale));canvas.height=Math.max(1,Math.round(image.height*scale));canvas.getContext('2d').drawImage(image,0,0,canvas.width,canvas.height);return canvas.toDataURL('image/jpeg',.82);}finally{image.close();}}
