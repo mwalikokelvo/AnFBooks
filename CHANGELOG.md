@@ -20,6 +20,8 @@
 - Pack voice notices now show the complete preview-only Read/Resume guidance in narrow and desktop readers. When a saved live pack voice is retired, the reader names the selected fallback or says no offline narrator is available; sample previews and narration engines are unchanged.
 
 - Optional reading due date in Book details. Continue reading and Book details show the date and, when the existing reading estimate is available, about how many minutes per day remain through the due day. The date calculation loads only for a dated book from the local package; delayed results cannot cross lock or book changes. No reminders, renewal actions or external network calls. Covered by `work/tests/library-reading-due-browser.cjs`. Device UNVERIFIED; no release in this change.
+- Note & source integrity now clears receipts and drafts on changes, book close and library lock; checks and copy require the current unlocked reader. Source details use the actual open book, and quote/page flags use only relevant source cues with neutral reference-format wording. Both existing reader-note tools remain lazy.
+
 - EPUB recall: optionally review up to three cited excerpts strictly before the current passage, without inferring what was actually read or heard. Reveals are local and cleared when the reader changes place or closes; no saved draft or network use. Device UNVERIFIED.
 
 
