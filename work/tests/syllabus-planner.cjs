@@ -144,7 +144,7 @@ const vm = require('node:vm');
   let durable=original, commit, failCommit, reads=0;
   const context={key:{owner:1},config:original,db:{transaction:()=>({objectStore:()=>({get:k=>{if(k==='vault'){reads++;return durable;}return 'remembered';}})})},window:{},busy:false,pendingLock:null,pendingBackup:null,hasDeviceAccess:true,metadataQueue:Promise.resolve(), readerUrl:null,books:[],shelves:[],activeBook:null,searchTimer:null,idleTimer:null,libraryNeedsRender:false,storagePreview:0,filter:'all',tagFilter:'',
     document:{querySelectorAll:()=>[]},$:id=>{if(!nodes.has(id))nodes.set(id,{value:'',replaceChildren(){},reset(){},focus(){}});return nodes.get(id);},
-    pauseImport(){},closeReader:async()=>{},clearTimeout(){},gateState(){},toast(){},restoreVoiceSettings(){},render(){},resetIdle(){}, navigator:{},
+    cancelImport(){},closeReader:async()=>{},clearTimeout(){},gateState(){},toast(){},restoreVoiceSettings(){},render(){},resetIdle(){}, navigator:{},
     request:async x=>x,ThingsDeviceAccess:{open:async()=>({owner:2})},ThingsVault:{sealJSON:async p=>p},
     decoder:{decode:()=> 'ThingsBook vault v1'},unseal:async()=>null,readJSON:async x=>x==='synthetic shelves'?[{id:'s',name:'S'}]:x,
     allMetadata:async()=>[],removeOrphanChunks:async()=>{},removeOrphanRecognizedText:async()=>{},migrateBooks:async()=>{},tidyBookDetails(){},fingerprintBooks(){},storageError:e=>String(e),

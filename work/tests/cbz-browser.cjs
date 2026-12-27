@@ -55,9 +55,11 @@ async function main() {
   report.push('harbour-lights-3.cbz → EPUB: 3 pages in natural order, title "Harbour Lights #3" and writer from ComicInfo.xml, first page as cover; opens in the reader');
 
   const mixed = await page.evaluate(async () => Array.from(ThingsArchiveLib.zipSync({'page1.png':new Uint8Array([0x89, 0x50, 0x4e, 0x47]), 'notes.txt':new TextEncoder().encode('not a comic')})));
-  const rejected = await importFile(page, 'mixed.cbz', mixed);
-  assert.equal(rejected.added, 0); assert(rejected.error);
-  report.push('a zip holding other files besides page images is not imported as a comic');
+  // A zip that is not a comic but holds supported books imports as a
+  // books archive instead (notes.txt + the image page), never as a comic.
+  const mixedResult = await importFile(page, 'mixed.cbz', mixed);
+  assert.equal(mixedResult.added, 2, JSON.stringify(mixedResult));
+  report.push('a zip holding other files besides page images imports as a books archive, not as a comic');
   assert.deepEqual(problems, []);
   await context.close();
   console.log(report.map(line => `PASS ${line}`).join('\n'));

@@ -159,7 +159,8 @@ async function main() {
   assert(!cafeText.includes('�'), 'no replacement characters');
   await dragOver(page);
   assert.equal(await page.evaluate(() => $('drop-overlay').hidden), false, 'overlay visible over the open reader');
-  assert.equal(await page.evaluate(() => $('drop-overlay').parentElement.id), 'reader-dialog', 'overlay lives in the modal top layer');
+  assert.equal(await page.evaluate(() => $('drop-overlay').matches(':popover-open') ||
+    $('drop-overlay').parentElement.id === 'reader-dialog'), true, 'overlay lives in the modal top layer');
   await page.evaluate(() => {
     const transfer = new DataTransfer(); transfer.items.add(new File(['x'], 'hover.txt'));
     document.querySelector('header').dispatchEvent(new DragEvent('dragleave', {bubbles:true, cancelable:true, dataTransfer:transfer}));

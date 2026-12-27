@@ -8,8 +8,8 @@ const ReaderCore = {
     if (bytes[0] === 254 && bytes[1] === 255) return new TextDecoder('utf-16be').decode(bytes);
     let le = 0, be = 0, pairs = 0;
     for (let i = 0; i + 1 < Math.min(bytes.length, 4096); i += 2) { pairs++; if (!bytes[i + 1] && bytes[i]) le++; if (!bytes[i] && bytes[i + 1]) be++; }
-    if (pairs > 20 && le / pairs > 0.7) return new TextDecoder('utf-16le').decode(bytes);
-    if (pairs > 20 && be / pairs > 0.7) return new TextDecoder('utf-16be').decode(bytes);
+    if (pairs > 1 && le / pairs > 0.7) return new TextDecoder('utf-16le').decode(bytes);
+    if (pairs > 1 && be / pairs > 0.7) return new TextDecoder('utf-16be').decode(bytes);
     try { return new TextDecoder('utf-8', {fatal: true}).decode(bytes); }
     catch { return new TextDecoder('windows-1252').decode(bytes); }
   },
