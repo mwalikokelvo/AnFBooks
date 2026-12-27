@@ -912,12 +912,9 @@ const ThingsReader = (() => {
         if(!cleanText.trim()){await nextPassage(myEpoch);return;}
         if(!pipelineChunks.length){await nextPassage(myEpoch);return;}
         const engineId='piper:'+ThingsReadAloudPiper.DEFAULT_VOICE_ID;
-        // The casting of this passage's speakers: when the user changes a
-        // character's voice, or a new character is cast, the pipeline is
-        // rebuilt so the new voices take effect from the next play.
+        // Include casting in pipeline identity.
         const characterVoicesKey=JSON.stringify(pipeline.assignment?.voices||{});
-        // Rebuild the pipeline when the passage, voice, casting or book changed;
-        // otherwise keep the scheduler, cache and engine so lookahead survives chunk turns.
+        // Reuse the pipeline across chunk turns.
         const same=piperSession&&piperSession.session===session&&piperSession.location===session.location&&piperSession.paragraph===session.paragraph&&piperSession.voiceId===engineId&&piperSession.cleanText===cleanText&&piperSession.characterVoicesKey===characterVoicesKey;
         if(!same){
           const {engine,cache}=piperEngineAndCache();
@@ -937,12 +934,7 @@ const ThingsReader = (() => {
           const resumed=piperSession.positionStore.load({location:session.location,paragraph:session.paragraph},cleanText,pipelineChunks);
           if(resumed.valid)index=resumed.chunk;
           else if(chunkIndex>0&&!selectionNarration){
-            // Reading from the screen being looked at: map the narration chunk
-            // the caller asked for to the pipeline chunk holding its first
-            // words. The caller's offsets are in displayed-text coordinates;
-            // the pipeline chunks are in spoken-text ones, so map across
-            // first — displayed to cleaned, then cleaned to spoken — exact
-            // for every kept character.
+            // For visible-screen starts map display offsets to cleaned, then spoken offsets.
             const at=offsets[chunkIndex];
             const cleanAt=typeof at==='number'?cleanMap.toCleaned(at):null;
             const spokenAt=typeof cleanAt==='number'?ThingsReadAloudPronunciation.toSpokenOffset(pronMap,cleanAt):null;
@@ -955,8 +947,7 @@ const ThingsReader = (() => {
         piperSession.index=index;
         session.narrationChunk=index;session.narrationChar=0;
         const chunkText=pipelineChunks[index].text;
-        // The displayed words of this chunk, for the Sanctuary highlight:
-        // spoken words may include a pronunciation substitution.
+        // Highlight displayed words, not pronunciation substitutions.
         const displayChunk=passageText.slice(cleanMap.toOriginal(ThingsReadAloudPronunciation.spokenToDisplayed(pronMap,pipelineChunks[index].charOffset)),cleanMap.toOriginal(ThingsReadAloudPronunciation.spokenToDisplayed(pronMap,pipelineChunks[index].charOffset+pipelineChunks[index].charLength)));
         // Map spoken offsets to displayed text.
         setPassage(session.paragraph,cleanMap.toOriginal(ThingsReadAloudPronunciation.spokenToDisplayed(pronMap,pipelineChunks[index].charOffset)));
@@ -964,8 +955,7 @@ const ThingsReader = (() => {
         const stripped=ThingsReadAloudCleaner.summarizeStripped(pipeline.stripped);
         say(stripped?`Preparing the free offline voice… ${stripped}`:'Preparing the free offline voice…');
         piperSession.scheduler.setChunks(pipelineChunks,piperSession.engine.id);
-        // No prepare(index) here: get() queues lookahead after returning this
-        // chunk, so first audio waits for one synthesis, not three.
+        // get() starts lookahead after the first synthesis.
         const bytes=await withDeadline(piperSession.scheduler.get(index),60000,'Preparing the free offline voice…');
         if(myEpoch!==speechEpoch||!playing)return;
         audioUrl=URL.createObjectURL(new Blob([bytes],{type:'audio/wav'}));

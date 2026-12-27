@@ -8,6 +8,8 @@
 
 
 
+- Listen-first board in Narration jobs: each job now says plainly whether listening can start, how many chapters are ready in an unbroken row (with estimated listening minutes at 150 words a minute), which chapters to render next and in what order, and whether rendering will keep up — at the measured pace it usually will not, so the board says to expect a wait or render ahead instead of implying live catch-up. A ready chapter beyond a gap does not extend the buffer, estimates are labelled estimates, and the exported job package carries the same render order. Board also shows progress (ready/total chapters, % of words, receipt-verified only) and the stall chapter/minute estimate; comment/string trims keep eager JS inside the 1,080,000-byte budget (1,079,993). Covered by `work/tests/listen-first-board.cjs` + performance-budget. Device/ears UNVERIFIED; no release in this change.
+
 ## 1.20.0 — 2026-12-25
 
 - Offline share queue privacy fix (corrective, ships in 1.20.0): the store-and-forward queue no longer sits in plaintext local storage (title in the clear, author/progress/note in reversible Base64, readable while the library was locked). It is now sealed with the library key in the vault settings record, like the syllabus plan, and only readable while unlocked; an earlier plaintext queue is migrated into sealed storage once and the plain copy removed. Queue save failures (for example full storage) are now reported instead of claimed as success, saved queue entries can be reopened/copied (including numbered chunks), and Confirm receipt logs only the exact packet that was checked — editing the text after checking invalidates the preview. Covered by `work/tests/offline-share.cjs`. Device UNVERIFIED.
