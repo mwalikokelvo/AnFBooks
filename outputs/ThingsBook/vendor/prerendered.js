@@ -245,6 +245,7 @@ if (typeof document !== 'undefined') window.ThingsPrerendered = (() => {
   controls.append(chapterLabel, speedLabel, back, forward);
   const findLineButton = el('button', 'secondary', 'Find a line…'); findLineButton.type = 'button'; findLineButton.id = 'audiobook-find-line-button';
   let findPanel = null, findLoad = null, findEpoch = 0, findMediaVisit = 0, findReady = null, cancelFindMetadata = null;
+  const findMediaReady = () => !!objectUrl && audio.currentSrc === objectUrl && audio.readyState >= 1;
   function clearFindLine() { findEpoch++; findPanel?.clear(); findPanel = null; }
   close.onclick = () => { clearFindLine(); dialog.close(); };
   dialog.addEventListener('close', clearFindLine);
@@ -252,7 +253,7 @@ if (typeof document !== 'undefined') window.ThingsPrerendered = (() => {
   findLineButton.onclick = async () => {
     const item = current, vaultKey = key, mine = generation, visit = findEpoch;
     const active = () => !!vaultKey && key === vaultKey && generation === mine && findEpoch === visit &&
-      !!item && current === item && findReady === item && dialog.open && !switching;
+      !!item && current === item && findReady === item && dialog.open && !switching && findMediaReady();
     if (!active()) return;
     if (!Number.isFinite(audio.duration) || audio.duration <= 0) { say('Open an audiobook with a known duration first.'); return; }
     if (findPanel) return;
@@ -404,9 +405,8 @@ if (typeof document !== 'undefined') window.ThingsPrerendered = (() => {
     if (!key) throw new Error('Open your library first.');
     if (typeof ThingsReader !== 'undefined') ThingsReader.stop();
     const vaultKey = key, mine = generation;
-    if (current?.id === id && objectUrl && !switching) {
+    if (current?.id === id && !switching && findReady === current && findMediaReady()) {
       const visit = ++findMediaVisit;
-      findReady = current;
       try { await audio.play(); }
       catch (error) { if (key === vaultKey && mine === generation && visit === findMediaVisit) throw error; }
       return;
@@ -453,7 +453,7 @@ if (typeof document !== 'undefined') window.ThingsPrerendered = (() => {
         };
         const cancel = () => finish();
         const loaded = () => {
-          if (owns() && audio.currentSrc === source) finish();
+          if (owns() && objectUrl === source && findMediaReady()) finish();
         };
         const failed = () => {
           if (owns() && audio.src === source && (!audio.currentSrc || audio.currentSrc === source))
@@ -464,6 +464,7 @@ if (typeof document !== 'undefined') window.ThingsPrerendered = (() => {
         audio.src = source; audio.playbackRate = Number(speed.value) || 1;
       });
       if (!owns()) return;
+      if (objectUrl !== source || !findMediaReady()) throw new Error('This device could not load that audio file. Try again.');
       audio.currentTime = core.resumeAt(resume, audio.duration);
       findReady = item;
       switching = false;

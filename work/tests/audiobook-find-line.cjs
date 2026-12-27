@@ -39,7 +39,7 @@ const make = (tag,content,cls) => {const n=new Node(tag);n.textContent=content||
 global.document = {createElement:tag=>new Node(tag),head:new Node('head')};
 global.window = {ThingsAudiobookFindLine:core};
 let plays=0;
-const audio={duration:4,currentTime:0,paused:true,play(){plays++;}};
+const audio={duration:4,currentTime:0,paused:true,currentSrc:'blob:existing',readyState:1,play(){plays++;}};
 const tickFile = (file,value,size=value.length) => {
   file.files=[{size,text:async()=>value}]; return file.onchange();
 };
@@ -53,7 +53,7 @@ const host=new Node('section');
 const constructs=[
   "const dialog=el('dialog'),close=el('button'),nowTitle=el('h3'),nowTruth=el('p'),controls=el('div');",
   "dialog.open=true;dialog.close=()=>{dialog.open=false;dialog.listeners.close();};",
-  "let current={},key={},generation=0,switching=false; const say=()=>{};",
+  "let current={},key={},generation=0,switching=false,objectUrl='blob:existing'; const say=()=>{};",
   player.slice(seamStart,seamEnd),
   "findReady=current;",
   "return {open:()=>findLineButton.onclick(),close:()=>close.onclick(),reopen:()=>{dialog.open=true;},",
@@ -112,8 +112,8 @@ const watchdog=setTimeout(()=>{console.error('find-line test did not settle');pr
   const gates=new Map([['A',deferred()],['B',deferred()]]);
   let readCount=0, mediaPlays=0, sequence=0, saveGate=null, playGate=null;
   const notices=[], revoked=[], selected=[];
-  const media={duration:4,currentTime:0,paused:true,play(){mediaPlays++;return playGate?playGate.promise:Promise.resolve();}};
-  Object.defineProperty(media,'src',{get(){return this.currentSrc;},set(value){this.currentSrc=value;}});
+  const media={duration:4,currentTime:0,paused:true,readyState:0,play(){mediaPlays++;return playGate?playGate.promise:Promise.resolve();}};
+  Object.defineProperty(media,'src',{get(){return this.assignedSrc;},set(value){this.assignedSrc=value;this.currentSrc=value;this.readyState=1;}});
   const realHost=new Node('section');
   const raceBody=[
     "const dialog=el('dialog'),close=el('button'),nowTitle=el('h3'),nowTruth=el('p'),controls=el('div'),chapterSelect=el('select'),speed=el('select');",
@@ -166,9 +166,11 @@ const watchdog=setTimeout(()=>{console.error('find-line test did not settle');pr
   // Re-selecting the already-playing book wins over an earlier decrypt.
   gates.set('A',deferred());
   const again=raceView.play('A');await drain();
-  await raceView.play('B');const beforeResume=mediaPlays;
+  const resumed=raceView.play('B');await drain();media.onloadedmetadata?.();await resumed;const beforeResume=mediaPlays;
   gates.get('A').resolve({});await again;
   assert.equal(raceView.owner(),'B');assert.equal(mediaPlays,beforeResume);
+  const beforeFast={reads:readCount,plays:mediaPlays};await raceView.play('B');
+  assert.deepEqual({reads:readCount,plays:mediaPlays}, {reads:beforeFast.reads,plays:beforeFast.plays+1}, 'settled same-item resume does not decrypt again');
   // A play promise may finish after a newer book; its old receipt is suppressed.
   const oldPlay=raceView.play('A');await drain();
   playGate=deferred();const heldPlay=playGate;media.onloadedmetadata();await drain();
@@ -177,9 +179,23 @@ const watchdog=setTimeout(()=>{console.error('find-line test did not settle');pr
   heldPlay.resolve();await oldPlay;
   assert.deepEqual({plays:mediaPlays,notices:notices.length,selected:selected.length},beforePlay);
   assert.equal(raceView.owner(),'B');
+  // Failed metadata leaves a source assigned, but not a playable source.
+  // The same-book retry must reload rather than bless the stale duration.
+  const failedPlay=raceView.play('A');const rejection=assert.rejects(failedPlay,/could not play that audio file/);
+  await drain();media.currentSrc='';media.readyState=0;media.onerror();await rejection;
+  await raceView.open();assert.equal(by(realHost,'audiobook-find-line'),undefined);
+  const beforeRetry={reads:readCount,plays:mediaPlays};const retry=raceView.play('A');await drain();
+  assert.equal(readCount,beforeRetry.reads+1);assert.equal(raceView.isSwitching(),true);
+  const retryLoaded=media.onloadedmetadata;media.readyState=0;retryLoaded();await drain();
+  assert.equal(raceView.isSwitching(),true);assert.equal(mediaPlays,beforeRetry.plays);
+  media.readyState=1;media.currentSrc='blob:obsolete';retryLoaded();await drain();
+  assert.equal(raceView.isSwitching(),true);assert.equal(mediaPlays,beforeRetry.plays);
+  await raceView.open();assert.equal(by(realHost,'audiobook-find-line'),undefined);
+  media.currentSrc=media.assignedSrc;retryLoaded();await retry;assert.equal(mediaPlays,beforeRetry.plays+1);
+  await raceView.open();assert.ok(by(realHost,'audiobook-find-line'));
   // A different owner before save finishes cannot even begin decryption.
   saveGate=deferred();
-  const oldOwner=raceView.play('A');const beforeOwner={reads:readCount,notices:notices.length};
+  const oldOwner=raceView.play('B');const beforeOwner={reads:readCount,notices:notices.length};
   raceView.rotate();saveGate.resolve();await oldOwner;
   assert.deepEqual({reads:readCount,notices:notices.length},beforeOwner);
 
