@@ -331,6 +331,37 @@ async function main() {
     report.push('R1/R5: duplicate-offset DjVu and 400 MP image header refused by name, nothing stored');
   }
 
+  // R1 residual: annotation budget spent by oversized/failed
+  // annotations too. Page 1 annotation past the 8 MB budget (ANTa
+  // form) or expanding past the remainder and failing its capped
+  // decode (ANTz form), with no title in it, exhausts the budget, so
+  // the later page's title annotation is not picked up and the book
+  // keeps its filename title.
+  {
+    const titlePage = {text: 'Title page text.', compressed: false,
+      annotation: '(metadata (title "Late Title"))'};
+    const hugeAnta = djvuBundled([
+      {text: 'First page text.', compressed: false,
+        annotation: `(metadata (note "${'x'.repeat(9 * 1024 * 1024)}"))`},
+      titlePage]);
+    const failingAntz = djvuBundled([
+      {text: 'First page text.', compressed: false,
+        annotation: `(metadata (note "${'x'.repeat(8 * 1024 * 1024 - 200)}"))`},
+      {text: 'Second page text.',
+        annotation: `(metadata (note "${'y'.repeat(5000)}"))`},
+      titlePage]);
+    await dropFiles(page, [['huge-anta.djvu', hugeAnta],
+      ['failing-antz.djvu', failingAntz]]);
+    await page.evaluate(() => upload({preventDefault() {}}));
+    await until(page, () => !$('upload-dialog').open &&
+      /2 books have found a home/.test($('toast').textContent), null, 120000);
+    const titles = await page.evaluate(() => books.map(b => b.title));
+    assert(titles.includes('huge anta') && titles.includes('failing antz') &&
+      !titles.includes('Late Title'),
+      `annotation budget exhausted, late title not picked up: ${JSON.stringify(titles)}`);
+    report.push('R1 residual: oversized ANTa and failed ANTz spend the annotation budget; late title not picked up');
+  }
+
   // R2 run-level archive budget: two inner archives of 600 books each
   // cannot queue 1,200 books in one run; past 1,000 queued from
   // archives the rest are named in the receipt and never queued.

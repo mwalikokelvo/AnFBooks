@@ -182,10 +182,19 @@ const ThingsMoreFormats = (() => {
     return new TextDecoder().decode(raw.subarray(3, 3 + length));
   }
   // ANTa/ANTz metadata: (metadata (key "value") ...) s-expressions.
-  // Returns the decoded size so the caller can cap annotations in total.
-  function djvuMetadata(bytes, chunk, into) {
+  // budget is what is left of the whole book's annotation allowance;
+  // returns how much of it this chunk spent. An ANTa larger than the
+  // remainder is never decoded (it spends the remainder), an ANTz BZZ
+  // decode is capped at the remainder, and a failed decode counts the
+  // remainder as spent -- otherwise a crafted book could repeat
+  // near-cap decode work on every page and the cap would never bite.
+  function djvuMetadata(bytes, chunk, into, budget) {
+    if (budget <= 0) return 0;
+    if (chunk.id !== 'ANTz' && chunk.size > budget) return budget;
     try {
-      const raw = chunk.id === 'ANTz' ? bzzDecode(bytes.subarray(chunk.start, chunk.start + chunk.size), 4 * 1024 * 1024)
+      const raw = chunk.id === 'ANTz'
+        ? bzzDecode(bytes.subarray(chunk.start, chunk.start + chunk.size),
+            Math.min(4 * 1024 * 1024, budget))
         : bytes.subarray(chunk.start, chunk.start + chunk.size);
       const text = new TextDecoder().decode(raw);
       for (const match of text.matchAll(/\(\s*([A-Za-z][\w-]*)\s+"((?:[^"\\]|\\.)*)"\s*\)/g)) {
@@ -193,7 +202,7 @@ const ThingsMoreFormats = (() => {
         if (!into[key]) into[key] = clean(match[2].replace(/\\(.)/g, '$1'));
       }
       return raw.length;
-    } catch { return 0; /* annotations are decoration; a bad one never blocks the book */ }
+    } catch { return budget; /* annotations are decoration; a bad one never blocks the book */ }
   }
   function djvuOutline(bytes, chunk, pageCount) {
     try {
@@ -245,9 +254,10 @@ const ThingsMoreFormats = (() => {
     // ANTa/ANTz chunks.
     let annotationBytes = 0;
     const noteMetadata = chunk => {
-      if (annotationBytes > 8 * 1024 * 1024) return;
+      const remaining = 8 * 1024 * 1024 - annotationBytes;
+      if (remaining <= 0) return;
       if (metadata.title && (metadata.author || metadata.creator)) return;
-      annotationBytes += djvuMetadata(bytes, chunk, metadata);
+      annotationBytes += djvuMetadata(bytes, chunk, metadata, remaining);
     };
     let outline = null;
     const pageForms = [];
