@@ -129,6 +129,7 @@
       };
       req.onsuccess = function () { res(req.result); };
       req.onerror = function () { rej(req.error); };
+      req.onblocked = function () { rej(new Error('blocked')); };
     });
   }
   function idb(req) {
