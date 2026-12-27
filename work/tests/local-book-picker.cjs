@@ -6,7 +6,8 @@ const assert=require('node:assert/strict');
   const rows=[
     b('A',100,[' Calm ','Fast'],'reading',{percent:60}),
     b('B',60,['Calm','Fast']),b('C',20,['calming','Fast']),b('D',10,['Calm','Fast','Romance']),
-    b('E',10,['Calm','Fast','DNF']),b('F',10,['Calm','Fast'],'finished'),
+    b('E',10,['Calm','Fast','DNF']),b('E2',10,['Calm','Fast','did-not-finish']),
+    b('E3',10,['Calm','Fast','Did Not Finish']),b('F',10,['Calm','Fast'],'finished'),
     b('G',50,['Calm','Fast'],'reading'),b('H',undefined,['Calm','Fast']),b('I',1,['Calm','Fast'],'reading',{percent:100}),
     b('J',41,['Calm','Fast']),b('K',20,['Calm','Fast'])
   ];
@@ -19,6 +20,7 @@ const assert=require('node:assert/strict');
   assert.deepEqual(pickBooks(rows.reverse(),{pages:60,minutes:90,include:['calm','Fast'],exclude:['romance']}).map(x=>x.book.id),['K','A','J']);
   assert.equal(pickBooks([rows.find(x=>x.id==='G')])[0].estimate,null);
   assert.deepEqual(pickBooks(rows,{include:['calm','not-a-tag']}),[]);
+  assert.deepEqual(pickBooks([b('abandoned',1,['did-not-finish']),b('still-reading',2,['did-not-finish-yet'])]).map(x=>x.book.id),['still-reading']);
   assert.ok(bookTags(rows).includes('calm'));
   for(const limit of [0,NaN,Infinity,-1,'60']) assert.throws(()=>pickBooks(rows,{pages:limit}),RangeError);
   console.log('local picker: exact compound limits and tags, unknowns, deterministic cap, strict filters PASS');

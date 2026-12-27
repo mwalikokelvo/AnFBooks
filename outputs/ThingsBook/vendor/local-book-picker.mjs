@@ -18,7 +18,7 @@ export function pickBooks(books, {pages=null, minutes=null, include=[], exclude=
   return books.filter(book => {
     if (!['unread','reading'].includes(book.status) || (book.progress?.percent ?? 0) >= 100) return false;
     const tags = tagsOf(book);
-    return !tags.includes('dnf') && !tags.includes('did not finish') && must.every(t => tags.includes(t)) && !avoid.some(t => tags.includes(t));
+    return !tags.includes('dnf') && !tags.includes('did not finish') && !tags.includes('did-not-finish') && must.every(t => tags.includes(t)) && !avoid.some(t => tags.includes(t));
   }).map(book => ({book, estimate:estimate(book)})).filter(row =>
     (pages === null || (row.estimate && row.estimate.pages <= pages)) &&
     (minutes === null || (row.estimate && row.estimate.minutes <= minutes))
