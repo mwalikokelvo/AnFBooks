@@ -14,7 +14,7 @@
  * speed changes (preservesPitch), or let pitch follow speed — labelled
  * as exactly that, never as a pitch shifter. */
 const ThingsPrerenderedPlayerCore = (() => {
-  const MAX_BOOKMARKS = 100, MAX_QUEUE = 200, WAVEFORM_MAX_BYTES = 80 * 1024 * 1024;
+  const MAX_BOOKMARKS = 100, MAX_QUEUE = 200, WAVEFORM_MAX_BYTES = 8 * 1024 * 1024;
   const text = (value, cap) => typeof value === 'string' ? value.replace(/\s+/g, ' ').trim().slice(0, cap) : '';
   const seconds = value => {
     const at = Number(value);
@@ -104,29 +104,115 @@ const ThingsPrerenderedPlayerCore = (() => {
     const loudest = Math.max(...found, 0);
     return loudest > 0 ? found.map(value => Math.round(value / loudest * 1000) / 1000) : found;
   }
-  // Decoded PCM, not the compressed file, is the memory risk: a long
-  // audiobook at a low bitrate is small on disk and huge decoded.
-  // Estimate worst case (48 kHz stereo float32) and refuse past a
-  // conservative budget; unknown duration is refused, never guessed.
-  const WAVEFORM_MAX_DECODED = 256 * 1024 * 1024;
-  function waveformPlan({bytes, duration} = {}) {
-    if (!(Number(bytes) > 0) || bytes > WAVEFORM_MAX_BYTES) return {ok: false, reason: 'too-large-file'};
+  // A bare MPEG-1 Layer III stream has 1152 samples/frame at one
+  // verified rate and channel count. Refuse containers/tags/unknown
+  // framing instead of estimating from duration or compressed bytes.
+  // Even for validated frames, do not claim an opaque decoder's total
+  // memory: feed one decoder a bounded window, never a full PCM buffer.
+  const WAVEFORM_MAX_DECODED = 64 * 1024 * 1024, SAMPLES_PER_FRAME = 1152, WINDOW_FRAMES = 8;
+  function waveformInputPlan({bytes, duration, kind} = {}) {
+    if (!Number.isSafeInteger(bytes) || bytes <= 0 || bytes > WAVEFORM_MAX_BYTES) return {ok: false, reason: 'too-large-file'};
+    if (kind !== 'mp3') return {ok: false, reason: 'unsupported-format'};
     if (!Number.isFinite(duration) || duration <= 0) return {ok: false, reason: 'unknown-duration'};
-    const decodedBytes = Math.ceil(duration * 48000 * 4 * 2);
-    return decodedBytes > WAVEFORM_MAX_DECODED
-      ? {ok: false, reason: 'too-long-to-decode', decodedBytes}
-      : {ok: true, decodedBytes};
+    return {ok: true};
+  }
+  function waveformPlan({bytes, duration, kind, data} = {}) {
+    const input = waveformInputPlan({bytes, duration, kind});
+    if (!input.ok) return input;
+    const invalid = {ok: false, reason: 'unverified-frame-stream'};
+    if (!ArrayBuffer.isView(data) || data.BYTES_PER_ELEMENT !== 1 || data.length !== bytes) return invalid;
+    const rates = [44100, 48000, 32000], bitrates = [0,32,40,48,56,64,80,96,112,128,160,192,224,256,320];
+    let rate = 0, channels = 0, at = 0;
+    const offsets = [0];
+    while (at < bytes) {
+      if (at + 4 > bytes || data[at] !== 255 || (data[at + 1] & 254) !== 250) return invalid;
+      const flags = data[at + 2], mode = data[at + 3];
+      const bitrate = bitrates[flags >> 4], nextRate = rates[(flags >> 2) & 3], nextChannels = (mode >> 6) === 3 ? 1 : 2;
+      if (!bitrate || !nextRate || (mode & 3) === 2 || (rate && (rate !== nextRate || channels !== nextChannels))) return invalid;
+      rate = nextRate; channels = nextChannels;
+      const length = Math.floor(144000 * bitrate / rate) + ((flags >> 1) & 1);
+      // Exclude truncated headers, CRC or side information.
+      if (length < 4 + ((data[at + 1] & 1) ? 0 : 2) + (channels === 1 ? 17 : 32) || at + length > bytes) return invalid;
+      at += length; offsets.push(at);
+      const decodedBytes = (offsets.length - 1) * SAMPLES_PER_FRAME * channels * 4;
+      if (decodedBytes > WAVEFORM_MAX_DECODED) return {ok: false, reason: 'too-long-to-decode', decodedBytes};
+    }
+    const samples = (offsets.length - 1) * SAMPLES_PER_FRAME;
+    if (!samples || Math.abs(duration - samples / rate) > 0.1) return {ok: false, reason: 'duration-mismatch'};
+    return {ok: true, rate, channels, samples, offsets, decodedBytes: samples * channels * 4};
+  }
+  async function boundedWaveform(data, plan, Decoder, Chunk, active) {
+    if (!plan.ok || !active()) return null;
+    const config = {codec: 'mp3', sampleRate: plan.rate, numberOfChannels: plan.channels};
+    if (!(await Decoder.isConfigSupported(config)).supported || !active()) return null;
+    const found = new Array(240).fill(0);
+    let received = 0, submitted = 0, decoder, failed = false, wake, stop;
+    const stopped = new Promise(resolve => { stop = resolve; });
+    const notify = () => { if (wake) { const resolve = wake; wake = null; resolve(); } };
+    const fail = () => { failed = true; stop(); notify(); };
+    const check = () => { if (failed || !active()) throw new Error('Waveform did not finish.'); };
+    const timer = setTimeout(fail, 60000);
+    try {
+      decoder = new Decoder({
+        output: frame => {
+          try {
+            check();
+            const count = frame.numberOfFrames;
+            if (!Number.isSafeInteger(count) || count <= 0 || count > WINDOW_FRAMES * SAMPLES_PER_FRAME ||
+                frame.sampleRate !== plan.rate || frame.numberOfChannels !== plan.channels ||
+                received + count > submitted || received + count > plan.samples ||
+                !Number.isFinite(frame.timestamp) || Math.abs(frame.timestamp - Math.round(received * 1e6 / plan.rate)) > 2)
+              throw new Error('Unexpected MP3 decoder output.');
+            const samples = new Float32Array(count);
+            for (let channel = 0; channel < plan.channels; channel++) {
+              frame.copyTo(samples, {planeIndex: channel, format: 'f32-planar'});
+              for (let i = 0; i < count; i++) {
+                if (!Number.isFinite(samples[i])) throw new Error('Unexpected MP3 sample.');
+                const bucket = Math.min(239, Math.floor((received + i) * 240 / plan.samples));
+                found[bucket] = Math.max(found[bucket], Math.abs(samples[i]));
+              }
+            }
+            received += count;
+          } catch { fail(); }
+          finally { frame.close(); notify(); }
+        },
+        error: fail
+      });
+      decoder.ondequeue = notify;
+      decoder.configure(config);
+      for (let i = 0; i < plan.offsets.length - 1; i++) {
+        check();
+        // Bound both queued requests and submitted-but-not-yet-output
+        // frames; a decoder that does not return output times out.
+        while (decoder.decodeQueueSize >= WINDOW_FRAMES || submitted - received + SAMPLES_PER_FRAME > WINDOW_FRAMES * SAMPLES_PER_FRAME) {
+          await Promise.race([new Promise(resolve => { wake = resolve; }), stopped]);
+          check();
+        }
+        const timestamp = Math.round(submitted * 1e6 / plan.rate);
+        submitted += SAMPLES_PER_FRAME;
+        decoder.decode(new Chunk({type: 'key', timestamp, data: data.subarray(plan.offsets[i], plan.offsets[i + 1])}));
+      }
+      await Promise.race([decoder.flush(), stopped]); // flush only at the end; keep frame order/reservoir
+      check();
+      if (received !== plan.samples) throw new Error('Incomplete MP3 decoder output.');
+      const loudest = Math.max(...found, 0);
+      return loudest > 0 ? found.map(value => Math.round(value / loudest * 1000) / 1000) : found;
+    } finally {
+      clearTimeout(timer);
+      if (decoder && decoder.state !== 'closed') decoder.close();
+    }
   }
   return Object.freeze({MAX_BOOKMARKS, MAX_QUEUE, WAVEFORM_MAX_BYTES, WAVEFORM_MAX_DECODED,
-    cleanBookmarks, addBookmark, cleanQueue, chapterFinished, sleepPlan, fadeGain, cleanPreset, peaks, waveformPlan});
+    cleanBookmarks, addBookmark, cleanQueue, chapterFinished, sleepPlan, fadeGain, cleanPreset, peaks, waveformInputPlan, waveformPlan, boundedWaveform});
 })();
 if (typeof module !== 'undefined') module.exports = ThingsPrerenderedPlayerCore;
 
 if (typeof document !== 'undefined') window.ThingsPrerenderedPlayer = (() => {
   const core = ThingsPrerenderedPlayerCore;
   let ctx = null, item = null, sleep = null, sleepTimer = null, lastChapter = -1, lastTime = 0, seeking = false,
-    stoppedAt = null, wave = null, waveItemId = null, drawnSecond = -1;
+    stoppedAt = null, wave = null, waveItemId = null, waveBlob = null, drawnSecond = -1;
   let box, sleepSelect, sleepNote, resumeButton, bookmarkList, queueList, volume, keepPitch, canvas, waveNote;
+  let waveBusy = false, waveVisit = 0;
 
   const chapterTitle = () => item?.chapters[ctx.core.chapterAt(item.chapters, ctx.audio.currentTime)]?.title || '';
   // A kept claim is made only after the sealed write lands; a durable
@@ -192,11 +278,11 @@ if (typeof document !== 'undefined') window.ThingsPrerenderedPlayer = (() => {
     bookmarkList = el('div'); bookmarkList.id = 'audiobook-bookmarks';
     queueList = el('div'); queueList.id = 'audiobook-queue';
     const waveButton = el('button', 'secondary', 'Show waveform'); waveButton.type = 'button'; waveButton.id = 'audiobook-waveform-show';
-    waveButton.onclick = () => showWaveform().catch(error => { waveNote.textContent = error.message; });
+    waveButton.onclick = () => showWaveform();
     canvas = document.createElement('canvas'); canvas.id = 'audiobook-waveform'; canvas.hidden = true;
     canvas.height = 72; canvas.setAttribute('role', 'slider'); canvas.setAttribute('aria-label', 'Waveform seek');
     canvas.onclick = event => {
-      if (!wave || !ctx.audio.duration) return;
+      if (!wave || ctx.blob() !== waveBlob || !ctx.audio.duration) return;
       const rect = canvas.getBoundingClientRect();
       ctx.audio.currentTime = Math.min(ctx.audio.duration, Math.max(0, (event.clientX - rect.left) / rect.width * ctx.audio.duration));
       drawWave(true);
@@ -320,31 +406,45 @@ if (typeof document !== 'undefined') window.ThingsPrerenderedPlayer = (() => {
 
   async function showWaveform() {
     if (!item) return;
-    const plan = core.waveformPlan({bytes: item.bytes, duration: ctx.audio.duration});
-    if (!plan.ok) {
-      waveNote.textContent = plan.reason === 'unknown-duration'
-        ? 'This player does not know the audiobook length yet, so it will not guess a waveform decode. Play it a moment, then try again; chapter and bookmark jumps seek exactly either way.'
-        : `No waveform for this one: decoding ${ctx.core.formatTime(ctx.audio.duration || 0)} of audio would need about ${ctx.size(plan.decodedBytes || item.bytes)} of memory, past the safe budget here, however small the file is on disk. Chapter and bookmark jumps above still seek exactly.`;
+    const playing = item, context = ctx, visit = waveVisit, mine = ctx.generation(), blob = ctx.blob();
+    const active = () => item === playing && ctx === context && visit === waveVisit &&
+      ctx.generation() === mine && !ctx.switching() && ctx.blob() === blob && (!ctx.active || ctx.active());
+    const sayWave = message => { if (active()) waveNote.textContent = message; };
+    if (!active()) return;
+    if (waveBusy) { sayWave('A waveform is already being prepared. Try again when it finishes.'); return; }
+    const input = {bytes: blob?.size, duration: ctx.audio.duration, kind: item.kind};
+    const plan = core.waveformInputPlan(input);
+    if (!blob || blob.size !== item.bytes || !plan.ok) {
+      sayWave('No waveform: this tool needs a short, verifiable, untagged MPEG-1 Layer III MP3 with a known length. Chapter and bookmark jumps still work.');
       return;
     }
-    const blob = ctx.blob();
-    if (!blob) { waveNote.textContent = 'Play the audiobook first, then show its waveform.'; return; }
-    waveNote.textContent = 'Decoding the waveform on this device…';
-    // Tied to the playback generation, not just the item: a lock/reopen
-    // of the same book must not receive a stale waveform.
-    const mine = item.id, generation = ctx.generation ? ctx.generation() : null, bytes = await blob.arrayBuffer();
-    if (!item || item.id !== mine || (ctx.generation && ctx.generation() !== generation)) return;
-    const context = new (window.AudioContext || window.webkitAudioContext)();
+    const Decoder = window.AudioDecoder, Chunk = window.EncodedAudioChunk;
+    if (!Decoder?.isConfigSupported || !Chunk) { sayWave('This browser does not have the required MP3 waveform decoder. Chapter and bookmark jumps still work.'); return; }
+    waveBusy = true;
+    wave = null; waveItemId = null; waveBlob = null; canvas.hidden = true;
+    sayWave('Checking the local MP3 frame stream…');
     try {
-      const decoded = await context.decodeAudioData(bytes);
-      if (!item || item.id !== mine || (ctx.generation && ctx.generation() !== generation)) return;
-      wave = core.peaks(decoded.getChannelData(0), 240); waveItemId = mine;
+      const data = new Uint8Array(await blob.arrayBuffer());
+      if (!active()) return;
+      const checked = core.waveformPlan({...input, data});
+      if (!checked.ok) {
+        sayWave('No waveform: the MP3 framing, length or channel/sample budget could not be verified. Chapter and bookmark jumps still work.');
+        return;
+      }
+      sayWave('Reading bounded MP3 frames on this device…');
+      const next = await core.boundedWaveform(data, checked, Decoder, Chunk, active);
+      if (!active()) return;
+      if (!next) { sayWave('This browser does not support the required MP3 waveform decoding. Chapter and bookmark jumps still work.'); return; }
+      wave = next; waveItemId = playing.id; waveBlob = blob;
       canvas.hidden = false; drawWave(true);
-      waveNote.textContent = 'Waveform decoded locally from this file. Tap it to seek; ticks are chapters and bookmarks.';
-    } finally { context.close().catch(() => {}); }
+      sayWave('Waveform from the verified local MP3 frame sequence. Tap it to seek; ticks are chapters and bookmarks.');
+    } catch {
+      sayWave('Could not finish this MP3 waveform. Chapter and bookmark jumps still work.');
+    } finally { waveBusy = false; }
   }
   function drawWave(force) {
-    if (!wave || waveItemId !== item?.id || canvas.hidden) return;
+    if (!wave || waveItemId !== item?.id || ctx.blob() !== waveBlob) { canvas.hidden = true; return; }
+    if (canvas.hidden) return;
     const second = Math.floor(ctx.audio.currentTime || 0);
     if (!force && second === drawnSecond) return;
     drawnSecond = second;
@@ -390,7 +490,7 @@ if (typeof document !== 'undefined') window.ThingsPrerenderedPlayer = (() => {
   }
 
   function attach(context, playing) {
-    ctx = context; item = playing;
+    waveVisit++; ctx = context; item = playing;
     if (!box) {
       build();
       ctx.audio.addEventListener('timeupdate', onTime);
@@ -405,7 +505,7 @@ if (typeof document !== 'undefined') window.ThingsPrerenderedPlayer = (() => {
     if (!box.isConnected) ctx.playerBox.append(box);
     clearTimeout(sleepTimer); sleepTimer = null; sleep = null; sleepSelect.value = 'off';
     sleepNote.textContent = ''; stoppedAt = null; resumeButton.hidden = true;
-    wave = null; waveItemId = null; canvas.hidden = true; waveNote.textContent = '';
+    wave = null; waveItemId = null; waveBlob = null; canvas.hidden = true; waveNote.textContent = '';
     lastChapter = ctx.core.chapterAt(item.chapters, ctx.audio.currentTime);
     lastTime = ctx.audio.currentTime || 0;
     item.bookmarks = core.cleanBookmarks(item.bookmarks);
@@ -413,7 +513,7 @@ if (typeof document !== 'undefined') window.ThingsPrerenderedPlayer = (() => {
     applyPreset(); renderBookmarks(); renderQueue();
   }
   function clear() {
-    clearTimeout(sleepTimer); sleepTimer = null; sleep = null; item = null; wave = null; waveItemId = null;
+    waveVisit++; clearTimeout(sleepTimer); sleepTimer = null; sleep = null; item = null; wave = null; waveItemId = null; waveBlob = null;
     if (box) { bookmarkList.replaceChildren(); queueList.replaceChildren(); sleepNote.textContent = ''; waveNote.textContent = ''; canvas.hidden = true; resumeButton.hidden = true; }
   }
   return {attach, clear};
