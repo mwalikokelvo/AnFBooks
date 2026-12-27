@@ -55,4 +55,10 @@
 .triage-item p{margin:2px 0}
 .triage-confirm{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:6px}
 .triage-confirm[hidden]{display:none}
-@media (max-width:640px){.library-triage{padding:14px}}
+.offline-share{border:1px solid #d9e0d1;border-radius:9px;background:#fbfaf5;padding:16px 22px;margin:-14px 0 30px}
+.offline-share h2{margin:4px 0 8px;font:20px Georgia}
+.offline-share button{min-height:44px;margin:6px 6px 6px 0}
+.offline-share textarea,.offline-share input,.offline-share select{width:100%;box-sizing:border-box;margin:6px 0;padding:10px;border:1px solid #d9e0d1;border-radius:8px;background:#fff}
+.share-row{display:grid;grid-template-columns:1fr 1fr auto;gap:8px;align-items:start}
+.share-queue-item{border:1px solid #d9e0d1;border-radius:9px;padding:10px 12px;margin:8px 0}
+@media (max-width:640px){.library-triage{padding:14px}.offline-share{padding:14px}.share-row{grid-template-columns:1fr}}
