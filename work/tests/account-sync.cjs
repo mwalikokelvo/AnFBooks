@@ -611,3 +611,19 @@ console.log('wrong-password login rejected, fake salt for unknown email: ok');
 console.log('ALL ACCOUNT-SYNC TESTS PASSED for namespace ' + NS);
 
 })().catch(error => { console.error(error); process.exit(1); });
+
+// Wiring: panel loads on first use (never eager), and the shipped CSP is
+// not widened for sync — same-origin / loopback only until a deliberate
+// policy change.
+{
+  const fs = require('node:fs'); const path = require('node:path');
+  const root = path.join(__dirname, '..', '..');
+  const index = fs.readFileSync(path.join(root, 'outputs/ThingsBook/index.html'), 'utf8');
+  const app = fs.readFileSync(path.join(root, 'outputs/ThingsBook/app.js'), 'utf8');
+  assert.ok(!index.includes('src="vendor/account-sync.js"'), 'account sync is not eager');
+  assert.ok(index.includes('id="account-sync-open"'), 'sidebar entry present');
+  assert.ok(app.includes("sc.src = 'vendor/account-sync.js'"), 'loaded on first use');
+  assert.ok(index.includes("connect-src 'self' http://127.0.0.1:3001 https://api.groq.com"), 'CSP not widened for sync');
+  assert.ok(!/connect-src[^;]*\shttps:(\s|;)/.test(index), 'no any-https connect-src');
+}
+console.log('account-sync wiring: lazy panel, CSP unchanged');

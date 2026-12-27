@@ -170,3 +170,20 @@ moves the package and the chapters (cable, drive, whatever they trust).
 - Receipt verification proves the file is the one the tool rendered with
   those settings. It cannot prove a model sounded like Burt — only the
   user's ears do that, which is why the clip approval came first.
+
+## Scoring a render: chunk scorecard, never one average
+
+A whole-chapter average hides the tail: most chunks can be word-perfect
+while one chunk fluently repeats or drops a sentence in a voice that
+still sounds exactly like the narrator — ears alone miss it, per-chunk
+scoring catches it. Before assembling (or before trusting a chapter),
+score every chunk against its source text with
+`work/prerender/scorecard.py`: bands drawn before listening (clean
+under 5% word error, touch 5–15%, rebuild over 15%), median and worst
+chunk named, a rebuild queue listing only the chunks to re-render, and
+a coverage check that flags a chunk which silently stopped early even
+when the words it did say were perfect. Exit code 1 while any chunk is
+over the rebuild line, so a render script stops instead of assembling
+a known-bad chapter. Transcripts come from any local speech-to-text
+run; nothing is uploaded. The scorecard judges words, never voice
+identity — that verdict stays with the user's ears.

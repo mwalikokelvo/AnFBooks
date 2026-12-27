@@ -76,6 +76,47 @@ async function main() {
       // waitForFunction does not await page promises on every version; check directly.
       assert.ok((await page.evaluate(() => window.ThingsPrerendered.load())).some(i => i.position > 2), 'position sealed');
     });
+    // Player extras in the whole app: bookmark, chapter queue, sleep,
+    // waveform — and a small explicit seek across the chapter boundary
+    // must not count as finishing the chapter (queue/sleep untouched).
+    await page.waitForSelector('#audiobook-extras', {timeout: 10000});
+    await page.click('#audiobook-bookmark-add');
+    await page.waitForFunction(() => document.getElementById('audiobook-bookmarks').textContent.includes('Chapter Two'), null, {timeout: 10000});
+    await page.selectOption('#audiobook-chapter', '0');
+    await page.click('#audiobook-queue-add');
+    await page.waitForFunction(() => document.getElementById('audiobook-queue').textContent.includes('Chapter One'), null, {timeout: 10000});
+    await page.selectOption('#audiobook-sleep', 'chapters:1');
+    const starts = await page.evaluate(async () => (await window.ThingsPrerendered.load()).find(i => i.receipt.verified).chapters.map(c => c.start));
+    assert.ok(starts.length >= 2 && starts[1] > 0.5, `chapter starts known (${starts})`);
+    await page.evaluate(async start => {
+      const audio = document.getElementById('audiobook-audio');
+      const seeked = () => new Promise(resolve => audio.addEventListener('seeked', resolve, {once: true}));
+      let done = seeked(); audio.currentTime = Math.max(0, start - 0.3); await done;
+      done = seeked(); audio.currentTime = start + 0.3; await done;
+      await new Promise(resolve => setTimeout(resolve, 700));
+    }, starts[1]);
+    const afterSeek = await page.evaluate(() => ({
+      at: document.getElementById('audiobook-audio').currentTime,
+      queue: document.getElementById('audiobook-queue').textContent,
+      sleep: document.getElementById('audiobook-sleep').value,
+    }));
+    assert.ok(afterSeek.at > starts[1], `short seek stayed in chapter two (${afterSeek.at}s), queue did not jump`);
+    assert.match(afterSeek.queue, /Chapter One/, 'queue untouched by a seek');
+    assert.strictEqual(afterSeek.sleep, 'chapters:1', 'sleep not spent by a seek');
+    await page.selectOption('#audiobook-sleep', 'off');
+    await page.click('#audiobook-waveform-show');
+    await page.waitForFunction(() => /Waveform decoded locally|No waveform/.test(document.getElementById('audiobook-waveform-note').textContent), null, {timeout: 15000});
+    // Back to a resume place in chapter two for the reload below; the
+    // bookmark and queue must restore with it.
+    await page.evaluate(() => { const a = document.getElementById('audiobook-audio'); a.currentTime = Math.max(2.5, a.duration - 1); });
+    await page.waitForFunction(async () => {
+      const item = (await window.ThingsPrerendered.load()).find(i => i.receipt.verified);
+      return item.position > 2 && item.bookmarks?.length >= 1 && item.queue?.length === 1;
+    }, null, {timeout: 10000}).catch(async () => {
+      const item = (await page.evaluate(() => window.ThingsPrerendered.load())).find(i => i.receipt.verified);
+      assert.ok(item.position > 2 && item.bookmarks?.length >= 1 && item.queue?.length === 1,
+        `bookmark+queue sealed (${JSON.stringify({position: item.position, bookmarks: item.bookmarks, queue: item.queue})})`);
+    });
     if (process.env.ANF_PRERENDER_SHOT) {
       await page.screenshot({path: process.env.ANF_PRERENDER_SHOT});
       await page.setViewportSize({width: 390, height: 844});
@@ -92,6 +133,10 @@ async function main() {
     await page.waitForFunction(() => document.getElementById('audiobook-list').textContent.includes('Resume'), null, {timeout: 10000});
     await page.click('#audiobook-list .audiobook-row button.primary');
     await page.waitForFunction(() => { const a = document.getElementById('audiobook-audio'); return a && !a.paused && a.currentTime > 2; }, null, {timeout: 30000});
+    await page.waitForFunction(() =>
+      document.getElementById('audiobook-bookmarks')?.textContent.includes('Chapter Two') &&
+      document.getElementById('audiobook-queue')?.textContent.includes('Chapter One'),
+      null, {timeout: 10000});
 
     // The same bytes without a receipt: no narrator is claimed.
     await page.evaluate(() => document.getElementById('audiobook-audio').pause());

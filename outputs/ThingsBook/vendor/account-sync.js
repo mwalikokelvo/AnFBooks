@@ -1076,7 +1076,8 @@ function accountSyncPanel(options) {
   const intro = el('p', {
     text: 'Optional and off until you sign in. ' + scopeNote
       + ' Everything is encrypted on this device before it leaves; the server stores ciphertext only and cannot read it.'
-      + ' If you lose both your password and your recovery key, the synced data cannot be recovered — by design.',
+      + ' If you lose both your password and your recovery key, the synced data cannot be recovered — by design.'
+      + ' This build only connects to a sync server on this device (127.0.0.1:3001) or the same origin serving the app; a remote HTTPS server needs a deliberate security-policy change first.',
   });
   const status = el('p', { role: 'status', class: 'account-sync-status', text: 'Not signed in.' });
 
