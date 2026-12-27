@@ -173,6 +173,15 @@ window.ThingsSyllabusStore={
   async save(plan){ if(!key) throw new Error('Open your library first.'); await saveLibrarySettings({syllabusPlanSealed:await sealJSON(plan)}); },
   async clear(){ if(!key) throw new Error('Open your library first.'); await saveLibrarySettings({syllabusPlanSealed:null}); },
 };
+// Add-by-link audiobooks: entries (titles, links, supplied text, clips,
+// positions) are sealed with the library key in the vault settings
+// record, like the syllabus plan — never plaintext storage. Load throws
+// while locked so the panel retries after unlock instead of caching an
+// empty shelf.
+window.ThingsLinkAudioStore={
+  async load(){ if(!key) throw new Error('Open your library first.'); if(!config?.linkAudioSealed) return []; return readJSON(config.linkAudioSealed); },
+  async save(entries){ if(!key) throw new Error('Open your library first.'); await saveLibrarySettings({linkAudioSealed:await sealJSON(entries)}); },
+};
 // Library & notes inbox: a read-only snapshot for the triage panel,
 // only while unlocked, with the minimum fields it sorts by. Opening
 // goes through the normal detail view; the panel itself can never
