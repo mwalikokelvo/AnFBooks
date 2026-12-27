@@ -167,7 +167,18 @@
   var KEY = 'anfbooks.studyPlan.v1';
   function load(){ try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch(e){ return {}; } }
   function save(s){ try { localStorage.setItem(KEY, JSON.stringify(s)); } catch(e){} }
-  function esc(s){ return String(s).replace(/[&<>"]/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]; }); }
+
+  function mk(tag, text, style) {
+    var node = document.createElement(tag);
+    if (text !== undefined) node.textContent = text;
+    if (style) node.style.cssText = style;
+    return node;
+  }
+  function labelled(label, control) {
+    var wrap = mk('label', label + ' ');
+    wrap.append(control);
+    return wrap;
+  }
 
   function openPlan() {
     var state = load();
@@ -178,68 +189,76 @@
     dlg = document.createElement('dialog');
     dlg.id = 'study-plan-dialog';
     dlg.style.cssText = 'max-width:760px;width:94vw;max-height:90vh;overflow:auto;border-radius:16px;padding:20px;';
-    var html = '<h2 style="margin-top:0">10-Day / 7-Topic Study Plan</h2>' +
-      '<p>Ten days starts a practice — it does not make you unrecognisable. ' +
-      'Method: closed-book retrieval + spaced reviews (the two high-utility techniques, Dunlosky et al. 2013). ' +
-      'Each day pairs with your daily abstract ritual (intelligence · memory · education · skills · money).</p>' +
-      '<label>Start <input type="date" id="sp-start" value="' + esc(state.start || plan[0].date) + '"></label> ' +
-      '<label><input type="checkbox" id="sp-ext"' + (ext ? ' checked' : '') + '> Include 15-day variant topics (branding, emotional intelligence, vision)</label> ' +
-      '<button id="sp-close" style="float:right">Close</button><hr>';
+    var close = mk('button', 'Close', 'float:right');
+    close.id = 'sp-close';
+    close.addEventListener('click', function(){ dlg.close(); });
+    var startInput = mk('input');
+    startInput.type = 'date'; startInput.id = 'sp-start'; startInput.value = state.start || plan[0].date;
+    startInput.addEventListener('change', function(){
+      state.start = startInput.value; save(state); dlg.close(); openPlan();
+    });
+    var extInput = mk('input');
+    extInput.type = 'checkbox'; extInput.id = 'sp-ext'; extInput.checked = ext;
+    extInput.addEventListener('change', function(){
+      state.extension15 = extInput.checked; save(state); dlg.close(); openPlan();
+    });
+    dlg.append(
+      mk('h2', '10-Day / 7-Topic Study Plan', 'margin-top:0'),
+      mk('p', 'Ten days starts a practice — it does not make you unrecognisable. ' +
+        'Method: closed-book retrieval + spaced reviews (the two high-utility techniques, Dunlosky et al. 2013). ' +
+        'Each day pairs with your daily abstract ritual (intelligence · memory · education · skills · money).'),
+      labelled('Start', startInput), document.createTextNode(' '),
+      labelled('Include 15-day variant topics (branding, emotional intelligence, vision)', extInput),
+      close, mk('hr'));
     plan.forEach(function(d){
-      var done = state.done && state.done[d.day];
-      html += '<section style="border:1px solid #8884;border-radius:12px;padding:12px;margin:10px 0">' +
-        '<h3 style="margin:0">Day ' + d.day + ' · ' + esc(d.date) + ' — ' + esc(d.title) + '</h3>' +
-        '<p><b>Honest claim:</b> ' + esc(d.claim) + '<br><b>Source:</b> ' + esc(d.source) + '</p>' +
-        '<p><b>Read:</b> ' + esc(d.read) + '<br><b>Practice:</b> ' + esc(d.practice) +
-        '<br><b>Closed-book recall:</b> ' + esc(d.recall) + '</p>' +
-        '<p><b>' + esc(abstractPrompt(d)) + '</b></p>' +
-        '<p>Spaced reviews: ' + d.reviews.map(esc).join(' · ') + '</p>' +
-        '<button data-sp-find="' + esc(d.title) + '">Find books for this in my library</button> ' +
-        '<label><input type="checkbox" data-sp-done="' + d.day + '"' + (done ? ' checked' : '') + '> Done</label>' +
-        '</section>';
-    });
-    html += '<section style="border:1px dashed #8888;border-radius:12px;padding:12px;margin:10px 0">' +
-      '<h3 style="margin:0">' + esc(VOICE_CLONE_GATE.label) + '</h3><ul>' +
-      VOICE_CLONE_GATE.facts.map(function(f){ return '<li>' + esc(f) + '</li>'; }).join('') + '</ul><b>Gates before any use:</b><ul>' +
-      VOICE_CLONE_GATE.gates.map(function(g){ return '<li>' + esc(g) + '</li>'; }).join('') + '</ul></section>';
-    dlg.innerHTML = html;
-    document.body.appendChild(dlg);
-    dlg.querySelector('#sp-close').addEventListener('click', function(){ dlg.close(); });
-    dlg.querySelector('#sp-start').addEventListener('change', function(e){
-      state.start = e.target.value; save(state); dlg.close(); openPlan();
-    });
-    dlg.querySelector('#sp-ext').addEventListener('change', function(e){
-      state.extension15 = e.target.checked; save(state); dlg.close(); openPlan();
-    });
-    dlg.querySelectorAll('[data-sp-done]').forEach(function(cb){
-      cb.addEventListener('change', function(){
-        state.done = state.done || {}; state.done[cb.getAttribute('data-sp-done')] = cb.checked; save(state);
-      });
-    });
-    dlg.querySelectorAll('[data-sp-find]').forEach(function(btn){
-      btn.addEventListener('click', function(){
+      var section = mk('section', undefined, 'border:1px solid #8884;border-radius:12px;padding:12px;margin:10px 0');
+      var find = mk('button', 'Find books for this in my library');
+      find.setAttribute('data-sp-find', d.title);
+      find.addEventListener('click', function(){
         var search = document.getElementById('search');
         dlg.close();
         if (search) {
-          search.value = btn.getAttribute('data-sp-find').split('—')[0].trim();
+          search.value = d.title.split('—')[0].trim();
           search.dispatchEvent(new Event('input', { bubbles:true }));
           search.focus();
         }
       });
+      var doneInput = mk('input');
+      doneInput.type = 'checkbox';
+      doneInput.setAttribute('data-sp-done', String(d.day));
+      doneInput.checked = !!(state.done && state.done[d.day]);
+      doneInput.addEventListener('change', function(){
+        state.done = state.done || {}; state.done[d.day] = doneInput.checked; save(state);
+      });
+      section.append(
+        mk('h3', 'Day ' + d.day + ' · ' + d.date + ' — ' + d.title, 'margin:0'),
+        mk('p', 'Honest claim: ' + d.claim),
+        mk('p', 'Source: ' + d.source),
+        mk('p', 'Read: ' + d.read),
+        mk('p', 'Practice: ' + d.practice),
+        mk('p', 'Closed-book recall: ' + d.recall),
+        mk('p', abstractPrompt(d)),
+        mk('p', 'Spaced reviews: ' + d.reviews.join(' · ')),
+        find, document.createTextNode(' '), labelled('Done', doneInput));
+      dlg.append(section);
     });
+    var gate = mk('section', undefined, 'border:1px dashed #8888;border-radius:12px;padding:12px;margin:10px 0');
+    var facts = mk('ul');
+    VOICE_CLONE_GATE.facts.forEach(function(f){ facts.append(mk('li', f)); });
+    var gates = mk('ul');
+    VOICE_CLONE_GATE.gates.forEach(function(g){ gates.append(mk('li', g)); });
+    gate.append(mk('h3', VOICE_CLONE_GATE.label, 'margin:0'), facts,
+      mk('b', 'Gates before any use:'), gates);
+    dlg.append(gate);
+    document.body.appendChild(dlg);
     if (dlg.showModal) dlg.showModal(); else dlg.setAttribute('open','');
   }
 
   function mount() {
-    if (document.getElementById('study-plan-nav')) return;
-    var anchor = document.getElementById('finished-filter');
-    if (!anchor || !anchor.parentNode) return;
-    var btn = document.createElement('button');
-    btn.id = 'study-plan-nav';
-    btn.className = 'nav-item';
-    btn.innerHTML = '<span>✦</span> 10-Day Study Plan';
+    var btn = document.getElementById('study-plan-nav');
+    if (!btn || btn.dataset.studyPlanBound) return;
+    btn.dataset.studyPlanBound = '1';
     btn.addEventListener('click', openPlan);
-    anchor.parentNode.insertBefore(btn, anchor.nextSibling);
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mount);
   else mount();
