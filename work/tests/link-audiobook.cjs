@@ -108,3 +108,21 @@ assert.match(ui, /Confirm your rights in this book first/);
 assert.match(ui, /Mark ready \(manual status only\)/);
 assert.match(ui, /gen !== generation/);
 console.log('link-audiobook fences: rights-first download, manual-ready label, lock generation');
+
+// Import-receipt honesty (reviewer P2): upload() returns committed /
+// duplicate counts on every path, and the shelf marks ready only on
+// that receipt — never on a blank #upload-error — and only claims
+// library presence after the shelf save itself succeeds.
+assert.match(app, /return \{saved,skipped:skipped\.length,failed:failed\.length,remaining:remaining\.length,started,error:threw\}/, 'upload returns an authoritative receipt');
+assert.match(app, /confirmStorage\(files\.reduce\(\(n,file\)=>n\+file\.size,0\),'import'\)\)return none/, 'storage-confirmation decline receipts zero saves');
+assert.match(app, /if\(busy\)return none/, 'busy return receipts zero saves');
+assert.match(ui, /const receipt = await upload/, 'shelf reads the import receipt');
+assert.match(ui, /receipt\.saved < 1 && receipt\.skipped < 1/, 'ready requires a committed or duplicate count');
+assert.match(ui, /was not saved to your library/, 'no-save import is reported plainly');
+assert.match(ui, /This job was not marked ready/, 'no-save import never marks ready');
+assert.match(ui, /if \(!await persist\(jobs\.map\(j => j\.id === job\.id \? readyJob : j\)\)\)/, 'persist failure is honoured before any ready claim');
+assert.match(ui, /shelf could not save the ready status/, 'persist failure is named, not claimed ready');
+assert.ok(!ui.includes('the import needs attention'), 'blank-error success inference is gone');
+assert.equal(C.advance({ ...made.job, status: 'making' }, 'ready').job.status, 'ready');
+assert.equal(C.advance({ ...made.job, status: 'blocked' }, 'ready').job, undefined);
+console.log('link-audiobook receipt: ready only on committed/duplicate receipt, persist honoured');

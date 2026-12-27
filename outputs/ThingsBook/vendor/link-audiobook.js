@@ -228,14 +228,29 @@ if (typeof document !== 'undefined') window.ThingsLinkAudiobook = (() => {
         { type: job.format === 'EPUB' ? 'application/epub+zip' : 'text/plain' });
       openUpload([file]);
       document.getElementById('book-title').value = job.title;
-      await upload({ preventDefault() {} });
+      const receipt = await upload({ preventDefault() {} });
       if (gen !== generation) { say('The library locked during import, so this job was not marked ready.'); return; }
-      const importError = document.getElementById('upload-error');
-      if (importError && importError.textContent.trim()) { say('The book downloaded but the import needs attention: ' + importError.textContent.trim()); return; }
-      const moved = C.advance({ ...job, status: job.status === 'planned' ? 'fetching' : job.status }, 'downloading');
-      const ready = moved.job ? C.advance(moved.job, 'ready') : null;
-      if (ready && ready.job) await persist(jobs.map(j => j.id === job.id ? ready.job : j));
-      say(job.title + ' is in your library. Open it and press Read aloud for Read & Listen.');
+      // Authoritative receipt only: a blank error line is not proof a
+      // book was saved (storage-confirmation decline and busy returns
+      // save nothing). Ready requires a committed or duplicate count.
+      if (!receipt || (receipt.saved < 1 && receipt.skipped < 1)) {
+        const importError = document.getElementById('upload-error');
+        const detail = importError && importError.textContent.trim() ? ': ' + importError.textContent.trim() : ' \u2014 the import did not confirm a saved book.';
+        say('The book downloaded but was not saved to your library' + detail + ' This job was not marked ready.');
+        return;
+      }
+      let readyJob = C.advance(job, 'ready').job;
+      if (!readyJob) {
+        const via = C.advance(job.status === 'planned' ? { ...job, status: 'fetching' } : job, 'downloading');
+        if (via.job) readyJob = C.advance(via.job, 'ready').job;
+      }
+      if (!readyJob) { say(job.title + ' is in your library, but this job cannot move to ready from "' + job.status + '", so its shelf status was left unchanged.'); return; }
+      if (!await persist(jobs.map(j => j.id === job.id ? readyJob : j))) {
+        say(job.title + ' is in your library, but the shelf could not save the ready status. Unlock your library and mark it ready when the shelf saves again.');
+        render();
+        return;
+      }
+      say(job.title + (receipt.saved < 1 ? ' was already in your library. Open it and press Read aloud for Read & Listen.' : ' is in your library. Open it and press Read aloud for Read & Listen.'));
       render();
     } catch { say('That download did not finish. Your library was not changed; try again or open the source page.'); }
     finally { busyJob = ''; }
