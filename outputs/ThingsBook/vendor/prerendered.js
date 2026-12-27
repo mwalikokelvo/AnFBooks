@@ -165,45 +165,10 @@ const ThingsPrerenderedCore = (() => {
     }
     return changed;
   }
-  /* Listen-first: can-start, unbroken ready buffer (gap breaks it), render order, stall/progress. 150wpm + measured pace, labelled estimates. */
   const LISTEN_WPM = 150;
-  function listenFirst(chapters, currentIndex = 0) {
-    const list = (Array.isArray(chapters) ? chapters : [])
-      .map((c, i) => ({index: Number.isInteger(c?.index) ? c.index : i,
-        state: c?.state || 'queued', words: Math.max(0, Number(c?.words) || 0)}))
-      .sort((a, b) => a.index - b.index);
-    const at = Math.min(Math.max(0, Math.floor(Number(currentIndex) || 0)), Math.max(0, list.length - 1));
-    let run = 0, bufferWords = 0;
-    for (let i = at; i < list.length && list[i].state === 'ready'; i++) { run++; bufferWords += list[i].words; }
-    const pending = list.filter(c => c.state !== 'ready');
-    const renderOrder = pending.slice()
-      .sort((a, b) => ((a.index - at + list.length) % Math.max(1, list.length)) -
-        ((b.index - at + list.length) % Math.max(1, list.length)))
-      .map(c => c.index);
-    const next = pending.find(c => c.index === renderOrder[0]) || null;
-    const bufferMinutes = bufferWords / LISTEN_WPM;
-    const nextRenderSeconds = next ? next.words * SECONDS_PER_WORD : 0;
-    const canStart = run > 0, allReady = list.length > 0 && !pending.length;
-    const keepsUp = canStart && !!next && nextRenderSeconds <= bufferMinutes * 60;
-    const gapReady = pending.length && list.some((c, i) => i > at + run && c.state === 'ready');
-    const mins = m => m < 1 ? 'under a minute' : `about ${Math.round(m)} minute${Math.round(m) === 1 ? '' : 's'}`;
-    let verdict;
-    if (!list.length) verdict = 'No chapters in this job yet.';
-    else if (allReady) verdict = 'Whole book ready — listen start to finish, no rendering left.';
-    else if (!canStart) verdict = `Not startable yet: chapter ${at + 1} is not ready. Render chapter ${renderOrder[0] + 1} first (${estimate(next.words).label}); once verified back, start while the rest renders.`;
-    else if (keepsUp) verdict = `Start now: ${run} chapter${run === 1 ? '' : 's'} ready in a row (${mins(bufferMinutes)} of listening, estimate at ${LISTEN_WPM} words a minute). Chapter ${next.index + 1} should finish rendering before you reach it at the measured pace — an estimate; a laptop's pace is unverified.`;
-    else verdict = `Start now, but expect a wait: ${run} chapter${run === 1 ? '' : 's'} ready in a row (${mins(bufferMinutes)} of listening, estimate at ${LISTEN_WPM} words a minute), and chapter ${next.index + 1} takes ${estimate(next.words).label}. Rendering is slower than listening, so it will not keep up live — render ahead (e.g. overnight).`;
-    if (gapReady && !allReady) verdict += ' Chapters already ready beyond the gap do not extend this buffer.';
-    const totalWords = list.reduce((n, c) => n + c.words, 0);
-    const readyWords = list.filter(c => c.state === 'ready').reduce((n, c) => n + c.words, 0);
-    const stall = canStart && !allReady ? list[at + run] : null;
-    return {canStart, allReady, readyRun: run, bufferWords, bufferMinutes,
-      nextIndex: next ? next.index : null, nextRenderSeconds, keepsUp, renderOrder, verdict,
-      totalChapters: list.length, readyCount: list.length - pending.length,
-      totalWords, readyWords, percentReady: totalWords ? Math.round(readyWords / totalWords * 100) : 0,
-      remainingRenderSeconds: pending.reduce((n, c) => n + c.words, 0) * SECONDS_PER_WORD,
-      stallChapter: stall ? stall.index : null, stallAfterMinutes: stall ? bufferMinutes : null};
-  }
+  const listenFirst = (chapters, index = 0, playback = null) =>
+    (typeof module !== 'undefined' ? require('./listen-first.js') : window.ThingsListenFirst)
+      .listenFirst(chapters, index, playback, estimate, SECONDS_PER_WORD, LISTEN_WPM);
   return Object.freeze({SCHEMA, JOB_SCHEMA, STATUS_SCHEMA, SECONDS_PER_WORD, LISTEN_WPM, MAX_BYTES, sniff, boxes, chaptersFromMoov, cleanChapters, verifyReceipt, truthLabel, chapterAt, resumeAt, formatTime, wordsOf, shortName, estimate, languageNote, textChapters, stateLabel, applyStatus, listenFirst});
 })();
 if (typeof module !== 'undefined') module.exports = ThingsPrerenderedCore;
@@ -212,7 +177,9 @@ if (typeof document !== 'undefined') window.ThingsPrerendered = (() => {
   const core = ThingsPrerenderedCore;
   let items = [], current = null, objectUrl = null, savedAt = 0, busyImport = false;
   // A lock invalidates every load/play still decrypting, so nothing private
-  let generation = 0, switching = false;
+  let generation = 0, switching = false, closing = false;
+  const scope = () => {const mine=generation, vaultKey=key, started=!closing; return ()=>started && !!vaultKey && key===vaultKey && mine===generation && !closing;};
+  const check = valid => {if(!valid()) throw new Error('The library closed; nothing was kept.');};
 
   const dialog = el('dialog'); dialog.id = 'audiobook-dialog'; dialog.setAttribute('aria-labelledby', 'audiobook-title');
   const heading = el('div', 'dialog-heading');
@@ -270,11 +237,13 @@ if (typeof document !== 'undefined') window.ThingsPrerendered = (() => {
   async function load() {
     if (!key || !db?.objectStoreNames.contains('audiobooks')) { items = []; return items; }
     const vaultKey = key, mine = generation, found = [];
-    for (const record of await request(db.transaction('audiobooks').objectStore('audiobooks').getAll())) {
+    const records = await request(db.transaction('audiobooks').objectStore('audiobooks').getAll());
+    for (const record of records) {
+      if (key !== vaultKey || mine !== generation) return [];
       try { const meta = await ThingsVault.readJSON(record.meta, vaultKey); if (meta.id === record.id) found.push({...meta, chunks: record.chunks}); } catch {}
-      if (key !== vaultKey || mine !== generation) return items;
+      if (key !== vaultKey || mine !== generation) return [];
     }
-    if (key !== vaultKey || mine !== generation) return items;
+    if (key !== vaultKey || mine !== generation) return [];
     return items = found.sort((a, b) => (b.lastPlayed || b.added) - (a.lastPlayed || a.added));
   }
 
@@ -365,6 +334,7 @@ if (typeof document !== 'undefined') window.ThingsPrerendered = (() => {
     if (!current || !key || switching) return;
     const vaultKey = key, item = current;
     item.position = audio.ended ? 0 : Math.max(0, audio.currentTime || 0);
+    item.duration = Number.isFinite(audio.duration) ? audio.duration : null;
     item.speed = Number(speed.value) || 1; item.lastPlayed = Date.now(); savedAt = item.position;
     const {chunks, ...meta} = item;
     const sealed = await ThingsVault.sealJSON(meta, vaultKey);
@@ -466,46 +436,48 @@ if (typeof document !== 'undefined') window.ThingsPrerendered = (() => {
   const hashText = async value => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value)))].map(b => b.toString(16).padStart(2, '0')).join('');
 
   async function loadJobs() {
-    jobs = [];
-    if (!key) return jobs;
-    const vaultKey = key, mine = generation;
+    const valid=scope(), vaultKey=key;
+    if (!valid()) return [];
+    let found=[];
     try {
-      const record = await request(db.transaction('settings').objectStore('settings').get('narration-jobs'));
-      if (key !== vaultKey || mine !== generation) return jobs = [];
-      if (record) { const value = await ThingsVault.readJSON(record, vaultKey); if (Array.isArray(value?.jobs)) jobs = value.jobs; }
-    } catch { jobs = []; } // sealed under an old key (a restore): no jobs are claimed
-    if (key !== vaultKey || mine !== generation) jobs = [];
-    return jobs;
+      const record=await request(db.transaction('settings').objectStore('settings').get('narration-jobs'));
+      if (!valid()) return [];
+      if (record) {const value=await ThingsVault.readJSON(record,vaultKey); if(Array.isArray(value?.jobs)) found=value.jobs;}
+    } catch {} // sealed under an old key (a restore): no jobs are claimed
+    return valid()?(jobs=found):[];
   }
   async function saveJobs() {
-    const vaultKey = key; if (!vaultKey) return;
-    const sealed = await ThingsVault.sealJSON({jobs}, vaultKey);
-    if (key === vaultKey) await transaction(['settings'], tx => tx.objectStore('settings').put(sealed, 'narration-jobs'));
+    const valid=scope(), vaultKey=key;
+    if(!valid())return;
+    const sealed=await ThingsVault.sealJSON({jobs},vaultKey);
+    if(valid())await transaction(['settings'],tx=>tx.objectStore('settings').put(sealed,'narration-jobs'));
   }
 
   // Chapter text from the stored book itself, with the reader's own parsers:
-  async function extractChapters(book) {
+  async function extractChapters(book, valid=scope()) {
+    check(valid);
     if (extracted?.bookId === book.id) return extracted.chapters;
-    const mine = generation;
+    const bytes=async()=>{check(valid);const blob=await bookBlob(book.id);check(valid);const data=await blob.arrayBuffer();check(valid);return data;};
     let found = [];
     if (book.format === 'PDF') {
-      const source = await bookSource(book.id);
-      const doc = await ThingsReader.inspectPdf(source ? null : await (await bookBlob(book.id)).arrayBuffer(), undefined, source || undefined);
+      const source=await bookSource(book.id); let doc;
       try {
+        check(valid);const data=source?null:await bytes();check(valid);doc=await ThingsReader.inspectPdf(data,undefined,source||undefined);check(valid);
         const pages = [];
         for (let n = 1; n <= doc.numPages; n++) {
-          jobSay(`Reading page ${n} of ${doc.numPages}…`);
-          const page = await doc.getPage(n);
-          const value = ReaderCore.pdfText((await page.getTextContent()).items) || (await loadRecognizedPage(book.id, n - 1))?.text || '';
+          check(valid); jobSay(`Reading page ${n} of ${doc.numPages}…`);
+          const page = await doc.getPage(n); check(valid);
+          const content=await page.getTextContent(); check(valid);
+          const value=ReaderCore.pdfText(content.items)||(await loadRecognizedPage(book.id,n-1))?.text||''; check(valid);
           page.cleanup?.(); pages.push(value.trim());
         }
         for (let at = 0; at < pages.length; at += 10) {
           const value = pages.slice(at, at + 10).filter(Boolean).join('\n\n');
           if (value) found.push({title: pages.length > 10 ? `Pages ${at + 1}–${Math.min(pages.length, at + 10)}` : 'The book', text: value});
         }
-      } finally { await doc.destroy?.().catch(() => {}); source?.close?.(); }
+      } finally { await doc?.destroy?.().catch(() => {}); source?.close?.(); }
     } else if (book.format === 'EPUB') {
-      const epub = ReaderCore.epub(await (await bookBlob(book.id)).arrayBuffer());
+      const epub = ReaderCore.epub(await bytes());
       for (const chapter of epub.chapters) {
         const urls = [];
         try {
@@ -518,7 +490,7 @@ if (typeof document !== 'undefined') window.ThingsPrerendered = (() => {
         } finally { for (const url of urls) URL.revokeObjectURL(url); }
       }
     } else {
-      found = core.textChapters(ReaderCore.decodeText(await (await bookBlob(book.id)).arrayBuffer()));
+      found = core.textChapters(ReaderCore.decodeText(await bytes()));
     }
     found = found.filter(c => core.wordsOf(c.text) > 0);
     if (!found.length) throw new Error(book.format === 'PDF'
@@ -526,10 +498,11 @@ if (typeof document !== 'undefined') window.ThingsPrerendered = (() => {
       : 'No readable text was found in this book (a comic of pictures has none); nothing was queued.');
     if (found.length > 2000) throw new Error('This book has over 2,000 chapters or parts; that is more than a narration job holds.');
     const chapters = [];
-    for (const [index, chapter] of found.entries())
-      chapters.push({index, title: String(chapter.title || `Chapter ${index + 1}`).slice(0, 160), text: chapter.text,
+    for (const [index, chapter] of found.entries()) {
+      check(valid); chapters.push({index, title: String(chapter.title || `Chapter ${index + 1}`).slice(0, 160), text: chapter.text,
         words: core.wordsOf(chapter.text), sha256: await hashText(chapter.text)});
-    if (mine !== generation) throw new Error('The library closed while reading this book; nothing was kept.');
+    }
+    check(valid);
     extracted = {bookId: book.id, chapters};
     return chapters;
   }
@@ -594,34 +567,52 @@ if (typeof document !== 'undefined') window.ThingsPrerendered = (() => {
     jobBody.append(listBox, create);
   }
 
-  async function jobPackage(job) {
+  let boardLoader;
+  function loadBoard() {
+    if (window.ThingsListenFirst) return Promise.resolve();
+    return boardLoader ||= new Promise((resolve,reject) => {
+      const script=document.createElement('script'); script.src='vendor/listen-first.js';
+      const fail=()=>{boardLoader=null;script.remove();reject(new Error('Narration planning did not load. Reopen after updating the app.'));};
+      script.onload=()=>window.ThingsListenFirst?resolve():fail(); script.onerror=fail; document.head.append(script);
+    });
+  }
+  function boardFor(job) {
+    const active=!switching&&current?{...current,position:audio.ended?0:audio.currentTime,duration:audio.duration,speed:audio.playbackRate}:null;
+    const playback=window.ThingsListenFirst.playbackForJob(job,items,active);
+    return core.listenFirst(job.chapters,playback?.index,playback);
+  }
+
+  async function jobPackage(job,valid) {
+    await loadBoard(); check(valid);
     const book = books.find(b => b.id === job.bookId);
     if (!book) throw new Error('The book itself is no longer in this library, so its text cannot be exported. The job record stays.');
-    const chapters = await extractChapters(book);
+    const chapters = await extractChapters(book,valid); check(valid);
     if (chapters.length !== job.chapters.length || chapters.some((c, i) => c.sha256 !== job.chapters[i].sha256))
       throw new Error('This book\'s text no longer matches the job (it may have been replaced). Make a new job; nothing was exported.');
-    const voice = core.shortName(job.voice.name);
+    const voice = core.shortName(job.voice.name), chaptersSha256=await hashText(chapters.map(c=>c.sha256).join('\n')); check(valid);
     return {schema: core.JOB_SCHEMA, jobId: job.id, createdAt: new Date(job.created).toISOString(),
       warning: 'Full book text, unencrypted. Move it yourself, keep private, delete after render. No voice sample/model inside.',
       book: {id: job.bookId, title: job.title, author: job.author, language: job.language, format: job.format},
       narrator: {id: job.voice.id, label: voice, fullName: job.voice.name, accent: job.voice.accent, referenceFile: job.voice.file},
       engine: {suggested: 'VoxCPM2',
-        note: 'Local engine, no shell, {text} {out} {reference}; reference is your local pack sample (hashed, never copied). --max-chapters 1 = chapter one first.',
+        note: 'Local engine, no shell, {text} {out} {reference}; reference is your local pack sample (hashed, never copied). --max-chapters 1 = next unrendered in exported order.',
         command: `python3 work/prerender/prerender.py --job-package <this-file> --engine-name VoxCPM2 --reference <your-local-${job.voice.file}> --engine-cmd '<your engine> --text {text} --out {out} --reference {reference}' --out-dir <folder> --max-chapters 1`},
-      listenFirst: {renderOrder: core.listenFirst(job.chapters).renderOrder,
-        note: 'Render in this order; chapters beyond a gap do not extend the buffer. Times are estimates, never progress.'},
-      chaptersSha256: await hashText(chapters.map(c => c.sha256).join('\n')),
+      listenFirst: {renderOrder: boardFor(job).renderOrder,
+        note: 'Render these chapters in this order; bring back existing files separately. Re-export to refresh the order. --all-chapters recovers missing files.'},
+      chaptersSha256,
       chapters: chapters.map(({index, title, words, sha256, text}) => ({index, title, words, sha256, text}))};
   }
 
-  async function exportJob(job) {
+  async function exportJob(job,valid) {
+    if(!valid())return;
     if (!confirm(`The job package contains the full text of “${job.title}”, unencrypted, so your computer can render it. No cloud is involved: you move the file yourself. Export it?`)) return;
-    const pack = await jobPackage(job);
+    const pack = await jobPackage(job,valid); if(!valid())return;
     const slug = job.title.replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'book';
     await downloadBlob(new Blob([JSON.stringify(pack, null, 2)], {type: 'application/json'}),
       `${slug}-${core.shortName(job.voice.name)}.anf-job.json`);
+    if(!valid())return;
     for (const chapter of job.chapters) if (chapter.state === 'queued') chapter.state = 'exported';
-    await saveJobs(); await openJobs();
+    await saveJobs(); if(!valid())return; await openJobs(); if(!valid())return;
     jobSay('Package exported. On your computer, run the command written inside it (work/prerender/prerender.py --job-package …), then bring each finished chapter .m4b and its receipt back here.');
   }
 
@@ -670,13 +661,13 @@ if (typeof document !== 'undefined') window.ThingsPrerendered = (() => {
 
   async function openJobs() {
     if (!key) { toast('Open your library first.'); return; }
-    const mine = generation;
-    await load(); await loadJobs();
-    if (mine !== generation) { jobs = []; return; } // locked while loading: nothing private renders or stays
+    const valid=scope();
+    try {await loadBoard();} catch(error){if(valid())throw error;return;}
+    if(!valid())return; await load(); if(!valid())return; await loadJobs(); if(!valid())return;
     let repaired = false;
     for (const job of jobs) for (const chapter of job.chapters)
       if (chapter.state === 'ready' && !items.some(i => i.id === chapter.audiobookId)) { chapter.state = 'rendered'; delete chapter.audiobookId; repaired = true; }
-    if (repaired) await saveJobs();
+    if (repaired) await saveJobs(); if(!valid())return;
     jobSay(''); jobBody.replaceChildren();
     const back = el('input'); back.type = 'file'; back.id = 'narration-files'; back.multiple = true;
     back.accept = '.m4b,.m4a,.mp3,.json,audio/mp4,audio/mpeg,application/json';
@@ -691,20 +682,21 @@ if (typeof document !== 'undefined') window.ThingsPrerendered = (() => {
     if (!jobs.length) jobBody.append(el('p', 'fine', 'No narration jobs yet. Open a book\'s details and choose “Narrate with…”.'));
     for (const job of jobs) {
       const ready = job.chapters.filter(c => c.state === 'ready').length;
-      const words = job.chapters.filter(c => c.state !== 'ready').reduce((n, c) => n + c.words, 0);
+      const words = job.chapters.filter(c => c.state !== 'ready' && c.state !== 'rendered').reduce((n, c) => n + c.words, 0);
       const section = el('section', 'narration-job'); section.dataset.job = job.id;
-      const board = core.listenFirst(job.chapters);
+      const board = boardFor(job);
       const boardLine = el('p', 'fine listen-first', `Listen-first: ${board.verdict}` +
+        (board.importOrder.length ? ` Bring back: ${board.importOrder.slice(0,5).map(i=>i+1).join(', ')}${board.importOrder.length>5?', …':''} (chapter numbers).` : '') +
         (board.renderOrder.length ? ` Render next, in this order: ${board.renderOrder.slice(0, 5).map(i => `chapter ${i + 1}`).join(', ')}${board.renderOrder.length > 5 ? ', …' : ''}.` : '') +
         ` Progress: ${board.readyCount}/${board.totalChapters} chapters ready (${board.percentReady}% of words, receipt-verified files only)` +
-        (board.stallChapter !== null ? `; listening stalls at chapter ${board.stallChapter + 1} after about ${Math.round(board.stallAfterMinutes)} minutes unless it arrives first (estimate).` : '.'));
+        '.');
       boardLine.dataset.canStart = String(board.canStart);
       section.append(el('h3', '', `${job.title} — ${core.shortName(job.voice.name)}`),
-        el('p', 'fine', `${job.voice.name} · ${ready} of ${job.chapters.length} chapters ready${words ? ` · the rest is ${core.estimate(words).label}` : ''}`),
+        el('p', 'fine', `${job.voice.name} · ${ready} of ${job.chapters.length} chapters ready${words ? ` · new rendering: ${core.estimate(words).label}` : ''}`),
         boardLine);
       const actions = el('div', 'audiobook-controls');
       const exportButton = el('button', 'primary', 'Export job package'); exportButton.type = 'button'; exportButton.dataset.action = 'export';
-      exportButton.onclick = () => exportJob(job).catch(e => jobSay(e.message));
+      exportButton.onclick = () => exportJob(job,valid).catch(e=>{if(valid())jobSay(e.message);});
       actions.append(exportButton);
       if (books.some(b => b.id === job.bookId)) {
         const again = el('button', 'secondary', 'Another voice…'); again.type = 'button';
@@ -738,13 +730,15 @@ if (typeof document !== 'undefined') window.ThingsPrerendered = (() => {
   }
 
   async function stop() {
-    generation++;
-    await savePosition().catch(() => {});
+    const mine=++generation; closing=true;
+    try { await savePosition().catch(() => {});
+    if(mine!==generation)return;
     switching = false; audio.pause(); audio.removeAttribute('src'); audio.load();
     if (objectUrl) URL.revokeObjectURL(objectUrl);
     objectUrl = null; current = null; items = []; playerBox.hidden = true;
     list.replaceChildren(); say(''); if (dialog.open) dialog.close();
     jobs = []; extracted = null; sample?.pause(); sample = null; jobBody.replaceChildren(); jobSay(''); if (jobDialog.open) jobDialog.close();
+    } finally {if(mine===generation)closing=false;}
   }
   async function open() {
     if (!key) { toast('Open your library first.'); return; }
