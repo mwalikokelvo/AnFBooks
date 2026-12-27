@@ -68,3 +68,24 @@ console.log('voice-studio: all checks passed');
   assert.ok(!/addEventListener\('voiceschanged'/.test(vendor), 'reader keeps the voiceschanged signal');
 }
 console.log('voice-studio wiring: lazy on first reader open');
+
+// Import storage P1: sealed + owner-scoped, legacy never auto-migrated.
+{
+  const fs = require('fs'); const path = require('path');
+  const root = path.join(__dirname, '..', '..');
+  const app = fs.readFileSync(path.join(root, 'outputs/ThingsBook/app.js'), 'utf8');
+  const vendor = fs.readFileSync(path.join(root, 'outputs/ThingsBook/vendor/voice-studio.js'), 'utf8');
+  // No plaintext row is ever written: imports seal meta + chunked audio.
+  assert.ok(!vendor.includes('blob: file'), 'audio blob never stored plaintext');
+  assert.ok(vendor.includes('writeAudio') && vendor.includes('sealMeta'), 'imports seal audio and metadata');
+  assert.ok(vendor.includes("indexedDB.open(DB, 2)"), 'sealed chunk store added in DB v2');
+  // Owner-fenced bridge in app.js; lock resets the studio.
+  assert.ok(app.includes('window.ThingsVoiceImportStore'), 'sealed bridge present');
+  assert.ok(app.includes('window.ThingsVoiceStudio?.reset?.()'), 'lock drops voice-studio state');
+  assert.ok(vendor.includes('revokeUrls'), 'playback URLs revoked on lock/re-render');
+  // Legacy plaintext: counted, not shown; verified move before deletion.
+  assert.ok(vendor.includes('stored unencrypted'), 'legacy imports are named honestly');
+  assert.ok(vendor.includes('verifySealed'), 'migration verifies by full decryption');
+  assert.ok(vendor.includes('left untouched'), 'foreign sealed imports left untouched');
+}
+console.log('voice-studio imports: sealed owner-scoped storage, legacy verified migration');

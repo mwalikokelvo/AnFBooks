@@ -1,7 +1,14 @@
 /* Voice Studio — original. Catalog/preview of voices already on this device,
    a manual external-render planner (no upload, no automation), and labelled
    import of audio the user rendered elsewhere. Stock/clone audio is never
-   labelled as a personal voice pack, and nothing here sends text anywhere. */
+   labelled as a personal voice pack, and nothing here sends text anywhere.
+   Imports are sealed with the library key through the app bridge
+   (ThingsVoiceImportStore): this module's database holds only ciphertext
+   (sealed metadata + chunked sealed audio, the audiobook pattern), readable
+   only by the library that imported them. Earlier unencrypted imports are
+   never auto-migrated or auto-deleted: the panel shows only their count and
+   offers a verified move into sealed storage. Locking revokes playback
+   URLs and blanks the list. */
 (function (root) {
   'use strict';
 
@@ -109,17 +116,20 @@
     return wrap;
   }
 
-  var DB = 'things-voice-studio', STORE = 'imports';
+  var DB = 'things-voice-studio', STORE = 'imports', CHUNKS = 'importchunks';
+  var generation = 0; // bumped on lock: pending loads must not resurrect imports
+  var objectUrls = [];
   function db() {
     return new Promise(function (res, rej) {
-      var req = indexedDB.open(DB, 1);
-      req.onupgradeneeded = function () { req.result.createObjectStore(STORE, { keyPath: 'id' }); };
+      var req = indexedDB.open(DB, 2);
+      req.onupgradeneeded = function () {
+        var d = req.result;
+        if (!d.objectStoreNames.contains(STORE)) d.createObjectStore(STORE, { keyPath: 'id' });
+        if (!d.objectStoreNames.contains(CHUNKS)) d.createObjectStore(CHUNKS, { keyPath: ['book', 'index'] });
+      };
       req.onsuccess = function () { res(req.result); };
       req.onerror = function () { rej(req.error); };
     });
-  }
-  function store(mode) {
-    return db().then(function (d) { return d.transaction(STORE, mode).objectStore(STORE); });
   }
   function idb(req) {
     return new Promise(function (res, rej) {
@@ -127,6 +137,64 @@
       req.onerror = function () { rej(req.error); };
     });
   }
+  function txDone(tx) {
+    return new Promise(function (res, rej) {
+      tx.oncomplete = function () { res(); };
+      tx.onerror = function () { rej(tx.error); };
+      tx.onabort = function () { rej(tx.error || new Error('aborted')); };
+    });
+  }
+  function allRows() {
+    return db().then(function (d) {
+      return idb(d.transaction(STORE, 'readonly').objectStore(STORE).getAll());
+    });
+  }
+  function putRow(row) {
+    return db().then(function (d) {
+      var tx = d.transaction(STORE, 'readwrite');
+      tx.objectStore(STORE).put(row);
+      return txDone(tx);
+    });
+  }
+  function putChunk(part) {
+    return db().then(function (d) {
+      var tx = d.transaction(CHUNKS, 'readwrite');
+      tx.objectStore(CHUNKS).put(part);
+      return txDone(tx);
+    });
+  }
+  function getChunk(id, index) {
+    return db().then(function (d) {
+      return idb(d.transaction(CHUNKS, 'readonly').objectStore(CHUNKS).get([id, index]));
+    });
+  }
+  function deleteImport(id) {
+    return db().then(function (d) {
+      var tx = d.transaction([STORE, CHUNKS], 'readwrite');
+      tx.objectStore(STORE).delete(id);
+      tx.objectStore(CHUNKS).delete(IDBKeyRange.bound([id, 0], [id, Number.MAX_SAFE_INTEGER]));
+      return txDone(tx);
+    });
+  }
+  function bridge() { return root.ThingsVoiceImportStore || null; }
+  function owner() {
+    var b = bridge();
+    return b && typeof b.owner === 'function' ? b.owner() : null;
+  }
+  function revokeUrls() {
+    objectUrls.forEach(function (u) { try { URL.revokeObjectURL(u); } catch (e) {} });
+    objectUrls = [];
+  }
+  /* Locking (called from app.js): playback URLs die, the list blanks,
+     and any load still in flight is fenced by the generation bump. */
+  api.reset = function () {
+    generation++;
+    revokeUrls();
+    var list = document.getElementById('vs-imports');
+    if (list) list.replaceChildren();
+    var host = document.getElementById('voice-studio');
+    if (host) host.querySelectorAll('audio').forEach(function (a) { a.pause(); a.removeAttribute('src'); });
+  };
 
   function build() {
     if (document.getElementById('voice-studio')) return;
@@ -134,6 +202,7 @@
     details.id = 'voice-studio';
     details.appendChild(el('summary', 'Voice studio — catalog, manual renders, labelled imports'));
     var body = el('div', null, 'narration-options');
+    var refreshImports = null;
     details.appendChild(body);
     body.appendChild(el('p',
       'Every voice below says what it really is. Device and stock voices are never your pack, ' +
@@ -198,7 +267,7 @@
     localOnly.onchange = renderCatalog;
     // Refresh on panel open instead of registering voiceschanged: the
     // reader owns that signal for the narration voice list.
-    details.addEventListener('toggle', function () { if (details.open) renderCatalog(); });
+    details.addEventListener('toggle', function () { if (details.open) { renderCatalog(); if (refreshImports) refreshImports(); } });
     renderCatalog();
 
     /* --- manual render planner --- */
@@ -236,8 +305,11 @@
     };
     body.append(field('Script', script), field('Characters per chunk', cap), planBtn, planStatus, planOut);
 
-    /* --- labelled import --- */
+    /* --- labelled import (sealed with the library key) --- */
     body.appendChild(el('h3', 'Import audio you rendered elsewhere'));
+    body.appendChild(el('p',
+      'Imported audio and its label are encrypted with your library key on this device. ' +
+      'They can be played only while this library is open, and another library on this device cannot read them.', 'fine'));
     var title = el('input'); title.placeholder = 'e.g. Chapter 1 — stock narration';
     var kind = el('select');
     [['stock', truthLabel('stock')], ['clone', truthLabel('clone')], ['own', truthLabel('own')]]
@@ -250,40 +322,185 @@
     var file = el('input'); file.type = 'file'; file.accept = 'audio/*';
     var importBtn = el('button', 'Import with label', 'secondary'); importBtn.type = 'button';
     var importStatus = el('p', '', 'fine'); importStatus.setAttribute('role', 'status');
-    var list = el('div', null, 'vs-imports');
+    var list = el('div', null, 'vs-imports'); list.id = 'vs-imports';
     body.append(field('Title', title), field('What is this audio?', kind), field('Service', service),
                 field('Terms URL', terms), consentWrap, field('Audio file', file),
                 importBtn, importStatus, list);
 
-    function renderImports() {
-      store('readonly').then(function (s) { return idb(s.getAll()); }).then(function (rows) {
-        list.replaceChildren();
-        if (!rows.length) { list.appendChild(el('p', 'No imported narration yet.', 'fine')); return; }
-        rows.sort(function (a, b) { return b.created - a.created; }).forEach(function (row) {
-          var card = el('div', null, 'vs-card');
-          card.appendChild(el('strong', row.title));
-          card.appendChild(el('p', truthLabel(row.kind) +
-            (row.service ? ' · rendered by ' + row.service : '') +
-            (row.termsUrl ? ' · terms: ' + row.termsUrl : ''), 'fine'));
-          var audio = el('audio'); audio.controls = true;
-          audio.src = URL.createObjectURL(row.blob);
-          var del = el('button', 'Delete', 'secondary'); del.type = 'button';
-          del.onclick = function () {
-            store('readwrite').then(function (s) { return idb(s.delete(row.id)); }).then(renderImports);
-          };
-          var dl = el('button', 'Download receipt', 'secondary'); dl.type = 'button';
-          dl.onclick = function () {
-            var blob = new Blob([JSON.stringify(receipt(row), null, 2)], { type: 'application/json' });
-            var a = el('a'); a.href = URL.createObjectURL(blob);
-            a.download = 'voice-receipt.json'; a.click();
-          };
-          card.append(audio, dl, del);
-          list.appendChild(card);
+    /* Seal one import: chunked sealed audio first, sealed metadata last
+       (a crash before the metadata leaves only orphan ciphertext, never
+       a readable half-import). Any failure cleans up its own pieces. */
+    function sealImport(meta, blob, own) {
+      var id = (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + '-' + Math.random());
+      var b = bridge();
+      return b.writeAudio(blob, id, own, putChunk).then(function (chunks) {
+        return b.sealMeta(meta, own).then(function (sealed) {
+          return putRow({ id: id, meta: sealed, chunks: chunks });
         });
-      }).catch(function () {
-        list.replaceChildren(el('p', 'Imported audio storage is unavailable in this browser.', 'fine'));
+      }).then(function () { return id; }, function (err) {
+        return deleteImport(id).catch(function () {}).then(function () { throw err; });
       });
     }
+    /* Read back and fully decrypt a sealed import; migration trusts
+       nothing less before the unencrypted copy is removed. */
+    function verifySealed(id, own) {
+      return allRows().then(function (rows) {
+        var row = rows.filter(function (r) { return r.id === id; })[0];
+        if (!row || !row.meta) throw new Error('missing');
+        return bridge().readMeta(row.meta, own).then(function () {
+          return bridge().readAudio(row, own, function (i) { return getChunk(id, i); });
+        });
+      });
+    }
+
+    function renderImports() {
+      var gen = generation;
+      var own = owner();
+      revokeUrls();
+      if (!own) {
+        list.replaceChildren(el('p',
+          'Open your library to see imported narration. Imports are sealed with your library key.', 'fine'));
+        return;
+      }
+      allRows().then(function (rows) {
+        if (gen !== generation) return null;
+        var legacy = rows.filter(function (r) { return r && r.blob && !r.meta; });
+        var sealedRows = rows.filter(function (r) { return r && r.meta; });
+        return Promise.all(sealedRows.map(function (row) {
+          return bridge().readMeta(row.meta, own).then(
+            function (meta) { return { row: row, meta: meta }; },
+            function () { return { row: row, meta: null }; });
+        })).then(function (read) {
+          if (gen !== generation) return;
+          list.replaceChildren();
+          var mine = read.filter(function (r) { return r.meta; });
+          var foreign = read.length - mine.length;
+          if (legacy.length) {
+            var box = el('div', null, 'vs-card');
+            box.appendChild(el('p',
+              legacy.length + ' earlier import(s) on this device are stored unencrypted, readable while ' +
+              'your library is locked. Their titles and audio stay hidden here. Move them into sealed ' +
+              'storage for this library; each unencrypted copy is removed only after its sealed copy ' +
+              'is verified. If they belong to another library, open that library and move them there instead.', 'fine'));
+            var move = el('button', 'Move into sealed storage', 'secondary'); move.type = 'button';
+            move.onclick = function () { moveLegacy(legacy, mine, own, gen); };
+            var drop = el('button', 'Delete unencrypted copies', 'secondary'); drop.type = 'button';
+            drop.onclick = function () {
+              Promise.all(legacy.map(function (r) { return deleteImport(r.id); })).then(function () {
+                if (gen !== generation) return;
+                importStatus.textContent = 'Unencrypted copies deleted. Sealed imports are unchanged.';
+                renderImports();
+              }, function () {
+                if (gen === generation) importStatus.textContent = 'Could not delete the unencrypted copies.';
+              });
+            };
+            box.append(move, drop);
+            list.appendChild(box);
+          }
+          if (!mine.length && !legacy.length) {
+            list.appendChild(el('p', 'No imported narration yet.', 'fine'));
+          }
+          mine.sort(function (a, b) { return (b.meta.created || 0) - (a.meta.created || 0); })
+            .forEach(function (entry) { list.appendChild(importCard(entry.row, entry.meta, own, gen)); });
+          if (foreign) {
+            list.appendChild(el('p',
+              foreign + ' sealed import(s) on this device belong to another library or are unreadable here; ' +
+              'they were left untouched.', 'fine'));
+          }
+        });
+      }).catch(function () {
+        if (gen === generation) {
+          list.replaceChildren(el('p', 'Imported audio storage is unavailable in this browser.', 'fine'));
+        }
+      });
+    }
+    refreshImports = renderImports;
+    /* After lock blanked the list, the next library render refills it
+       for the newly unlocked owner; a populated list is left alone so
+       playback URLs survive ordinary renders. */
+    api.refresh = function () { if (!list.childElementCount) renderImports(); };
+
+    function importCard(row, meta, own, gen) {
+      var card = el('div', null, 'vs-card');
+      card.appendChild(el('strong', meta.title));
+      card.appendChild(el('p', truthLabel(meta.kind) +
+        (meta.service ? ' · rendered by ' + meta.service : '') +
+        (meta.termsUrl ? ' · terms: ' + meta.termsUrl : ''), 'fine'));
+      var play = el('button', '▶ Load audio', 'secondary'); play.type = 'button';
+      play.onclick = function () {
+        play.disabled = true;
+        bridge().readAudio(row, own, function (i) { return getChunk(row.id, i); }).then(function (pieces) {
+          if (gen !== generation) return;
+          var url = URL.createObjectURL(new Blob(pieces, { type: meta.mime || 'audio/mpeg' }));
+          objectUrls.push(url);
+          var audio = el('audio'); audio.controls = true; audio.src = url;
+          play.replaceWith(audio);
+          audio.play().catch(function () {});
+        }, function () {
+          if (gen !== generation) return;
+          play.disabled = false;
+          importStatus.textContent = 'That import could not be decrypted here. It was left untouched.';
+        });
+      };
+      var del = el('button', 'Delete', 'secondary'); del.type = 'button';
+      del.onclick = function () {
+        deleteImport(row.id).then(function () {
+          if (gen !== generation) return;
+          importStatus.textContent = 'Import deleted.';
+          renderImports();
+        }, function () {
+          if (gen === generation) importStatus.textContent = 'Could not delete that import.';
+        });
+      };
+      var dl = el('button', 'Download receipt', 'secondary'); dl.type = 'button';
+      dl.onclick = function () {
+        var blob = new Blob([JSON.stringify(receipt(meta), null, 2)], { type: 'application/json' });
+        var a = el('a'); a.href = URL.createObjectURL(blob);
+        objectUrls.push(a.href);
+        a.download = 'voice-receipt.json'; a.click();
+      };
+      card.append(play, dl, del);
+      return card;
+    }
+
+    /* Explicit migration of unencrypted imports, one at a time: seal,
+       verify by full decryption, only then delete the plain copy. A
+       failure stops the move and leaves the rest untouched; imports
+       already sealed (same legacy id) are verified, not duplicated. */
+    function moveLegacy(legacy, mine, own, gen) {
+      var doneIds = {};
+      mine.forEach(function (e) { if (e.meta.legacyId) doneIds[e.meta.legacyId] = e.row.id; });
+      var moved = 0;
+      var chain = Promise.resolve();
+      legacy.forEach(function (row) {
+        chain = chain.then(function () {
+          if (gen !== generation) throw new Error('locked');
+          if (doneIds[row.id]) {
+            return verifySealed(doneIds[row.id], own).then(function () { return deleteImport(row.id); });
+          }
+          var meta = { title: String(row.title || 'Imported audio'), kind: row.kind || 'own',
+            service: String(row.service || ''), termsUrl: String(row.termsUrl || ''),
+            consent: row.consent === true, created: row.created || Date.now(),
+            chunkCount: row.chunkCount || 0, totalChars: row.totalChars || 0,
+            mime: (row.blob && row.blob.type) || 'audio/mpeg', legacyId: row.id };
+          return sealImport(meta, row.blob, own).then(function (id) {
+            return verifySealed(id, own).then(function () { return deleteImport(row.id); });
+          });
+        }).then(function () { moved++; });
+      });
+      chain.then(function () {
+        if (gen !== generation) return;
+        importStatus.textContent = 'Moved ' + moved + ' import(s) into sealed storage; unencrypted copies removed after verification.';
+        renderImports();
+      }, function () {
+        if (gen !== generation) return;
+        importStatus.textContent = moved
+          ? 'Moved ' + moved + ' import(s), then stopped: the rest are still unencrypted and untouched. Check free space and try again.'
+          : 'Could not move the unencrypted imports — they are untouched. Check free space and try again.';
+        renderImports();
+      });
+    }
+
     importBtn.onclick = function () {
       var meta = { title: title.value, kind: kind.value, service: service.value,
                    termsUrl: terms.value, consent: consent.checked };
@@ -293,16 +510,27 @@
       if (file.files[0].type && file.files[0].type.indexOf('audio/') !== 0) {
         importStatus.textContent = 'That file is not audio.'; return;
       }
-      var row = Object.assign({}, meta, {
-        id: (crypto.randomUUID ? crypto.randomUUID() : String(Date.now())),
-        blob: file.files[0], created: Date.now(),
+      var own = owner(), gen = generation;
+      if (!own) {
+        importStatus.textContent = 'Open your library first — imports are sealed with your library key.';
+        return;
+      }
+      var full = Object.assign({}, meta, {
+        created: Date.now(), mime: file.files[0].type || 'audio/mpeg',
         chunkCount: lastChunks.length,
         totalChars: lastChunks.reduce(function (n, c) { return n + c.length; }, 0)
       });
-      store('readwrite').then(function (s) { return idb(s.put(row)); }).then(function () {
-        importStatus.textContent = 'Imported as: ' + truthLabel(meta.kind) + '.';
+      importBtn.disabled = true;
+      sealImport(full, file.files[0], own).then(function () {
+        importBtn.disabled = false;
+        if (gen !== generation) return;
+        importStatus.textContent = 'Imported and sealed as: ' + truthLabel(meta.kind) + '.';
         renderImports();
-      }).catch(function () { importStatus.textContent = 'Import failed — storage unavailable or full.'; });
+      }, function () {
+        importBtn.disabled = false;
+        if (gen !== generation) return;
+        importStatus.textContent = 'Import failed — nothing was kept. Storage may be unavailable or full, or the library closed.';
+      });
     };
     renderImports();
 
