@@ -32,7 +32,7 @@ for (const script of scripts) {
 
 // Engines that are only needed for one format or one tool load on first use.
 const lazyOnly = ['vendor/reader-libs.js', 'vendor/pdf-main-thread.js', 'pdf.worker.mjs',
-  'vendor/mammoth.browser.min.js', 'vendor/marked.umd.js'];
+  'vendor/mammoth.browser.min.js', 'vendor/marked.umd.js', 'vendor/legal-catalogs.js'];
 for (const name of lazyOnly) {
   assert.ok(!scripts.some(script => script.name === name),
     `${name} is back in index.html: it must load on first use, not on every start`);
@@ -64,6 +64,9 @@ for (const name of ['vendor/discovery.js', 'vendor/providers.js']) {
   assert.match(source, /,300000\);/, `${name} lost its longer download deadline`);
 }
 
+// The catalog parser is only loaded from the catalog open button.
+const providers=fs.readFileSync(path.join(app,'vendor/providers.js'),'utf8');
+assert.match(providers,/open\.onclick=async[\s\S]*script\.src='vendor\/legal-catalogs\.js'/);
 // Scroll handling must not recount the chapter: word counts are per node.
 assert.match(reader, /wordCounts=new WeakMap\(\)/, 'passage word counts are no longer cached per node');
 assert.doesNotMatch(reader, /reduce\(\(n,p\)=>n\+p\.textContent\.trim\(\)\.split/,
