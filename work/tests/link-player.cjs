@@ -58,6 +58,13 @@ assert.equal(lvFile.kind, 'archive');
 assert.equal(lvFile.playHere, true);
 assert.equal(L.classifyLink('https://www.gutenberg.org/files/1952/1952-h/1952-h.htm').kind, 'gutenberg');
 assert.equal(L.classifyLink('https://example.org/some/page').kind, 'web');
+// Seek/clip contact copy is truthful: contact starts at play, seek or clip jump.
+for (const url of ['https://librivox.org/book/chapter-01.mp3',
+  'https://archive.org/download/x/x_01.mp3', 'https://example.org/book.mp3',
+  'https://www.gutenberg.org/files/1952/1952-mp3.mp3']) {
+  assert.match(L.classifyLink(url).note, /press play, seek, or jump to a clip/, url);
+  assert.doesNotMatch(L.classifyLink(url).note, /until you save and press play\./, url);
+}
 assert.equal(L.validateEntry({ url: 'https://youtu.be/abcDEF123_-' }).ok, false,
   'title required when the link carries none');
 
@@ -214,6 +221,156 @@ assert.equal(L.pickLocalVoice(null, 'en-US'), null);
     'signed audio links keep their query');
   assert.equal(catalog.allowedMedia('https://example.org/book.mp3.exe'), false);
 
+  // Mounted UI journey on a synthetic DOM + store (no network, no device):
+  // load failure fails closed, consent never transfers across origins,
+  // Stop persists the place, lock blanks player/mini DOM.
+  {
+    class FakeEl {
+      constructor(tag) {
+        this.tag = tag; this.children = []; this.parent = null; this.id = '';
+        this.className = ''; this.textContent = ''; this.value = '';
+        this.checked = false; this.hidden = false; this.open = false;
+        this.dataset = {}; this.attrs = {}; this.listeners = {}; this.onclick = null;
+        const classes = new Set();
+        this.classList = {
+          toggle: (c, force) => { const on = force === undefined ? !classes.has(c) : !!force;
+            if (on) classes.add(c); else classes.delete(c); return on; },
+          remove: c => classes.delete(c), contains: c => classes.has(c) };
+      }
+      append(...nodes) { for (const n of nodes) { n.parent = this; this.children.push(n); } }
+      after(node) { const i = this.parent.children.indexOf(this);
+        node.parent = this.parent; this.parent.children.splice(i + 1, 0, node); }
+      before(node) { const i = this.parent.children.indexOf(this);
+        node.parent = this.parent; this.parent.children.splice(i, 0, node); }
+      replaceChildren(...nodes) { this.children = []; this.append(...nodes); }
+      setAttribute(k, v) { this.attrs[k] = String(v); }
+      getAttribute(k) { return k in this.attrs ? this.attrs[k] : null; }
+      removeAttribute(k) { delete this.attrs[k]; if (k === 'href') this.href = undefined; }
+      addEventListener(k, fn) { (this.listeners[k] ||= []).push(fn); }
+      dispatch(k) { for (const fn of this.listeners[k] || []) fn({ target: this, currentTarget: this }); }
+      querySelector(sel) { return walk(this).find(n => sel.startsWith('.')
+        ? (n.className || '').split(' ').includes(sel.slice(1)) : n.id === sel.slice(1)) || null; }
+      showModal() { this.open = true; }
+      close() { if (this.open) { this.open = false; this.dispatch('close'); } }
+      focus() {}
+      scrollIntoView() {}
+      reset() { for (const n of walk(this)) { if ('value' in n) n.value = ''; n.checked = false; } }
+    }
+    const walk = root => [root, ...root.children.flatMap(c => walk(c))];
+    const body = new FakeEl('body');
+    const toolbar = new FakeEl('div'); toolbar.className = 'library-toolbar';
+    const addBook = new FakeEl('button'); addBook.id = 'add-book';
+    body.append(addBook, toolbar);
+    const audios = [];
+    class FakeAudio {
+      constructor() { this.paused = true; this.currentTime = 0; this.duration = 0;
+        this.readyState = 0; this.listeners = {}; this.attrs = {}; audios.push(this); }
+      addEventListener(k, fn) { (this.listeners[k] ||= []).push(fn); }
+      dispatch(k) { for (const fn of this.listeners[k] || []) fn({ target: this }); }
+      pause() { this.paused = true; } // pause event is async in browsers: not fired here
+      play() { this.paused = false; return Promise.resolve(); }
+      load() {}
+      removeAttribute(k) { delete this.attrs[k]; if (k === 'src') this.src = undefined; }
+      getAttribute(k) { return k === 'src' ? (this.src || null) : null; }
+    }
+    const owner = {};
+    const saves = [];
+    let loadImpl = async () => { throw new Error('corrupt sealed shelf'); };
+    globalThis.window = { ThingsLinkAudioStore: {
+      owner: () => owner,
+      load: who => loadImpl(who),
+      save: async entries => { saves.push(JSON.parse(JSON.stringify(entries))); } } };
+    globalThis.document = {
+      body, readyState: 'complete',
+      createElement: tag => new FakeEl(tag),
+      createTextNode: text => { const n = new FakeEl('#text'); n.textContent = text; return n; },
+      getElementById: id => walk(body).find(n => n.id === id) || null,
+      querySelector: sel => body.querySelector(sel),
+      addEventListener() {} };
+    globalThis.Audio = FakeAudio;
+    const tick = () => new Promise(r => setImmediate(r));
+    const api = L.mount();
+    const $ = id => globalThis.document.getElementById(id);
+
+    // Corrupt/transient load: surfaced, Add opens nothing, save writes nothing.
+    api.refresh(); await tick(); await tick();
+    assert.equal($('link-audio-section').hidden, false, 'load failure is surfaced');
+    assert.match($('link-audio-store-note').textContent, /could not be opened/);
+    await $('add-by-link').onclick(); await tick();
+    assert.equal($('link-audio-dialog').open, false, 'Add stays closed until the shelf opens');
+    $('link-audio-url').value = 'https://example.org/book.mp3';
+    $('link-audio-url').dispatch('input');
+    $('link-audio-rights').checked = true; $('link-audio-rights').dispatch('change');
+    await $('link-audio-save').onclick();
+    assert.match($('link-audio-error').textContent, /nothing was added/);
+    assert.equal(saves.length, 0, 'failed load is never overwritten by a save');
+    assert.equal(api._test().entries.length, 0);
+    assert.equal(api._test().loaded, false);
+    assert.equal(api._test().loadFailed, true);
+
+    // Transient failure clears: the saved shelf loads whole on retry.
+    loadImpl = async () => [{ url: 'https://example.org/shelf-book.mp3', title: 'Shelf Book',
+      author: 'A. Writer', rights: 'confirmed-by-user',
+      approvedOrigin: 'https://example.org', positionSec: 42, clips: [], text: '' }];
+    await $('add-by-link').onclick(); await tick();
+    assert.equal($('link-audio-dialog').open, true, 'Add opens after a successful retry');
+    assert.equal(api._test().entries.length, 1, 'saved shelf restored, not replaced');
+    assert.equal(api._test().entries[0].positionSec, 42);
+
+    // Consent ticked for origin A unticks when the link is edited to origin B.
+    const url = $('link-audio-url'), rights = $('link-audio-rights');
+    url.value = 'https://example.org/another.mp3'; url.dispatch('input');
+    rights.checked = true; rights.dispatch('change');
+    assert.equal(rights.checked, true);
+    url.value = 'https://other.example/another.mp3'; url.dispatch('input');
+    assert.equal(rights.checked, false, 'editing the link unticks consent');
+    assert.match($('link-audio-rights-text').textContent, /https:\/\/other\.example/);
+    const savesBefore = saves.length;
+    await $('link-audio-save').onclick();
+    assert.match($('link-audio-error').textContent, /Tick the consent/);
+    assert.equal(saves.length, savesBefore, 'transferred tick saves nothing');
+    assert.equal(api._test().entries.length, 1);
+    // Re-ticking for the named origin saves with that exact origin sealed.
+    rights.checked = true; rights.dispatch('change');
+    await $('link-audio-save').onclick(); await tick();
+    assert.equal(api._test().entries.length, 2);
+    assert.equal(api._test().entries[0].approvedOrigin, 'https://other.example');
+    assert.equal($('link-audio-player').open, true, 'saved entry opens in the player');
+    assert.equal(saves.at(-1).length, 2, 'whole shelf persisted, old entry kept');
+
+    // Stop persists the place before dropping current (pause event is late).
+    $('la-fwd').onclick(); // loads the route, as seek does after consent
+    const audio = audios.at(-1);
+    assert.match(audio.src, /^\/link-media\?url=/);
+    audio.currentTime = 123;
+    $('la-stop').onclick(); await tick();
+    assert.equal(api._test().current, null);
+    assert.equal(saves.at(-1).find(e => e.title === api._test().entries[0].title).positionSec, 123,
+      'Stop saved the position');
+    const savesAfterStop = saves.length;
+    audio.dispatch('pause'); await tick();
+    assert.equal(saves.length, savesAfterStop, 'late pause event cannot clobber the saved place');
+
+    // Lock blanks player/mini/add DOM and writes nothing.
+    const listen = walk($('link-audio-cards')).find(n => n.tag === 'button' && n.textContent === 'Listen');
+    listen.onclick(); await tick();
+    assert.ok($('la-title').textContent.length > 0);
+    assert.ok($('la-mini-title').textContent.length > 0);
+    assert.ok($('la-source').href);
+    const savesBeforeLock = saves.length;
+    api.reset(); await tick();
+    for (const id of ['la-title', 'la-meta', 'la-cover', 'la-part', 'la-msg',
+      'la-mini-title', 'la-mini-left', 'link-audio-store-note'])
+      assert.equal($(id).textContent, '', id + ' blanked on lock');
+    assert.equal($('la-source').href, undefined, 'source href blanked on lock');
+    assert.equal($('link-audio-section').hidden, true);
+    assert.equal($('link-audio-mini').hidden, true);
+    assert.equal($('link-audio-player').open, false);
+    assert.equal(api._test().entries.length, 0);
+    assert.equal(saves.length, savesBeforeLock, 'lock writes nothing and repaints no note');
+    delete globalThis.window; delete globalThis.document; delete globalThis.Audio;
+  }
+
   // Wiring: lazy load, sealed owner-fenced store, lock reset, CSP intact,
   // DOM construction only, no paste probe, no video-site extraction.
   const root = path.resolve(__dirname, '..', '..');
@@ -227,7 +384,7 @@ assert.equal(L.pickLocalVoice(null, 'en-US'), null);
   assert.doesNotMatch(index, /link-player\.js/, 'player loads on first use, not eagerly');
   assert.match(index, /media-src 'self' blob:;/,
     'CSP unchanged: streaming is same-origin, no media widening');
-  assert.doesNotMatch(index, /media-src[^"]*https:/, 'no blanket https media');
+  assert.doesNotMatch(index, /media-src[^;"]*https:/, 'no blanket https media');
   assert.match(app, /vendor\/link-player\.js/, 'app lazy-loads the player');
   assert.match(app, /ThingsLinkAudioStore/, 'sealed store bridge wired in app.js');
   assert.match(app, /linkAudioSealed/, 'entries sealed with the library key');
@@ -246,5 +403,14 @@ assert.equal(L.pickLocalVoice(null, 'en-US'), null);
   assert.match(androidMain, /"\/link-media"\.equals\(path\)/, 'Android shell serves the route');
   assert.match(androidCatalog, /allowedMedia/, 'Android route validates the same shape');
   assert.match(androidCatalog, /fetchMedia/, 'Android route streams with Range');
+  assert.match(androidCatalog, /status!=416&&length>=0/,
+    'Android 416 never copies the upstream Content-Length onto an empty body');
+  assert.match(androidCatalog, /class CappedInputStream extends FilterInputStream/,
+    'Android link audio is byte-capped in-stream, not only by declared length');
+  assert.match(androidCatalog, /new CappedInputStream\(c\.getInputStream\(\)\)/,
+    'Android media stream goes through the cap');
+  const backup = read('outputs/ThingsBook/vendor/backup.js');
+  assert.match(backup, /'linkAudioSealed'\]/,
+    'encrypted backup carries the sealed link shelf (round-trip in backup-stream.cjs)');
   console.log('link-player: all assertions passed');
 })().catch(e => { console.error(e); process.exit(1); });

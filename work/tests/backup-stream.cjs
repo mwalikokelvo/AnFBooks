@@ -89,6 +89,18 @@ async function main() {
   }
   assert.equal(fromV1.config.syllabusPlanSealed, undefined, 'old backups have no plan field');
 
+  // The sealed link-audiobook shelf travels in both backup formats too;
+  // backups without one restore exactly as before.
+  const withShelf = await library(key, [17]);
+  withShelf.config.linkAudioSealed = await ThingsVault.sealJSON(
+    [{title:'Shelf Book', url:'https://example.org/shelf-book.mp3', positionSec:42}], key);
+  for (const restored of [await ThingsBackup.read(ThingsBackup.legacy(withShelf.records, withShelf.config, created)),
+                          await ThingsBackup.read(await streamOf(withShelf, created))]) {
+    assert(same(restored.config.linkAudioSealed.data, withShelf.config.linkAudioSealed.data), 'sealed link shelf preserved');
+    assert.equal((await ThingsVault.readJSON(restored.config.linkAudioSealed, key))[0].positionSec, 42);
+  }
+  assert.equal(fromV1.config.linkAudioSealed, undefined, 'old backups have no link shelf field');
+
   // Reads go one book at a time: no single read is larger than the largest book.
   const watch = tracked(v2); await ThingsBackup.read(watch);
   assert(Math.max(...watch.reads) <= 2 * 1024 * 1024 + 5 + 16, `largest read ${Math.max(...watch.reads)}`);

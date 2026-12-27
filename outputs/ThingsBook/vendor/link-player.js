@@ -111,16 +111,16 @@
       note: 'Saved as a listen-at-the-source entry. YouTube playback stays on YouTube; nothing is downloaded or re-voiced from it. Paste text you own below if you want this device to read it in another voice.' };
     if (host === 'librivox.org' || host.endsWith('.librivox.org'))
       return { ...base, kind: 'librivox', playHere: audio, officialOnly: !audio, source: 'LibriVox', url: u.href,
-        note: 'LibriVox recordings are public domain. A direct audio link plays here after your consent below; a catalogue page opens at LibriVox so you can pick a chapter file. Nothing is contacted until you save and press play.' };
+        note: 'LibriVox recordings are public domain. A direct audio link plays here after your consent below; a catalogue page opens at LibriVox so you can pick a chapter file. Nothing is contacted until you save and then press play, seek, or jump to a clip.' };
     if (host === 'archive.org' || host.endsWith('.archive.org'))
       return { ...base, kind: 'archive', playHere: audio, officialOnly: !audio, source: 'Internet Archive', url: u.href,
-        note: 'Check the item page licence first. A direct audio link plays here once you confirm below that you may keep it. Nothing is contacted until you save and press play.' };
+        note: 'Check the item page licence first. A direct audio link plays here once you confirm below that you may keep it. Nothing is contacted until you save and then press play, seek, or jump to a clip.' };
     if (host === 'gutenberg.org' || host.endsWith('.gutenberg.org'))
       return { ...base, kind: 'gutenberg', playHere: audio, officialOnly: !audio, source: 'Project Gutenberg', url: u.href,
-        note: 'Project Gutenberg texts are public domain in the US. Add the book file for reading, or a direct audio link to listen here after your consent below.' };
+        note: 'Project Gutenberg texts are public domain in the US. Add the book file for reading, or a direct audio link to listen here after your consent below. Nothing is contacted until you save and then press play, seek, or jump to a clip.' };
     if (audio)
       return { ...base, kind: 'direct-audio', playHere: true, officialOnly: false, source: host, url: u.href,
-        note: 'Direct audio file. It streams here through this app once you consent below; nothing is contacted while you paste or type.' };
+        note: 'Direct audio file. It streams here through this app after you consent below and press play, seek, or jump to a clip; nothing is contacted while you paste or type.' };
     return { ...base, kind: 'web', playHere: false, officialOnly: true, source: host, url: u.href,
       note: 'A web page, not an audio file. It is saved as an open-at-the-source entry; paste text you own below to have this device read it aloud.' };
   }
@@ -253,7 +253,8 @@
       if (text != null) node.textContent = text;
       return node;
     };
-    let entries = [], loaded = false, owner = null, current = null, parts = [], mode = 'listen';
+    let entries = [], loaded = false, loadFailed = false, owner = null, current = null, parts = [], mode = 'listen';
+    let consentedOrigin = ''; // origin named when the consent box was ticked
     let generation = 0, speechRun = 0, speaking = false, speechPaused = false, sleepTimer = null;
     const audio = new Audio(); audio.preload = 'none';
     let audioEntryId = '';
@@ -399,24 +400,38 @@
       return true;
     }
     const store = () => window.ThingsLinkAudioStore;
+    /* Fail closed: until a load has succeeded for this owner, nothing
+       may add, remove or persist — a corrupt or transient sealed read
+       must never be overwritten by the in-memory list. The failure is
+       surfaced, and Add by link retries the load. */
     async function load() {
       const s = store();
-      if (!s) return;
+      if (!s) return false;
       const gen = generation, who = s.owner();
-      if (!who) return;
+      if (!who) return false;
       try {
         const list = await s.load(who);
-        if (gen !== generation || s.owner() !== who) return; // locked/switched mid-load
+        if (gen !== generation || s.owner() !== who) return false; // locked/switched mid-load
         entries = sanitizeEntries(list);
-        owner = who; loaded = true;
+        owner = who; loaded = true; loadFailed = false;
+        const note = $('link-audio-store-note'); if (note) note.textContent = '';
         render();
-      } catch { /* locked or changed: stay blank until refresh after unlock */ }
+        return true;
+      } catch {
+        if (gen !== generation || s.owner() !== who) return false; // locked/switched: stay blank
+        loaded = false; loadFailed = true; owner = who;
+        const section = $('link-audio-section'), note = $('link-audio-store-note');
+        if (section) section.hidden = false;
+        if (note) note.textContent = 'Your saved link shelf could not be opened just now. Nothing was changed; adding is paused until it opens. Tap “Add by link” to try again.';
+        return false;
+      }
     }
     async function persist() {
       const s = store(), note = $('link-audio-store-note');
       const gen = generation, who = owner;
-      if (!s || !who || s.owner() !== who) {
-        if (note) note.textContent = 'Open your library to keep these after closing the app.';
+      if (!s || !who || s.owner() !== who) return false; // locked/switched: write nothing, paint nothing
+      if (!loaded) {
+        if (note) note.textContent = 'Your saved link shelf could not be opened just now. Nothing was changed; adding is paused until it opens. Tap “Add by link” to try again.';
         return false;
       }
       try {
@@ -451,9 +466,10 @@
         const remove = el('button', 'secondary', 'Remove');
         remove.type = 'button';
         remove.onclick = async () => {
+          if (!loaded) return; // never persist over a shelf that failed to open
           const gone = entries[i];
           entries.splice(i, 1);
-          if (current && gone && current.id === gone.id) stopAll(true);
+          if (current && gone && current.id === gone.id) stopAll(true, false);
           await persist(); render();
         };
         actions.append(open, remove);
@@ -579,7 +595,10 @@
       setPlayGlyphs('⏸');
       $('la-msg').textContent = 'Reading your supplied text in this device’s offline voice.';
     }
-    function stopAll(hideMini) {
+    function stopAll(hideMini, savePosition = true) {
+      // Persist the place before current is dropped: the async pause
+      // event arrives too late to save it once current is null.
+      if (current && audioEntryId === current.id) current.positionSec = audio.currentTime;
       stopSpeech();
       audio.pause();
       audio.removeAttribute('src');
@@ -587,6 +606,7 @@
       audioEntryId = '';
       if (sleepTimer) { clearTimeout(sleepTimer); sleepTimer = null; }
       setPlayGlyphs('▶');
+      if (savePosition && current) persist();
       if (hideMini) {
         const mini = $('link-audio-mini'); if (mini) mini.hidden = true;
         current = null; parts = [];
@@ -636,7 +656,7 @@
       }
     }
     function openPlayer(entry) {
-      if (!entry) return;
+      if (!entry || !loaded) return;
       stopSpeech();
       if (current && current.id !== entry.id) { audio.pause(); audio.removeAttribute('src'); audio.load(); audioEntryId = ''; }
       current = entry; parts = splitParts(entry.text);
@@ -705,16 +725,28 @@
     }
     function wire(addBtn, dlg, player, closeBtn) {
       addBtn.onclick = async () => {
-        if (!loaded) await load();
+        if (!loaded) await load(); // retry: a transient failure may clear
+        if (!loaded) return; // fail closed: load() already surfaced why
         dlg.showModal();
         $('link-audio-url').focus();
       };
       closeBtn.onclick = () => dlg.close();
       /* Typing/pasting classifies locally only. No Audio element, no
          fetch, no request of any kind leaves this handler. */
+      /* Consent is for one recording on one exact origin: editing the
+         link after ticking unticks the box, so a tick can never
+         transfer to a different origin (or a different recording). */
+      $('link-audio-rights').addEventListener('change', ev => {
+        const classified = classifyLink($('link-audio-url').value);
+        consentedOrigin = ev.target.checked && classified.playHere ? classified.origin : '';
+      });
       $('link-audio-url').addEventListener('input', ev => {
         const raw = ev.target.value;
         const classified = classifyLink(raw);
+        if (consentedOrigin || $('link-audio-rights').checked) {
+          $('link-audio-rights').checked = false;
+          consentedOrigin = '';
+        }
         $('link-audio-note').textContent = raw.trim() ? classified.note : '';
         $('link-audio-rights-row').hidden = !classified.playHere;
         if (classified.playHere) {
@@ -728,19 +760,24 @@
           raw.trim() && classified.ok ? fetchStateLabel('ready', classified) : '';
       });
       $('link-audio-save').onclick = async () => {
+        if (!loaded) {
+          $('link-audio-error').textContent = 'Your saved link shelf could not be opened just now, so nothing was added. Close this, then tap “Add by link” to try again.';
+          return;
+        }
         const classified = classifyLink($('link-audio-url').value);
+        const ticked = $('link-audio-rights').checked && consentedOrigin === classified.origin;
         const result = validateEntry({
           url: $('link-audio-url').value, title: $('link-audio-title').value,
           author: $('link-audio-author').value,
-          rightsConfirmed: $('link-audio-rights').checked,
-          approvedOrigin: $('link-audio-rights').checked ? classified.origin : '',
+          rightsConfirmed: ticked,
+          approvedOrigin: ticked ? consentedOrigin : '',
           text: $('link-audio-text').value });
         if (!result.ok) { $('link-audio-error').textContent = result.error; return; }
         $('link-audio-error').textContent = '';
         entries.unshift(result.entry);
         const saved = await persist();
         render(); dlg.close();
-        $('link-audio-form').reset();
+        $('link-audio-form').reset(); consentedOrigin = '';
         $('link-audio-state').textContent = ''; $('link-audio-note').textContent = '';
         if (!saved) return;
         openPlayer(result.entry);
@@ -853,23 +890,38 @@
     }
     function reset() {
       generation++;
-      stopAll(true);
-      entries = []; loaded = false; owner = null; mode = 'listen';
+      stopAll(true, false); // lock writes nothing; owner is dropped below
+      entries = []; loaded = false; loadFailed = false; owner = null; mode = 'listen';
+      consentedOrigin = '';
       const section = $('link-audio-section');
       if (section) { section.hidden = true; $('link-audio-cards').replaceChildren(); }
-      const note = $('link-audio-store-note'); if (note) note.textContent = '';
       for (const id of ['link-audio-dialog', 'link-audio-player']) {
         const dlg = $(id);
-        if (dlg && dlg.open) dlg.close();
+        if (dlg && dlg.open) dlg.close(); // close handler persists nothing: owner is gone
       }
       const form = $('link-audio-form'); if (form) form.reset();
       const read = $('la-read'); if (read) read.replaceChildren();
       const clips = $('la-clips'); if (clips) clips.replaceChildren();
+      // Blank every player/mini/add node that can carry a title, text
+      // or source link, so lock leaves nothing in hidden DOM.
+      for (const id of ['link-audio-store-note', 'link-audio-state', 'link-audio-note',
+        'link-audio-error', 'la-title', 'la-meta', 'la-cover', 'la-part', 'la-msg',
+        'la-left', 'la-dur', 'la-consent-text', 'la-mini-title', 'la-mini-left'])
+        { const node = $(id); if (node) node.textContent = ''; }
+      const source = $('la-source'); if (source) source.removeAttribute('href');
+      const pos = $('la-pos'); if (pos) pos.textContent = '0:00';
+      const seek = $('la-seek'); if (seek) seek.value = '0';
+      const speed = $('la-speed'); if (speed) speed.textContent = '1× Speed';
+      const consentRow = $('la-consent-row'); if (consentRow) consentRow.hidden = true;
+      const player = $('link-audio-player');
+      if (player) player.classList.remove('la-car-mode');
+      const car = $('la-car'); if (car) car.setAttribute('aria-pressed', 'false');
+      setPlayGlyphs('▶');
     }
     if (document.readyState === 'loading')
       document.addEventListener('DOMContentLoaded', () => ensureDom());
     else ensureDom();
-    return { refresh, reset, _test: () => ({ entries, loaded, current }) };
+    return { refresh, reset, _test: () => ({ entries, loaded, loadFailed, current }) };
   }
 
   return { classifyLink, validateEntry, sanitizeEntries, splitParts, formatClock,

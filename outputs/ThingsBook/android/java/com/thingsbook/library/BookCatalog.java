@@ -136,11 +136,38 @@ final class BookCatalog {
    Map<String,String> h=new HashMap<>();
    h.put("Cache-Control","no-store");h.put("X-Content-Type-Options","nosniff");h.put("Accept-Ranges","bytes");
    String contentRange=c.getHeaderField("Content-Range");if(contentRange!=null)h.put("Content-Range",contentRange);
-   long length=c.getContentLengthLong();if(length>=0)h.put("Content-Length",String.valueOf(length));
-   InputStream in=status==416?new ByteArrayInputStream(new byte[0]):c.getInputStream();
+   // A 416 carries an empty body here: never copy the upstream length,
+   // or the WebView waits for bytes that will not arrive.
+   long length=c.getContentLengthLong();if(status!=416&&length>=0)h.put("Content-Length",String.valueOf(length));
+   InputStream in=status==416?new ByteArrayInputStream(new byte[0]):new CappedInputStream(c.getInputStream());
    return new WebResourceResponse(mediaType(value),"UTF-8",status,status==206?"Partial Content":status==416?"Range Not Satisfiable":"OK",h,in);
   }}catch(Exception e){}
   return response(502,"text/plain","The approved audio could not be streamed. Your library was not changed.".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+ }
+ // In-stream byte cap for link audio: a lying or absent declared
+ // length must not stream unbounded past the 2 GB ceiling.
+ private static final class CappedInputStream extends FilterInputStream{
+  private long left=2L*1024*1024*1024;
+  CappedInputStream(InputStream in){super(in);}
+  private int counted(int read)throws IOException{
+   if(read>0){left-=read;if(left<0)throw new IOException("link audio over cap");}
+   return read;
+  }
+  public int read()throws IOException{
+   int b=super.read();
+   if(b!=-1){left--;if(left<0)throw new IOException("link audio over cap");}
+   return b;
+  }
+  public int read(byte[] b,int off,int len)throws IOException{
+   if(len<=0)return 0;
+   return counted(super.read(b,off,(int)Math.min(len,left+1)));
+  }
+  public boolean markSupported(){return false;}
+  public long skip(long n)throws IOException{
+   long skipped=super.skip(Math.min(n,left+1));
+   if(skipped>0){left-=skipped;if(left<0)throw new IOException("link audio over cap");}
+   return skipped;
+  }
  }
  static WebResourceResponse fetch(Uri outer){
   String value=outer.getQueryParameter("url");if(outer.getQueryParameterNames().size()!=1||value==null||!allowedAny(value))return response(403,"text/plain",new byte[0]);boolean feedMode=!allowed(value),librivox=value.startsWith("https://librivox.org/api/feed/audiobooks/?");
