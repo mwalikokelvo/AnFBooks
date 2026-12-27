@@ -108,7 +108,7 @@ assert.match(app, /ThingsOfflineShare\?\.reset\?\.\(\);cancelImport/, 'panel inv
 assert.match(app, /if\(key!==k\)throw/, 'lock/library change during sealing rejects');
 assert.ok((app.match(/settingsWrite/g)||[]).length>=4, 'queue, shelves and settings share one serialized vault writer');
 const backup = fs.readFileSync(path.join(root, 'outputs/ThingsBook/vendor/backup.js'), 'utf8');
-assert.match(backup, /SEALED = \['recovery', 'syllabusPlanSealed', 'shareQueueSealed'\]/, 'backup pack/unpack/size preserve sealed queue');
+assert.match(backup, /SEALED = \['recovery', 'syllabusPlanSealed', 'shareQueueSealed', 'linkAudioSealed', 'linkJobsSealed'\]/, 'backup pack/unpack/size preserve sealed queue and both link stores');
 const snap = app.split('\n').find(l => l.includes('percent:b.progress'));
 assert.ok(snap && !/highlights|notes|file/.test(snap), 'snapshot exposes only packet fields');
 queueTests().then(() => console.log('offline-share: all assertions passed'))

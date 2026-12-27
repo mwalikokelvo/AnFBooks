@@ -48,3 +48,6 @@ window.ThingsListening=(()=>{
  // Reader note tools are loaded only on first reader open.
  const notesDialog=document.getElementById('reader-dialog');
  if(notesDialog)new MutationObserver(()=>{if(notesDialog.open)import('./reader-note-tools.mjs').catch(()=>{});}).observe(notesDialog,{attributes:true,attributeFilter:['open']});
+
+ // Desktop keep-awake: Windows narration only, load on first reader open.
+ (()=>{let d=false;const g=document.getElementById('reader-dialog');if(g)new MutationObserver(()=>{if(g.open&&!d){d=true;const sc=document.createElement('script');sc.src='vendor/desktop-awake.js';document.head.append(sc);}}).observe(g,{attributes:true,attributeFilter:['open']});})();
