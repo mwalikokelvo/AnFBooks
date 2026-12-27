@@ -2524,6 +2524,29 @@ function currentChapterTitle() {
 }
 window.currentChapterTitle = currentChapterTitle;
 
+// Spoken estimated minutes to finish the open book: "how long to finish this book" or "time left in this book".
+// Uses current position percent and a simple 30 pages per hour default if no recent speed. Read-only.
+function estimatedMinutesToFinish() {
+  const session = (typeof ThingsReader !== "undefined" && typeof ThingsReader.context === "function") ? ThingsReader.context() : null;
+  if (!session || !session.id) return "No book is open.";
+  const book = books.find(b => b.id === session.id);
+  if (!book || !book.pages || !book.pages.length) return "This book has no page data.";
+  const total = book.pages.length;
+  const current = Math.max(0, Number(session.location) || 0);
+  const remaining = Math.max(0, total - current);
+  if (remaining === 0) return "You have finished this book.";
+  // Default 30 pages per hour; could use recent stats later.
+  const pagesPerHour = 30;
+  const hours = remaining / pagesPerHour;
+  const minutes = Math.round(hours * 60);
+  if (minutes < 60) return `About ${minutes} minutes left in this book.`;
+  const h = Math.floor(minutes / 60);
+  const m = minutes % 60;
+  return `About ${h} hour${h === 1 ? "" : "s"} and ${m} minutes left in this book.`;
+}
+window.estimatedMinutesToFinish = estimatedMinutesToFinish;
+
+
 
 // Shelf theme colors and read-aloud style presets, wired into the real
 // reader UI and the real speechSynthesis path — not string-only replies.

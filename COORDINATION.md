@@ -1908,3 +1908,12 @@ deleting deployments, storage, or data; messages to other people.
 - Research: Existing book.pages or word data; common library query. Local only.
 - Interview: none — read-only.
 - Real example/taste: short reply "This book has about 25 thousand words."
+
+### Spoken estimated minutes to finish the open book
+- Status: Done on `integration/grok-kevo` (this commit, Grok (Builder), Dec 27). UNVERIFIED on a real desktop.
+- Outcome: Replies with an estimate of remaining minutes based on current position, book length and a default reading speed.
+- Pass/fail: Synthetic book 40% through reports an approximate time; no book stated; no write.
+- Research: Existing position and page data; common e-reader "time left" query. Local only.
+- Interview: none — read-only.
+- Real example/taste: short reply "About 45 minutes left in this book."
+
