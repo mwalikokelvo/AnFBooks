@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Reading queue import (one local JSON file, never fetched) and a cover collage of the shelf/tag on screen.
 
 - Update prompt can now finish the job: when a newer stable release exists, the launch notice and the manual check both carry a "Get the update" link to that exact version's GitHub release page (the only new page the shells may open in the system browser; asset and other-repo links stay blocked), and the copy says plainly to install over this app and never uninstall first, because uninstalling deletes the on-device library. A long-running app also rechecks when it regains focus (desktop) or resumes (Android), at most every 6 hours, so a release published while the app sat open still prompts; still one metadata-only request, no polling, nothing downloaded or installed by the app. A draft or prerelease never prompts. Covered by `work/tests/update-check.cjs`, `update-check-browser.cjs` and `external-links.cjs`. Device UNVERIFIED; no release in this change.
 
