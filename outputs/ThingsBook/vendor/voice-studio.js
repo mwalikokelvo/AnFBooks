@@ -196,7 +196,9 @@
     search.oninput = renderCatalog;
     langSel.onchange = renderCatalog;
     localOnly.onchange = renderCatalog;
-    if (window.speechSynthesis) speechSynthesis.addEventListener('voiceschanged', renderCatalog);
+    // Refresh on panel open instead of registering voiceschanged: the
+    // reader owns that signal for the narration voice list.
+    details.addEventListener('toggle', function () { if (details.open) renderCatalog(); });
     renderCatalog();
 
     /* --- manual render planner --- */

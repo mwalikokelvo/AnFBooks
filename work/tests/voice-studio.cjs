@@ -64,5 +64,7 @@ console.log('voice-studio: all checks passed');
   const lu = fs.readFileSync(path.join(root, 'outputs/ThingsBook/vendor/listening-ui.js'), 'utf8');
   assert.ok(!index.includes('src="vendor/voice-studio.js"'), 'voice studio is not eager');
   assert.ok(lu.includes("sc.src='vendor/voice-studio.js'"), 'loaded on first reader open');
+  const vendor = fs.readFileSync(path.join(root, 'outputs/ThingsBook/vendor/voice-studio.js'), 'utf8');
+  assert.ok(!/addEventListener\('voiceschanged'/.test(vendor), 'reader keeps the voiceschanged signal');
 }
 console.log('voice-studio wiring: lazy on first reader open');
