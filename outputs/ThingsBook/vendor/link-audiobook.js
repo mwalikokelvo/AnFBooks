@@ -199,26 +199,29 @@ if (typeof document !== 'undefined') window.ThingsLinkAudiobook = (() => {
   const C = ThingsLinkAudiobookCore;
   const host = document.getElementById('link-audiobook');
   if (!host) return { refresh() {} };
-  let jobs = [], loaded = false, busyJob = '', carMode = false, built = false;
+  let jobs = [], loaded = false, busyJob = '', carMode = false, built = false, generation = 0;
   const status = el('p', 'fine'); status.setAttribute('role', 'status');
   const say = text => { status.textContent = text; };
 
   async function persist(next) {
     const store = window.ThingsLinkJobsStore;
     if (!store) { say('Preview only: the sealed library store is unavailable, so nothing was saved.'); return false; }
-    try { await store.save(next); jobs = next; return true; }
+    const gen = generation;
+    try { await store.save(next); if (gen !== generation) return false; jobs = next; return true; }
     catch { say('Could not save to the sealed shelf. Unlock your library and try again.'); return false; }
   }
   async function download(job) {
     if (busyJob) { say('Finish the current download first.'); return; }
-    if (job.kind === 'archive' && job.rights !== 'public-domain' && job.rights !== 'licensed') { say('Confirm this Archive item is public domain or openly licensed first — remove the job and add it again with that rights choice. Lending copies are never downloaded here.'); return; }
+    if (!['public-domain', 'licensed', 'mine'].includes(job.rights)) { say('Confirm your rights in this book first — remove the job and add it again with a public-domain, openly-licensed, or mine choice. A link shape alone is not proof, and lending copies are never downloaded here.'); return; }
     if (!consent.checked) { say('Allow the catalog connection for this visit first. Nothing has been sent.'); consent.focus(); return; }
     if (typeof busy !== 'undefined' && busy) { say('Finish the current save first.'); return; }
+    const gen = generation;
     busyJob = job.id; say('Downloading ' + job.title + '…');
     try {
       const response = await fetch('/catalog?url=' + encodeURIComponent(job.downloadUrl), { credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer' });
       if (!response.ok) throw new Error('unavailable');
       const bytes = new Uint8Array(await response.arrayBuffer());
+      if (gen !== generation) { say('That download was stopped when the library locked. Nothing was imported.'); return; }
       if (!bytes.length || bytes.length > 32 * 1024 * 1024) throw new Error('size');
       if (job.format === 'EPUB' && (bytes[0] !== 0x50 || bytes[1] !== 0x4b)) throw new Error('not epub');
       const file = new File([bytes], 'link-book.' + job.format.toLowerCase(),
@@ -226,6 +229,7 @@ if (typeof document !== 'undefined') window.ThingsLinkAudiobook = (() => {
       openUpload([file]);
       document.getElementById('book-title').value = job.title;
       await upload({ preventDefault() {} });
+      if (gen !== generation) { say('The library locked during import, so this job was not marked ready.'); return; }
       const importError = document.getElementById('upload-error');
       if (importError && importError.textContent.trim()) { say('The book downloaded but the import needs attention: ' + importError.textContent.trim()); return; }
       const moved = C.advance({ ...job, status: job.status === 'planned' ? 'fetching' : job.status }, 'downloading');
@@ -290,13 +294,13 @@ if (typeof document !== 'undefined') window.ThingsLinkAudiobook = (() => {
       const row = el('article', 'link-job');
       row.append(el('h3', '', job.title), el('p', 'fine', job.source + ' · ' + job.status + ' · rights: ' + job.rights.replace(/-/g, ' ') + ' · voice: ' + job.voice.replace(/-/g, ' ')));
       const actions = el('div', 'link-job-actions');
-      if (job.fetchable && job.status !== 'ready' && (job.kind !== 'archive' || job.rights === 'public-domain' || job.rights === 'licensed')) {
+      if (job.fetchable && job.status !== 'ready' && ['public-domain', 'licensed', 'mine'].includes(job.rights)) {
         const dl = el('button', 'primary', 'Download into my library'); dl.type = 'button'; dl.onclick = () => download(job); actions.append(dl);
       }
       const open = el('a', 'secondary', 'Open source'); open.href = job.url; open.target = '_blank'; open.rel = 'noopener noreferrer'; actions.append(open);
       for (const to of ['making', 'ready', 'blocked', 'planned']) {
         if (C.advance(job, to).job && job.status !== to) {
-          const b = el('button', 'secondary', 'Mark ' + to); b.type = 'button';
+          const b = el('button', 'secondary', to === 'ready' ? 'Mark ready (manual status only)' : 'Mark ' + to); b.type = 'button';
           b.onclick = async () => { const moved = C.advance(job, to); if (moved.job && await persist(jobs.map(j => j.id === job.id ? moved.job : j))) render(); };
           actions.append(b);
         }
@@ -341,9 +345,10 @@ if (typeof document !== 'undefined') window.ThingsLinkAudiobook = (() => {
     }
     const store = window.ThingsLinkJobsStore;
     if (!store) { render(); return; }
-    try { jobs = C.sanitizeJobs(await store.load()); loaded = true; }
+    const gen = generation;
+    try { const next = C.sanitizeJobs(await store.load()); if (gen !== generation) return; jobs = next; loaded = true; }
     catch { jobs = []; built = false; host.replaceChildren(el('p', 'fine', 'The re-voice shelf is sealed. Unlock your library to see it.')); return; }
     render();
   }
-  return { refresh, reset() { jobs = []; built = false; host.replaceChildren(); }, _test: () => ({ jobs, loaded }) };
+  return { refresh, reset() { generation++; jobs = []; loaded = false; busyJob = ''; built = false; host.replaceChildren(); }, _test: () => ({ jobs, loaded }) };
 })();

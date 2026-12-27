@@ -89,7 +89,9 @@ const app = fs.readFileSync(path.join(root, 'outputs/ThingsBook/app.js'), 'utf8'
 const index = fs.readFileSync(path.join(root, 'outputs/ThingsBook/index.html'), 'utf8');
 const ui = fs.readFileSync(path.join(root, 'outputs/ThingsBook/vendor/link-audiobook.js'), 'utf8');
 assert.match(app, /ThingsLinkJobsStore/);
-assert.match(app, /linkJobsSealed:await sealJSON/);
+assert.match(app, /ThingsVault\.sealJSON\(j,k\)/, 'jobs sealed under the captured library key');
+assert.match(app, /key!==k/, 'a lock/owner switch fences the sealed write');
+assert.match(app, /ThingsOfflineShare\?\.reset\?\.\(\);pauseImport\(\);window\.ThingsLinkAudiobook\?\.reset/, 'panel invalidated at lock initiation, offline-share order kept');
 assert.match(app, /vendor\/link-audiobook\.js/);
 assert.match(index, /id="link-audiobook"/);
 assert.ok(!/localStorage/.test(ui), 'jobs must never sit in plain storage');
@@ -99,3 +101,10 @@ assert.match(ui, /Car mode/);
 assert.ok(!/yt-dlp|googlevideo|youtubei/i.test(ui), 'no ripper machinery');
 assert.ok(!/fetch\([^)]*youtube/i.test(ui), 'never fetches YouTube');
 console.log('link-audiobook: all assertions passed');
+
+// Rights + honesty pins: no download on 'not sure', manual ready is labelled,
+// and a lock during a download fences the late result.
+assert.match(ui, /Confirm your rights in this book first/);
+assert.match(ui, /Mark ready \(manual status only\)/);
+assert.match(ui, /gen !== generation/);
+console.log('link-audiobook fences: rights-first download, manual-ready label, lock generation');
