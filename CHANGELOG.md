@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Reader highlights: Next and Previous now visit each highlight in reading order, including multiple selections within one paragraph, and preserve navigation across programmatic scroll. Manual navigation or leaving the current reader resets the cursor. Device UNVERIFIED; no release.
+
 - Offline survival library (sidebar → "Offline survival library"): guides-first planner/browser for manuals, books, videos, encyclopedias and maps the user owns or may legally keep — pack tiers (Pocket ~2 GB, Small ~7.7 GB, Medium ~67.5 GB, All ~387.9 GB) sized to free space after a user-picked region map pack (replace, never merge; location never detected), add-on packs, a headroom reserve, and a 4B-class local-AI catalogue (Gemma 4B default, Qwen3 1.7B small, or search-only; a 26B/~17 GB model does not fit an 8 GB laptop or phone and is not offered). Catalogue entries carry kind/topic/size/pages/source/licence/SHA-256 and saved video moments; gaps are named per topic; answers are extractive with title/page/timestamp citations and refuse plainly when no source covers the question; manifest export/import and a verify-then-swap checklist included. Adopted Dec 26, 2026 from studying Lastbook (patterns only; no code, content or packs copied, nothing downloaded from it) — this app downloads nothing and bundles no survival content. Lazy-loaded; covered by `work/tests/survival-library.cjs`. Device UNVERIFIED; no release in this change.
 - Reader: "Next highlight" / "Previous highlight" in Bookmarks, highlights & notes walk this book's highlights in reading order (chapter/page, then paragraph), wrapping at the ends and announcing "Highlight N of M". Jumps reuse the saved-place jump (return point kept, narration stopped). Covered by `work/tests/next-highlight.cjs`. Device UNVERIFIED; no release in this change.
 
@@ -17,6 +19,8 @@
 
 
 - Listen-first board in Narration jobs: each job now says plainly whether listening can start, how many chapters are ready in an unbroken row (with estimated listening minutes at 150 words a minute), which chapters to render next and in what order, and whether rendering will keep up — at the measured pace it usually will not, so the board says to expect a wait or render ahead instead of implying live catch-up. A ready chapter beyond a gap does not extend the buffer, estimates are labelled estimates, and the exported job package carries the same render order. Board also shows progress (ready/total chapters, % of words, receipt-verified only) and the stall chapter/minute estimate; comment/string trims keep eager JS inside the 1,080,000-byte budget (1,079,993). Covered by `work/tests/listen-first-board.cjs` + performance-budget. Device/ears UNVERIFIED; no release in this change.
+- Pack voice notices now show the complete preview-only Read/Resume guidance in narrow and desktop readers. When a saved live pack voice is retired, the reader names the selected fallback or says no offline narrator is available; sample previews and narration engines are unchanged.
+
 
 ## 1.20.0 — 2026-12-25
 
