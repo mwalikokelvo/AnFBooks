@@ -50,12 +50,12 @@ console.log('reading proof: explicit export, refusal/fallback, strict allowlist,
 // adapters. Never read a book, play audio, or reach a synthesis backend.
 (async()=>{
  const slice=(text,start,end)=>text.slice(text.indexOf(start),text.indexOf(end,text.indexOf(start)));
- const speechCode=slice(reader,'  function packRefusal(){','  function spokenVoice(){')+
+ const speechCode=slice(reader,'  function sayVoiceNotice(','  const spokenText =')+slice(reader,'  function packRefusal(){','  function spokenVoice(){')+
    slice(reader,'  async function speakCurrent(','  function showReturnButton(){');
  for(const choice of ['pack:fixture','custom:pack-fixture']){
   for(const resume of [false,true]){
    const calls=[],session={proof:'windows'},ctx={session,playing:true,paused:resume,window:{},
-     q:id=>{assert.equal(id,'narrator-voice');return {value:choice}},stop:()=>calls.push('stop'),say:message=>calls.push(message)};
+     q:id=>{if(id==='reader-message')return {replaceChildren:n=>{assert.equal(n.className,'reader-voice-notice');calls.push(n.textContent)}};assert.equal(id,'narrator-voice');return {value:choice}},document:{createElement:tag=>{assert.equal(tag,'span');return {}}},stop:()=>calls.push('stop'),say:message=>calls.push(message)};
    vm.createContext(ctx);vm.runInContext(speechCode,ctx);
    await vm.runInContext(resume?'playPause()':'speakCurrent()',ctx);
    assert.equal(session.proof,'pack-unavailable');
