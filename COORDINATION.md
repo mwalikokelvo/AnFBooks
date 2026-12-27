@@ -1815,3 +1815,27 @@ deleting deployments, storage, or data; messages to other people.
 - Research: Existing highlights array; common recap. Local only.
 - Interview: none — read-only.
 - Real example/taste: short reply "You have 5 highlights in this book."
+
+## Proposed by Grok research Dec 26 2026 evening (queue empty — waiting for claim)
+
+### Spoken pages left in the current chapter
+- Outcome: Replies with the approximate pages remaining in the open chapter from existing position and chapter length.
+- Pass/fail: Synthetic chapter at 40% of 10 pages reports about 6 pages left; no open book refused; no write.
+- Research: Existing chapter and position data. Common e-reader query. Local only.
+- Interview: none — read-only.
+- Real example/taste: short reply "About 6 pages left in this chapter."
+
+### Spoken total reading time today
+- Outcome: Replies with the minutes read today from the existing daily stats.
+- Pass/fail: Synthetic 25 minutes reports 25; zero stated; no write.
+- Research: Existing reading stats by day. Common reading goal query. Local only.
+- Interview: none — read-only.
+- Real example/taste: short reply "You have read 25 minutes today."
+
+### Jump back to previous page by voice
+- Outcome: The reader returns to the prior page after a page turn or jump.
+- Pass/fail: After turning to next page the command returns to the previous; no history replies clearly; position updated.
+- Research: Existing reader navigation. Common "go back" in e-readers. Local only.
+- Interview: none — uses existing position history if present, or simple page -1.
+- Real example/taste: short confirmation "Back to the previous page."
+
