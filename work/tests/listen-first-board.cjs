@@ -56,6 +56,18 @@ assert.strictEqual(b.keepsUp, true);
 assert.match(b.verdict, /should finish rendering before you reach it/);
 assert.match(b.verdict, /estimate/);
 
+// Progress + stall point: receipt-verified ready only, stall named.
+b = core.listenFirst([ch(0, 'ready'), ch(1, 'ready'), ch(2, 'queued'), ch(3, 'ready')]);
+assert.strictEqual(b.readyCount, 3);
+assert.strictEqual(b.totalChapters, 4);
+assert.strictEqual(b.percentReady, 75);
+assert.strictEqual(b.stallChapter, 2);
+assert.strictEqual(b.stallAfterMinutes, 20);
+assert.ok(b.remainingRenderSeconds > 0);
+b = core.listenFirst([ch(0, 'ready'), ch(1, 'ready')]);
+assert.strictEqual(b.percentReady, 100);
+assert.strictEqual(b.stallChapter, null);
+
 // Empty and malformed input never crash or claim startable.
 assert.strictEqual(core.listenFirst([]).canStart, false);
 assert.strictEqual(core.listenFirst(null).canStart, false);
