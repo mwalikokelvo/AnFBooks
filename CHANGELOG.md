@@ -37,6 +37,8 @@
   remains the user's ears (#107/#108 open). No release in this change.
 - Syllabus planner: locking clears the display and prevents stale requests from restoring old reading plans or writing into a reopened library. Explicit approval and sealed backup behavior stay unchanged. Synthetic lifecycle tests; device UNVERIFIED.
 
+- Find a book for now: privately combine remaining page/time estimates and actual included/excluded tags, with up to three unfinished matches. No automatic reading status or metadata change; unknown estimates remain unknown. Optional explicit open is bound to the unlocked record. Local tests and desktop/mobile Chromium screenshots; device UNVERIFIED.
+
 
 
 
