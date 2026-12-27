@@ -129,10 +129,10 @@ function streamResponse(request,token){
  if(item.started)return new Response('Narration is still being prepared',{status:409});item.started=true;return new Response(item.stream,{headers});
 }
 function speechProcess(mode,payload){return new Promise((resolve,reject)=>{
- // System voices (SpeechBridge.exe) are Windows-only. On Linux the voices
- // list is empty and synthesis says so; the free Piper voice is the way
- // to read aloud there.
- if(process.platform!=='win32')return reject(new Error('System voices are not available on Linux. Use the free Piper voice instead.'));
+ // System voices (SpeechBridge.exe) are Windows-only. On Linux and macOS
+ // the voices list is empty and synthesis says so; the free Piper voice
+ // is the way to read aloud there.
+ if(process.platform!=='win32')return reject(new Error('System voices are not available on this system. Use the free Piper voice instead.'));
  const child=spawn(helper(),[mode],{windowsHide:true,stdio:['pipe','pipe','pipe']});
  if(mode==='--voices')voiceListJob=child;
  if(mode==='--synthesize'){cancelSpeech();speechJob=child;}
