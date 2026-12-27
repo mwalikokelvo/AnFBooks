@@ -25,6 +25,17 @@
 - Pre-rendered audiobook player gains the listening extras the reader already had: bookmarks with their chapter title (jump/delete, kept in the sealed audiobook record), a sleep timer by chapters or minutes that fades the last 15 seconds, pauses, keeps your place and offers one-tap resume, a per-audiobook volume and keep-pitch-natural preset remembered with its speed (labelled honestly — this player cannot shift pitch on its own), a persistent chapter queue that plays queued chapters next and survives closing, and a waveform seek decoded locally from the file on this device (refused past a conservative decoded-memory budget or when the length is unknown, however small the file is on disk; chapter/bookmark jumps stay exact either way). The extras load on first play, not at startup. Receipt/narrator truth unchanged; nothing is uploaded. Covered by `work/tests/prerendered-player.cjs`. Device/ears UNVERIFIED; no release in this change.
 - EPUB recall: optionally review up to three cited excerpts strictly before the current passage, without inferring what was actually read or heard. Reveals are local and cleared when the reader changes place or closes; no saved draft or network use. Device UNVERIFIED.
 
+- Narration chunk scorecard (`work/prerender/scorecard.py`): score a
+  pre-render chunk by chunk against its source text instead of trusting
+  one chapter average, which hides fluent tail failures (a repeated or
+  dropped sentence in a voice that still sounds right). Bands drawn
+  before listening — clean under 5% word error, touch 5–15%, rebuild
+  over 15% — with median, worst chunk, a rebuild-only-these queue, and
+  a coverage check for chunks that silently stopped early. Exit 1 while
+  any chunk is over the line. Covered by
+  `work/tests/narration-scorecard.cjs`. Words only; voice identity
+  remains the user's ears (#107/#108 open). No release in this change.
+
 
 
 
