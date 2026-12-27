@@ -1,11 +1,49 @@
 # Changelog
+
 ## Unreleased
 
-- Add by link (library header → "Add by link"): paste a LibriVox, Internet Archive, Project Gutenberg, direct-audio or YouTube link and keep it on a Link audiobooks shelf with fetching/ready states and source attribution. Direct audio and public-domain files play in a full player (Listen / Read & Listen toggle, parts, seek, ±15s, previous/next part, speed cycle, sleep timer, clips, car mode with large controls, persistent mini-player with time left) after the user confirms the recording is theirs, public domain or licensed; text the user supplies can be read along with the current part highlighted or re-voiced by this device's voice instead of a disliked narrator. YouTube and other web links are listen-at-the-source entries only — nothing is downloaded, transcribed or re-voiced from a video site. Entries are sealed with the library key like the syllabus plan. Adopted Dec 27, 2026 from a free-Audible-clone video study (patterns only, legal route; no code, look or content copied). Covered by `work/tests/link-audiobook.cjs`; desktop+mobile click-path screenshots in the PR. Device/ears UNVERIFIED; no release in this change.
+- Add by link (library header → "Add by link"): paste a LibriVox, Internet Archive, Project Gutenberg, direct-audio or YouTube link and keep it on a Link audiobooks shelf. Pasting contacts nothing; direct audio plays in a full player (Listen / Read & Listen toggle with the current part highlighted, seek, ±15s, previous/next part, speed cycle, sleep timer, clips, car mode with large controls, persistent mini-player, resume) only after one explicit consent naming the rights and the exact origin this app may contact, streamed through the app's own same-origin route in the desktop/Android shells (https, public host, audio shape and type re-checked on every hop, Range seeking, no cookies) so the page policy is unchanged; in a plain web build the player says so and offers Open at source. Text the user supplies is read by an offline device voice only. YouTube and web links are listen-at-the-source entries — nothing is downloaded, transcribed or re-voiced from a video site. Entries are sealed with the library key and blank on lock; the player lazy-loads on first use. Covered by `work/tests/link-player.cjs` with synthetic media. Device/ears UNVERIFIED; no release in this change.
+
+- Update prompt can now finish the job: when a newer stable release exists, the launch notice and the manual check both carry a "Get the update" link to that exact version's GitHub release page (the only new page the shells may open in the system browser; asset and other-repo links stay blocked), and the copy says plainly to install over this app and never uninstall first, because uninstalling deletes the on-device library. A long-running app also rechecks when it regains focus (desktop) or resumes (Android), at most every 6 hours, so a release published while the app sat open still prompts; still one metadata-only request, no polling, nothing downloaded or installed by the app. A draft or prerelease never prompts. Covered by `work/tests/update-check.cjs`, `update-check-browser.cjs` and `external-links.cjs`. Device UNVERIFIED; no release in this change.
 
 - Offline survival library (sidebar → "Offline survival library"): guides-first planner/browser for manuals, books, videos, encyclopedias and maps the user owns or may legally keep — pack tiers (Pocket ~2 GB, Small ~7.7 GB, Medium ~67.5 GB, All ~387.9 GB) sized to free space after a user-picked region map pack (replace, never merge; location never detected), add-on packs, a headroom reserve, and a 4B-class local-AI catalogue (Gemma 4B default, Qwen3 1.7B small, or search-only; a 26B/~17 GB model does not fit an 8 GB laptop or phone and is not offered). Catalogue entries carry kind/topic/size/pages/source/licence/SHA-256 and saved video moments; gaps are named per topic; answers are extractive with title/page/timestamp citations and refuse plainly when no source covers the question; manifest export/import and a verify-then-swap checklist included. Adopted Dec 26, 2026 from studying Lastbook (patterns only; no code, content or packs copied, nothing downloaded from it) — this app downloads nothing and bundles no survival content. Lazy-loaded; covered by `work/tests/survival-library.cjs`. Device UNVERIFIED; no release in this change.
+- Reader: "Next highlight" / "Previous highlight" in Bookmarks, highlights & notes walk this book's highlights in reading order (chapter/page, then paragraph), wrapping at the ends and announcing "Highlight N of M". Jumps reuse the saved-place jump (return point kept, narration stopped). Covered by `work/tests/next-highlight.cjs`. Device UNVERIFIED; no release in this change.
+
 
 - Offline-ready check ("Am I ready offline?"): the app now verifies every book's local record on this device and gives one plain verdict — how many books are ready offline, how much space they take here, and the gaps to fix while internet still works (no local file size, page count or read-aloud excerpt recorded), ending with a Wi-Fi-off test reminder. Adopted from a Dec 26, 2026 Lastbook video study (download and verify before you need it; name gaps, never hide them), built originally for this library; nothing downloaded, no account, no network. The checker lazy-loads on first use and app.js shrank by 332 bytes net, so the eager-JS budget improves. Covered by `work/tests/offline-ready.cjs`. Device UNVERIFIED; no release in this change.
+- Library inbox keeps the current unlocked owner and exact confirmed record, preserves edits to the follow-up draft during refresh, and recognizes unopened imported books without a progress record. Installed-device verification remains outstanding.
+- Dictionary: delayed word and sentence definitions stay bound to the current unlocked reader, and close, chapter changes or locking clear stale result UI. Covered by `work/tests/dictionary-owner-browser.cjs`. Installed-device behavior UNVERIFIED; no release in this change.
+
+- Free book catalogs: optional LibriVox audiobook-title metadata search (20 results) opens supported official recording pages, never downloads or plays audio here. Search requires visit consent; the catalog parser loads on demand. Device UNVERIFIED.
+
+
+
+
+
+- Listen-first board in Narration jobs: each job now says plainly whether listening can start, how many chapters are ready in an unbroken row (with estimated listening minutes at 150 words a minute), which chapters to render next and in what order, and whether rendering will keep up — at the measured pace it usually will not, so the board says to expect a wait or render ahead instead of implying live catch-up. A ready chapter beyond a gap does not extend the buffer, estimates are labelled estimates, and the exported job package carries the same render order. Board also shows progress (ready/total chapters, % of words, receipt-verified only) and the stall chapter/minute estimate; comment/string trims keep eager JS inside the 1,080,000-byte budget (1,079,993). Covered by `work/tests/listen-first-board.cjs` + performance-budget. Device/ears UNVERIFIED; no release in this change.
+- Pack voice notices now show the complete preview-only Read/Resume guidance in narrow and desktop readers. When a saved live pack voice is retired, the reader names the selected fallback or says no offline narrator is available; sample previews and narration engines are unchanged.
+
+- Optional reading due date in Book details. Continue reading and Book details show the date and, when the existing reading estimate is available, about how many minutes per day remain through the due day. The date calculation loads only for a dated book from the local package; delayed results cannot cross lock or book changes. No reminders, renewal actions or external network calls. Covered by `work/tests/library-reading-due-browser.cjs`. Device UNVERIFIED; no release in this change.
+- Note & source integrity now clears receipts and drafts on changes, book close and library lock; checks and copy require the current unlocked reader. Source details use the actual open book, and quote/page flags use only relevant source cues with neutral reference-format wording. Both existing reader-note tools remain lazy.
+
+- Pre-rendered audiobook player gains the listening extras the reader already had: bookmarks with their chapter title (jump/delete, kept in the sealed audiobook record), a sleep timer by chapters or minutes that fades the last 15 seconds, pauses, keeps your place and offers one-tap resume, a per-audiobook volume and keep-pitch-natural preset remembered with its speed (labelled honestly — this player cannot shift pitch on its own), a persistent chapter queue that plays queued chapters next and survives closing, and a waveform seek decoded locally from the file on this device (refused past a conservative decoded-memory budget or when the length is unknown, however small the file is on disk; chapter/bookmark jumps stay exact either way). The extras load on first play, not at startup. Receipt/narrator truth unchanged; nothing is uploaded. Covered by `work/tests/prerendered-player.cjs`. Device/ears UNVERIFIED; no release in this change.
+- EPUB recall: optionally review up to three cited excerpts strictly before the current passage, without inferring what was actually read or heard. Reveals are local and cleared when the reader changes place or closes; no saved draft or network use. Device UNVERIFIED.
+
+- Narration chunk scorecard (`work/prerender/scorecard.py`): score a
+  pre-render chunk by chunk against its source text instead of trusting
+  one chapter average, which hides fluent tail failures (a repeated or
+  dropped sentence in a voice that still sounds right). Bands drawn
+  before listening — clean under 5% word error, touch 5–15%, rebuild
+  over 15% — with median, worst chunk, a rebuild-only-these queue, and
+  a coverage check for chunks that silently stopped early. Exit 1 while
+  any chunk is over the line. Covered by
+  `work/tests/narration-scorecard.cjs`. Words only; voice identity
+  remains the user's ears (#107/#108 open). No release in this change.
+- Syllabus planner: locking clears the display and prevents stale requests from restoring old reading plans or writing into a reopened library. Explicit approval and sealed backup behavior stay unchanged. Synthetic lifecycle tests; device UNVERIFIED.
+
+- Find a book for now: privately combine remaining page/time estimates and actual included/excluded tags, with up to three unfinished matches. No automatic reading status or metadata change; unknown estimates remain unknown. Optional explicit open is bound to the unlocked record. Local tests and desktop/mobile Chromium screenshots; device UNVERIFIED.
+
+
 
 
 
@@ -38,6 +76,7 @@
 - Reader: in Tools → Notes, EPUB chapter recall lets you try one sentence and optionally compare it with a short excerpt from that chapter. Nothing is saved or graded, and reading and narration never wait for an answer. Packaged-device behavior is UNVERIFIED.
 
 - Voice chapter jumps prefer an exact title in the open book, keep unique partial matches, and ask for clarification instead of jumping on an ambiguous title.
+- Reader: after two weeks away, eligible EPUBs offer one-tap return to the saved place, an optional unsaved recall prompt, and a verified earlier highlight when available.
 
 ## 1.19.0 — 2026-12-22
 

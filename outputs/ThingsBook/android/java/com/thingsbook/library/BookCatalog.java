@@ -21,6 +21,7 @@ final class BookCatalog {
    if("/ebooks/search.opds/".equals(path)){Map<String,String> p=params(u,"query","start_index");if(p==null)return false;String q=p.get("query"),s=p.get("start_index");return(q==null||q.length()<=160)&&(s==null||s.matches("\\d{1,5}"));}
    if(u.getRawQuery()!=null)return false;
    return path.matches("/ebooks/[1-9]\\d{0,6}\\.(?:opds|epub\\.(?:images|noimages)|epub3\\.images|txt\\.utf-8)")||path.matches("/cache/epub/[1-9]\\d{0,6}/(?:pg[1-9]\\d{0,6}[a-zA-Z0-9._-]*\\.(?:epub|txt)|pg[1-9]\\d{0,6}\\.cover\\.(?:small|medium)\\.jpg)")||path.matches("/files/[1-9]\\d{0,6}/[a-zA-Z0-9._-]+\\.(?:epub|txt)");}
+  if("librivox.org".equals(host)){if(!value.matches("https://librivox\\.org/api/feed/audiobooks/\\?title=([A-Za-z0-9!~*'()._-]|%[0-9A-F]{2})+&format=json&limit=20&fields=%7Bid%2Ctitle%2Cauthors%2Clanguage%2Curl_librivox%7D"))return false;Map<String,String> p=params(u,"title","format","limit","fields");if(p==null)return false;String q=p.get("title");return q!=null&&!q.isEmpty()&&q.length()<=160&&!q.startsWith(" ")&&!q.endsWith(" ")&&q.replaceAll("[\\x00-\\x1f\\x7f\\uFFFD]","").equals(q);}
   if("gutendex.com".equals(host)){if(!"/books".equals(path))return false;Map<String,String> p=params(u,"search","copyright","page");if(p==null||!"false".equals(p.get("copyright")))return false;String q=p.get("search"),pg=p.get("page");return(q==null||q.length()<=160)&&(pg==null||pg.matches("[1-9]\\d{0,3}"));}
   if("standardebooks.org".equals(host)){
    if("/feeds/atom/new-releases".equals(path))return u.getRawQuery()==null;
@@ -41,6 +42,7 @@ final class BookCatalog {
  // ports and credentials refused; redirects revalidated in fetch().
  static boolean allowedFeed(String value){try{
   URI u=new URI(value);String host=u.getHost(),path=u.getRawPath();
+  if(host!=null&&host.toLowerCase(Locale.ROOT).matches("(?:.*\\.)?librivox\\.org\\.?")&&u.getPath().toLowerCase(Locale.ROOT).startsWith("/api/"))return false;
   if(!"https".equals(u.getScheme())||host==null||path==null||u.getPort()!=-1||u.getUserInfo()!=null||u.getFragment()!=null||value.length()>1600)return false;
   host=host.toLowerCase(Locale.ROOT);
   if(host.equals("localhost")||host.matches(".*\\.(local|internal|home|lan)")||!host.contains(".")||host.contains(":"))return false;
@@ -73,16 +75,81 @@ final class BookCatalog {
    return true;
   }catch(Exception e){return false;}
  }
- private static String kind(String value){try{if(!allowed(value))return "feed";URI u=new URI(value);String path=u.getRawPath();if(path.contains(".opds")||path.startsWith("/feeds/atom/"))return "feed";if("gutendex.com".equals(u.getHost())||"openlibrary.org".equals(u.getHost())||"openstax.org".equals(u.getHost()))return "json";if(path.endsWith(".jpg"))return "image";return "file";}catch(Exception e){return "file";}}
+ private static String kind(String value){try{if(!allowed(value))return "feed";URI u=new URI(value);String path=u.getRawPath();if(path.contains(".opds")||path.startsWith("/feeds/atom/"))return "feed";if("librivox.org".equals(u.getHost())||"gutendex.com".equals(u.getHost())||"openlibrary.org".equals(u.getHost())||"openstax.org".equals(u.getHost()))return "json";if(path.endsWith(".jpg"))return "image";return "file";}catch(Exception e){return "file";}}
  static WebResourceResponse response(int code,String mime,byte[] bytes){Map<String,String> h=new HashMap<>();h.put("Cache-Control","no-store");h.put("X-Content-Type-Options","nosniff");return new WebResourceResponse(mime,"UTF-8",code,code==200?"OK":"Unavailable",h,new ByteArrayInputStream(bytes));}
+// User-approved link audio: the player streams a direct-audio link the
+ // user explicitly consented to (rights + exact origin, stored sealed in
+ // the app) through this same-origin route, so the page policy never
+ // widens beyond media-src 'self'. Every hop is revalidated: https
+ // only, no credentials/ports, public host resolving to public
+ // addresses, audio-file path, audio content type, no cookies. Range
+ // requests pass through so seeking works without downloading first.
+ static boolean allowedMedia(String value){try{
+  URI u=new URI(value);String host=u.getHost(),path=u.getRawPath();
+  if(!"https".equals(u.getScheme())||host==null||path==null||u.getPort()!=-1||u.getUserInfo()!=null||u.getFragment()!=null||value.length()>1600)return false;
+  host=host.toLowerCase(Locale.ROOT);
+  if(host.equals("localhost")||host.matches(".*\\.(local|internal|home|lan)")||!host.contains(".")||host.contains(":"))return false;
+  if(!host.matches("[a-z0-9-]+(\\.[a-z0-9-]+)+"))return false;
+  boolean numericHost=true;for(String label:host.split("\\."))if(!label.matches("\\d+")&&!label.matches("0x[0-9a-f]+"))numericHost=false;
+  if(numericHost&&!host.matches("\\d+\\.\\d+\\.\\d+\\.\\d+"))return false;
+  java.util.regex.Matcher ip=java.util.regex.Pattern.compile("^(\\d+)\\.(\\d+)\\.\\d+\\.\\d+$").matcher(host);
+  if(ip.matches()){int a=Integer.parseInt(ip.group(1)),b=Integer.parseInt(ip.group(2));
+   if(a==0||a==10||a==127||a>=224||(a==169&&b==254)||(a==172&&b>=16&&b<=31)||(a==192&&b==168)||(a==100&&b>=64&&b<=127)||(a==192&&b==0)||(a==198&&b>=18&&b<=19))return false;}
+  return path.toLowerCase(Locale.ROOT).matches(".*\\.(mp3|m4a|m4b|ogg|oga|opus|wav|flac|aac)");
+ }catch(Exception e){return false;}}
+ private static String mediaType(String value){
+  String path=value.toLowerCase(Locale.ROOT);
+  int query=path.indexOf('?');if(query>=0)path=path.substring(0,query);
+  if(path.endsWith(".mp3"))return "audio/mpeg";
+  if(path.endsWith(".m4a")||path.endsWith(".m4b"))return "audio/mp4";
+  if(path.endsWith(".ogg")||path.endsWith(".oga"))return "audio/ogg";
+  if(path.endsWith(".opus"))return "audio/opus";
+  if(path.endsWith(".wav"))return "audio/wav";
+  if(path.endsWith(".flac"))return "audio/flac";
+  if(path.endsWith(".aac"))return "audio/aac";
+  return "application/octet-stream";
+ }
+ static WebResourceResponse fetchMedia(Uri outer,String range){
+  String value=outer.getQueryParameter("url");
+  if(outer.getQueryParameterNames().size()!=1||value==null||!allowedMedia(value))return response(403,"text/plain",new byte[0]);
+  if(range!=null&&!range.matches("bytes=\\d*-\\d*"))return response(403,"text/plain",new byte[0]);
+  try{for(int hop=0;hop<5;hop++){
+   if(!allowedMedia(value)||!feedHostResolvesPublic(value))throw new IOException();
+   HttpURLConnection c=(HttpURLConnection)new URL(value).openConnection();
+   c.setInstanceFollowRedirects(false);c.setConnectTimeout(15000);c.setReadTimeout(30000);c.setUseCaches(false);
+   c.setRequestProperty("User-Agent","ThingsBook/1.20.0 (user-approved link audio; contact alwaysnforeverapps@gmail.com)");
+   c.setRequestProperty("Accept","audio/*");
+   if(range!=null)c.setRequestProperty("Range",range);
+   int status=c.getResponseCode();
+   if(Arrays.asList(301,302,303,307,308).contains(status)){
+    String location=c.getHeaderField("Location");c.disconnect();
+    if(location==null)throw new IOException();
+    value=new URL(new URL(value),location).toString();continue;
+   }
+   if(status!=200&&status!=206&&status!=416){c.disconnect();throw new IOException();}
+   if(c.getContentLengthLong()>2L*1024*1024*1024){c.disconnect();throw new IOException();}
+   String upstream=c.getContentType();
+   if(status!=416&&upstream!=null){
+    String type=upstream.split(";")[0].trim().toLowerCase(Locale.ROOT);
+    if(!type.startsWith("audio/")&&!type.equals("application/octet-stream")&&!type.equals("binary/octet-stream")){c.disconnect();throw new IOException();}
+   }
+   Map<String,String> h=new HashMap<>();
+   h.put("Cache-Control","no-store");h.put("X-Content-Type-Options","nosniff");h.put("Accept-Ranges","bytes");
+   String contentRange=c.getHeaderField("Content-Range");if(contentRange!=null)h.put("Content-Range",contentRange);
+   long length=c.getContentLengthLong();if(length>=0)h.put("Content-Length",String.valueOf(length));
+   InputStream in=status==416?new ByteArrayInputStream(new byte[0]):c.getInputStream();
+   return new WebResourceResponse(mediaType(value),"UTF-8",status,status==206?"Partial Content":status==416?"Range Not Satisfiable":"OK",h,in);
+  }}catch(Exception e){}
+  return response(502,"text/plain","The approved audio could not be streamed. Your library was not changed.".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+ }
  static WebResourceResponse fetch(Uri outer){
-  String value=outer.getQueryParameter("url");if(outer.getQueryParameterNames().size()!=1||value==null||!allowedAny(value))return response(403,"text/plain",new byte[0]);boolean feedMode=!allowed(value);
+  String value=outer.getQueryParameter("url");if(outer.getQueryParameterNames().size()!=1||value==null||!allowedAny(value))return response(403,"text/plain",new byte[0]);boolean feedMode=!allowed(value),librivox=value.startsWith("https://librivox.org/api/feed/audiobooks/?");
   long deadline=System.currentTimeMillis()+45000;
   try{for(int hop=0;hop<5;hop++){
    if((feedMode?!allowedAny(value):!allowed(value))||System.currentTimeMillis()>deadline)throw new IOException();
    if(feedMode&&!feedHostResolvesPublic(value))throw new IOException();
    HttpURLConnection c=(HttpURLConnection)new URL(value).openConnection();c.setInstanceFollowRedirects(false);c.setConnectTimeout(15000);c.setReadTimeout(15000);c.setUseCaches(false);c.setRequestProperty("User-Agent","ThingsBook/1.18.5 (user-initiated free catalog reader; contact alwaysnforeverapps@gmail.com)");c.setRequestProperty("Accept","application/rss+xml, application/atom+xml, application/xml, text/xml, application/json, application/epub+zip, text/plain, image/jpeg, application/pdf");
-   try{int status=c.getResponseCode();if(Arrays.asList(301,302,303,307,308).contains(status)){String location=c.getHeaderField("Location");if(location==null)throw new IOException();value=new URL(new URL(value),location).toString();continue;}if(status!=200)throw new IOException();
+   try{int status=c.getResponseCode();if(Arrays.asList(301,302,303,307,308).contains(status)){if(librivox)throw new IOException();String location=c.getHeaderField("Location");if(location==null)throw new IOException();value=new URL(new URL(value),location).toString();if(value.startsWith("https://librivox.org/api/feed/audiobooks/?"))throw new IOException();continue;}if(librivox&&status==429)return response(429,"text/plain",new byte[0]);if(status!=200)throw new IOException();
     String kind=feedMode?"feed":kind(value);int limit=feedMode?2*1024*1024:"file".equals(kind)?32*1024*1024:2*1024*1024;if(c.getContentLengthLong()>limit)throw new IOException();
     try(InputStream in=c.getInputStream();ByteArrayOutputStream out=new ByteArrayOutputStream()){byte[] buffer=new byte[32768];try{int read;while((read=in.read(buffer))!=-1){if(System.currentTimeMillis()>deadline||out.size()+read>limit)throw new IOException();out.write(buffer,0,read);}return response(200,"feed".equals(kind)?"application/atom+xml":"json".equals(kind)?"application/json":"image".equals(kind)?"image/jpeg":"application/octet-stream",out.toByteArray());}finally{Arrays.fill(buffer,(byte)0);}}
    }finally{c.disconnect();}
