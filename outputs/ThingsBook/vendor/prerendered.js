@@ -103,7 +103,7 @@ const ThingsPrerenderedCore = (() => {
     (chapters || []).forEach((c, i) => { if (seconds >= c.start) index = i; });
     return index;
   };
-  // Resume where listening stopped; a place at (or past) the end starts over.
+  // Resume; a place at the end starts over.
   function resumeAt(saved, duration) {
     const at = Number(saved) || 0;
     if (at <= 0) return 0;
@@ -117,7 +117,7 @@ const ThingsPrerenderedCore = (() => {
 
   /* Narration jobs: queue -> exported package -> rendering/rendered (tool status only) -> ready (verified file here). States never guess. */
   const JOB_SCHEMA = 'anf-narration-job/1', STATUS_SCHEMA = 'anf-narration-status/1';
-  // Measured Dec 20, 2026 on the VM with VoxCPM2 on CPU. A laptop may be
+  // Measured Dec 20, 2026, VM VoxCPM2 CPU; laptop pace UNVERIFIED.
   const SECONDS_PER_WORD = 11.15;
   const wordsOf = value => (String(value || '').match(/\S+/g) || []).length;
   const shortName = name => String(name || '').split(' (')[0].trim();
@@ -175,8 +175,17 @@ if (typeof module !== 'undefined') module.exports = ThingsPrerenderedCore;
 
 if (typeof document !== 'undefined') window.ThingsPrerendered = (() => {
   const core = ThingsPrerenderedCore;
-  let items = [], current = null, objectUrl = null, savedAt = 0, busyImport = false;
-  // A lock invalidates every load/play still decrypting, so nothing private
+  let items = [], current = null, objectUrl = null, currentBlob = null, savedAt = 0, busyImport = false, extrasAt = null;
+  const extras = item => {
+    const attach = () => window.ThingsPrerenderedPlayer?.attach({audio, playerBox, chapterSelect, core, say, size,
+      save: savePosition, blob: () => currentBlob, switching: () => switching, generation: () => generation}, item);
+    if (window.ThingsPrerenderedPlayer) return attach();
+    extrasAt ??= new Promise(done => { const s = el('script');
+      s.src = 'vendor/prerendered-player.js'; s.onload = s.onerror = done; document.head.append(s); });
+    extrasAt.then(() => current === item && attach());
+  };
+  // A lock invalidates loads still decrypting; `switching` suppresses
+  // position saves while a new source loads at zero.
   let generation = 0, switching = false, closing = false;
   const scope = () => {const mine=generation, vaultKey=key, started=!closing; return ()=>started && !!vaultKey && key===vaultKey && mine===generation && !closing;};
   const check = valid => {if(!valid()) throw new Error('The library closed; nothing was kept.');};
@@ -224,7 +233,7 @@ if (typeof document !== 'undefined') window.ThingsPrerendered = (() => {
   document.querySelector('.narrator-bar')?.append(barButton);
 
   const say = message => { status.textContent = message; };
-  // Signal export: what is truly playing, for anything in the app that
+  // Signal: what is truly playing, never a hoped-for narrator.
   function signal() {
     if (!current) return null;
     const truth = core.truthLabel(current);
@@ -267,7 +276,7 @@ if (typeof document !== 'undefined') window.ThingsPrerendered = (() => {
     }
   }
 
-  // Chapter marks without reading a whole book into memory: walk the
+  // Chapter marks by box slice; only moov is read (capped).
   async function fileChapters(source) {
     let at = 0;
     while (at + 8 <= source.size) {
@@ -330,16 +339,22 @@ if (typeof document !== 'undefined') window.ThingsPrerendered = (() => {
     } finally { busyImport = false; }
   }
 
-  async function savePosition() {
-    if (!current || !key || switching) return;
-    const vaultKey = key, item = current;
-    item.position = audio.ended ? 0 : Math.max(0, audio.currentTime || 0);
-    item.duration = Number.isFinite(audio.duration) ? audio.duration : null;
-    item.speed = Number(speed.value) || 1; item.lastPlayed = Date.now(); savedAt = item.position;
-    const {chunks, ...meta} = item;
-    const sealed = await ThingsVault.sealJSON(meta, vaultKey);
-    if (key !== vaultKey) return;
-    await transaction(['audiobooks'], tx => tx.objectStore('audiobooks').put({id: item.id, meta: sealed, chunks}));
+  // Serialized meta writes; no stale overwrite.
+  let saveChain = null;
+  function savePosition() {
+    if (!current || !key || switching) return Promise.resolve();
+    const item = current, vaultKey = key, at = audio.ended ? 0 : Math.max(0, audio.currentTime || 0),
+      rate = Number(speed.value) || 1;
+    const duration = Number.isFinite(audio.duration) ? audio.duration : null;
+    const run = async () => {
+      item.position = at; item.speed = rate; item.lastPlayed = Date.now();
+      item.duration = duration;
+      if (current === item) savedAt = at;
+      const {chunks, ...meta} = item, sealed = await ThingsVault.sealJSON(meta, vaultKey);
+      if (key === vaultKey)
+        await transaction(['audiobooks'], tx => tx.objectStore('audiobooks').put({id: item.id, meta: sealed, chunks}));
+    };
+    return saveChain = (saveChain || Promise.resolve()).then(run, run);
   }
 
   async function playItem(id) {
@@ -359,7 +374,7 @@ if (typeof document !== 'undefined') window.ThingsPrerendered = (() => {
     }
     switching = true;
     if (objectUrl) URL.revokeObjectURL(objectUrl);
-    objectUrl = URL.createObjectURL(blob); current = item; savedAt = item.position || 0;
+    objectUrl = URL.createObjectURL(blob); currentBlob = blob; current = item; savedAt = item.position || 0;
     const truth = core.truthLabel(item);
     nowTitle.textContent = item.title;
     nowTruth.textContent = `Now playing: ${truth.narrator}. ${truth.detail}`;
@@ -382,7 +397,7 @@ if (typeof document !== 'undefined') window.ThingsPrerendered = (() => {
     if (key !== vaultKey || mine !== generation) { switching = false; return; }
     audio.currentTime = core.resumeAt(resume, audio.duration);
     switching = false;
-    syncChapter();
+    syncChapter(); extras(item);
     await audio.play();
     say('Playing offline. Closing this dialog keeps it playing; Audiobooks brings the controls back.');
     render(); announce();
@@ -398,7 +413,7 @@ if (typeof document !== 'undefined') window.ThingsPrerendered = (() => {
     if (chapter) { audio.currentTime = chapter.start; audio.play().catch(() => {}); }
   };
   speed.onchange = () => { audio.playbackRate = Number(speed.value) || 1; savePosition().catch(() => {}); };
-  // Position is kept from playback events, never a polling loop: every few
+  // Position from playback events only, never polling.
   audio.ontimeupdate = () => { syncChapter(); if (current && Math.abs(audio.currentTime - savedAt) >= 5) savePosition().catch(() => {}); };
   audio.onpause = () => { savePosition().catch(() => {}); render(); announce(); };
   audio.onended = () => { savePosition().catch(() => {}); say('Finished. Playing it again starts from the beginning.'); render(); announce(); };
@@ -735,7 +750,8 @@ if (typeof document !== 'undefined') window.ThingsPrerendered = (() => {
     if(mine!==generation)return;
     switching = false; audio.pause(); audio.removeAttribute('src'); audio.load();
     if (objectUrl) URL.revokeObjectURL(objectUrl);
-    objectUrl = null; current = null; items = []; playerBox.hidden = true;
+    objectUrl = currentBlob = current = null; items = []; playerBox.hidden = true;
+    window.ThingsPrerenderedPlayer?.clear();
     list.replaceChildren(); say(''); if (dialog.open) dialog.close();
     jobs = []; extracted = null; sample?.pause(); sample = null; jobBody.replaceChildren(); jobSay(''); if (jobDialog.open) jobDialog.close();
     } finally {if(mine===generation)closing=false;}
