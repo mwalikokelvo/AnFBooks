@@ -35,6 +35,8 @@
   any chunk is over the line. Covered by
   `work/tests/narration-scorecard.cjs`. Words only; voice identity
   remains the user's ears (#107/#108 open). No release in this change.
+- Syllabus planner: locking clears the display and prevents stale requests from restoring old reading plans or writing into a reopened library. Explicit approval and sealed backup behavior stay unchanged. Synthetic lifecycle tests; device UNVERIFIED.
+
 
 
 
