@@ -42,3 +42,19 @@ window.ThingsListening=(()=>{
   const baseState=stateChanged;stateChanged=function(){baseState();drawWave();renderQueue();};
   stateChanged();return {stateChanged};
 })();
+
+ // Passage timeline replay loads on first reader open, not on every start
+ // (eager-JS budget): core first, then its panel.
+ (()=>{let loading=false;const load=()=>{if(loading||window.PassageTimeline)return;loading=true;
+  const core=document.createElement('script');core.src='vendor/passage-timeline.js';
+  core.onload=()=>{const ui=document.createElement('script');ui.src='vendor/passage-timeline-ui.js';document.head.append(ui);};
+  document.head.append(core);};
+  const dialog=document.getElementById('reader-dialog');
+  if(dialog)new MutationObserver(()=>{if(dialog.open)load();}).observe(dialog,{attributes:true,attributeFilter:['open']});})();
+ // Note & source integrity loads the same way, on first reader open.
+ (()=>{let loading=false;const load=()=>{if(loading||window.NoteIntegrity)return;loading=true;
+  const core=document.createElement('script');core.src='vendor/note-integrity.js';
+  core.onload=()=>{const ui=document.createElement('script');ui.src='vendor/note-integrity-ui.js';document.head.append(ui);};
+  document.head.append(core);};
+  const dialog=document.getElementById('reader-dialog');
+  if(dialog)new MutationObserver(()=>{if(dialog.open)load();}).observe(dialog,{attributes:true,attributeFilter:['open']});})();
