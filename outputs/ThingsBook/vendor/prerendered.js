@@ -1,24 +1,5 @@
 'use strict';
-/* Pre-rendered audiobooks: chaptered audio rendered ahead of time on the
- * user's own computer (see docs/prerendered-voices.md and work/prerender/),
- * imported here and played offline. No speech engine runs in this file and
- * no model ever ships with the app: the phone only plays a file.
- *
- * Truth rule, learned the hard way (1.18.3/1.18.4): an imported file is
- * NEVER labelled with a pack narrator's name on trust. The render tool
- * writes a receipt beside the audio naming the narrator and engine and
- * pinning the audio by size and SHA-256. Only when that receipt matches
- * the exact bytes imported does the app say "Burt (pre-rendered · …)".
- * Without a receipt, or with one that does not match, the narrator is
- * "Unknown narrator" — plainly, every time, including while it plays.
- * That is a different thing from a pack sample preview ("Hear this
- * voice", the original recording) and from the labelled device-voice
- * fallback in the reader, and the UI keeps the three apart.
- *
- * Storage: the audio is sealed with the library key in the same chunked
- * form as books (ThingsChunks), in its own stores. Audiobooks are not in
- * the encrypted backup yet; the dialog says so instead of implying it.
- */
+/* Pre-rendered audiobooks: rendered on the user's own computer, played offline; no engine ships. Truth rule: narrator named only when receipt matches exact imported bytes (size+SHA-256), else "Unknown narrator" — never a pack name on trust; distinct from pack preview/device voices. Sealed with library key; not in encrypted backup yet. docs/prerendered-voices.md */
 const ThingsPrerenderedCore = (() => {
   const SCHEMA = 'anf-prerender-receipt/1';
   const MAX_BYTES = 500 * 1024 * 1024;
@@ -26,7 +7,6 @@ const ThingsPrerenderedCore = (() => {
   const text = (value, cap) => typeof value === 'string' ? value.replace(/\s+/g, ' ').trim().slice(0, cap) : '';
 
   // What the bytes actually are, by magic, not by file name. M4B/M4A are
-  // MP4 containers; MP3 is accepted plain (no chapter marks are read).
   function sniff(head) {
     const b = head instanceof Uint8Array ? head : new Uint8Array(head || []);
     const at = (i, s) => [...s].every((c, n) => b[i + n] === c.charCodeAt(0));
@@ -40,8 +20,6 @@ const ThingsPrerenderedCore = (() => {
   }
 
   // MP4 boxes in bytes[start, end): [{type, start, size, body}] where body
-  // is the first content byte. 64-bit sizes and size-0 (to the end) are
-  // handled; anything malformed simply stops the walk.
   function boxes(bytes, start = 0, end = bytes.length) {
     const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength), found = [];
     let at = start;
@@ -58,9 +36,6 @@ const ThingsPrerenderedCore = (() => {
   }
 
   // Nero chpl chapters, the marks ffmpeg writes into an M4B (moov/udta/chpl):
-  // version/flags, a reserved byte, a count, then per chapter a start in
-  // 100 ns units and a length-prefixed UTF-8 title. Verified against real
-  // ffmpeg output in work/tests/prerendered-audiobooks.cjs.
   function chaptersFromMoov(bytes) {
     const moov = boxes(bytes).find(b => b.type === 'moov') || (String.fromCharCode(...bytes.subarray(4, 8)) === 'moov' ? boxes(bytes)[0] : null);
     if (!moov) return [];
@@ -97,8 +72,6 @@ const ThingsPrerenderedCore = (() => {
   }
 
   // A receipt earns the narrator's name only by matching the exact audio:
-  // right schema, a named narrator and engine, and the size and SHA-256
-  // of the bytes actually imported. Anything else is a reason, not a name.
   function verifyReceipt(receipt, audio) {
     if (!receipt || typeof receipt !== 'object') return {ok: false, reason: 'no-receipt'};
     if (receipt.schema !== SCHEMA) return {ok: false, reason: 'unknown-receipt'};
@@ -112,7 +85,6 @@ const ThingsPrerenderedCore = (() => {
   }
 
   // The one place a narrator line is written, so the shelf, the player and
-  // the voice signal can never tell different stories.
   function truthLabel(meta) {
     if (meta?.receipt?.verified && meta.receipt.narrator) {
       return {verified: true, narrator: `${meta.receipt.narrator} (pre-rendered · ${meta.receipt.engine})`,
@@ -143,9 +115,7 @@ const ThingsPrerenderedCore = (() => {
     return (h ? `${h}:${String(m).padStart(2, '0')}` : `${m}`) + `:${String(s).padStart(2, '0')}`;
   };
 
-  /* Narration jobs: the heavy model never runs here; the user carries a
-   * package to their own computer. States never guess: queued -> exported
-   * -> rendering/rendered (status file only) -> ready (verified file here). */
+  /* Narration jobs: queue -> exported package -> rendering/rendered (tool status only) -> ready (verified file here). States never guess. */
   const JOB_SCHEMA = 'anf-narration-job/1', STATUS_SCHEMA = 'anf-narration-status/1';
   // Measured Dec 20, 2026, VM VoxCPM2 CPU; laptop pace UNVERIFIED.
   const SECONDS_PER_WORD = 11.15;
@@ -162,7 +132,6 @@ const ThingsPrerenderedCore = (() => {
     ? 'Español reference — best for Spanish books; another language may keep Spanish pronunciation'
     : accent === 'en-GB' ? 'British English reference' : accent ? 'English reference' : '';
   // Plain text: its own # headings when it has them, else parts of roughly
-  // 2,500 words, split only between paragraphs. Nothing is dropped.
   function textChapters(value) {
     const source = String(value || '').replace(/\r\n?/g, '\n'), headed = [];
     let title = null, lines = [];
@@ -186,7 +155,6 @@ const ThingsPrerenderedCore = (() => {
     rendering: 'Rendering on your computer (from its status file)', rendered: 'Rendered on your computer — bring the chapter file here',
     ready: 'Ready to play'})[state] || 'Queued here';
   // The render tool's status file may move a chapter forward, never back,
-  // and never to ready: only the verified file in this app earns that.
   function applyStatus(job, status) {
     if (!job || status?.schema !== STATUS_SCHEMA || status.jobId !== job.id) return 0;
     let changed = 0;
@@ -197,7 +165,46 @@ const ThingsPrerenderedCore = (() => {
     }
     return changed;
   }
-  return Object.freeze({SCHEMA, JOB_SCHEMA, STATUS_SCHEMA, SECONDS_PER_WORD, MAX_BYTES, sniff, boxes, chaptersFromMoov, cleanChapters, verifyReceipt, truthLabel, chapterAt, resumeAt, formatTime, wordsOf, shortName, estimate, languageNote, textChapters, stateLabel, applyStatus});
+  /* Listen-first: can-start, unbroken ready buffer (gap breaks it), render order, stall/progress. 150wpm + measured pace, labelled estimates. */
+  const LISTEN_WPM = 150;
+  function listenFirst(chapters, currentIndex = 0) {
+    const list = (Array.isArray(chapters) ? chapters : [])
+      .map((c, i) => ({index: Number.isInteger(c?.index) ? c.index : i,
+        state: c?.state || 'queued', words: Math.max(0, Number(c?.words) || 0)}))
+      .sort((a, b) => a.index - b.index);
+    const at = Math.min(Math.max(0, Math.floor(Number(currentIndex) || 0)), Math.max(0, list.length - 1));
+    let run = 0, bufferWords = 0;
+    for (let i = at; i < list.length && list[i].state === 'ready'; i++) { run++; bufferWords += list[i].words; }
+    const pending = list.filter(c => c.state !== 'ready');
+    const renderOrder = pending.slice()
+      .sort((a, b) => ((a.index - at + list.length) % Math.max(1, list.length)) -
+        ((b.index - at + list.length) % Math.max(1, list.length)))
+      .map(c => c.index);
+    const next = pending.find(c => c.index === renderOrder[0]) || null;
+    const bufferMinutes = bufferWords / LISTEN_WPM;
+    const nextRenderSeconds = next ? next.words * SECONDS_PER_WORD : 0;
+    const canStart = run > 0, allReady = list.length > 0 && !pending.length;
+    const keepsUp = canStart && !!next && nextRenderSeconds <= bufferMinutes * 60;
+    const gapReady = pending.length && list.some((c, i) => i > at + run && c.state === 'ready');
+    const mins = m => m < 1 ? 'under a minute' : `about ${Math.round(m)} minute${Math.round(m) === 1 ? '' : 's'}`;
+    let verdict;
+    if (!list.length) verdict = 'No chapters in this job yet.';
+    else if (allReady) verdict = 'Whole book ready — listen start to finish, no rendering left.';
+    else if (!canStart) verdict = `Not startable yet: chapter ${at + 1} is not ready. Render chapter ${renderOrder[0] + 1} first (${estimate(next.words).label}); once verified back, start while the rest renders.`;
+    else if (keepsUp) verdict = `Start now: ${run} chapter${run === 1 ? '' : 's'} ready in a row (${mins(bufferMinutes)} of listening, estimate at ${LISTEN_WPM} words a minute). Chapter ${next.index + 1} should finish rendering before you reach it at the measured pace — an estimate; a laptop's pace is unverified.`;
+    else verdict = `Start now, but expect a wait: ${run} chapter${run === 1 ? '' : 's'} ready in a row (${mins(bufferMinutes)} of listening, estimate at ${LISTEN_WPM} words a minute), and chapter ${next.index + 1} takes ${estimate(next.words).label}. Rendering is slower than listening, so it will not keep up live — render ahead (e.g. overnight).`;
+    if (gapReady && !allReady) verdict += ' Chapters already ready beyond the gap do not extend this buffer.';
+    const totalWords = list.reduce((n, c) => n + c.words, 0);
+    const readyWords = list.filter(c => c.state === 'ready').reduce((n, c) => n + c.words, 0);
+    const stall = canStart && !allReady ? list[at + run] : null;
+    return {canStart, allReady, readyRun: run, bufferWords, bufferMinutes,
+      nextIndex: next ? next.index : null, nextRenderSeconds, keepsUp, renderOrder, verdict,
+      totalChapters: list.length, readyCount: list.length - pending.length,
+      totalWords, readyWords, percentReady: totalWords ? Math.round(readyWords / totalWords * 100) : 0,
+      remainingRenderSeconds: pending.reduce((n, c) => n + c.words, 0) * SECONDS_PER_WORD,
+      stallChapter: stall ? stall.index : null, stallAfterMinutes: stall ? bufferMinutes : null};
+  }
+  return Object.freeze({SCHEMA, JOB_SCHEMA, STATUS_SCHEMA, SECONDS_PER_WORD, LISTEN_WPM, MAX_BYTES, sniff, boxes, chaptersFromMoov, cleanChapters, verifyReceipt, truthLabel, chapterAt, resumeAt, formatTime, wordsOf, shortName, estimate, languageNote, textChapters, stateLabel, applyStatus, listenFirst});
 })();
 if (typeof module !== 'undefined') module.exports = ThingsPrerenderedCore;
 
@@ -223,7 +230,7 @@ if (typeof document !== 'undefined') window.ThingsPrerendered = (() => {
   const close = el('button', 'close', '×'); close.type = 'button'; close.setAttribute('aria-label', 'Close audiobooks');
   close.onclick = () => dialog.close();
   heading.append(titles, close);
-  const intro = el('p', 'fine', 'Chaptered audio rendered on your own computer (for example a pack voice through VoxCPM2), then brought here. This device only plays the file — no voice model runs or ships in the app. A narrator is named only when the render receipt matches the exact file; otherwise the narrator stays unknown. That is separate from a pack sample preview (the original recording); pack voices never narrate live, and device voices speak only under their own names. Audiobooks are encrypted with your library, but are not in the encrypted backup yet — keep the rendered file itself.');
+  const intro = el('p', 'fine', 'Rendered on your own computer (e.g. pack voice via VoxCPM2), played here — no voice model runs/ships in the app. Narrator named only when the receipt matches the exact file, else unknown; separate from pack-sample preview (original recording); pack voices never narrate live. Encrypted with your library, not in encrypted backup yet — keep the rendered file.');
   const file = el('input'); file.type = 'file'; file.id = 'audiobook-files'; file.multiple = true;
   file.accept = '.m4b,.m4a,.mp3,.json,audio/mp4,audio/mpeg,application/json';
   const fileLabel = el('label', '', 'Add a rendered audiobook — the .m4b, plus its .anf-receipt.json if you have it');
@@ -452,13 +459,7 @@ if (typeof document !== 'undefined') window.ThingsPrerendered = (() => {
     file.value = '';
   };
 
-  /* ---- Narration jobs: pick a pack voice for your own book ----
-   * The phone never renders and never pretends to: the model is about
-   * 3.57 GB and slow on CPU, so chapters render chapter-first on the
-   * user's own computer and play here as they arrive. Job records (titles,
-   * hashes, states — never book text) are sealed with the library key in
-   * the settings store; the text itself leaves only inside a package the
-   * user exports and carries themselves. No cloud, no upload. */
+  /* Narration jobs UI: phone never renders; chapters render on user's computer, play as they arrive. Job records sealed; text leaves only in user-exported package. No cloud. */
   let jobs = [], extracted = null, sample = null;
   const jobDialog = el('dialog'); jobDialog.id = 'narration-dialog'; jobDialog.setAttribute('aria-labelledby', 'narration-title');
   const jobHeading = el('div', 'dialog-heading'), jobTitles = el('div');
@@ -497,10 +498,6 @@ if (typeof document !== 'undefined') window.ThingsPrerendered = (() => {
   }
 
   // Chapter text from the stored book itself, with the reader's own parsers:
-  // EPUB spine chapters through the sanitizer, PDF pages (recognized text
-  // where a page has no text layer) ten at a time, plain text by its
-  // headings or in parts. A comic or an unrecognized scan has no text to
-  // narrate, and says so instead of queueing silence.
   async function extractChapters(book) {
     if (extracted?.bookId === book.id) return extracted.chapters;
     const mine = generation;
@@ -568,8 +565,7 @@ if (typeof document !== 'undefined') window.ThingsPrerendered = (() => {
     jobBody.replaceChildren();
     jobBody.append(el('h3', '', book.title), el('p', 'fine',
       `${chapters.length} chapters or parts · about ${words.toLocaleString()} words. Pick any pack voice. ` +
-      `The voice model (VoxCPM2, about 3.57 GB) is too heavy for this device, so there is no live reading in that voice: ` +
-      `your computer renders the chapters in order — ${core.estimate(words).label} for the whole book — and each chapter plays here as soon as you bring it back. Chapter one first.`));
+      `VoxCPM2 (~3.57 GB) is too heavy here, so no live reading in that voice: your computer renders chapters in order — ${core.estimate(words).label} whole book — each plays here when brought back. Chapter one first.`));
     if (!profiles.length) {
       jobBody.append(el('p', 'fine', 'No voice pack is in this install, so there is no voice to pick. Nothing was queued, and no substitute is offered.'));
       return;
@@ -620,12 +616,14 @@ if (typeof document !== 'undefined') window.ThingsPrerendered = (() => {
       throw new Error('This book\'s text no longer matches the job (it may have been replaced). Make a new job; nothing was exported.');
     const voice = core.shortName(job.voice.name);
     return {schema: core.JOB_SCHEMA, jobId: job.id, createdAt: new Date(job.created).toISOString(),
-      warning: 'This package contains the full text of the book, unencrypted. Move it yourself, keep it private, and delete it when the render is done. It contains no voice sample and no model.',
+      warning: 'Full book text, unencrypted. Move it yourself, keep private, delete after render. No voice sample/model inside.',
       book: {id: job.bookId, title: job.title, author: job.author, language: job.language, format: job.format},
       narrator: {id: job.voice.id, label: voice, fullName: job.voice.name, accent: job.voice.accent, referenceFile: job.voice.file},
       engine: {suggested: 'VoxCPM2',
-        note: 'Your own local engine command, run without a shell, with {text} {out} {reference}. The reference is your local copy of the pack sample named in narrator.referenceFile; it is hashed, never copied. Chapters render in order; --max-chapters 1 renders chapter one first so listening can start.',
+        note: 'Local engine, no shell, {text} {out} {reference}; reference is your local pack sample (hashed, never copied). --max-chapters 1 = chapter one first.',
         command: `python3 work/prerender/prerender.py --job-package <this-file> --engine-name VoxCPM2 --reference <your-local-${job.voice.file}> --engine-cmd '<your engine> --text {text} --out {out} --reference {reference}' --out-dir <folder> --max-chapters 1`},
+      listenFirst: {renderOrder: core.listenFirst(job.chapters).renderOrder,
+        note: 'Render in this order; chapters beyond a gap do not extend the buffer. Times are estimates, never progress.'},
       chaptersSha256: await hashText(chapters.map(c => c.sha256).join('\n')),
       chapters: chapters.map(({index, title, words, sha256, text}) => ({index, title, words, sha256, text}))};
   }
@@ -642,9 +640,6 @@ if (typeof document !== 'undefined') window.ThingsPrerendered = (() => {
   }
 
   // Rendered chapters and status files come back through one door and are
-  // attached to the right job by job id and chapter hash — never by file
-  // name, never on trust. A mismatched receipt attaches nothing and names
-  // nobody; audio with no receipt cannot join a job at all.
   async function importReturned(files) {
     await loadJobs();
     const notes = [], jsons = [], audios = [];
@@ -664,7 +659,6 @@ if (typeof document !== 'undefined') window.ThingsPrerendered = (() => {
       if (receipt.job.chapterSha256 !== chapter.sha256) { notes.push(`A receipt for “${chapter.title}” was rendered from different text; nothing was attached.`); continue; }
       if (chapter.state === 'ready') { notes.push(`“${chapter.title}” is already ready; it was not overwritten.`); continue; }
       // The named file first, then any other by its bytes: a renamed
-      // chapter still attaches, a wrong one never does.
       const candidates = audios.filter(f => !used.has(f))
         .sort((a, b) => (b.name === receipt.audio?.file) - (a.name === receipt.audio?.file));
       if (!candidates.length) { notes.push(`The receipt for “${chapter.title}” arrived without its audio file.`); continue; }
@@ -677,7 +671,6 @@ if (typeof document !== 'undefined') window.ThingsPrerendered = (() => {
       if (checked.narratorId !== job.voice.id || checked.narrator !== core.shortName(job.voice.name)) { notes.push(`“${chapter.title}” was rendered by a different voice than this job picked; nothing was attached.`); continue; }
       used.add(audioFile);
       // One bad chapter never loses the others: earlier chapters in this
-      // batch stay ready and are still saved below.
       try {
         const meta = await importFiles([audioFile, file], {jobId: job.id, bookId: job.bookId, chapterIndex: chapter.index});
         chapter.state = 'ready'; chapter.audiobookId = meta.id;
@@ -708,14 +701,21 @@ if (typeof document !== 'undefined') window.ThingsPrerendered = (() => {
       try { const note = await importReturned([...back.files]); await openJobs(); jobSay(note); }
       catch (error) { jobSay(error.message); }
     };
-    jobBody.append(el('p', 'fine', 'Chapters render in order on your own computer and play here as they arrive. A chapter is ready only when its verified file is in this app — progress is never guessed.'), backLabel, back);
+    jobBody.append(el('p', 'fine', 'Chapters render on your computer, play here as they arrive. Ready = verified file in this app; progress never guessed.'), backLabel, back);
     if (!jobs.length) jobBody.append(el('p', 'fine', 'No narration jobs yet. Open a book\'s details and choose “Narrate with…”.'));
     for (const job of jobs) {
       const ready = job.chapters.filter(c => c.state === 'ready').length;
       const words = job.chapters.filter(c => c.state !== 'ready').reduce((n, c) => n + c.words, 0);
       const section = el('section', 'narration-job'); section.dataset.job = job.id;
+      const board = core.listenFirst(job.chapters);
+      const boardLine = el('p', 'fine listen-first', `Listen-first: ${board.verdict}` +
+        (board.renderOrder.length ? ` Render next, in this order: ${board.renderOrder.slice(0, 5).map(i => `chapter ${i + 1}`).join(', ')}${board.renderOrder.length > 5 ? ', …' : ''}.` : '') +
+        ` Progress: ${board.readyCount}/${board.totalChapters} chapters ready (${board.percentReady}% of words, receipt-verified files only)` +
+        (board.stallChapter !== null ? `; listening stalls at chapter ${board.stallChapter + 1} after about ${Math.round(board.stallAfterMinutes)} minutes unless it arrives first (estimate).` : '.'));
+      boardLine.dataset.canStart = String(board.canStart);
       section.append(el('h3', '', `${job.title} — ${core.shortName(job.voice.name)}`),
-        el('p', 'fine', `${job.voice.name} · ${ready} of ${job.chapters.length} chapters ready${words ? ` · the rest is ${core.estimate(words).label}` : ''}`));
+        el('p', 'fine', `${job.voice.name} · ${ready} of ${job.chapters.length} chapters ready${words ? ` · the rest is ${core.estimate(words).label}` : ''}`),
+        boardLine);
       const actions = el('div', 'audiobook-controls');
       const exportButton = el('button', 'primary', 'Export job package'); exportButton.type = 'button'; exportButton.dataset.action = 'export';
       exportButton.onclick = () => exportJob(job).catch(e => jobSay(e.message));
