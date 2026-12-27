@@ -157,3 +157,4 @@ body.reader-active{overflow:hidden}
 #reader-reentry[data-theme=dark],#reader-reentry[data-theme=oled]{background:#202923;color:#f3f3e8;border-color:#59664f}
 #reader-reentry[data-theme=dark] :is(label,textarea),#reader-reentry[data-theme=oled] :is(label,textarea){color:#f3f3e8}
 #reader-reentry[data-theme=dark] textarea,#reader-reentry[data-theme=oled] textarea{background:#29382f;border-color:#88967e}
+#reader-intent:empty{display:none}#reader-intent{flex-shrink:0;display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:4px 0 8px;font-size:12px;color:inherit}#reader-intent button{min-height:44px;padding:6px 10px}#reader-intent button:focus-visible{outline:2px solid currentColor;outline-offset:2px}
