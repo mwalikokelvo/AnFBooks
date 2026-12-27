@@ -9,6 +9,11 @@ const app = path.resolve(__dirname,'../../outputs/ThingsBook');
 const origin = 'http://127.0.0.1:8765';
 const shots = process.env.ANF_RELEASE_CHECK_SHOTS;
 const label = 'Check GitHub for a newer release';
+// Versions derive from the shipped package version so a release bump cannot stale this test:
+// current never pops, minor+1 pops/snoozes, minor+2 pops again after Skip.
+const current = require('../thingsbook-desktop/package.json').version;
+const [maj,min] = current.split('.').map(Number);
+const newer = `${maj}.${min+1}.0`, newest = `${maj}.${min+2}.0`;
 
 async function test(mode, size, color) {
   const profile=fs.mkdtempSync(path.join(os.tmpdir(), 'tb-release-ui-'));
@@ -38,13 +43,13 @@ async function test(mode, size, color) {
         event.preventDefault();
       });
     });
-    else if (mode==='desktop') await page.addInitScript(()=>{
+    else if (mode==='desktop') await page.addInitScript((currentVersion)=>{
       window.updateFixture={calls:0,settle:null};
-      window.ThingsBookDesktop={version:'1.19.0',platform:'linux',voices:async()=>[],customVoices:async()=>[],checkRelease(){
+      window.ThingsBookDesktop={version:currentVersion,platform:'linux',voices:async()=>[],customVoices:async()=>[],checkRelease(){
         window.updateFixture.calls++;
         return new Promise(resolve=>{window.updateFixture.settle=resolve;});
       },onReleaseNotice(handler){window.updateFixture.notice=handler;}};
-    });
+    }, current);
     await page.route('**/*',async route=>{
       const url=new URL(route.request().url());
       if (url.origin!==origin) { remote.push(url.href); return route.abort(); }
@@ -89,13 +94,13 @@ async function test(mode, size, color) {
       else window.updateFixture.notice(value);
     },{android,value});
     const notice=page.locator('.release-notice');
-    await fireNotice('1.19.0');
+    await fireNotice(current);
     assert.equal(await notice.count(),0,'current version never pops');
     await fireNotice(null);
     assert.equal(await notice.count(),0,'failed launch check stays silent');
-    await fireNotice('1.20.0');
+    await fireNotice(newer);
     await notice.waitFor({state:'visible'});
-    assert.match(await notice.textContent(),/1\.20\.0 is available/);
+    assert.ok((await notice.textContent()).includes(newer+' is available'));
     for (const name of ['Later','Skip this version']) {
       const b=notice.getByRole('button',{name});
       assert.equal(await b.evaluate(n=>{const r=n.getBoundingClientRect();
@@ -108,15 +113,15 @@ async function test(mode, size, color) {
     const later=notice.getByRole('button',{name:'Later'});
     if (android) await later.tap(); else await later.click();
     await notice.waitFor({state:'hidden'});
-    await fireNotice('1.20.0');
+    await fireNotice(newer);
     assert.equal(await notice.isVisible(),false,'Later snoozes that version');
-    await fireNotice('1.21.0');
+    await fireNotice(newest);
     await notice.waitFor({state:'visible'});
-    assert.match(await notice.textContent(),/1\.21\.0 is available/);
+    assert.ok((await notice.textContent()).includes(newest+' is available'));
     const skip=notice.getByRole('button',{name:'Skip this version'});
     if (android) await skip.tap(); else await skip.click();
     await notice.waitFor({state:'hidden'});
-    await fireNotice('1.21.0');
+    await fireNotice(newest);
     assert.equal(await notice.isVisible(),false,'Skip hides that version');
     // The shipped shelf brand link adds a same-document fragment; test the real click.
     await page.locator('a.brand').click();
@@ -125,7 +130,7 @@ async function test(mode, size, color) {
     await action.evaluate(n=>n.click());
     assert.equal(await count(),0,'do not check before a real tap or key');
     assert.equal(await status.textContent(),'');
-    await attempt('1.20.0','1.20.0. No installer was downloaded or run.',true);
+    await attempt(newer,newer+'. No installer was downloaded or run.',true);
     assert.equal(await action.evaluate(n=>{
       const r=n.getBoundingClientRect(), p=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);
       return r.left>=0 && r.right<=innerWidth && r.height>=44 && n.contains(p);
@@ -140,7 +145,7 @@ async function test(mode, size, color) {
       await area.evaluate(n=>n.scrollIntoView({block:'center'}));
       await page.screenshot({path:path.join(shots,`${size}-${color}.png`)});
     }
-    await attempt('1.19.0','does not list a newer');
+    await attempt(current,'does not list a newer');
     await attempt(null,'Could not check GitHub');
     assert.ok(page.url()===origin+'/#','no reload, external navigation or handoff');
     assert.ok(!paths.includes('/update-metadata'),'local action was consumed rather than fetched');

@@ -1,7 +1,7 @@
 'use strict';
 const {contextBridge,ipcRenderer}=require('electron');
 contextBridge.exposeInMainWorld('ThingsBookDesktop',{
- version:'1.19.0',
+ version:'1.20.0',
  platform:process.platform,
  kosync:value=>ipcRenderer.invoke('thingsbook:kosync',value),
  checkRelease:()=>navigator.userActivation.isActive ? ipcRenderer.invoke('thingsbook:check-release') : null,
