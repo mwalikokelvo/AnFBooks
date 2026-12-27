@@ -35,7 +35,9 @@ public class MainActivity extends Activity {
   private final String origin=ReleaseMetadata.PAGE;
   // The only external pages the app may open in the system browser: the
   // voluntary Ko-fi tip jar, the GitHub issue links from the library footer,
-  // and Open Library work pages for borrowable catalog titles.
+  // this app's own release page for one exact version (the update prompt's
+  // "Get the update" link), and Open Library work pages for borrowable
+  // catalog titles.
   // Everything else outside the app origin stays blocked, exactly as before.
   private static final String[] EXTERNAL_LINKS={
     "https://ko-fi.com/alwaysnforever1",
@@ -50,6 +52,8 @@ public class MainActivity extends Activity {
     if(url.matches("https://librivox\\.org/[a-z0-9][a-z0-9-]{0,180}-by-[a-z0-9][a-z0-9-]{0,100}/?"))return true;
     // Borrow deep-link: exactly a work page, nothing beyond it.
     if(url.matches("https://openlibrary\\.org/works/OL[1-9][0-9]{0,12}W"))return true;
+    // Update deep-link: exactly this app's release page for one stable tag.
+    if(url.matches("https://github\\.com/mwalikokelvo/AnFBooks/releases/tag/v(0|[1-9][0-9]{0,5})\\.(0|[1-9][0-9]{0,5})\\.(0|[1-9][0-9]{0,5})"))return true;
     String path=url.split("[?#]",2)[0];
     for(String seg:path.split("/",-1)){String d=seg.replace("%2e",".").replace("%2E",".");if(d.equals(".")||d.equals(".."))return false;}
     for(String allowed:EXTERNAL_LINKS){
@@ -62,12 +66,13 @@ public class MainActivity extends Activity {
   private volatile EncryptedTransfer staged;
   private boolean checkingRelease,manualReleaseWanted;
   private static boolean launchReleaseChecked;
+  private static long lastReleaseCheckMs;
   private final java.util.concurrent.ExecutorService releaseWorker=java.util.concurrent.Executors.newSingleThreadExecutor();
   private void checkRelease() { checkRelease(false); }
   private void checkRelease(boolean launch) {
     if (closing) return;
     if (checkingRelease) { if (!launch) manualReleaseWanted=true; return; }
-    checkingRelease=true;
+    checkingRelease=true; lastReleaseCheckMs=System.currentTimeMillis();
     releaseWorker.execute(() -> {
       String version=null;
       try {
@@ -294,7 +299,12 @@ public class MainActivity extends Activity {
     if(request==4){personalPicker=false;if(result==RESULT_OK&&data!=null&&data.getData()!=null){try{InputStream input=getContentResolver().openInputStream(data.getData());if(input==null)throw new IOException();notice("Installing and protecting your private voices on this device…");personal.install(input,"pack-import");}catch(Exception e){notice("The selected voice pack could not open.");}}}
 
   }
-  @Override protected void onResume(){super.onResume();stopped=false;if(web!=null)web.evaluateJavascript("window.nativeSpeechReady && window.nativeSpeechReady()",null);}
+  @Override protected void onResume(){super.onResume();stopped=false;if(web!=null)web.evaluateJavascript("window.nativeSpeechReady && window.nativeSpeechReady()",null);
+    // Returning to a still-running app rechecks at most every 6 hours, so a
+    // release published while the process sat in recents still prompts.
+    // Event-driven (resume), never polling; same metadata-only request.
+    if(launchReleaseChecked&&web!=null&&ReleaseMetadata.isLibrary(web.getUrl())
+        &&System.currentTimeMillis()-lastReleaseCheckMs>6L*60*60*1000)checkRelease(true);}
   @Override protected void onStop(){super.onStop();stopped=true;if(!backgroundRunning&&picker==null&&!personalPicker&&staged==null&&!pdfActive&&web!=null){if(personal!=null)personal.stop(true);web.evaluateJavascript("window.nativeLock && window.nativeLock()",null);}}
   @Override protected void onDestroy(){closing=true;try{unregisterReceiver(noisy);}catch(Exception ignored){}releaseWorker.shutdownNow();if(audioManager!=null&&speechFocus!=null)audioManager.abandonAudioFocusRequest(speechFocus);stopService(new Intent(this,ListeningService.class));if(current.get()==this)current.clear();if(personal!=null)personal.close();syncWorker.shutdownNow();if(picker!=null)picker.onReceiveValue(null);localFiles.cancelTransfer();if(speech!=null){speech.stop();speech.shutdown();}if(web!=null)web.destroy();super.onDestroy();}
 }

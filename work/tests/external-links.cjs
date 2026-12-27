@@ -26,6 +26,7 @@ for (const url of [
   'mailto:alwaysnforeverapps@gmail.com',
   'mailto:alwaysnforeverapps@gmail.com?subject=AnF%20Books%20feedback',
   'https://openlibrary.org/works/OL123W', // borrow deep-link
+  'https://github.com/mwalikokelvo/AnFBooks/releases/tag/v1.20.1', // update prompt
 ]) assert.equal(isExternalLink(url), true, `${url} opens externally`);
 
 // Stays blocked: anything else, including lookalikes on the same hosts.
@@ -35,6 +36,12 @@ for (const url of [
   'https://github.com/mwalikokelvo/AnFBooks/issues/newcomer',
   'https://github.com/mwalikokelvo/AnFBooks/issues/123',
   'https://github.com/mwalikokelvo/AnFBooks',
+  'https://github.com/mwalikokelvo/AnFBooks/releases',
+  'https://github.com/mwalikokelvo/AnFBooks/releases/tag/v1.20.1-beta.1',
+  'https://github.com/mwalikokelvo/AnFBooks/releases/tag/v1.20.1/extra',
+  'https://github.com/mwalikokelvo/AnFBooks/releases/tag/v1.20.1?x=1',
+  'https://github.com/mwalikokelvo/AnFBooks/releases/download/v1.20.1/AnF-Books-Android-1.20.1.apk',
+  'https://github.com/other/AnFBooks/releases/tag/v1.20.1',
   'https://github.com/other/AnFBooks/issues/new',
   'http://ko-fi.com/alwaysnforever1',
   'mailto:someone-else@example.com',
@@ -85,6 +92,7 @@ assert.match(main, /else if\(!ownUrl\(url\)\)event\.preventDefault\(\);\}\);/, '
 const java = fs.readFileSync(path.join(__dirname, '../../outputs/ThingsBook/android/java/com/thingsbook/library/MainActivity.java'), 'utf8');
 for (const url of EXTERNAL_LINKS) assert(java.includes(`"${url}"`), `MainActivity allowlists ${url}`);
 assert(java.includes('url.matches("https://openlibrary\\\\.org/works/OL[1-9][0-9]{0,12}W")'), 'Android allowlists borrow work pages only');
+assert(java.includes('AnFBooks/releases/tag/v(0|[1-9][0-9]{0,5})'), 'Android allowlists this app release pages only');
 assert(java.includes('s.setSupportMultipleWindows(true);'), 'multiple windows enabled for target=_blank links');
 assert.match(java, /onCreateWindow\(WebView w,boolean dialog,boolean userGesture,android\.os\.Message resultMsg\)/, 'onCreateWindow handles new windows');
 // Android applies the same dot-segment / backslash block as the desktop allowlist.
