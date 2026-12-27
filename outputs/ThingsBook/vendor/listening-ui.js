@@ -51,6 +51,8 @@ window.ThingsListening=(()=>{
   document.head.append(core);};
   const dialog=document.getElementById('reader-dialog');
   if(dialog)new MutationObserver(()=>{if(dialog.open)load();}).observe(dialog,{attributes:true,attributeFilter:['open']});})();
+ // Desktop keep-awake: Windows narration only, load on reader open.
+ (()=>{let d=false;const g=document.getElementById('reader-dialog');if(g)new MutationObserver(()=>{if(g.open&&!d){d=true;const sc=document.createElement('script');sc.src='vendor/desktop-awake.js';document.head.append(sc);}}).observe(g,{attributes:true,attributeFilter:['open']});})();
  // Note & source integrity loads the same way, on first reader open.
  (()=>{let loading=false;const load=()=>{if(loading||window.NoteIntegrity)return;loading=true;
   const core=document.createElement('script');core.src='vendor/note-integrity.js';
