@@ -64,4 +64,31 @@ assert.equal(context.pick(undefined, day(13)), null);
 const one = [{id: 'b', title: 'Solo', highlights: [{id: 'h', location: 0, paragraph: 0, text: 'Only one'}]}];
 assert.equal(pick(one, day(1)), 'Solo:Only one'); assert.equal(pick(one, day(2)), 'Solo:Only one');
 
-console.log('PASS highlightOfTheDay: one passage per day, same all day, cycles through every passage with text, order-independent, null when empty');
+// Recall-first grading: due passages beat the daily rotation, oldest due
+// first; a passage graded into the future rests; all resting = no card.
+const graded = [
+  {id: 'b1', title: 'Dune', highlights: [
+    {id: 'd1', text: 'Fresh passage'},
+    {id: 'd2', text: 'Due yesterday', recallDue: '2026-12-12', recallStep: 1},
+    {id: 'd3', text: 'Due today', recallDue: '2026-12-13', recallStep: 0},
+    {id: 'd4', text: 'Resting', recallDue: '2026-12-20', recallStep: 2},
+  ]},
+];
+assert.equal(pick(graded, day(13)), 'Dune:Due yesterday', 'oldest due passage comes first');
+assert.equal(pick([{id: 'b', title: 'Solo', highlights: [{id: 'h', text: 'Resting', recallDue: '2026-12-20'}]}], day(13)), null, 'a resting passage is not reshown early');
+assert.equal(pick([{id: 'b', title: 'Solo', highlights: [{id: 'h', text: 'Bad date', recallDue: 'soon'}]}], day(13)), 'Solo:Bad date', 'a damaged recallDue reads as never graded');
+
+// highlightRecallNext: fuzzy returns tomorrow and resets; remembered rests
+// 3/7/16/35/75 days as the step climbs, capped at the last interval.
+const nextStart = source.indexOf('\nfunction highlightRecallNext(');
+const nextEnd = source.indexOf('\nwindow.highlightRecallNext = highlightRecallNext;');
+assert(nextStart > 0 && nextEnd > nextStart, 'highlightRecallNext is in app.js');
+vm.runInContext(source.slice(nextStart, nextEnd) + '\nthis.next = highlightRecallNext;', context);
+assert.deepEqual({...context.next({recallStep: 3}, false, day(13))}, {recallStep: 0, recallDue: '2026-12-14', recallLast: '2026-12-13'});
+assert.deepEqual({...context.next({}, true, day(13))}, {recallStep: 1, recallDue: '2026-12-16', recallLast: '2026-12-13'});
+assert.equal(context.next({recallStep: 1}, true, day(13)).recallDue, '2026-12-20');
+assert.equal(context.next({recallStep: 4}, true, new Date(2026, 11, 31, 12)).recallDue, '2027-03-16', '75 days across the year boundary');
+assert.equal(context.next({recallStep: 5}, true, day(13)).recallStep, 5, 'step caps at 5');
+assert.deepEqual({...context.next({recallStep: -4}, true, day(13))}, {recallStep: 1, recallDue: '2026-12-16', recallLast: '2026-12-13'}, 'a damaged step reads as fresh, never an invalid due day');
+
+console.log('PASS highlightOfTheDay: one passage per day, same all day, cycles through every passage with text, order-independent, null when empty; recall grading: due first, resting hidden, fuzzy tomorrow, remembered rests 3-75 days');

@@ -14,5 +14,13 @@ window.ListeningCore=(()=>{
     return {...saved,chunk,character:safeOffset(newChunks[chunk]||'',Math.max(0,offset-after[chunk])),audioSeconds:0};
   }
   function fade(remaining,total,span=10000){return Math.max(0,Math.min(1,remaining/Math.max(1,Math.min(total,span))));}
-  return Object.freeze({level,checkpoint,resume,rechunk,safeOffset,fade,fingerprint});
+  function pitch(value){if(value===''||value==null)return 1;const n=Number(value);return Number.isFinite(n)?Math.max(0.5,Math.min(2,Math.round(n*20)/20)):1;}
+  function sleepChapters(value){const m=/^chapter([1-9])?$/.exec(String(value||''));return m?Number(m[1]||1):0;}
+  function chapterEnded(left){const n=integer(left);return n<=1?{stop:true,left:0}:{stop:false,left:n-1};}
+  function sanitizeQueue(queue,count){const seen=new Set(),out=[];for(const item of Array.isArray(queue)?queue:[]){if(!Number.isInteger(item)||item<0)continue;const loc=item;if(loc<count&&!seen.has(loc)){seen.add(loc);out.push(loc);}if(out.length>=50)break;}return out;}
+  function queueAdd(queue,location,count){const q=sanitizeQueue(queue,count);const loc=location;if(Number.isInteger(loc)&&loc>=0&&loc<count&&!q.includes(loc)&&q.length<50)q.push(loc);return q;}
+  function queueNext(queue,count){const q=sanitizeQueue(queue,count);return q.length?{location:q[0],queue:q.slice(1)}:null;}
+  function peaks(samples,bars=48){const out=new Array(bars).fill(0);if(!samples||!samples.length)return out;const per=samples.length/bars;for(let i=0;i<bars;i++){let peak=0;const start=Math.floor(i*per),end=Math.max(start+1,Math.floor((i+1)*per));for(let j=start;j<end&&j<samples.length;j++)peak=Math.max(peak,Math.abs(samples[j]||0));out[i]=Math.min(1,peak);}return out;}
+  function seekTime(fraction,duration){if(!Number.isFinite(duration)||duration<=0)return null;const f=Math.max(0,Math.min(1,Number(fraction)||0));return Math.min(duration-0.05,f*duration);}
+  return Object.freeze({level,checkpoint,resume,rechunk,safeOffset,fade,fingerprint,pitch,sleepChapters,chapterEnded,sanitizeQueue,queueAdd,queueNext,peaks,seekTime});
 })();

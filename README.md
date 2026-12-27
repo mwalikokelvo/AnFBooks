@@ -97,9 +97,10 @@ tests, the Tests workflow and a check in the app are all green.
 - Libraries and credentials stay on the device unless you export or download something yourself.
 - No analytics or tracking. Network calls are the ones you can see: catalogues and feeds you
   open, a KOReader sync server you set up, an optional per-question cloud answer only when you
-  opt in with your own key. The unreleased native build can check GitHub's latest stable version only
-  when you choose to check from the library. It never downloads or runs an installer. Version 1.19.0
-  predates this change; the #164 release hold remains until packaged tap-only tests pass.
+  opt in with your own key. The native build can check GitHub's latest stable version only
+  when you choose to check from the library. It never downloads or runs an installer. Since
+  1.20.0 the launch check is metadata-only (one request, notice only when newer, Later/Skip);
+  packaged-device behaviour is UNVERIFIED.
 - No private books, backups or signing keys are in this repository. The only recordings in it
   are the 18 pack voice samples the user directed to ship; the private Pocket model pack and
   the user's library never are.
