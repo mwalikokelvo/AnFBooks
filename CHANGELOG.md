@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Pre-rendered audiobook waveforms now require a small, verifiable bare MPEG-1 Layer III MP3 and supported frame decoder; one bounded local job at a time, no full-file PCM decode or guessed channel/rate budget. Other audio keeps its normal chapter/bookmark/seek controls; unsupported or incomplete waveform inputs are refused honestly. Device UNVERIFIED; no release.
+- Update prompt can now finish the job: when a newer stable release exists, the launch notice and the manual check both carry a "Get the update" link to that exact version's GitHub release page (the only new page the shells may open in the system browser; asset and other-repo links stay blocked), and the copy says plainly to install over this app and never uninstall first, because uninstalling deletes the on-device library. A long-running app also rechecks when it regains focus (desktop) or resumes (Android), at most every 6 hours, so a release published while the app sat open still prompts; still one metadata-only request, no polling, nothing downloaded or installed by the app. A draft or prerelease never prompts. Covered by `work/tests/update-check.cjs`, `update-check-browser.cjs` and `external-links.cjs`. Device UNVERIFIED; no release in this change.
 
 - Offline survival library (sidebar → "Offline survival library"): guides-first planner/browser for manuals, books, videos, encyclopedias and maps the user owns or may legally keep — pack tiers (Pocket ~2 GB, Small ~7.7 GB, Medium ~67.5 GB, All ~387.9 GB) sized to free space after a user-picked region map pack (replace, never merge; location never detected), add-on packs, a headroom reserve, and a 4B-class local-AI catalogue (Gemma 4B default, Qwen3 1.7B small, or search-only; a 26B/~17 GB model does not fit an 8 GB laptop or phone and is not offered). Catalogue entries carry kind/topic/size/pages/source/licence/SHA-256 and saved video moments; gaps are named per topic; answers are extractive with title/page/timestamp citations and refuse plainly when no source covers the question; manifest export/import and a verify-then-swap checklist included. Adopted Dec 26, 2026 from studying Lastbook (patterns only; no code, content or packs copied, nothing downloaded from it) — this app downloads nothing and bundles no survival content. Lazy-loaded; covered by `work/tests/survival-library.cjs`. Device UNVERIFIED; no release in this change.
 - Reader: "Next highlight" / "Previous highlight" in Bookmarks, highlights & notes walk this book's highlights in reading order (chapter/page, then paragraph), wrapping at the ends and announcing "Highlight N of M". Jumps reuse the saved-place jump (return point kept, narration stopped). Covered by `work/tests/next-highlight.cjs`. Device UNVERIFIED; no release in this change.
@@ -37,6 +38,10 @@
   any chunk is over the line. Covered by
   `work/tests/narration-scorecard.cjs`. Words only; voice identity
   remains the user's ears (#107/#108 open). No release in this change.
+- Syllabus planner: locking clears the display and prevents stale requests from restoring old reading plans or writing into a reopened library. Explicit approval and sealed backup behavior stay unchanged. Synthetic lifecycle tests; device UNVERIFIED.
+
+- Find a book for now: privately combine remaining page/time estimates and actual included/excluded tags, with up to three unfinished matches. No automatic reading status or metadata change; unknown estimates remain unknown. Optional explicit open is bound to the unlocked record. Local tests and desktop/mobile Chromium screenshots; device UNVERIFIED.
+
 
 
 
