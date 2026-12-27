@@ -2,11 +2,15 @@
 
 ## Unreleased
 
+- Offline survival library (sidebar → "Offline survival library"): guides-first planner/browser for manuals, books, videos, encyclopedias and maps the user owns or may legally keep — pack tiers (Pocket ~2 GB, Small ~7.7 GB, Medium ~67.5 GB, All ~387.9 GB) sized to free space after a user-picked region map pack (replace, never merge; location never detected), add-on packs, a headroom reserve, and a 4B-class local-AI catalogue (Gemma 4B default, Qwen3 1.7B small, or search-only; a 26B/~17 GB model does not fit an 8 GB laptop or phone and is not offered). Catalogue entries carry kind/topic/size/pages/source/licence/SHA-256 and saved video moments; gaps are named per topic; answers are extractive with title/page/timestamp citations and refuse plainly when no source covers the question; manifest export/import and a verify-then-swap checklist included. Adopted Dec 26, 2026 from studying Lastbook (patterns only; no code, content or packs copied, nothing downloaded from it) — this app downloads nothing and bundles no survival content. Lazy-loaded; covered by `work/tests/survival-library.cjs`. Device UNVERIFIED; no release in this change.
+
 - Offline-ready check ("Am I ready offline?"): the app now verifies every book's local record on this device and gives one plain verdict — how many books are ready offline, how much space they take here, and the gaps to fix while internet still works (no local file size, page count or read-aloud excerpt recorded), ending with a Wi-Fi-off test reminder. Adopted from a Dec 26, 2026 Lastbook video study (download and verify before you need it; name gaps, never hide them), built originally for this library; nothing downloaded, no account, no network. The checker lazy-loads on first use and app.js shrank by 332 bytes net, so the eager-JS budget improves. Covered by `work/tests/offline-ready.cjs`. Device UNVERIFIED; no release in this change.
 
 
 
+- Listen-first board in Narration jobs: each job now says plainly whether listening can start, how many chapters are ready in an unbroken row (with estimated listening minutes at 150 words a minute), which chapters to render next and in what order, and whether rendering will keep up — at the measured pace it usually will not, so the board says to expect a wait or render ahead instead of implying live catch-up. A ready chapter beyond a gap does not extend the buffer, estimates are labelled estimates, and the exported job package carries the same render order. Board also shows progress (ready/total chapters, % of words, receipt-verified only) and the stall chapter/minute estimate; comment/string trims keep eager JS inside the 1,080,000-byte budget (1,079,993). Covered by `work/tests/listen-first-board.cjs` + performance-budget. Device/ears UNVERIFIED; no release in this change.
 - Note & source integrity now clears receipts and drafts on changes, book close and library lock; checks and copy require the current unlocked reader. Source details use the actual open book, and quote/page flags use only relevant source cues with neutral reference-format wording. Both existing reader-note tools remain lazy.
+
 
 ## 1.20.0 — 2026-12-25
 
