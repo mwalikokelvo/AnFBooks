@@ -8,6 +8,8 @@
 - Library inbox keeps the current unlocked owner and exact confirmed record, preserves edits to the follow-up draft during refresh, and recognizes unopened imported books without a progress record. Installed-device verification remains outstanding.
 - Dictionary: delayed word and sentence definitions stay bound to the current unlocked reader, and close, chapter changes or locking clear stale result UI. Covered by `work/tests/dictionary-owner-browser.cjs`. Installed-device behavior UNVERIFIED; no release in this change.
 
+- Free book catalogs: optional LibriVox audiobook-title metadata search (20 results) opens supported official recording pages, never downloads or plays audio here. Search requires visit consent; the catalog parser loads on demand. Device UNVERIFIED.
+
 
 
 
