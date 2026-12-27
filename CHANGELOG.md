@@ -17,6 +17,8 @@
 
 
 - Listen-first board in Narration jobs: each job now says plainly whether listening can start, how many chapters are ready in an unbroken row (with estimated listening minutes at 150 words a minute), which chapters to render next and in what order, and whether rendering will keep up — at the measured pace it usually will not, so the board says to expect a wait or render ahead instead of implying live catch-up. A ready chapter beyond a gap does not extend the buffer, estimates are labelled estimates, and the exported job package carries the same render order. Board also shows progress (ready/total chapters, % of words, receipt-verified only) and the stall chapter/minute estimate; comment/string trims keep eager JS inside the 1,080,000-byte budget (1,079,993). Covered by `work/tests/listen-first-board.cjs` + performance-budget. Device/ears UNVERIFIED; no release in this change.
+- Pack voice notices now show the complete preview-only Read/Resume guidance in narrow and desktop readers. When a saved live pack voice is retired, the reader names the selected fallback or says no offline narrator is available; sample previews and narration engines are unchanged.
+
 
 ## 1.20.0 — 2026-12-25
 
