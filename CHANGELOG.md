@@ -4,7 +4,13 @@
 
 - Reader: "Next highlight" / "Previous highlight" in Bookmarks, highlights & notes walk this book's highlights in reading order (chapter/page, then paragraph), wrapping at the ends and announcing "Highlight N of M". Jumps reuse the saved-place jump (return point kept, narration stopped). Covered by `work/tests/next-highlight.cjs`. Device UNVERIFIED; no release in this change.
 
+- Offline-ready check ("Am I ready offline?"): the app now verifies every book's local record on this device and gives one plain verdict — how many books are ready offline, how much space they take here, and the gaps to fix while internet still works (no local file size, page count or read-aloud excerpt recorded), ending with a Wi-Fi-off test reminder. Adopted from a Dec 26, 2026 Lastbook video study (download and verify before you need it; name gaps, never hide them), built originally for this library; nothing downloaded, no account, no network. The checker lazy-loads on first use and app.js shrank by 332 bytes net, so the eager-JS budget improves. Covered by `work/tests/offline-ready.cjs`. Device UNVERIFIED; no release in this change.
+
+
+
 ## 1.20.0 — 2026-12-25
+
+- Offline share queue privacy fix (corrective, ships in 1.20.0): the store-and-forward queue no longer sits in plaintext local storage (title in the clear, author/progress/note in reversible Base64, readable while the library was locked). It is now sealed with the library key in the vault settings record, like the syllabus plan, and only readable while unlocked; an earlier plaintext queue is migrated into sealed storage once and the plain copy removed. Queue save failures (for example full storage) are now reported instead of claimed as success, saved queue entries can be reopened/copied (including numbered chunks), and Confirm receipt logs only the exact packet that was checked — editing the text after checking invalidates the preview. Covered by `work/tests/offline-share.cjs`. Device UNVERIFIED.
 
 - Offline share packet & store-and-forward queue: make a tiny checksummed packet for one book (title, author, progress, optional short note — never the book, notes or library), copy it or split it into numbered chunks that reassemble in any order with missing parts named, and keep packets in a queue on this device until you send them yourself and mark them sent. Receiving checks the checksum, previews a receipt, and only logs it after confirm — no book is added and no progress changes. The app sends nothing; the panel blanks on lock. Covered by `work/tests/offline-share.cjs`. Device UNVERIFIED; no release in this change.
 
