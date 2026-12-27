@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Improved word count for selected text (Dec 26): uses Intl.Segmenter when available for accurate word boundaries, falls back to split. UNVERIFIED on real desktop.
 - Copy selection as draft study card (Dec 26): in the reader selection menu, a Study card button copies a blank-question card with the highlight as answer and book title. UNVERIFIED on real desktop clipboard.
 - Spoken total books in the library (Dec 25): voice reply with the count of books. UNVERIFIED on real desktop.
 - Spoken current book genre (Dec 25): voice reply with genre or category from metadata. UNVERIFIED on real desktop.
