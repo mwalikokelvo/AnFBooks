@@ -186,6 +186,9 @@ window.ThingsSyllabusStore={
 };
 // Offline share packet: only the fields a packet may carry, only
 // while unlocked. The panel queues packets locally; it never sends.
+// Orbit shelves: saved scope rules sealed like the syllabus plan.
+window.ThingsOrbitStore={async load(){return key&&config?.orbitScopesSealed?readJSON(config.orbitScopesSealed):[];},
+save(scopes){const k=key;return settingsWrite(async()=>{if(!k||key!==k||!config)throw new Error('Locked');const sealed=await ThingsVault.sealJSON(scopes,k);if(key!==k)throw new Error('Changed');const u={...config,orbitScopesSealed:sealed};await transaction(['settings'],x=>x.objectStore('settings').put(u,'vault'));if(key!==k)throw new Error('Changed');config=u;});}};
 window.ThingsShareQueueStore={owner:()=>key,
 async load(o){const k=key;if(!k||o!==k)throw new Error('Locked');if(!config?.shareQueueSealed)return[];const q=await readJSON(config.shareQueueSealed,k);if(key!==k)throw new Error('Changed');return q;},
 save(q,o){return settingsWrite(async()=>{const k=key;if(!k||o!==k||!config)throw new Error('Locked');const s=await ThingsVault.sealJSON(q,k);if(key!==k)throw new Error('Changed');const u={...config,shareQueueSealed:s};await transaction(['settings'],x=>x.objectStore('settings').put(u,'vault'));if(key!==k)throw new Error('Changed');config=u;});}};
@@ -238,7 +241,7 @@ function gateState() {
 function resetIdle() { if (!key) return; clearTimeout(idleTimer); idleTimer = setTimeout(() => { if (busy || (typeof ThingsReader !== 'undefined' && ThingsReader.isSpeaking()) || window.ThingsPrerendered?.isPlaying()) resetIdle(); else { lock(); toast('Library closed after 15 minutes of inactivity. Open it to continue.'); } },15 * 60 * 1000); }
 async function closeReader() { if (typeof ThingsReader !== 'undefined') await ThingsReader.close(); window.ThingsKosync?.closed(); $('reader-content').replaceChildren(); if (readerUrl) URL.revokeObjectURL(readerUrl); readerUrl = null; }
 async function lock() {
-  window.ThingsTriageOwner=null;window.ThingsLibraryTriage?.reset();
+  window.ThingsTriageOwner=null;window.ThingsLibraryTriage?.reset();window.ThingsOrbitShelves?.reset();
   window.ThingsNoteIntegrityLocked=true;window.ThingsNoteIntegrity?.clear();
   window.ThingsOfflineShare?.reset?.();pauseImport();try{await window.ThingsPrerendered?.clear();}catch{}window.ThingsBackground?.clear();window.ThingsProviders?.clear();window.ThingsDiscovery?.clear();window.ThingsReadingSources?.clear();window.ThingsReaderGestures?.reset();window.ThingsPrivacy?.show();window.ThingsNativeSearch?.clear();if(typeof ThingsReader!=='undefined')ThingsReader.stop();window.ThingsBookDesktop?.stopSpeech?.();window.ThingsBookAndroid?.stopSpeech?.();
   if(busy){if(!pendingLock)pendingLock=new Promise(resolve=>{const retry=()=>{if(busy){setTimeout(retry,100);return;}pendingLock=null;lock().then(resolve);};setTimeout(retry,100);});return pendingLock;}
@@ -3274,6 +3277,8 @@ function render() {
   if (window.ThingsSyllabusPlanner) window.ThingsSyllabusPlanner.refresh?.();
   else if (!window.__syllabusPlannerLoading) { window.__syllabusPlannerLoading = true; const sc = document.createElement('script'); sc.src = 'vendor/syllabus-planner.js'; sc.onload = () => window.ThingsSyllabusPlanner?.refresh?.(); document.head.append(sc); }
   if(window.ThingsTriageOwner)import('./vendor/library-triage.js').then(()=>window.ThingsLibraryTriage?.refresh()).catch(()=>{});
+  if(window.ThingsOrbitShelves)window.ThingsOrbitShelves.refresh();
+  else if(!window.__orbitLoading){window.__orbitLoading=true;const sc=document.createElement('script');sc.src='vendor/orbit-shelves.js';sc.onload=()=>window.ThingsOrbitShelves?.refresh();document.head.append(sc);}
   if (window.ThingsOfflineShare) window.ThingsOfflineShare.refresh?.();
   else if (!window.__offlineShareLoading) { window.__offlineShareLoading = true; const sc = document.createElement('script'); sc.src = 'vendor/offline-share.js'; sc.onload = () => window.ThingsOfflineShare?.refresh?.(); document.head.append(sc); }
   const current = shelves.find(s => s.id === filter), statusView = STATUS_VIEWS[filter]; $('location').textContent = current?.name || statusView?.name || 'All books'; $('library-heading').textContent = current?.name || statusView?.name || 'Your bookshelf'; $('result-count').textContent = books.length ? `${found.length} ${found.length === 1 ? 'book' : 'books'}${tagName ? ` tagged ${tagName}` : ''} · a little world of your own` : 'A collection that grows with you';
