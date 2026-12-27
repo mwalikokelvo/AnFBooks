@@ -11,6 +11,9 @@
    URLs and blanks the list. */
 (function (root) {
   'use strict';
+  /* One panel, one closure: a second script load must not replace the
+     api object with a fresh closure whose build() then early-returns. */
+  if (typeof document !== 'undefined' && root.ThingsVoiceStudio) return;
 
   var SAMPLES = {
     en: 'The quick brown fox jumps over the lazy dog, then settles in for one more chapter.',
@@ -188,6 +191,11 @@
   }
   /* Locking (called from app.js): playback URLs die, the list blanks,
      and any load still in flight is fenced by the generation bump. */
+  var refreshImportsFn = null;
+  /* After lock blanked the list, the next library render refills it for
+     the newly unlocked owner. Defined here, not in build(), so a second
+     script load cannot replace the api object and lose it. */
+  api.refresh = function () { if (refreshImportsFn) refreshImportsFn(); };
   api.reset = function () {
     generation++;
     revokeUrls();
@@ -416,10 +424,8 @@
       });
     }
     refreshImports = renderImports;
-    /* After lock blanked the list, the next library render refills it
-       for the newly unlocked owner; a populated list is left alone so
-       playback URLs survive ordinary renders. */
-    api.refresh = function () { if (!list.childElementCount) renderImports(); };
+    /* A populated list is left alone so playback URLs survive renders. */
+    refreshImportsFn = function () { if (!list.childElementCount) renderImports(); };
 
     function importCard(row, meta, own, gen) {
       var card = el('div', null, 'vs-card');
