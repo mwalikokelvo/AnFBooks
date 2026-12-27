@@ -165,7 +165,9 @@
   function cleanState(raw) {
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
     var out = { extension15: raw.extension15 === true, done: {} };
-    if (typeof raw.start === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(raw.start)) out.start = raw.start;
+    if (typeof raw.start === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(raw.start) &&
+        !isNaN(new Date(raw.start + 'T00:00:00')) &&
+        new Date(raw.start + 'T00:00:00').toISOString().slice(0, 10) === raw.start) out.start = raw.start;
     if (raw.done && typeof raw.done === 'object' && !Array.isArray(raw.done)) {
       Object.keys(raw.done).forEach(function(k){
         if (/^\d{1,2}$/.test(k) && raw.done[k] === true) out.done[k] = true;

@@ -65,6 +65,8 @@ console.log('study-plan wiring: lazy sidebar entry, DOM-only dialog');
   assert.deepStrictEqual(
     sp.cleanState({ start: '2026-12-27', extension15: true, done: { 1: true, 2: false, x: true, 99: 'yes' }, junk: 1 }),
     { start: '2026-12-27', extension15: true, done: { 1: true } });
+  assert.deepStrictEqual(sp.cleanState({ start: '2026-13-45', done: { 1: true } }),
+    { extension15: false, done: { 1: true } }, 'impossible date dropped, ticks kept');
   assert.deepStrictEqual(sp.cleanState({ start: '27/12/2026', done: null }),
     { extension15: false, done: {} });
   // parseLegacy: absent is fine, corrupt is named, valid progress survives.
