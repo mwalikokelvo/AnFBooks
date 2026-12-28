@@ -126,12 +126,19 @@ async function refresh(message) {
   say('photo-out', (message ? message + '\n' : '') + photos.length + ' photo(s) on this device, ' +
     shown.length + ' shown, newest first.');
 }
+let importingPhotos = false;
 $('photo-import').onclick = async () => {
+  if (importingPhotos) return;
+  importingPhotos = true;
+  $('photo-import').disabled = true;
   try {
     const files = [...$('photo-files').files]; if (!files.length) throw new Error('Choose photos first.');
     const r = await T.importPhotos(files);
-    await refresh('Imported ' + r.added + ' new photo(s); ' + r.duplicates + ' duplicate(s) skipped by fingerprint.');
+    const receipt = 'Imported ' + r.added + ' new photo(s); ' + r.duplicates + ' duplicate(s) skipped by fingerprint.';
+    try { await refresh(receipt); }
+    catch (e) { say('photo-out', receipt + ' Saved, but could not refresh the library.'); }
   } catch (e) { fail('photo-out', e); }
+  finally { importingPhotos = false; $('photo-import').disabled = false; }
 };
 $('photo-q').oninput = () => refresh();
 $('photo-album').onchange = () => refresh();
