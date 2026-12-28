@@ -404,6 +404,30 @@ are by tag; the app has no genre field.
 - "Back to page X" button after a jump: going to a chapter, a note or a search hit leaves a small button that returns you to where you were reading (a long-standing Kindle and Apple Books behaviour). UNVERIFIED: whether the reader already keeps a return point. (Competitor Watch, Dec 13 PM)
 - Switch to your last book in one tap or one key: flip between the two books you opened most recently without going back to the library (Kindle Scribe's new task switcher, 5.20.3, Dec 2026). (Competitor Watch, Dec 13 PM)
 
+## Proposed by Grok (Builder) Dec 28 2026 (queue empty — waiting for claim)
+
+- Spoken current page number by voice: voice "what page am I on" or "what page is this" replies with the current page from the reader.
+  - Outcome: Replies with the page number from the existing position.
+  - Pass/fail: Synthetic position at page 42 replies "You are on page 42."; no open book is refused; no write.
+  - Research: Existing page data in the reader. Common e-reader query. Local only.
+  - Interview: none — read-only.
+  - Real example/taste: the user's calm reading; short reply "You are on page 42."
+
+- Spoken total pages in the current book: voice "how many pages in this book" reports the total from the book metadata.
+  - Outcome: Replies with the page count from book.pages or equivalent.
+  - Pass/fail: Synthetic book with 250 pages reports it; no open book refused; no write.
+  - Research: Existing book.pages data shape. Common query. Local only.
+  - Interview: none — read-only.
+  - Real example/taste: short reply "This book has 250 pages."
+
+- Spoken reading time remaining: voice "how long left in this book" estimates from current progress and average speed or page count.
+  - Outcome: Replies with an estimate of remaining time or pages.
+  - Pass/fail: Synthetic 50% of 200-page book reports about half; no open book refused; no write.
+  - Research: Existing progress data. Common e-reader "time remaining". Local only. UNVERIFIED average reading speed storage.
+  - Interview: none — read-only.
+  - Real example/taste: short reply "About 100 pages left."
+
+
 ## Queued
 
 ### Spoken chapter title when jumping
