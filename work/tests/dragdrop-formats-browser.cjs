@@ -192,7 +192,7 @@ async function main() {
 
   // Cancel the queue: first book may land, the rest are discarded, not
   // retained. A slow first file (large TXT) gives the click time to land.
-  const big = Buffer.from('Big Queue Book\nby Test Author\n\n' + 'A long paragraph about the harbour and the boats coming home. '.repeat(40000));
+  const big = Buffer.from('Big Queue Book\nby Test Author\n\n' + 'A long paragraph about the harbour and the boats coming home. '.repeat(400000));
   await dropFiles(page, [['big.txt', big], ['later-1.txt', Buffer.from('Later One\n\nText.\n')], ['later-2.txt', Buffer.from('Later Two\n\nText.\n')]]);
   const before = await page.evaluate(() => books.length);
   await page.evaluate(() => { const done = upload({preventDefault(){}}); window.__uploadDone = done; });

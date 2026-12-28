@@ -381,7 +381,7 @@ async function main() {
   }
 
   // T2 busy drop + F2 lock during import discards the remaining queue.
-  const big = Buffer.from('Big Queue Book\nby Test Author\n\n' + 'A long paragraph about the harbour. '.repeat(40000));
+  const big = Buffer.from('Big Queue Book\nby Test Author\n\n' + 'A long paragraph about the harbour. '.repeat(400000));
   await dropFiles(page, [['big.txt', big], ['later-1.txt', Buffer.from('Later One\n\nText.\n')],
     ['later-2.txt', Buffer.from('Later Two\n\nText.\n')]]);
   await page.evaluate(() => { window.__uploadDone = upload({preventDefault() {}}); });

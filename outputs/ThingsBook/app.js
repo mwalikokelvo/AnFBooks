@@ -3391,8 +3391,8 @@ async function upload(event) {
   // in the receipt as skipped and never queued.
   let expandedBytes=0,expandedItems=0;
   try{
-    if(!await confirmStorage(files.reduce((n,file)=>n+file.size,0),'import'))return none;
     started=true;$('import-progress').hidden=false;$('import-progress').max=files.length;$('import-progress').value=0;$('pause-import').hidden=false;$('pause-import').disabled=false;$('pause-import').textContent='Pause after current book';$('cancel-import').hidden=false;$('cancel-import').disabled=false;$('cancel-import').textContent='Cancel remaining books';
+    if(!await confirmStorage(files.reduce((n,file)=>n+file.size,0),'import'))return none;
     for(let index=0;index<queue.length;index++){
       if(run.paused||run.cancelled||key!==run.owner){if(run.paused&&!run.cancelled&&key===run.owner)remaining.push(...queue.slice(index).map(item=>item.file));break;}
       const {file,depth}=queue[index];let data,stage='read';count=index+1;$('import-progress').max=queue.length;$('save-book').textContent=`Encrypting book ${count} of ${queue.length}…`;$('import-status').textContent=`${saved} saved · Reading ${file.name} (${count} of ${queue.length})`;
