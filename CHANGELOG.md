@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- macOS workflow fix: the Apple Silicon leg used `macos-14`, a runner image GitHub retired on 2026-11-02, so every arm64 job was cancelled before provisioning (`macos-14-arm64-us-default is not supported`) and the arm64 build never ran. Moved to the supported arm64 label `macos-15` (Intel stays `macos-15-intel`) and added a first step that fails loudly if `uname -m` does not match the matrix leg, so an Intel build can never be labelled arm64. Arm64 macOS build remains UNVERIFIED until this workflow runs green on `macos-15`; no release in this change.
 - Reading queue import (one local JSON file, never fetched) and a cover collage of the shelf/tag on screen.
 
 - Book-text search's portable engine now loads on first use of "Search book text" instead of at every startup, keeping eager JS under the 1,080,000-byte budget with account sync and the study plan both wired in; a failed load says so plainly and tapping again retries; the discovery and portable-search browser journeys await that same first-use loader instead of assuming an eager global. Covered by `work/tests/research.cjs`. Device UNVERIFIED; no release in this change.
