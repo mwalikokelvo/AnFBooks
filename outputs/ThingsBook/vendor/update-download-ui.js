@@ -66,7 +66,8 @@ window.ThingsUpdateDownload = (() => {
     if (android) globalThis.ThingsUpdateProgress = json => { try { show(JSON.parse(json)); } catch { /* malformed native note */ } };
     else desktop.onDownloadProgress?.(value => { if (value?.kind === 'update') show(value); });
     function offer(info) {
-      latestInfo = typeof info === 'string' ? { version: info } : info;
+      if (!info?.name || !info?.size) { panel.hidden = true; return; } // unpinned: no download offer
+      latestInfo = info;
       show({ state: 'idle', total: latestInfo?.size || 0, received: 0, percent: 0 });
     }
     return { panel, offer };

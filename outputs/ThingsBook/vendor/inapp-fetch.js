@@ -2,9 +2,12 @@
 // In-app download reading (Dec 28 rule): catalog books download here with
 // progress and pause/resume/cancel, never via a browser. Pause stops
 // reading the stream (the connection back-pressures); resume continues it;
-// cancel is the caller's AbortController. Size is capped by the caller.
+// cancel is the caller's AbortController: its signal also breaks the
+// pause loop, so Cancel/timeout while paused stops at once, not on resume.
+// Size is capped by the caller.
 window.ThingsInAppFetch = (() => {
-  async function read(response, { maxBytes, control, onProgress } = {}) {
+  async function read(response, { maxBytes, control, onProgress, signal } = {}) {
+    signal?.throwIfAborted?.();
     const total = Number(response.headers?.get?.('content-length')) || 0;
     if (total && maxBytes && total > maxBytes) throw Error('That download is too large here. Your library was not changed.');
     if (!response.body?.getReader) {
@@ -17,7 +20,14 @@ window.ThingsInAppFetch = (() => {
     const chunks = [];
     let received = 0;
     for (;;) {
-      while (control?.paused) await new Promise(resolve => setTimeout(resolve, 200));
+      while (control?.paused) {
+        if (signal?.aborted) {
+          try { await reader.cancel(); } catch { /* already closed */ }
+          signal.throwIfAborted();
+        }
+        await new Promise(resolve => setTimeout(resolve, 200));
+      }
+      signal?.throwIfAborted?.();
       const { done, value } = await reader.read();
       if (done) break;
       received += value.length;

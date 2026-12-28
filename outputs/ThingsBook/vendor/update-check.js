@@ -1,6 +1,5 @@
 'use strict';
-// Update check + one-tap in-app download (Dec 28): never a browser or
-// release page; panel lazy-loads from vendor/update-download-ui.js.
+// Update check + one-tap in-app download (Dec 28): never a browser.
 const ThingsUpdate = (() => {
   const parse = value => typeof value === 'string' &&
     /^(?:0|[1-9]\d{0,5})\.(?:0|[1-9]\d{0,5})\.(?:0|[1-9]\d{0,5})(?![\s\S])/.test(value) ?
@@ -13,11 +12,11 @@ const ThingsUpdate = (() => {
     if (!Number.isFinite(bytes) || bytes <= 0) return '';
     return bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(0)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`;
   }
-  function message(current, latest) {
+  function message(current, latest, info) {
     if (!parse(current) || !parse(latest)) return 'Could not check for an update. You can try again.';
-    return newer(current, latest)
-      ? `AnF Books ${latest} is available. Download it here in the app — no browser, no download page. It installs over this app; do not uninstall first, or your on-device library is deleted. Your system will show its own installer screen to confirm at the end.`
-      : 'No newer stable version is available.';
+    if (!newer(current, latest)) return 'No newer stable version is available.';
+    if (!info?.name || !info?.size) return `AnF Books ${latest} is available, but its pinned in-app download is not ready here yet. Nothing was downloaded.`;
+    return `AnF Books ${latest} is available. Download it here in the app — no browser, no download page. It installs over this app; do not uninstall first, or your on-device library is deleted. ${info.name.endsWith('.tar.gz') ? 'Then extract the Linux tarball over your previous folder (manual install).' : 'Your system will show its own installer screen to confirm at the end.'}`;
   }
   function shouldPop(current, latest, stored, now) {
     if (!newer(current, latest)) return false;
@@ -40,8 +39,9 @@ const ThingsUpdate = (() => {
     action.textContent = 'Check for a newer release';
     const status = document.createElement('p');
     status.setAttribute('role', 'status');
-    let downloadUi=null; // panel lazy-loads on first offer (eager-JS budget)
+    let downloadUi=null;
     function offer(info,host){
+      if(!info?.name||!info?.size)return;
       const load=window.ThingsUpdateDownload?Promise.resolve():new Promise((res,rej)=>{const s=document.createElement('script');s.src='vendor/update-download-ui.js';s.onload=res;s.onerror=rej;document.head.append(s);});
       load.then(()=>{downloadUi??=window.ThingsUpdateDownload.mount({android,desktop});(host||area).append(downloadUi.panel);downloadUi.offer(info);})
         .catch(()=>{status.textContent='The in-app download panel could not load. Retry the check; nothing was downloaded.';});
@@ -53,7 +53,7 @@ const ThingsUpdate = (() => {
       pending = false;
       action.removeAttribute('aria-disabled');
       const version = typeof info === 'string' ? info : info?.version;
-      status.textContent = message(current, version);
+      status.textContent = message(current, version, info);
       if (version && newer(current, version)) offer(info);
     }
     if (android) globalThis.ThingsUpdateAndroid = complete;
@@ -87,8 +87,9 @@ const ThingsUpdate = (() => {
       }
       notice.dataset.version = version;
       const size = typeof info === 'object' && info?.size ? ` (${formatSize(info.size)} download — mind mobile data)` : '';
-      notice.querySelector('p').textContent =
-        `AnF Books ${version} is available${size}. One tap downloads it here in the app — no browser. Install it over this app when ready; do not uninstall first, or your on-device library is deleted.`;
+      notice.querySelector('p').textContent = info?.name && info?.size
+        ? `AnF Books ${version} is available${size}. One tap downloads it here in the app — no browser. Install it over this app when ready; do not uninstall first, or your on-device library is deleted.`
+        : `AnF Books ${version} is available, but its pinned in-app download is not ready here yet. Nothing was downloaded.`;
       notice.hidden = false;
       offer(info,notice);
     }

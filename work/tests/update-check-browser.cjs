@@ -98,15 +98,16 @@ async function test(mode, size, color) {
     assert.equal(await notice.count(),0,'current version never pops');
     await fireNotice(null);
     assert.equal(await notice.count(),0,'failed launch check stays silent');
+    const pinned=v=>({version:v,size:12345678,
+      name:(android?'AnF-Books-Android-':'AnF-Books-Linux-')+v+(android?'.apk':'.tar.gz')});
+    // Version-only info (no pinned asset): notice is honest, offers nothing.
     await fireNotice(newer);
     await notice.waitFor({state:'visible'});
     assert.ok((await notice.textContent()).includes(newer+' is available'));
-    assert.ok((await notice.textContent()).includes('do not uninstall first, or your on-device library is deleted'),
-      'prompt carries the install-over-existing rule');
-    const get=notice.getByRole('button',{name:'Download update in app'});
-    assert.equal(await notice.getByRole('link').count(),0,'prompt never links out to a browser or release page');
-    assert.ok(await get.evaluate(n=>{const r=n.getBoundingClientRect();
-      return r.height>=44 && r.left>=0 && r.right<=innerWidth;}),'Download update in app is a 44px in-viewport control');
+    assert.ok((await notice.textContent()).includes('pinned in-app download is not ready'),
+      'unpinned update promises no download');
+    assert.equal(await notice.getByRole('button',{name:'Download update in app'}).count(),0,
+      'unpinned update offers no download button');
     for (const name of ['Later','Skip this version']) {
       const b=notice.getByRole('button',{name});
       assert.equal(await b.evaluate(n=>{const r=n.getBoundingClientRect();
@@ -121,9 +122,15 @@ async function test(mode, size, color) {
     await notice.waitFor({state:'hidden'});
     await fireNotice(newer);
     assert.equal(await notice.isVisible(),false,'Later snoozes that version');
-    await fireNotice(newest);
+    await fireNotice(pinned(newest));
     await notice.waitFor({state:'visible'});
     assert.ok((await notice.textContent()).includes(newest+' is available'));
+    assert.ok((await notice.textContent()).includes('do not uninstall first, or your on-device library is deleted'),
+      'prompt carries the install-over-existing rule');
+    const get=notice.getByRole('button',{name:'Download update in app'});
+    assert.equal(await notice.getByRole('link').count(),0,'prompt never links out to a browser or release page');
+    assert.ok(await get.evaluate(n=>{const r=n.getBoundingClientRect();
+      return r.height>=44 && r.left>=0 && r.right<=innerWidth;}),'Download update in app is a 44px in-viewport control');
     const skip=notice.getByRole('button',{name:'Skip this version'});
     if (android) await skip.tap(); else await skip.click();
     await notice.waitFor({state:'hidden'});
@@ -136,7 +143,7 @@ async function test(mode, size, color) {
     await action.evaluate(n=>n.click());
     assert.equal(await count(),0,'do not check before a real tap or key');
     assert.equal(await status.textContent(),'');
-    await attempt(newer,newer+' is available. Download it here in the app',true);
+    await attempt(pinned(newer),newer+' is available. Download it here in the app',true);
     assert.equal(await area.getByRole('button',{name:'Download update in app'}).isVisible(),true,
       'manual result offers the one-tap in-app download, not a link out');
     assert.equal(await action.evaluate(n=>{

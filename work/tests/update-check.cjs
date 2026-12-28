@@ -71,7 +71,18 @@ async function main() {
   const next = handle({ ...event, senderFrame: { url: 'thingsbook://library/index.html#shelf' } }); settle(null);
   assert.equal(await next, null);
   assert.equal(calls, 2);
-  assert.match(message('1.19.0', '1.20.0'), /1\.20\.0 is available\. Download it here in the app — no browser, no download page\..*do not uninstall first, or your on-device library is deleted\. Your system will show its own installer screen/);
+  assert.match(message('1.19.0', '1.20.0', { name: 'AnF-Books-Independent-1.20.0.exe', size: 123 }),
+    /1\.20\.0 is available\. Download it here in the app — no browser, no download page\..*do not uninstall first, or your on-device library is deleted\. Your system will show its own installer screen/);
+  // No pinned asset (name+size): no download is promised, honestly.
+  for (const info of [undefined, '1.20.0', { version: '1.20.0' },
+      { name: 'AnF-Books-Independent-1.20.0.exe' }, { size: 123 }]) {
+    assert.match(message('1.19.0', '1.20.0', info), /pinned in-app download is not ready/);
+    assert.doesNotMatch(message('1.19.0', '1.20.0', info), /Download it here/);
+  }
+  // Linux tarball: manual extract copy, never an installer-screen promise.
+  const linux = message('1.19.0', '1.20.0', { name: 'AnF-Books-Linux-1.20.0.tar.gz', size: 123 });
+  assert.match(linux, /extract the Linux tarball over your previous folder \(manual install\)/);
+  assert.doesNotMatch(linux, /installer screen/);
   assert.equal(formatSize(41162252), '39 MB');
   // The in-app download asset is pinned exactly: name, size, SHA-256 digest
   // and address must all match this app's own release shape.
@@ -138,6 +149,10 @@ async function main() {
   assert.match(main, /app\.getVersion\(\)/); assert.match(android, /pendingUpdate=null;/);
   assert.doesNotMatch(panel+renderer, /releases\/tag/, 'no release-page link in the update UI');
   assert.match(renderer, /Download update in app/);
+  // The offer itself is gated on a pinned asset (name+size) in both the
+  // eager checker and the lazy panel, so version-only info offers nothing.
+  assert.match(renderer, /if\(!info\?\.name\|\|!info\?\.size\)return;/);
+  assert.match(panel, /if \(!info\?\.name \|\| !info\?\.size\) \{ panel\.hidden = true; return; \}/);
   assert.doesNotMatch(renderer, /target = '_blank'|releaseUrl|github\.com/);
   assert.match(preload, /onReleaseNotice:handler=>ipcRenderer\.on\('thingsbook:release-notice'/);
   assert.match(android, /onPageFinished[\s\S]*?!launchReleaseChecked[\s\S]*?checkRelease\(true\)/);
