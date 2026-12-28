@@ -152,6 +152,13 @@ for required in (contents / 'MacOS' / plist['CFBundleExecutable'], app_dir / 'ma
 assert not default_app.exists(), 'Electron default_app.asar must not ship'
 assert not list(app.rglob('SpeechBridge.exe')), 'SpeechBridge.exe is Windows-only and must not ship on macOS'
 assert plist['CFBundleName'] == 'AnF Books' and plist['CFBundleShortVersionString'] == version
+# The architecture in the file name must describe the actual binaries,
+# not just the build host: a wrong-arch Electron/core would not run.
+file_tool = shutil.which('file')
+if file_tool:
+    for binary in (contents / 'MacOS' / plist['CFBundleExecutable'], resources / 'thingsbook-core'):
+        kind = subprocess.run([file_tool, str(binary)], check=True, capture_output=True, text=True).stdout
+        assert arch in kind, f'{binary.name} is not {arch}: {kind.strip()}'
 
 install_text = f"""AnF Books {version} for macOS ({arch})
 =====================================
@@ -161,16 +168,19 @@ This build is for {'Apple Silicon (M1 or later)' if arch == 'arm64' else 'Intel'
 
 Install
 -------
-1. Open the .dmg and drag "AnF Books" onto the Applications folder shortcut.
-2. First launch only: right-click (or Control-click) "AnF Books" in
+1. Before opening anything, check the download: the .sha256 file next to
+   the .dmg holds its SHA-256 checksum. In Terminal, in the folder holding
+   both files, run:  shasum -a 256 -c <the .dmg.sha256 file>
+   It must say OK. If it does not, delete both files and download again;
+   do not install a copy that fails its checksum.
+2. Open the .dmg and drag "AnF Books" onto the Applications folder shortcut.
+3. First launch only: right-click (or Control-click) "AnF Books" in
    Applications and choose Open, then choose Open again in the dialog.
    Double-clicking first will be refused, because this app is ad-hoc signed
    and NOT notarized: there is no Apple Developer account behind it, by
    choice. If macOS still refuses, open System Settings > Privacy &
    Security, scroll down, and choose "Open Anyway" for AnF Books.
    Do not turn Gatekeeper off for the whole Mac to install this one app.
-3. Check the download if you like: the .sha256 file next to the .dmg holds
-   its SHA-256 checksum (shasum -a 256 -c <file>.sha256).
 
 Updating: drag the new "AnF Books" over the old one and choose Replace.
 Your library lives in ~/Library/Application Support/ThingsBookDesktop and

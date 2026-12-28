@@ -203,7 +203,9 @@ async function start(){
  });
  configureIpc();
  window=new BrowserWindow({width:1280,height:880,minWidth:760,minHeight:620,show:false,title:'AnF Books',backgroundColor:'#f5f1e9',icon:process.platform==='win32'?path.join(__dirname,'icon.ico'):undefined,webPreferences:{preload:path.join(__dirname,'preload.cjs'),nodeIntegration:false,contextIsolation:true,sandbox:true,webSecurity:true,webviewTag:false,devTools:!!process.env.THINGSBOOK_TEST_PROFILE}});
- Menu.setApplicationMenu(null);
+ // macOS needs an Edit menu or Cmd+C/V/X/A never reach text fields.
+ if(process.platform==='darwin')Menu.setApplicationMenu(Menu.buildFromTemplate([{label:app.name,submenu:[{role:'about'},{type:'separator'},{role:'hide'},{role:'hideOthers'},{role:'unhide'},{type:'separator'},{role:'quit'}]},{label:'Edit',submenu:[{role:'undo'},{role:'redo'},{type:'separator'},{role:'cut'},{role:'copy'},{role:'paste'},{role:'selectAll'}]}]));
+ else Menu.setApplicationMenu(null);
  const ses=window.webContents.session;
  ses.setPermissionRequestHandler((wc,permission,callback)=>callback(wc===window.webContents&&ownUrl(wc.getURL())&&['persistent-storage','fullscreen'].includes(permission)));
  ses.setPermissionCheckHandler((wc,permission)=>wc===window.webContents&&ownUrl(wc.getURL())&&['persistent-storage','fullscreen'].includes(permission));
