@@ -1954,3 +1954,11 @@ deleting deployments, storage, or data; messages to other people.
 - Interview: none — read-only.
 - Real example/taste: short reply "This book is by Ana Ruiz, sir."
 
+
+### Spoken number of pages in the current book
+- Outcome: Replies with the total pages from book.pages.
+- Pass/fail: Synthetic 250-page book reports 250; no pages reports unknown; no open book refused; no write.
+- Research: Existing book.pages; no total-pages voice path. Common e-reader query. Local only.
+- Interview: none — read-only.
+- Real example/taste: short reply "This book has 250 pages, sir."
+
