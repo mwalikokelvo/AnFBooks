@@ -73,7 +73,7 @@ const html = fs.readFileSync('outputs/ThingsBook/index.html', 'utf8');
 const app = fs.readFileSync('outputs/ThingsBook/app.js', 'utf8');
 const mod = fs.readFileSync('outputs/ThingsBook/vendor/syllabus-planner.js', 'utf8');
 assert(!html.includes('vendor/syllabus-planner.js'), 'planner lazy-loaded, not eager JS');
-assert(app.includes("sc.src = 'vendor/syllabus-planner.js'"), 'planner loads on first library render');
+assert(app.includes("lazy('ThingsSyllabusPlanner','vendor/syllabus-planner.js')"), 'planner loads on first library render');
 assert(html.includes('id="syllabus-planner"'), 'planner section in library');
 assert(mod.includes('Preview plan — saves nothing'), 'preview says it saves nothing');
 assert(mod.includes('Approve & save selected'), 'explicit approval gate');
@@ -81,7 +81,7 @@ assert(mod.includes('Nothing is saved yet'), 'proposal state is plain');
 assert(!/localStorage/.test(mod), 'plan never in plaintext localStorage');
 assert(!/fetch\(|XMLHttpRequest/.test(mod), 'parsing is local, no network');
 assert(app.includes('await ThingsVault.sealJSON(plan,vaultKey)') && app.includes('syllabusPlanSealed:sealed'), 'approved plan sealed with library key');
-assert(app.includes('ThingsSyllabusPlanner?.refresh'), 'library render refreshes planner after unlock');
+assert(app.includes("window[g].refresh?.()"), 'library render refreshes lazy panels after unlock');
 assert(!/innerHTML/.test(mod), 'syllabus text rendered as text, never markup');
 assert(app.includes('ThingsSyllabusPlanner?.reset'), 'locking drops the plan from memory');
 
