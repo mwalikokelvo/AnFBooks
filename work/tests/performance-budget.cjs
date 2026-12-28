@@ -12,6 +12,9 @@
  * feature work passes and another eager engine does not. Raising a cap is
  * a deliberate decision: say in the pull request what grew and why it must
  * load before the library unlocks, instead of on first use like pdf.js,
+ * Raised 1,080,000 -> 1,087,000 for vendor/mobile-forms.js (6,506 bytes):
+ * persistent labels and inline errors must exist before the first form
+ * is touched, so it cannot load on first use.
  * the PDF compatibility engine, mammoth, marked and Tesseract already do.
  */
 const assert = require('node:assert');
@@ -46,7 +49,7 @@ const largest = scripts.reduce((a, b) => (a.bytes > b.bytes ? a : b));
 const css = [...html.matchAll(/href="([^"]+\.css)"/g)].reduce((total, m) => total + size(m[1]), 0);
 console.log(`eager JS: ${scripts.length} scripts, ${eagerJs} bytes ` +
   `(largest ${largest.name} ${largest.bytes}); CSS ${css} bytes; index.html ${size('index.html')} bytes`);
-assert.ok(eagerJs <= 1_080_000, `eager JS is ${eagerJs} bytes, over the 1,080,000 budget: load the new weight on first use`);
+assert.ok(eagerJs <= 1_087_000, `eager JS is ${eagerJs} bytes, over the 1,087,000 budget: load the new weight on first use`);
 assert.ok(largest.bytes <= 300_000, `${largest.name} is ${largest.bytes} bytes: no single eager script over 300,000`);
 assert.ok(css <= 70_000, `CSS is ${css} bytes, over the 70,000 budget`);
 

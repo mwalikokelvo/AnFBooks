@@ -65,7 +65,29 @@
 
 /* A real gate operation, not a guessed shelf count or percentage. */
 .gate-progress{visibility:hidden;display:flex;align-items:center;gap:8px;min-height:22px;font-size:12px;line-height:1.7;color:var(--ink)}
-#unlock-button:disabled + #gate-error:empty + .gate-progress{visibility:visible}
+#unlock-form:has(#unlock-button:disabled):has(#gate-error:empty) .gate-progress{visibility:visible}
 .gate-progress span{flex:none;width:12px;height:12px;border:2px solid var(--line);border-top-color:var(--green);border-radius:50%}
 @keyframes gate-progress-turn{to{transform:rotate(360deg)}}
-@media(prefers-reduced-motion:no-preference){#unlock-button:disabled + #gate-error:empty + .gate-progress span{animation:gate-progress-turn .9s linear infinite}}
+@media(prefers-reduced-motion:no-preference){#unlock-form:has(#unlock-button:disabled):has(#gate-error:empty) .gate-progress span{animation:gate-progress-turn .9s linear infinite}}
+
+/* Mobile form rules (shared, last so they win): persistent labels, 16px
+   input text (no iOS focus zoom), segmented toggles instead of tiny
+   radios, inline errors under the box, Save pinned to the thumb zone. */
+input,select,textarea{font-size:16px!important}
+input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]),select,textarea{min-height:44px}
+.field-label{display:block;flex:1 0 100%;margin:10px 0 4px;font-size:13px;font-weight:600;line-height:1.4}
+label:has(>input[type=checkbox]),label:has(>input[type=radio]){min-height:44px;align-items:center}
+label:has(>input[type=radio]){position:relative;display:inline-flex;box-sizing:border-box;gap:6px;margin:4px 4px 4px 0;padding:10px 16px;border:1px solid var(--line,#cbd1c1);border-radius:999px;cursor:pointer}
+label:has(>input[type=radio]:checked){background:var(--green,#31594a);color:#fff;border-color:transparent}
+label>input[type=radio]{position:absolute;opacity:0;width:1px;height:1px}
+label>input[type=checkbox]{width:22px;height:22px;flex:none;accent-color:var(--green,#31594a)}
+.field-error{display:block;margin:4px 0 10px;color:#9b3c31;font-size:14px;line-height:1.45}
+label:has(>input[type=radio]:focus-visible){outline:2px solid #92a480;outline-offset:2px}
+.share-row .field-label{grid-column:1/-1}
+.field-age{display:block;margin:4px 0 8px;font-size:14px}
+[aria-invalid=true]{outline:2px solid #b45542!important;outline-offset:1px}
+@media(max-width:720px){
+  form .primary.wide,form button.primary[type=submit],.detail-form .primary{
+    position:sticky;bottom:calc(12px + env(safe-area-inset-bottom));z-index:6;
+    width:100%;min-height:52px;margin-top:16px}
+}
