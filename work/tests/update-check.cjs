@@ -148,7 +148,7 @@ async function main() {
   assert.match(panel, /manual install/); assert.match(panel, /Manual install: extract the downloaded Linux tarball/);
   assert.match(main, /app\.getVersion\(\)/); assert.match(android, /pendingUpdate=null;/);
   assert.doesNotMatch(panel+renderer, /releases\/tag/, 'no release-page link in the update UI');
-  assert.match(renderer, /Download update in app/);
+  assert.match(panel, /Download update in app/);
   // The offer itself is gated on a pinned asset (name+size) in both the
   // eager checker and the lazy panel, so version-only info offers nothing.
   assert.match(renderer, /if\(!info\?\.name\|\|!info\?\.size\)return;/);
