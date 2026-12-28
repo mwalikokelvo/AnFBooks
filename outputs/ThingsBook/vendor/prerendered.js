@@ -343,11 +343,17 @@ if (typeof document !== 'undefined') window.ThingsPrerendered = (() => {
     if (chosen.filter(f => !/\.json$/i.test(f.name)).length > 1) throw new Error('Add one audiobook at a time, so its receipt can only match its own file.');
     if (!audioFile) throw new Error('Choose the audio file itself (.m4b, .m4a or .mp3), with its receipt if you have one.');
     if (audioFile.size > core.MAX_BYTES) throw new Error(`That audiobook is ${size(audioFile.size)}; the limit here is 500 MB. Render it in parts or at a lower bitrate.`);
-    const kind = core.sniff(new Uint8Array(await audioFile.slice(0, 16).arrayBuffer()));
-    if (kind === 'drm') throw new Error('This audiobook is DRM-protected (M4P). Only DRM-free audio can be imported; nothing was added.');
-    if (!kind) throw new Error('That file is not M4B/M4A, MP3, OGG, OPUS, WAV or FLAC audio by its contents, whatever its name says. Nothing was added.');
+    /* Capture owner + busy BEFORE the first await: a lock/reopen during
+       the sniff must not let this file land in the next library. */
     busyImport = true;
     const vaultKey = key, id = crypto.randomUUID();
+    let kind;
+    try {
+      kind = core.sniff(new Uint8Array(await audioFile.slice(0, 16).arrayBuffer()));
+      if (key !== vaultKey) throw new Error('The library closed while adding; nothing was kept.');
+    } catch (error) { busyImport = false; throw error; }
+    if (kind === 'drm') { busyImport = false; throw new Error('This audiobook is DRM-protected (M4P). Only DRM-free audio can be imported; nothing was added.'); }
+    if (!kind) { busyImport = false; throw new Error('That file is not M4B/M4A, MP3, OGG, OPUS, WAV or FLAC audio by its contents, whatever its name says. Nothing was added.'); }
     try {
       say('Checking the file and its receipt…');
       let receipt = {verified: false, reason: 'no-receipt'}, receiptChapters = [], receiptTitle = null;
@@ -383,6 +389,7 @@ if (typeof document !== 'undefined') window.ThingsPrerendered = (() => {
       const existing = print && (await load()).find(item => item.fingerprint === print &&
         !!item.receipt?.verified === !!receipt.verified &&
         (item.receipt?.narrator || '') === (receipt.narrator || ''));
+      if (key !== vaultKey) throw new Error('The library closed while adding; nothing was kept.');
       if (existing) return {...existing, duplicate: true};
       say('Encrypting the audiobook on this device…');
       const chunks = await ThingsChunks.write(audioFile, vaultKey, id,
