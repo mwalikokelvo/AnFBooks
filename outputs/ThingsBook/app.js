@@ -187,9 +187,6 @@ window.ThingsSyllabusStore={
 };
 // Offline share packet: only the fields a packet may carry, only
 // while unlocked. The panel queues packets locally; it never sends.
-// Orbit shelves: saved scope rules sealed like the syllabus plan.
-window.ThingsOrbitStore={async load(){return key&&config?.orbitScopesSealed?readJSON(config.orbitScopesSealed):[];},
-save(scopes){const k=key;return settingsWrite(async()=>{if(!k||key!==k||!config)throw new Error('Locked');const sealed=await ThingsVault.sealJSON(scopes,k);if(key!==k)throw new Error('Changed');const u={...config,orbitScopesSealed:sealed};await transaction(['settings'],x=>x.objectStore('settings').put(u,'vault'));if(key!==k)throw new Error('Changed');config=u;});}};
 window.ThingsShareQueueStore={owner:()=>key,
 async load(o){const k=key;if(!k||o!==k)throw new Error('Locked');if(!config?.shareQueueSealed)return[];const q=await readJSON(config.shareQueueSealed,k);if(key!==k)throw new Error('Changed');return q;},
 save(q,o){return settingsWrite(async()=>{const k=key;if(!k||o!==k||!config)throw new Error('Locked');const s=await ThingsVault.sealJSON(q,k);if(key!==k)throw new Error('Changed');const u={...config,shareQueueSealed:s};await transaction(['settings'],x=>x.objectStore('settings').put(u,'vault'));if(key!==k)throw new Error('Changed');config=u;});}};

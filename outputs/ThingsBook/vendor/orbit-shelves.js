@@ -327,6 +327,22 @@
     return { scopes: presetScopes(books).length, gaps: gaps.length, editions: eds.length };
   }
 
+  /* Sealed scope store, in this lazy module (not eager app.js): rules
+     only, sealed with the library key, owner-fenced on load and save. */
+  if (typeof document !== 'undefined') root.ThingsOrbitStore = {
+    owner: () => (typeof key !== 'undefined' ? key : null),
+    async load(o) { const k = key; if (!k || (o && o !== k)) throw new Error('Locked');
+      if (!config?.orbitScopesSealed) return [];
+      const v = await ThingsVault.readJSON(config.orbitScopesSealed, k);
+      if (key !== k) throw new Error('Changed'); return v; },
+    save(scopes, o) { return settingsWrite(async () => { const k = key;
+      if (!k || (o && o !== k) || !config) throw new Error('Locked');
+      const sealed = await ThingsVault.sealJSON(scopes, k);
+      if (key !== k) throw new Error('Changed');
+      const u = { ...config, orbitScopesSealed: sealed };
+      await transaction(['settings'], x => x.objectStore('settings').put(u, 'vault'));
+      if (key !== k) throw new Error('Changed'); config = u; }); }
+  };
   const api = { sanitizeRule, matches, applyRule, presetScopes, seriesGaps,
     editions, sanitizeScopes, mount,
     refresh() {
