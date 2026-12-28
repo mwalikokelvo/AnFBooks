@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Book-text search's portable engine now loads on first use of "Search book text" instead of at every startup, keeping eager JS under the 1,080,000-byte budget with account sync and the study plan both wired in; a failed load says so plainly and tapping again retries. Covered by `work/tests/research.cjs`. Device UNVERIFIED; no release in this change.
+- Book-text search's portable engine now loads on first use of "Search book text" instead of at every startup, keeping eager JS under the 1,080,000-byte budget with account sync and the study plan both wired in; a failed load says so plainly and tapping again retries; the discovery and portable-search browser journeys await that same first-use loader instead of assuming an eager global. Covered by `work/tests/research.cjs`. Device UNVERIFIED; no release in this change.
 
 - Citation styles now load on first use of the reader's Cite dialog instead of at every startup, keeping eager JS under the 1,080,000-byte budget with account sync's host wired in; a failed load says so plainly in the dialog and tapping Cite again retries. Covered by `work/tests/research.cjs`. Device UNVERIFIED; no release in this change.
 
