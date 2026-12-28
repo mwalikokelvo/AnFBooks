@@ -158,3 +158,12 @@ body.reader-active{overflow:hidden}
 #reader-reentry[data-theme=dark] :is(label,textarea),#reader-reentry[data-theme=oled] :is(label,textarea){color:#f3f3e8}
 #reader-reentry[data-theme=dark] textarea,#reader-reentry[data-theme=oled] textarea{background:#29382f;border-color:#88967e}
 #reader-intent:empty{display:none}#reader-intent{flex-shrink:0;display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:4px 0 8px;font-size:12px;color:inherit}#reader-intent button{min-height:44px;padding:6px 10px}#reader-intent button:focus-visible{outline:2px solid currentColor;outline-offset:2px}
+
+/* Always Forever Serif — original house type (OFL 1.1, vendor/fonts/AlwaysForeverSerif-OFL.txt).
+   Self-hosted woff2 only; no external font requests. Default reading surface;
+   reader typeface choices and personal-font override still win. */
+@font-face{font-family:"Always Forever Serif";src:url("vendor/fonts/AlwaysForeverSerif-Regular.woff2") format("woff2");font-weight:400;font-style:normal;font-display:swap}
+@font-face{font-family:"Always Forever Serif";src:url("vendor/fonts/AlwaysForeverSerif-Bold.woff2") format("woff2");font-weight:700;font-style:normal;font-display:swap}
+@font-face{font-family:"Always Forever Serif";src:url("vendor/fonts/AlwaysForeverSerif-Italic.woff2") format("woff2");font-weight:400;font-style:italic;font-display:swap}
+@font-face{font-family:"Always Forever Serif";src:url("vendor/fonts/AlwaysForeverSerif-BoldItalic.woff2") format("woff2");font-weight:700;font-style:italic;font-display:swap}
+#reader-content .reading-article,#reader-content pre,.comparison-content{font-family:"Always Forever Serif",Georgia,"Times New Roman",serif}
