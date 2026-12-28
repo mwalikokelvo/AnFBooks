@@ -78,7 +78,7 @@ window.ThingsAndroidNeural = (() => {
   const settings = document.createElement('button');
   settings.type = 'button';
   settings.className = 'secondary';
-  settings.textContent = 'Install private Android voices';
+  settings.textContent = 'Install private Android voices (manual: choose your pack file)';
   settings.onclick = () => { ThingsReader.stop(); native.choosePersonalPack(); };
   bar?.append(settings);
   window.nativePersonalPackResult = message => {
