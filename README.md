@@ -1,6 +1,6 @@
 # AnF Books
 
-AnF Books is a private reading and listening app for Windows and Android, with a Linux desktop build (v1, not yet tried on a real Linux machine). Your books, notes and
+AnF Books is a private reading and listening app for Windows and Android, with a Linux desktop build (v1, not yet tried on a real Linux machine) and a macOS desktop build (v1, ad-hoc signed and not notarized, not yet tried on a real Mac). Your books, notes and
 reading positions stay on your own device, encrypted. Nothing is sent anywhere unless you choose to.
 
 AnF Books was called ThingsBook up to version 1.15.1. It is the same app: install it over
@@ -62,7 +62,17 @@ tools installed:
 python work\build-apps.py windows
 python work\build-apps.py android
 python work/build-apps.py linux   # on Linux: writes AnF-Books-Linux-<version>.tar.gz
+python work/build-apps.py macos   # on a Mac: writes AnF-Books-macOS-<version>-<arch>.dmg
 ```
+
+The macOS build (`.github/workflows/macos.yml`, or the command above on a Mac) is an
+ad-hoc signed `AnF Books.app` in a `.dmg`, with a SHA-256 file and install text beside
+it. There is no Apple Developer account and no notarization, by choice: on first launch
+right-click the app in Applications and choose Open. Windows system voices and the
+personal Pocket voice runtime are Windows-only; on macOS read-aloud uses the free Piper
+voice (installed separately) and device protection uses the profile-key fallback, not
+the Keychain. It is a build artifact for now, not part of a published release, until it
+has run green in CI and been tried on a real Mac.
 
 A release is one command, which sets the version everywhere, runs the tests, builds both apps and
 writes checksums and notes to `outputs/`:
