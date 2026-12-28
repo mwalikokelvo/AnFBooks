@@ -239,13 +239,39 @@
     return piles;
   }
 
+  const detailVisits = new WeakMap();
+  function openVisit(host, id) {
+    const dialog = document.getElementById('detail-dialog');
+    const owner = root.ThingsTriageOwner, generation = mounts.get(host);
+    showDetail(id);
+    if (!dialog?.open || !owner || root.ThingsTriageOwner !== owner || mounts.get(host) !== generation) return;
+    let state = detailVisits.get(dialog);
+    if (!state) {
+      state = {visit:null};
+      detailVisits.set(dialog,state);
+      // The close event does not bubble. Renew only this confirmed visit's
+      // still-current snapshot, never a different owner or detached panel.
+      dialog.addEventListener('close', () => {
+        if (dialog.open) return;
+        const visit = state.visit; state.visit = null;
+        if (visit && dialog.isConnected && visit.owner === root.ThingsTriageOwner && key &&
+            document.getElementById('library-triage') === visit.host &&
+            mounts.get(visit.host) === visit.generation && visible(visit.host)) api.refresh();
+      });
+    }
+    state.visit = {owner,generation,host};
+  }
   const api = { classify, mount, makeSource, progressDraft, CAP,
     refresh() {
+      const host = document.getElementById('library-triage');
       const source = makeSource(()=>root.ThingsTriageOwner,
-        ()=>root.ThingsTriageOwner && key ? books : null, id=>showDetail(id));
-      return mount(document.getElementById('library-triage'),source);
+        ()=>root.ThingsTriageOwner && key ? books : null, id=>openVisit(host,id));
+      return mount(host,source);
     },
-    reset() { const h = document.getElementById('library-triage'); if (h) { drafts.delete(h); clearMount(h); h.hidden = true; } } };
+    reset() {
+      const visit = detailVisits.get(document.getElementById('detail-dialog')); if (visit) visit.visit = null;
+      const h = document.getElementById('library-triage'); if (h) { drafts.delete(h); clearMount(h); h.hidden = true; }
+    } };
   root.ThingsLibraryTriage = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

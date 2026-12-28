@@ -91,8 +91,9 @@ assert.ok(source.includes('does not fetch, choose, or write'), 'manual-work hone
 const index = fs.readFileSync(path.join(__dirname, '../../outputs/ThingsBook/index.html'), 'utf8');
 assert.ok(index.includes('<section id="reading-ritual"'), 'ritual section in index.html');
 const app = fs.readFileSync(path.join(__dirname, '../../outputs/ThingsBook/app.js'), 'utf8');
-assert.ok(app.includes('window.ThingsRitualStore='), 'sealed store bridge in app.js');
-assert.ok(app.includes('ritualSealed'), 'entries sealed, never plaintext storage');
+assert.ok(source.includes('ThingsRitualStore'), 'sealed store bridge in lazy module');
+assert.ok(!app.includes('ThingsRitualStore'), 'bridge not eager in app.js');
+assert.ok(source.includes('ritualSealed'), 'entries sealed, never plaintext storage');
 assert.ok(app.includes("vendor/reading-ritual.js"), 'module lazy-loaded from render');
 assert.ok(app.includes('window.ThingsReadingRitual?.reset?.()'), 'lock drops ritual entries from memory');
 
@@ -159,8 +160,8 @@ assert.ok(source.indexOf('Loading your saved entries') < source.indexOf('install
 assert.ok(source.includes('store().load(owner)'), 'module passes captured owner to load');
 assert.ok(source.includes('store().save(computed, owner)'), 'module passes captured owner to save');
 assert.ok(source.includes('store().owner()'), 'module captures owner at action start');
-const ritualBridge = app.slice(app.indexOf('window.ThingsRitualStore='), app.indexOf('window.ThingsShareQueueStore='));
-assert.ok(ritualBridge.includes('o!==k'), 'bridge owner check present');
+const ritualBridge = source.slice(source.indexOf('root.ThingsRitualStore'), source.indexOf('const store ='));
+assert.ok(ritualBridge.includes('o !== k'), 'bridge owner check present');
 assert.equal(ritualBridge.includes('(o&&o!==k)'), false, 'bridge owner check is mandatory, not optional');
 
 // (3) Concurrent persists compose inside the queue and buttons disable.

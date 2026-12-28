@@ -239,6 +239,24 @@
     const d = parseDayKey(key);
     return d ? d.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' }) : key;
   };
+  /* Sealed store bridge, in this lazy module (not eager app.js): entries
+     sealed with the library key, owner-fenced; a late write for a
+     previous owner is refused. Bare key/config/settingsWrite/transaction
+     are app.js globals, present whenever this module is lazy-loaded. */
+  if (typeof document !== 'undefined') root.ThingsRitualStore = {
+    owner: () => (typeof key !== 'undefined' ? key : null),
+    async load(o) { const k = key; if (!k || o !== k) throw new Error('Locked');
+      if (!config?.ritualSealed) return [];
+      const e = await ThingsVault.readJSON(config.ritualSealed, k);
+      if (key !== k) throw new Error('Changed'); return e; },
+    save(entries, o) { return settingsWrite(async () => { const k = key;
+      if (!k || o !== k || !config) throw new Error('Locked');
+      const sealed = await ThingsVault.sealJSON(entries, k);
+      if (key !== k) throw new Error('Changed');
+      const u = { ...config, ritualSealed: sealed };
+      await transaction(['settings'], x => x.objectStore('settings').put(u, 'vault'));
+      if (key !== k) throw new Error('Changed'); config = u; }); }
+  };
   const store = () => root.ThingsRitualStore || null;
 
   function status(host, msg) {

@@ -185,17 +185,17 @@ window.ThingsSyllabusStore={
   async save(plan){ await writeSyllabusPlan(plan); },
   async clear(){ await writeSyllabusPlan(null); },
 };
-// Daily reading ritual: entries (abstracts the reader pasted, their words,
-// summaries, transfer notes) sealed with the library key, owner-fenced
-// like the link-audio store; a late write for a previous owner is refused.
-window.ThingsRitualStore={owner:()=>key,
-async load(o){const k=key;if(!k||o!==k)throw new Error('Locked');if(!config?.ritualSealed)return[];const e=await readJSON(config.ritualSealed,k);if(key!==k)throw new Error('Changed');return e;},
-save(entries,o){return settingsWrite(async()=>{const k=key;if(!k||o!==k||!config)throw new Error('Locked');const s=await ThingsVault.sealJSON(entries,k);if(key!==k)throw new Error('Changed');const u={...config,ritualSealed:s};await transaction(['settings'],x=>x.objectStore('settings').put(u,'vault'));if(key!==k)throw new Error('Changed');config=u;});}};
 // Offline share packet: only the fields a packet may carry, only
 // while unlocked. The panel queues packets locally; it never sends.
 window.ThingsShareQueueStore={owner:()=>key,
 async load(o){const k=key;if(!k||o!==k)throw new Error('Locked');if(!config?.shareQueueSealed)return[];const q=await readJSON(config.shareQueueSealed,k);if(key!==k)throw new Error('Changed');return q;},
 save(q,o){return settingsWrite(async()=>{const k=key;if(!k||o!==k||!config)throw new Error('Locked');const s=await ThingsVault.sealJSON(q,k);if(key!==k)throw new Error('Changed');const u={...config,shareQueueSealed:s};await transaction(['settings'],x=>x.objectStore('settings').put(u,'vault'));if(key!==k)throw new Error('Changed');config=u;});}};
+// Study-plan progress: sealed in the vault settings record like the
+// share queue, owner-fenced so a lock or library switch mid-save can
+// never write one library's progress under another's key.
+window.ThingsStudyPlanStore={owner:()=>key,
+async load(o){const k=key;if(!k||o!==k)throw new Error('Locked');if(!config?.studyPlanSealed)return null;const v=await readJSON(config.studyPlanSealed,k);if(key!==k)throw new Error('Changed');return v;},
+save(v,o){return settingsWrite(async()=>{const k=key;if(!k||o!==k||!config)throw new Error('Locked');const sealed=await ThingsVault.sealJSON(v,k);if(key!==k)throw new Error('Changed');const u={...config,studyPlanSealed:sealed};await transaction(['settings'],x=>x.objectStore('settings').put(u,'vault'));if(key!==k)throw new Error('Changed');config=u;});}};
 // Add-by-link player: entries (links, supplied text, clips, positions,
 // approved streaming origin) sealed with the library key, fenced to the
 // unlocked owner like the share queue; a late write for a previous
@@ -256,7 +256,7 @@ async function lock() {
   window.ThingsNoteIntegrityLocked=true;window.ThingsNoteIntegrity?.clear();
   window.ThingsOfflineShare?.reset?.();pauseImport();window.ThingsLinkAudiobook?.reset?.();window.ThingsLinkAudio?.reset?.();try{await window.ThingsPrerendered?.clear();}catch{}window.ThingsBackground?.clear();window.ThingsProviders?.clear();window.ThingsDiscovery?.clear();window.ThingsReadingSources?.clear();window.ThingsReaderGestures?.reset();window.ThingsPrivacy?.show();window.ThingsNativeSearch?.clear();if(typeof ThingsReader!=='undefined')ThingsReader.stop();window.ThingsBookDesktop?.stopSpeech?.();window.ThingsBookAndroid?.stopSpeech?.();
   if(busy){if(!pendingLock)pendingLock=new Promise(resolve=>{const retry=()=>{if(busy){setTimeout(retry,100);return;}pendingLock=null;lock().then(resolve);};setTimeout(retry,100);});return pendingLock;}
-  busy = true; try { await closeReader(); window.ThingsKosync?.clear(); await metadataQueue; document.querySelectorAll('dialog[open]').forEach(d => d.close()); key = null; $('offline-ready-result').textContent=''; clearTimeout(searchTimer);searchTimer=null;libraryNeedsRender=false;storagePreview++; $('upload-storage').textContent=''; $('backup-storage').textContent=''; $('import-status').textContent=''; $('upload-error').textContent=''; $('import-progress').hidden=true; books = []; shelves = []; activeBook = null;window.ThingsSanctuary?.locked(); $('backup-recovery').value = ''; $('book-detail').replaceChildren(); $('shelves').replaceChildren(); $('shelf-nav').replaceChildren(); $('continue-reading').replaceChildren(); $('upload-form').reset(); $('search').value = ''; clearTimeout(idleTimer); $('app').hidden = true; $('gate').hidden = false; gateState();window.ThingsPrivacy?.hide();window.ThingsSyllabusPlanner?.reset?.();window.ThingsReadingRitual?.reset?.();window.ThingsOfflineShare?.reset?.(); (hasDeviceAccess && !pendingBackup ? $('unlock-button') : $('password')).focus(); } catch {window.ThingsPrivacy?.failed(); toast('Could not save your reading position. Retry locking after checking free space.'); } finally { busy = false; } }
+  busy = true; try { await closeReader(); window.ThingsKosync?.clear(); await metadataQueue; document.querySelectorAll('dialog[open]').forEach(d => d.close()); key = null; $('offline-ready-result').textContent=''; clearTimeout(searchTimer);searchTimer=null;libraryNeedsRender=false;storagePreview++; $('upload-storage').textContent=''; $('backup-storage').textContent=''; $('import-status').textContent=''; $('upload-error').textContent=''; $('import-progress').hidden=true; books = []; shelves = []; activeBook = null;window.ThingsSanctuary?.locked(); $('backup-recovery').value = ''; $('book-detail').replaceChildren(); $('shelves').replaceChildren(); $('shelf-nav').replaceChildren(); $('continue-reading').replaceChildren(); $('upload-form').reset(); $('search').value = ''; clearTimeout(idleTimer); $('app').hidden = true; $('gate').hidden = false; gateState();window.ThingsPrivacy?.hide();window.ThingsSyllabusPlanner?.reset?.();window.ThingsReadingRitual?.reset?.();window.ThingsOfflineShare?.reset?.();window.StudyPlan?.reset?.(); (hasDeviceAccess && !pendingBackup ? $('unlock-button') : $('password')).focus(); } catch {window.ThingsPrivacy?.failed(); toast('Could not save your reading position. Retry locking after checking free space.'); } finally { busy = false; } }
 async function unlock(event) {
   event.preventDefault(); if (busy) return; busy = true; $('unlock-button').disabled = true; $('gate-error').textContent = '';
   try {
@@ -3285,15 +3285,11 @@ function render() {
     actions.append(hide, fuzzy, kept, open);
     dailyHost.append(el('p','eyebrow','HIGHLIGHT OF THE DAY'), quote, prompt, el('p','', `${daily.book.title || 'Untitled'}${daily.book.author ? ' · ' + daily.book.author : ''}`), actions, el('p','highlight-count', highlightCounts(tagFilter)));
   } else if (notesOnly) dailyHost.append(el('p','highlight-count', highlightCounts(tagFilter)));
-  if (window.ThingsSyllabusPlanner) window.ThingsSyllabusPlanner.refresh?.();
-  else if (!window.__syllabusPlannerLoading) { window.__syllabusPlannerLoading = true; const sc = document.createElement('script'); sc.src = 'vendor/syllabus-planner.js'; sc.onload = () => window.ThingsSyllabusPlanner?.refresh?.(); document.head.append(sc); }
-  if (window.ThingsReadingRitual) window.ThingsReadingRitual.refresh?.();
-  else if (!window.__readingRitualLoading) { window.__readingRitualLoading = true; const sc = document.createElement('script'); sc.src = 'vendor/reading-ritual.js'; sc.onload = () => window.ThingsReadingRitual?.refresh?.(); sc.onerror = () => { window.__readingRitualLoading = false; }; document.head.append(sc); }
+  const lazy=(g,f)=>{if(window[g])window[g].refresh?.();else if(!window['__'+g]){window['__'+g]=1;const sc=document.createElement('script');sc.src=f;sc.onload=()=>window[g]?.refresh?.();sc.onerror=()=>window['__'+g]=0;document.head.append(sc);}};
+  lazy('ThingsSyllabusPlanner','vendor/syllabus-planner.js');lazy('ThingsReadingRitual','vendor/reading-ritual.js');lazy('ThingsOfflineShare','vendor/offline-share.js');
   if(window.ThingsTriageOwner)import('./vendor/library-triage.js').then(()=>window.ThingsLibraryTriage?.refresh()).catch(()=>{});
   const linkLazy=(g,f)=>{if(window[g])window[g].refresh?.();else if(!window['__'+g]){window['__'+g]=1;if(!document.querySelector('link[href="vendor/link.css"]')){const l=document.createElement('link');l.rel='stylesheet';l.href='vendor/link.css';document.head.append(l);}const sc=document.createElement('script');sc.src=f;sc.onload=()=>window[g]?.refresh?.();sc.onerror=()=>{window['__'+g]=0;};document.head.append(sc);}};
   linkLazy('ThingsLinkAudiobook','vendor/link-audiobook.js');linkLazy('ThingsLinkAudio','vendor/link-player.js');
-  if (window.ThingsOfflineShare) window.ThingsOfflineShare.refresh?.();
-  else if (!window.__offlineShareLoading) { window.__offlineShareLoading = true; const sc = document.createElement('script'); sc.src = 'vendor/offline-share.js'; sc.onload = () => window.ThingsOfflineShare?.refresh?.(); document.head.append(sc); }
   const current = shelves.find(s => s.id === filter), statusView = STATUS_VIEWS[filter]; $('location').textContent = current?.name || statusView?.name || 'All books'; $('library-heading').textContent = current?.name || statusView?.name || 'Your bookshelf'; $('result-count').textContent = books.length ? `${found.length} ${found.length === 1 ? 'book' : 'books'}${tagName ? ` tagged ${tagName}` : ''} · a little world of your own` : 'A collection that grows with you';
   renderTagRow(tags);
   $('all-books').classList.toggle('active',filter === 'all'); for (const status of Object.keys(STATUS_VIEWS)) $(`${status}-filter`).classList.toggle('active',filter === status);
@@ -3673,7 +3669,7 @@ async function init() {
   const zone = $('drop-zone'); zone.onclick = () => openUpload(); zone.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openUpload(); } };
   for (const type of ['dragenter','dragover']) zone.addEventListener(type,e => { e.preventDefault(); zone.classList.add('dragover'); }); zone.ondragleave = () => zone.classList.remove('dragover'); zone.ondrop = e => { e.preventDefault(); zone.classList.remove('dragover'); openUpload(e.dataTransfer.files); };
   window.addEventListener('dragover',e => e.preventDefault()); window.addEventListener('drop',e => e.preventDefault());
-  $('rescan-metadata').onclick = rescanLibraryMetadata; $('what-was-i-reading').onclick = () => toast(whatWasIReading()); $('survival-library').onclick = () => openSurvivalLibrary().catch(() => toast('Could not load.')); $('mobile-rescan').onclick = rescanLibraryMetadata; $('backup').onclick = prepareBackup; for (const id of ['restore','gate-restore']) $(id).onclick = () => { if (!busy) $('backup-file').click(); }; $('backup-file').onchange = () => restoreFile($('backup-file').files[0]);
+  $('rescan-metadata').onclick = rescanLibraryMetadata; $('what-was-i-reading').onclick = () => toast(whatWasIReading()); $('survival-library').onclick = () => openSurvivalLibrary().catch(() => toast('Could not load.')); $('study-plan-nav').onclick = () => { if (window.StudyPlan) StudyPlan.open(); else { const sc = document.createElement('script'); sc.src = 'vendor/study-plan.js'; sc.onload = () => StudyPlan.open(); sc.onerror = () => toast('Could not load.'); document.head.append(sc); } }; $('mobile-rescan').onclick = rescanLibraryMetadata; $('backup').onclick = prepareBackup; for (const id of ['restore','gate-restore']) $(id).onclick = () => { if (!busy) $('backup-file').click(); }; $('backup-file').onchange = () => restoreFile($('backup-file').files[0]);
   $('mobile-shelf').onclick = () => $('new-shelf').click(); $('mobile-backup').onclick = prepareBackup; $('mobile-restore').onclick = () => $('restore').click(); $('mobile-lock').onclick = lock;
   for (const type of ['pointerdown','keydown','scroll']) window.addEventListener(type,resetIdle,{passive:true});
   window.addEventListener('beforeunload',e => { if (busy) { e.preventDefault(); e.returnValue = ''; } });
