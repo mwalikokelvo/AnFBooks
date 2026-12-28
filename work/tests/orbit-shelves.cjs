@@ -69,7 +69,8 @@ assert.match(index, /id="orbit-shelves"/);
 assert.doesNotMatch(index, /orbit-shelves\.js/, 'orbit loads lazily (eager-JS budget)');
 const app = fs.readFileSync(path.join(root, 'outputs/ThingsBook/app.js'), 'utf8');
 assert.match(app, /vendor\/orbit-shelves\.js/);
-assert.match(app, /orbitScopesSealed/, 'saved scopes sealed, never plaintext');
+assert.match(src, /orbitScopesSealed/, 'saved scopes sealed in lazy module, never plaintext');
+assert.doesNotMatch(app, /ThingsOrbitStore/, 'bridge not eager in app.js');
 assert.match(app, /ThingsOrbitShelves\?\.reset\(\)/, 'blanked on lock');
 
 assert.match(src, /api\._sig/, 'refresh does not wipe builder on re-render');
