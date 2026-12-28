@@ -19,6 +19,9 @@ assert(researchSrc.includes('ResearchCore.cite(book,choices.value,ResearchCore.c
 const indexHtml=fs.readFileSync('outputs/ThingsBook/index.html','utf8');
 assert(!indexHtml.includes('src="vendor/citation.js"'),'citation styles are not eager at startup');
 assert(researchSrc.includes("sc.src='vendor/citation.js'"),'Cite dialog lazy-loads citation styles on first use');
+assert(!indexHtml.includes('src="vendor/portable-search.js"'),'portable search is not eager at startup');
+const nativeSearchSrc=fs.readFileSync('outputs/ThingsBook/vendor/native-search.js','utf8');
+assert(nativeSearchSrc.includes("sc.src='vendor/portable-search.js'"),'search dialog lazy-loads portable search on first use');
 const scheduler=require('../../outputs/ThingsBook/vendor/fsrs.js');const now=new Date('2026-10-06T12:00:00Z');
 const card=scheduler.createEmptyCard(now),f=scheduler.fsrs({enable_fuzz:false});
 const first=f.repeat(card,now)[scheduler.Rating.Good].card;
