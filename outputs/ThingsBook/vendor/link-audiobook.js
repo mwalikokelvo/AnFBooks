@@ -199,16 +199,16 @@ if (typeof document !== 'undefined') window.ThingsLinkAudiobook = (() => {
   const C = ThingsLinkAudiobookCore;
   const host = document.getElementById('link-audiobook');
   if (!host) return { refresh() {} };
-  let jobs = [], loaded = false, busyJob = '', carMode = false, built = false, generation = 0;
+  let jobs = [], loaded = false, busyJob = '', carMode = false, built = false, generation = 0, formRevision = 0;
   const status = el('p', 'fine'); status.setAttribute('role', 'status');
   const say = text => { status.textContent = text; };
 
-  async function persist(next) {
+  async function persist(next, report = say) {
     const store = window.ThingsLinkJobsStore;
-    if (!store) { say('Preview only: the sealed library store is unavailable, so nothing was saved.'); return false; }
+    if (!store) { report('Preview only: the sealed library store is unavailable, so nothing was saved.'); return false; }
     const gen = generation;
     try { await store.save(next); if (gen !== generation) return false; jobs = next; return true; }
-    catch { say('Could not save to the sealed shelf. Unlock your library and try again.'); return false; }
+    catch { report('Could not save to the sealed shelf. Unlock your library and try again.'); return false; }
   }
   async function download(job) {
     if (busyJob) { say('Finish the current download first.'); return; }
@@ -288,14 +288,25 @@ if (typeof document !== 'undefined') window.ThingsLinkAudiobook = (() => {
     verdict.append(list);
     return found;
   }
-  checkBtn.onclick = showVerdict;
-  rights.onchange = voice.onchange = () => { if (linkInput.value.trim()) showVerdict(); };
+  linkInput.oninput = titleInput.oninput = () => { formRevision++; };
+  checkBtn.onclick = () => { formRevision++; return showVerdict(); };
+  rights.onchange = voice.onchange = () => { formRevision++; if (linkInput.value.trim()) showVerdict(); };
   addBtn.onclick = async () => {
-    const made = C.makeJob({ url: linkInput.value, title: titleInput.value, rights: rights.value, voice: voice.value }, Date.now());
+    const draft = { url: linkInput.value, title: titleInput.value, rights: rights.value, voice: voice.value };
+    const gen = generation, revision = ++formRevision;
+    const isCurrent = () => built && gen === generation && revision === formRevision &&
+      linkInput.value === draft.url && titleInput.value === draft.title && rights.value === draft.rights && voice.value === draft.voice;
+    const made = C.makeJob(draft, Date.now());
     if (made.error) { say(made.error); return; }
     const added = C.addJob(jobs, made.job);
     if (added.error) { say(added.error); return; }
-    if (await persist(added.jobs)) { say(made.job.title + ' is on your re-voice shelf, sealed with your library key.'); linkInput.value = ''; titleInput.value = ''; verdict.replaceChildren(); render(); }
+    if (await persist(added.jobs, text => { if (isCurrent()) say(text); })) {
+      if (isCurrent()) {
+        say(made.job.title + ' is on your re-voice shelf, sealed with your library key.');
+        linkInput.value = ''; titleInput.value = ''; verdict.replaceChildren();
+      }
+      if (built && gen === generation) render();
+    }
   };
 
   const shelf = el('div', 'link-shelf');
@@ -351,6 +362,7 @@ if (typeof document !== 'undefined') window.ThingsLinkAudiobook = (() => {
   }
 
   async function refresh() {
+    formRevision++;
     if (!built) { built = true;
       host.append(el('p', 'eyebrow', 'ADD BY LINK'), el('h2', '', 'Re-voice shelf'),
         el('p', 'fine', 'Paste a book link. Public-domain editions download here and read aloud in your chosen voice, yours forever offline. A video or store link gets the legal routes instead — this app never rips someone else\'s book. Jobs are sealed with your library key.'),
