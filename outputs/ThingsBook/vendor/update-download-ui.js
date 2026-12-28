@@ -35,13 +35,17 @@ window.ThingsUpdateDownload = (() => {
       if (!state) return;
       panel.hidden = false;
       const total = state.total || latestInfo?.size || 0;
+      const manual = !!latestInfo?.name?.endsWith('.tar.gz'); // Linux tarball: download is in-app, install is honestly manual
+      buttons.install.textContent = manual ? 'Open downloaded update (manual install)' : 'Install update (your system will ask you to confirm)';
       bar.value = state.percent || (total && state.received ? Math.floor(state.received * 100 / total) : 0);
       const sizeText = total ? ` of ${formatSize(total)}` : '';
       note.textContent =
         state.state === 'downloading' ? `Downloading in the app… ${formatSize(state.received || 0)}${sizeText} (${bar.value}%). Keep the app open; you can pause and resume.`
         : state.state === 'paused' ? `Paused at ${formatSize(state.received || 0)}${sizeText}. Resume continues from there.`
         : state.state === 'verifying' ? 'Download finished. Verifying its SHA-256 before anything installs…'
+        : state.state === 'done' && manual ? `Downloaded and SHA-256 verified${sizeText}. Manual install: open the downloaded Linux tarball, extract it over your previous AnF Books folder and run it from there — do not delete your library or profile, and do not uninstall first.`
         : state.state === 'done' ? `Downloaded and SHA-256 verified${sizeText}. Install it over this app — do not uninstall first, or your on-device library is deleted. Your system will show its own installer screen to confirm; that screen is the system's, not a browser.`
+        : state.state === 'installer-opened' && manual ? 'Manual install: extract the downloaded Linux tarball over your previous AnF Books folder and run it from there. Your library stays where it is.'
         : state.state === 'installer-opened' ? 'Your system installer is open. Confirm there to finish installing over this app; do not uninstall first.'
         : state.state === 'cancelled' ? 'Download cancelled. Nothing was installed.'
         : state.state === 'error' ? (state.error || 'Download failed. Nothing was installed; retry when the connection is back.')

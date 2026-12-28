@@ -170,6 +170,8 @@ async function downloadAction(kind,action){
    if(!current||action==='start'&&current.state==='done'||current.state==='error'||current.state==='cancelled'){
      const asset=await readUpdateAsset(process.platform);
      if(!asset)throw new Error('No verified installer for this computer was listed for the latest release. Nothing was downloaded; retry later.');
+     const newer=asset.version.split('.').map(Number),here=app.getVersion().split('.').map(Number);
+     if(!((newer.map((part,i)=>part-(here[i]||0)).find(Boolean)||0)>0))throw new Error('No newer stable version is available. Nothing was downloaded.');
      downloads.update=new InAppDownload({url:asset.url,sha256:asset.sha256,size:asset.size,
        dest:path.join(profile,'Updates',asset.name),label:'AnF Books '+asset.version+' update',
        onProgress:snap=>sendDownload('update',snap)});

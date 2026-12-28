@@ -104,7 +104,7 @@ public class MainActivity extends Activity {
     JSONObject asset=pendingUpdate;
     if(asset==null){sendUpdateProgress("error",0,0,"Check for an update first; nothing was downloaded.");return;}
     try{
-      if(updateDownload==null||"error".equals(updateDownload.state())||"cancelled".equals(updateDownload.state())){
+      if(updateDownload==null||"error".equals(updateDownload.state())||"cancelled".equals(updateDownload.state())||!updateDownload.dest().getName().equals(asset.getString("name"))){
         File dest=new File(new File(getFilesDir(),"updates"),asset.getString("name"));
         updateDownload=new UpdateDownload(asset.getString("url"),dest,asset.getString("sha256"),
           asset.getLong("size"),this::sendUpdateProgress);
@@ -122,6 +122,7 @@ public class MainActivity extends Activity {
     releaseWorker.execute(() -> {
       JSONObject info=null;
       try {
+        pendingUpdate=null; // a fresh check replaces any earlier pin; never download a stale asset
         String response=ReleaseMetadata.fetch();
         if (response!=null) {
           JSONObject release=new JSONObject(response);

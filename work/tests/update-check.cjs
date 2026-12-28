@@ -130,6 +130,13 @@ async function main() {
   assert.ok(renderer.indexOf('ThingsUpdateAndroidAuto = showNotice') < renderer.indexOf("querySelector('#app footer')"),
     'notice handler registered before footer-dependent UI');
   assert.match(renderer, /do not uninstall first, or your on-device library is deleted/);
+  // Linux tarball cannot self-install: download stays in-app, install is
+  // labelled manual in the lazy panel; desktop bridge refuses non-newer
+  // downloads and Android clears a stale asset pin on every fresh check.
+  const panel = src('outputs/ThingsBook/vendor/update-download-ui.js');
+  assert.match(panel, /manual install/); assert.match(panel, /Manual install: extract the downloaded Linux tarball/);
+  assert.match(main, /app\.getVersion\(\)/); assert.match(android, /pendingUpdate=null;/);
+  assert.doesNotMatch(panel+renderer, /releases\/tag/, 'no release-page link in the update UI');
   assert.match(renderer, /Download update in app/);
   assert.doesNotMatch(renderer, /target = '_blank'|releaseUrl|github\.com/);
   assert.match(preload, /onReleaseNotice:handler=>ipcRenderer\.on\('thingsbook:release-notice'/);
