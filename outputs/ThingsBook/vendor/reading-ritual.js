@@ -103,7 +103,9 @@
     const done = new Set(list.filter(e => isComplete(e, todayStr)).map(e => e.date));
     const waiting = list.filter(e => e.date <= todayStr && !e.sample && !isComplete(e, todayStr)).length;
     const sample = list.filter(e => e.sample).length;
-    const future = list.filter(e => e.date > todayStr).length;
+    /* Sample takes precedence: a future-dated sample is counted once,
+       as the sample, never again as future. */
+    const future = list.filter(e => e.date > todayStr && !e.sample).length;
     let run = 0, cursor = done.has(todayStr) ? today : addDays(today, -1);
     while (done.has(dayKey(cursor))) { run++; cursor = addDays(cursor, -1); }
     let restDays = 0;
@@ -121,6 +123,20 @@
      UI) even though stats counts them separately. */
   const pending = (entries, todayKey) => cleanEntries(entries).filter(e => !isComplete(e, todayKey))
     .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+
+  const validationError = msg => Object.assign(new Error(msg), { ritualValidation: true });
+
+  /* At the entry cap a new entry must be refused honestly: cleanEntries
+     slices to MAX_ENTRIES, so silently appending past the cap would drop
+     the new entry while the receipt claimed it saved. Editing an entry
+     that is already here stays allowed at the cap. Callers run this
+     inside the queued save (makeNext) against then-current entries. */
+  function assertEntryFits(entries, entry) {
+    const list = cleanEntries(entries);
+    if (list.length >= MAX_ENTRIES && !list.some(e => e.id === (entry && entry.id))) {
+      throw validationError(`Your ritual is full (${MAX_ENTRIES} entries) — delete an entry before adding a new one. Nothing was saved.`);
+    }
+  }
 
   function upsert(entries, entry) {
     const list = cleanEntries(entries);
@@ -164,11 +180,18 @@
     dropped += valid.length - incoming.length; // duplicate ids inside the file
     const before = cleanEntries(current);
     const byId = new Map(before.map(e => [e.id, e]));
-    const added = incoming.filter(e => !byId.has(e.id));
+    const candidates = incoming.filter(e => !byId.has(e.id));
     const skippedEntries = incoming.filter(e => byId.has(e.id));
     const conflicts = skippedEntries.filter(e => JSON.stringify(byId.get(e.id)) !== JSON.stringify(e)).length;
+    const combined = cleanEntries([...before, ...candidates]);
+    /* Combined-cap overflow: cleanEntries slices to MAX_ENTRIES, so a
+       candidate past the cap is not in the result — count it dropped,
+       and count as added only candidates actually present. */
+    const present = new Set(combined.map(e => e.id));
+    const added = candidates.filter(e => present.has(e.id));
+    dropped += candidates.length - added.length;
     return {
-      ok: true, entries: cleanEntries([...before, ...added]),
+      ok: true, entries: combined,
       added: added.length, skipped: skippedEntries.length, conflicts, dropped,
     };
   }
@@ -187,7 +210,7 @@
     };
   }
 
-  const api = { FIELDS, dayKey, parseDayKey, suggestedField, cleanEntries, isComplete, isSampleAbstract, sampleFlagFor, stats, pending, upsert, remove, exportJSON, importJSON, sampleEntry };
+  const api = { FIELDS, MAX_ENTRIES, dayKey, parseDayKey, suggestedField, cleanEntries, isComplete, isSampleAbstract, sampleFlagFor, stats, pending, assertEntryFits, upsert, remove, exportJSON, importJSON, sampleEntry };
   root.ThingsReadingRitual = api;
   if (typeof module !== 'undefined' && module.exports) { module.exports = api; return; }
   if (typeof document === 'undefined') return;
@@ -265,8 +288,6 @@
       if (gen === generation) syncButtons(host);
     }
   }
-  const validationError = msg => Object.assign(new Error(msg), { ritualValidation: true });
-
   function render() {
     const host = document.getElementById('reading-ritual');
     if (!host) return;
@@ -351,6 +372,7 @@
         saved = cleanEntries([{ ...entry, sample: sampleFlagFor(existing, entry.abstract) }])[0];
         if (!saved) throw validationError('That entry could not be read — nothing was saved.');
         if (saved.date > dayKey(new Date())) throw validationError('That day is in the future — it cannot be completed yet. Nothing was saved.');
+        assertEntryFits(current, saved); // new id at the cap: refused, never a phantom save
         return upsert(current, saved);
       }, receipt)) {
         editingId = null; dirty = false; render();
@@ -412,7 +434,7 @@
       const precheck = importJSON(entries, text);
       if (!precheck.ok) { status(host, precheck.error); return; }
       let result = precheck;
-      const receipt = () => `Import done: ${result.added} added, ${result.skipped} skipped (${result.conflicts} with the same id but different content — yours kept), ${result.dropped} dropped as invalid or duplicate in the file.`;
+      const receipt = () => `Import done: ${result.added} added, ${result.skipped} skipped (${result.conflicts} with the same id but different content — yours kept), ${result.dropped} dropped as invalid, duplicate in the file, or over the ${MAX_ENTRIES}-entry limit.`;
       if (await persist(host, current => {
         result = importJSON(current, text);
         if (!result.ok) throw validationError(result.error);
@@ -490,7 +512,15 @@
     render();
     loadPromise = (async () => {
       try {
-        const loaded = store() ? cleanEntries(await store().load(owner)) : [];
+        /* A decrypted payload that is not a list is corrupt, not empty:
+           error state (saving off, retry on next refresh), never a
+           ready-empty panel whose first save overwrites the payload. */
+        let loaded = [];
+        if (store()) {
+          const payload = await store().load(owner);
+          if (!Array.isArray(payload)) throw new Error('Saved ritual entries are not a list');
+          loaded = cleanEntries(payload);
+        }
         if (gen !== generation) return;
         const nowOwner = store() && store().owner ? store().owner() : undefined;
         if (nowOwner !== owner) { // library changed mid-load: discard, retry next refresh

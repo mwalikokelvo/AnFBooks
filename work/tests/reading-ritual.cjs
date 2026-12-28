@@ -8,7 +8,7 @@ const fs = require('node:fs'), path = require('node:path');
 const assert = require('node:assert/strict');
 
 const ritual = require(path.join(__dirname, '../../outputs/ThingsBook/vendor/reading-ritual.js'));
-const { FIELDS, suggestedField, cleanEntries, isComplete, isSampleAbstract, sampleFlagFor, stats, pending, upsert, remove, exportJSON, importJSON, sampleEntry } = ritual;
+const { FIELDS, MAX_ENTRIES, suggestedField, cleanEntries, isComplete, isSampleAbstract, sampleFlagFor, stats, pending, assertEntryFits, upsert, remove, exportJSON, importJSON, sampleEntry } = ritual;
 
 const done = (date, extra) => ({
   id: `ritual-${date}`, date, field: 'memory', abstract: 'An abstract.',
@@ -128,7 +128,7 @@ assert.equal(mixedResult.entries.find(e => e.date === '2026-12-23').summary, 'On
   'same-id-different-content keeps the existing entry');
 assert.ok(source.includes('await file.text()') && source.includes('Could not read that file'),
   'file.text() failure reported, nothing imported');
-assert.ok(source.includes('dropped as invalid or duplicate'), 'receipt names dropped count');
+assert.ok(source.includes('dropped as invalid, duplicate in the file, or over the'), 'receipt names dropped count incl. cap overflow');
 
 // (6) Sample can never fake completion; flag preserved until abstract replaced.
 const filledSample = { ...sample, summary: 'One sentence.', transfer: 'Applies.' };
@@ -172,5 +172,73 @@ assert.ok(source.includes('importJSON(current, text)'), 'import recomputes from 
 // (7) Honest units and save label for non-today dates.
 assert.ok(source.includes('waiting entr'), 'waiting labelled as entries, completed/run as days');
 assert.ok(source.includes('Save entry for this day'), 'save button does not say today for other dates');
+
+// --- Residual fixes: cap phantom-add, sample/future double-count,
+// non-array decrypted payload ---
+
+// (1a) Save at cap: new id refused with honest validation error inside
+// makeNext; editing an existing entry at the cap still works.
+assert.equal(MAX_ENTRIES, 2000, 'cap is 2000');
+const full = Array.from({ length: MAX_ENTRIES }, (_, i) => done('2026-12-22', { id: `ritual-cap-${i}` }));
+assert.equal(cleanEntries(full).length, MAX_ENTRIES, 'fixture is exactly at cap');
+assert.throws(
+  () => assertEntryFits(full, done('2026-12-27', { id: 'ritual-cap-new' })),
+  err => err.ritualValidation === true && /full \(2000 entries\)/.test(err.message) && /Nothing was saved/.test(err.message),
+  'new id at cap refused honestly, not silently dropped');
+assert.doesNotThrow(() => assertEntryFits(full, done('2026-12-22', { id: 'ritual-cap-0' })),
+  'editing existing entry at cap is allowed');
+assert.doesNotThrow(() => assertEntryFits(full.slice(0, MAX_ENTRIES - 1), done('2026-12-27', { id: 'ritual-cap-new' })),
+  'new id below cap is allowed');
+const editedAtCap = upsert(full, done('2026-12-22', { id: 'ritual-cap-0', summary: 'Revised at cap.' }));
+assert.equal(editedAtCap.length, MAX_ENTRIES, 'edit at cap keeps count');
+assert.equal(editedAtCap.find(e => e.id === 'ritual-cap-0').summary, 'Revised at cap.', 'edit at cap actually lands');
+assert.ok(source.includes('assertEntryFits(current, saved)'),
+  'cap check runs inside makeNext against then-current entries');
+
+// (1b) Import receipt at/over combined cap: overflow is dropped, added
+// counts only entries actually present, receipt still sums to file count.
+const capFile = JSON.stringify({ kind: 'anfbooks-reading-ritual', version: 1, entries: [
+  done('2026-12-24', { id: 'ritual-import-new-1' }),
+  done('2026-12-25', { id: 'ritual-import-new-2' }),
+]});
+const atCap = importJSON(full, capFile);
+assert.deepEqual([atCap.added, atCap.skipped, atCap.conflicts, atCap.dropped], [0, 0, 0, 2],
+  'import into full ritual: nothing phantom-added, both dropped over cap');
+assert.equal(atCap.entries.length, MAX_ENTRIES);
+assert.equal(atCap.entries.some(e => e.id.startsWith('ritual-import-new-')), false, 'overflow entries absent');
+assert.equal(atCap.added + atCap.skipped + atCap.dropped, 2, 'receipt sums to file count at cap');
+const nearCap = importJSON(full.slice(0, MAX_ENTRIES - 1), JSON.stringify({
+  kind: 'anfbooks-reading-ritual', version: 1, entries: [
+    done('2026-12-24', { id: 'ritual-import-new-1' }),
+    done('2026-12-25', { id: 'ritual-import-new-2' }),
+    done('2026-12-26', { id: 'ritual-import-new-3' }),
+  ],
+}));
+assert.deepEqual([nearCap.added, nearCap.skipped, nearCap.dropped], [1, 0, 2],
+  'one slot free: exactly one added, rest dropped over cap');
+assert.equal(nearCap.entries.length, MAX_ENTRIES);
+assert.equal(nearCap.entries.filter(e => e.id.startsWith('ritual-import-new-')).length, nearCap.added,
+  'added count equals new entries actually present');
+assert.equal(nearCap.added + nearCap.skipped + nearCap.dropped, 3, 'receipt sums to file count near cap');
+
+// (2) Imported future-dated sample counted once, sample precedence.
+const futureSampleImport = importJSON([], JSON.stringify({
+  kind: 'anfbooks-reading-ritual', version: 1, entries: [sampleEntry('2026-12-28')],
+}));
+assert.equal(futureSampleImport.added, 1);
+s = stats(futureSampleImport.entries, '2026-12-27');
+assert.deepEqual([s.completed, s.waiting, s.sample, s.future], [0, 0, 1, 0],
+  'future sample counted once as sample, not again as future');
+s = stats([sampleEntry('2026-12-28'), futureDone], '2026-12-27');
+assert.deepEqual([s.sample, s.future], [1, 1], 'non-sample future entry still counted as future');
+
+// (3) Non-array decrypted payload on load -> error state, never
+// ready-empty (which would let a save overwrite the payload).
+assert.ok(source.includes('if (!Array.isArray(payload)) throw'),
+  'load validates decrypted payload is an array');
+assert.ok(source.indexOf('if (!Array.isArray(payload)) throw') < source.indexOf("loadState = 'ready'"),
+  'non-array payload throws before ready, landing in the error state');
+assert.equal(source.includes('cleanEntries(await store().load(owner))'), false,
+  'load no longer cleans a non-array payload into ready-empty');
 
 console.log('reading-ritual: all assertions passed');
