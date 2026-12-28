@@ -7,6 +7,7 @@ const ORIGIN='thingsbook://library';
 const {NativeCore}=require('./native-core.cjs');
 const {voiceCatalog}=require('./voice-catalog.cjs');
 const kosync=require('./kosync.cjs');
+const accountSync=require('./account-sync.cjs');
 const {findPiper,findVoiceModel,synthesizeWithPiper}=require('./piper-engine.cjs');
 const {isExternalLink}=require('./external-links.cjs');
 const {createFileStore}=require('./readaloud-file-store.cjs');
@@ -147,6 +148,17 @@ let voicesCache;
 function configureIpc(){
  ipcMain.handle('thingsbook:check-release',metadataHandler(trusted));
  ipcMain.handle('thingsbook:kosync',(event,value)=>{if(!trusted(event)||!value||JSON.stringify(value).length>4000)throw new Error('Invalid sync request');return kosync.request(value);});
+ const syncConsentFile=path.join(profile,'account-sync-consent.json');
+ const readSyncConsent=()=>{try{const v=JSON.parse(fsSync.readFileSync(syncConsentFile,'utf8'));return new Set(Array.isArray(v)?v:[]);}catch{return new Set();}};
+ const writeSyncConsent=set=>{try{fsSync.writeFileSync(syncConsentFile,JSON.stringify([...set]));}catch{}};
+ const syncConsent={has:origin=>readSyncConsent().has(origin),prompt:async origin=>{
+   const choice=await dialog.showMessageBox(window,{type:'question',buttons:['Connect','Cancel'],defaultId:1,cancelId:1,
+     title:'Account sync server',message:'Connect AnF Books to your sync server at '+origin+'?',
+     detail:'It will send your account email, a password proof (never the password), and your library metadata encrypted on this device. This app shell approves the server origin (scheme, host and port) and will only contact that origin for account sync; the Account sync panel remembers the exact address you entered. You can forget it later in Account sync.'});
+   if(choice.response!==0)return false;
+   const set=readSyncConsent();set.add(origin);writeSyncConsent(set);return true;}};
+ ipcMain.handle('thingsbook:account-sync',(event,value)=>{if(!trusted(event)||!value||JSON.stringify(value).length>accountSync.LIMIT+8192)throw new Error('Invalid account-sync request');return accountSync.request(value,fetch,syncConsent);});
+ ipcMain.handle('thingsbook:account-sync-forget',(event,origin)=>{if(!trusted(event)||typeof origin!=='string'||origin.length>500)throw new Error('Invalid account-sync request');const set=new Set([...readSyncConsent()].filter(e=>String(e).toLowerCase()!==origin.toLowerCase()));writeSyncConsent(set);return true;});
  ipcMain.handle('thingsbook:protect-access',(event,secret)=>{
   if(!trusted(event)||typeof secret!=='string'||!secret.length||secret.length>4096||!safeStorage.isEncryptionAvailable()||process.platform!=='win32')throw new Error('Windows device protection is unavailable');
   return safeStorage.encryptString(secret).toString('base64');
