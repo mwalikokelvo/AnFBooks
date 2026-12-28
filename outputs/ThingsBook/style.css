@@ -69,3 +69,10 @@
 .gate-progress span{flex:none;width:12px;height:12px;border:2px solid var(--line);border-top-color:var(--green);border-radius:50%}
 @keyframes gate-progress-turn{to{transform:rotate(360deg)}}
 @media(prefers-reduced-motion:no-preference){#unlock-button:disabled + #gate-error:empty + .gate-progress span{animation:gate-progress-turn .9s linear infinite}}
+/* Account sync panel */
+.account-sync-panel{margin:16px 0;padding:16px;border:1px solid #d9e0d1;border-radius:14px}
+.account-sync-panel label{display:block;margin:10px 0}
+.account-sync-panel input[type=url],.account-sync-panel input[type=email],.account-sync-panel input[type=password],.account-sync-panel input[type=text]{display:block;width:100%;box-sizing:border-box;margin-top:4px;padding:10px;border-radius:8px}
+.account-sync-panel button{margin:6px 6px 6px 0;min-height:44px}
+.account-sync-recovery-key{font-family:monospace;word-break:break-all}
+@media(max-width:560px){.account-sync-panel{padding:12px}}
