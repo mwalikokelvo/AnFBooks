@@ -1928,3 +1928,11 @@ deleting deployments, storage, or data; messages to other people.
 - Interview: none — read-only.
 - Real example/taste: short reply "There are 200 pages left."
 
+
+### Spoken current reading progress percent
+- Outcome: Replies with the percent through the book from position and total pages; no open book refused; no write.
+- Pass/fail: Synthetic at 40% replies "You are 40 percent through this book."; no book clear.
+- Research: Existing position and book.pages; common e-reader progress query. Local only.
+- Interview: none — read-only.
+- Real example/taste: short reply "You are 40 percent through this book."
+
