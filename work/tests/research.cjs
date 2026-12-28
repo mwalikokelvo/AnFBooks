@@ -16,6 +16,9 @@ assert(core.cite({id:'b1',title:'A title',author:'A writer',year:2020},'APA',12)
 assert(!core.cite({id:'b1',title:'A title',author:'A writer',year:2020},'BibTeX',core.citePage({pdf:false,location:3})).includes('pages ='));
 const researchSrc=fs.readFileSync('outputs/ThingsBook/vendor/research.js','utf8');
 assert(researchSrc.includes('ResearchCore.cite(book,choices.value,ResearchCore.citePage(current))'),'the Cite dialog passes the current page');
+const indexHtml=fs.readFileSync('outputs/ThingsBook/index.html','utf8');
+assert(!indexHtml.includes('src="vendor/citation.js"'),'citation styles are not eager at startup');
+assert(researchSrc.includes("sc.src='vendor/citation.js'"),'Cite dialog lazy-loads citation styles on first use');
 const scheduler=require('../../outputs/ThingsBook/vendor/fsrs.js');const now=new Date('2026-10-06T12:00:00Z');
 const card=scheduler.createEmptyCard(now),f=scheduler.fsrs({enable_fuzz:false});
 const first=f.repeat(card,now)[scheduler.Rating.Good].card;
