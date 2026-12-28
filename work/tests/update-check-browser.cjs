@@ -61,7 +61,7 @@ async function test(mode, size, color) {
     await page.locator('#app').waitFor({state:'visible'});
     if (mode==='web') await page.waitForTimeout(3200); // Old code polled once at 3s; this must stay quiet.
     assert.deepEqual(remote,[]);
-    const area=page.locator('.release-check'), status=area.getByRole('status');
+    const area=page.locator('.release-check'), status=area.locator('> p[role="status"]');
     if (mode==='web') {
       assert.equal(await area.count(),0,'ordinary browser has no release bridge or network check');
       assert.ok(!paths.includes('/update-metadata'));

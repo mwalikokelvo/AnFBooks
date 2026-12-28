@@ -35,9 +35,8 @@ public class MainActivity extends Activity {
   private final String origin=ReleaseMetadata.PAGE;
   // The only external pages the app may open in the system browser: the
   // voluntary Ko-fi tip jar, the GitHub issue links from the library footer,
-  // this app's own release page for one exact version (the update prompt's
-  // "Get the update" link), and Open Library work pages for borrowable
-  // catalog titles.
+  // LibriVox recording pages, and Open Library work pages for borrowable
+  // catalog titles. Updates download in-app; no release page is opened.
   // Everything else outside the app origin stays blocked, exactly as before.
   private static final String[] EXTERNAL_LINKS={
     "https://ko-fi.com/alwaysnforever1",
