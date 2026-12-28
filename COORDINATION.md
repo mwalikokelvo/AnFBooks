@@ -1936,3 +1936,11 @@ deleting deployments, storage, or data; messages to other people.
 - Interview: none — read-only.
 - Real example/taste: short reply "You are 40 percent through this book."
 
+
+### Spoken current chapter progress
+- Outcome: Replies with the percent through the current chapter; no open book refused; no write.
+- Pass/fail: Synthetic chapter at 40% replies "You are 40 percent through this chapter."; no book clear.
+- Research: Existing chapter and position data in the reader. Common e-reader query. Local only.
+- Interview: none — read-only.
+- Real example/taste: the user's calm reading; short reply.
+
