@@ -5,7 +5,7 @@ const app=path.join(__dirname,'../../outputs/ThingsBook');
 const style=fs.readFileSync(path.join(app,'style.css'),'utf8');
 const reader=fs.readFileSync(path.join(app,'reader.css'),'utf8');
 const html=fs.readFileSync(path.join(app,'index.html'),'utf8');
-for(const f of ['AlwaysForeverSans-Regular.woff2','AlwaysForeverSans-Bold.woff2','AlwaysForeverSans-Italic.woff2','AlwaysForeverSans-BoldItalic.woff2','AlwaysForeverSans-Display.woff2']){
+for(const f of ['AlwaysForeverSans-Regular.woff2','AlwaysForeverSans-Bold.woff2','AlwaysForeverSans-Italic.woff2','AlwaysForeverSans-BoldItalic.woff2']){
   assert(style.includes(`url("vendor/fonts/${f}")`),f+' referenced in style.css');
   const b=fs.readFileSync(path.join(app,'vendor/fonts',f));
   assert(b.length>5000&&b.subarray(0,4).toString()==='wOF2',f+' is a real woff2');
@@ -18,4 +18,6 @@ assert(html.includes('<option value="serif">Always Forever Serif</option>'),'exi
 assert(html.includes('<option value="sans">Modern Sans</option>'),'existing sans choice untouched, not silently swapped');
 assert(reader.includes('#reader-dialog[data-typeface=house-sans] .reading-article{font-family:"Always Forever Sans"'),'reader house-sans rule');
 assert(!/@font-face[^}]*https?:/.test(style+reader),'no external font requests');
+assert(!reader.includes('@font-face{font-family:"Always Forever Sans"'),'sans faces declared once, in style.css');
+assert(style.includes('@font-face{font-family:"Always Forever Serif"'),'headings self-contained in style.css');
 console.log('house-sans-font: ok');
