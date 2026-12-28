@@ -1962,3 +1962,11 @@ deleting deployments, storage, or data; messages to other people.
 - Interview: none — read-only.
 - Real example/taste: short reply "This book has 250 pages, sir."
 
+
+### Spoken whether the current book is finished
+- Outcome: Replies yes or no based on the saved progress reaching the end.
+- Pass/fail: Progress at 100% reports yes; less reports no; no open book refused; no write.
+- Research: Existing position and book.pages; no finished-status voice path. Common reader query. Local only.
+- Interview: none — read-only.
+- Real example/taste: short reply "Yes, you have finished this book, sir."
+
