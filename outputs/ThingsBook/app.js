@@ -190,15 +190,6 @@ window.ThingsSyllabusStore={
 window.ThingsShareQueueStore={owner:()=>key,
 async load(o){const k=key;if(!k||o!==k)throw new Error('Locked');if(!config?.shareQueueSealed)return[];const q=await readJSON(config.shareQueueSealed,k);if(key!==k)throw new Error('Changed');return q;},
 save(q,o){return settingsWrite(async()=>{const k=key;if(!k||o!==k||!config)throw new Error('Locked');const s=await ThingsVault.sealJSON(q,k);if(key!==k)throw new Error('Changed');const u={...config,shareQueueSealed:s};await transaction(['settings'],x=>x.objectStore('settings').put(u,'vault'));if(key!==k)throw new Error('Changed');config=u;});}};
-// Voice-studio imports: metadata and chunked audio sealed with the
-// library key (the audiobook pattern); the studio database holds only
-// ciphertext. Every seal/unseal is fenced to the owner unlocked when
-// the action started, so a lock or library switch cannot cross-write.
-window.ThingsVoiceImportStore={owner:()=>key,
-async sealMeta(m,o){const k=key;if(!k||o!==k)throw new Error('Locked');const v=await ThingsVault.sealJSON(m,k);if(key!==k)throw new Error('Changed');return v;},
-async readMeta(r,o){const k=key;if(!k||o!==k)throw new Error('Locked');const m=await readJSON(r,k);if(key!==k)throw new Error('Changed');return m;},
-async writeAudio(f,id,o,put){const k=key;if(!k||o!==k)throw new Error('Locked');const c=await ThingsChunks.write(f,k,id,put);if(key!==k)throw new Error('Changed');return c;},
-async readAudio(r,o,get){const k=key;if(!k||o!==k)throw new Error('Locked');const pieces=await ThingsChunks.read(r,k,get);if(key!==k)throw new Error('Changed');return pieces;}};
 // Study-plan progress: sealed in the vault settings record like the
 // share queue, owner-fenced so a lock or library switch mid-save can
 // never write one library's progress under another's key.

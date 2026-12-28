@@ -180,6 +180,20 @@
       return txDone(tx);
     });
   }
+  /* Sealed import bridge, in this lazy module (not eager app.js):
+     metadata and chunked audio sealed with the library key; every
+     seal/unseal fenced to the owner unlocked when the action started. */
+  root.ThingsVoiceImportStore = {
+    owner: function () { return typeof key !== 'undefined' ? key : null; },
+    sealMeta: async function (m, o) { var k = key; if (!k || o !== k) throw new Error('Locked');
+      var v = await ThingsVault.sealJSON(m, k); if (key !== k) throw new Error('Changed'); return v; },
+    readMeta: async function (r, o) { var k = key; if (!k || o !== k) throw new Error('Locked');
+      var m = await ThingsVault.readJSON(r, k); if (key !== k) throw new Error('Changed'); return m; },
+    writeAudio: async function (f, id, o, put) { var k = key; if (!k || o !== k) throw new Error('Locked');
+      var c = await ThingsChunks.write(f, k, id, put); if (key !== k) throw new Error('Changed'); return c; },
+    readAudio: async function (r, o, get) { var k = key; if (!k || o !== k) throw new Error('Locked');
+      var pieces = await ThingsChunks.read(r, k, get); if (key !== k) throw new Error('Changed'); return pieces; }
+  };
   function bridge() { return root.ThingsVoiceImportStore || null; }
   function owner() {
     var b = bridge();
@@ -191,7 +205,7 @@
   }
   /* Locking (called from app.js): playback URLs die, the list blanks,
      and any load still in flight is fenced by the generation bump. */
-  var refreshImportsFn = null;
+  var refreshImportsFn = null, clearDraftFn = null;
   /* After lock blanked the list, the next library render refills it for
      the newly unlocked owner. Defined here, not in build(), so a second
      script load cannot replace the api object and lose it. */
@@ -202,7 +216,20 @@
     var list = document.getElementById('vs-imports');
     if (list) list.replaceChildren();
     var host = document.getElementById('voice-studio');
-    if (host) host.querySelectorAll('audio').forEach(function (a) { a.pause(); a.removeAttribute('src'); });
+    if (host) {
+      host.querySelectorAll('audio').forEach(function (a) { a.pause(); a.removeAttribute('src'); });
+      /* No draft survives lock: a previous owner's title/service/terms,
+         planner text or chosen file must never be visible to, or sealed
+         into, the next library. */
+      host.querySelectorAll('input, textarea, select').forEach(function (f) {
+        if (f.type === 'checkbox') f.checked = f.defaultChecked;
+        else f.value = '';
+      });
+      host.querySelectorAll('[role="status"]').forEach(function (n) { n.textContent = ''; });
+      var chunks = host.querySelector('.vs-chunks'); if (chunks) chunks.replaceChildren();
+      var catalog = host.querySelector('.vs-catalog'); if (catalog) catalog.replaceChildren();
+    }
+    if (clearDraftFn) clearDraftFn();
   };
 
   function build() {
@@ -292,6 +319,7 @@
     var planOut = el('div', null, 'vs-chunks');
     var planStatus = el('p', '', 'fine'); planStatus.setAttribute('role', 'status');
     var lastChunks = [];
+    clearDraftFn = function () { lastChunks = []; };
     planBtn.onclick = function () {
       lastChunks = splitChunks(script.value, Number(cap.value));
       planOut.replaceChildren();
@@ -392,9 +420,10 @@
               'storage for this library; each unencrypted copy is removed only after its sealed copy ' +
               'is verified. If they belong to another library, open that library and move them there instead.', 'fine'));
             var move = el('button', 'Move into sealed storage', 'secondary'); move.type = 'button';
-            move.onclick = function () { moveLegacy(legacy, mine, own, gen); };
+            move.onclick = function () { if (gen !== generation || owner() !== own) return; moveLegacy(legacy, mine, own, gen); };
             var drop = el('button', 'Delete unencrypted copies', 'secondary'); drop.type = 'button';
             drop.onclick = function () {
+              if (gen !== generation || owner() !== own) return;
               Promise.all(legacy.map(function (r) { return deleteImport(r.id); })).then(function () {
                 if (gen !== generation) return;
                 importStatus.textContent = 'Unencrypted copies deleted. Sealed imports are unchanged.';
@@ -435,6 +464,7 @@
         (meta.termsUrl ? ' · terms: ' + meta.termsUrl : ''), 'fine'));
       var play = el('button', '▶ Load audio', 'secondary'); play.type = 'button';
       play.onclick = function () {
+        if (gen !== generation || owner() !== own) return;
         play.disabled = true;
         bridge().readAudio(row, own, function (i) { return getChunk(row.id, i); }).then(function (pieces) {
           if (gen !== generation) return;
@@ -451,6 +481,7 @@
       };
       var del = el('button', 'Delete', 'secondary'); del.type = 'button';
       del.onclick = function () {
+        if (gen !== generation || owner() !== own) return;
         deleteImport(row.id).then(function () {
           if (gen !== generation) return;
           importStatus.textContent = 'Import deleted.';
@@ -461,6 +492,7 @@
       };
       var dl = el('button', 'Download receipt', 'secondary'); dl.type = 'button';
       dl.onclick = function () {
+        if (gen !== generation || owner() !== own) return;
         var blob = new Blob([JSON.stringify(receipt(meta), null, 2)], { type: 'application/json' });
         var a = el('a'); a.href = URL.createObjectURL(blob);
         objectUrls.push(a.href);

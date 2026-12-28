@@ -63,7 +63,7 @@ console.log('voice-studio: all checks passed');
   const index = fs.readFileSync(path.join(root, 'outputs/ThingsBook/index.html'), 'utf8');
   const lu = fs.readFileSync(path.join(root, 'outputs/ThingsBook/vendor/listening-ui.js'), 'utf8');
   assert.ok(!index.includes('src="vendor/voice-studio.js"'), 'voice studio is not eager');
-  assert.ok(lu.includes("sc.src='vendor/voice-studio.js'"), 'loaded on first reader open');
+  assert.ok(lu.includes("'vendor/voice-studio.js'") && lu.includes('readerLazy'), 'loaded on first reader open');
   const vendor = fs.readFileSync(path.join(root, 'outputs/ThingsBook/vendor/voice-studio.js'), 'utf8');
   assert.ok(!/addEventListener\('voiceschanged'/.test(vendor), 'reader keeps the voiceschanged signal');
 }
@@ -79,8 +79,11 @@ console.log('voice-studio wiring: lazy on first reader open');
   assert.ok(!vendor.includes('blob: file'), 'audio blob never stored plaintext');
   assert.ok(vendor.includes('writeAudio') && vendor.includes('sealMeta'), 'imports seal audio and metadata');
   assert.ok(vendor.includes("indexedDB.open(DB, 2)"), 'sealed chunk store added in DB v2');
-  // Owner-fenced bridge in app.js; lock resets the studio.
-  assert.ok(app.includes('window.ThingsVoiceImportStore'), 'sealed bridge present');
+  // Owner-fenced bridge lives in the lazy module (eager budget); lock resets.
+  assert.ok(vendor.includes('ThingsVoiceImportStore'), 'sealed bridge present');
+  assert.ok(!app.includes('ThingsVoiceImportStore'), 'bridge not eager in app.js');
+  assert.ok(vendor.includes('clearDraftFn') && vendor.includes("querySelectorAll('input, textarea, select')"), 'lock clears drafts');
+  assert.ok((vendor.match(/owner\(\) !== own/g) || []).length >= 5, 'stale callbacks fenced');
   assert.ok(app.includes('window.ThingsVoiceStudio?.reset?.()'), 'lock drops voice-studio state');
   assert.ok(vendor.includes('revokeUrls'), 'playback URLs revoked on lock/re-render');
   // Legacy plaintext: counted, not shown; verified move before deletion.

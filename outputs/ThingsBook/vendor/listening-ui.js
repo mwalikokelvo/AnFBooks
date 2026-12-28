@@ -45,11 +45,10 @@ window.ThingsListening=(()=>{
   stateChanged();return {stateChanged};
 })();
 
- // Reader note tools are loaded only on first reader open.
- const notesDialog=document.getElementById('reader-dialog');
- if(notesDialog)new MutationObserver(()=>{if(notesDialog.open)import('./reader-note-tools.mjs').catch(()=>{});}).observe(notesDialog,{attributes:true,attributeFilter:['open']});
-
- // Voice Studio is reader-only: load it on first reader open, not at startup.
- (()=>{let done=false;const g=document.getElementById('reader-dialog');if(g)new MutationObserver(()=>{if(g.open&&!done){done=true;const sc=document.createElement('script');sc.src='vendor/voice-studio.js';document.head.append(sc);}}).observe(g,{attributes:true,attributeFilter:['open']});})();
- // Desktop keep-awake: Windows narration only, load on first reader open.
- (()=>{let d=false;const g=document.getElementById('reader-dialog');if(g)new MutationObserver(()=>{if(g.open&&!d){d=true;const sc=document.createElement('script');sc.src='vendor/desktop-awake.js';document.head.append(sc);}}).observe(g,{attributes:true,attributeFilter:['open']});})();
+ // Reader-only modules load on first reader open, not at startup:
+ // note tools, Voice Studio, desktop keep-awake (Windows narration).
+ const notesDialog=document.getElementById('reader-dialog');let readerLazy=false;
+ if(notesDialog)new MutationObserver(()=>{if(!notesDialog.open)return;import('./reader-note-tools.mjs').catch(()=>{});
+  if(readerLazy)return;readerLazy=true;
+  for(const f of['vendor/voice-studio.js','vendor/desktop-awake.js']){const sc=document.createElement('script');sc.src=f;document.head.append(sc);}
+ }).observe(notesDialog,{attributes:true,attributeFilter:['open']});
