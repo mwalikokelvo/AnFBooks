@@ -254,6 +254,8 @@
       return node;
     };
     let entries = [], loaded = false, loadFailed = false, owner = null, current = null, parts = [], mode = 'listen';
+    let formVisit = 0, formRevision = 0, pendingAdd = null, pendingWrite = null;
+    const pendingConsent = new Set();
     let consentedOrigin = ''; // origin named when the consent box was ticked
     let generation = 0, speechRun = 0, speaking = false, speechPaused = false, sleepTimer = null;
     const audio = new Audio(); audio.preload = 'none';
@@ -426,24 +428,43 @@
         return false;
       }
     }
-    async function persist() {
+    async function persist(change = null) {
+      const consent = change?.consent, added = change?.added;
       const s = store(), note = $('link-audio-store-note');
       const gen = generation, who = owner;
-      if (!s || !who || s.owner() !== who) return false; // locked/switched: write nothing, paint nothing
+      const valid = () => gen === generation && who && owner === who && s && s.owner() === who;
+      if (!valid()) return false;
       if (!loaded) {
         if (note) note.textContent = 'Your saved link shelf could not be opened just now. Nothing was changed; adding is paused until it opens. Tap “Add by link” to try again.';
         return false;
       }
-      try {
-        await s.save(entries, who);
-        if (gen !== generation || s.owner() !== who) return false;
-        if (note) note.textContent = 'Kept sealed with your library on this device.';
-        return true;
-      } catch {
-        if (gen === generation && note)
-          note.textContent = 'Could not save to your library just now. Your shelf here is unchanged on disk.';
-        return false;
-      }
+      // Sequence whole-shelf writes. Stage a consent in its own snapshot;
+      // other saves cannot copy it until this receipt actually succeeds.
+      const write = async () => {
+        if (!valid() || !loaded || (consent && !entries.includes(consent.entry))) return false;
+        const snapshot = (added ? [added, ...entries] : entries).map(entry => entry === consent?.entry
+          ? { ...entry, rights: 'confirmed-by-user', approvedOrigin: consent.origin }
+          : { ...entry });
+        try {
+          await s.save(snapshot, who);
+          if (!valid()) return false;
+          if (added) entries.unshift(added);
+          if (consent && entries.includes(consent.entry)) {
+            consent.entry.rights = 'confirmed-by-user';
+            consent.entry.approvedOrigin = consent.origin;
+          }
+          if (note) note.textContent = 'Kept sealed with your library on this device.';
+          return true;
+        } catch {
+          if (valid() && note)
+            note.textContent = 'Could not save to your library just now. Your shelf here is unchanged on disk.';
+          return false;
+        }
+      };
+      const job = pendingWrite ? pendingWrite.then(write) : write();
+      pendingWrite = job;
+      try { return await job; }
+      finally { if (pendingWrite === job) pendingWrite = null; }
     }
     function render() {
       const section = $('link-audio-section'); if (!section) return;
@@ -676,11 +697,17 @@
         const origin = classifyLink(entry.url).origin;
         $('la-consent-text').textContent = 'Before this plays here, confirm: this recording is yours, public domain, or licensed to you, and this app may contact ' + origin + ' to stream it. Nothing has been contacted yet.';
         $('la-consent').onclick = async () => {
-          entry.rights = 'confirmed-by-user';
-          entry.approvedOrigin = origin;
-          $('la-consent-row').hidden = true;
-          await persist(); render();
-          $('la-msg').textContent = 'Confirmed for ' + origin + '. Press play when ready.';
+          const gen = generation, who = owner;
+          if (!who || store()?.owner() !== who || current !== entry || pendingConsent.has(entry)) return;
+          pendingConsent.add(entry);
+          const saved = await persist({ consent: { entry, origin } });
+          pendingConsent.delete(entry);
+          if (gen !== generation || store()?.owner() !== who || !entries.includes(entry)) return;
+          render();
+          if (current !== entry) return;
+          $('la-consent-row').hidden = saved;
+          $('la-msg').textContent = saved ? 'Confirmed for ' + origin + '. Press play when ready.'
+            : 'Could not save consent. Try again.';
         };
       }
       $('la-msg').textContent = needsConsent ? fetchStateLabel('needs-consent', entry)
@@ -725,12 +752,18 @@
     }
     function wire(addBtn, dlg, player, closeBtn) {
       addBtn.onclick = async () => {
+        const gen = generation, who = store()?.owner();
         if (!loaded) await load(); // retry: a transient failure may clear
+        if (gen !== generation || !who || store()?.owner() !== who || owner !== who) return;
         if (!loaded) return; // fail closed: load() already surfaced why
-        dlg.showModal();
+        if (!dlg.open) { formVisit++; dlg.showModal(); }
         $('link-audio-url').focus();
       };
       closeBtn.onclick = () => dlg.close();
+      for (const id of ['link-audio-url', 'link-audio-title', 'link-audio-author', 'link-audio-text', 'link-audio-rights']) {
+        $(id).addEventListener('input', () => formRevision++);
+        $(id).addEventListener('change', () => formRevision++);
+      }
       /* Typing/pasting classifies locally only. No Audio element, no
          fetch, no request of any kind leaves this handler. */
       /* Consent is for one recording on one exact origin: editing the
@@ -764,6 +797,8 @@
           $('link-audio-error').textContent = 'Your saved link shelf could not be opened just now, so nothing was added. Close this, then tap “Add by link” to try again.';
           return;
         }
+        const who = owner, gen = generation, visit = formVisit, revision = formRevision;
+        if (!dlg.open || !who || store()?.owner() !== who || pendingAdd) return;
         const classified = classifyLink($('link-audio-url').value);
         const ticked = $('link-audio-rights').checked && consentedOrigin === classified.origin;
         const result = validateEntry({
@@ -774,12 +809,20 @@
           text: $('link-audio-text').value });
         if (!result.ok) { $('link-audio-error').textContent = result.error; return; }
         $('link-audio-error').textContent = '';
-        entries.unshift(result.entry);
-        const saved = await persist();
-        render(); dlg.close();
+        const request = {};
+        pendingAdd = request;
+        const saved = await persist({ added: result.entry });
+        if (pendingAdd !== request || gen !== generation || owner !== who || store()?.owner() !== who) return;
+        pendingAdd = null;
+        render();
+        if (!dlg.open || formVisit !== visit || formRevision !== revision) return;
+        if (!saved) {
+          $('link-audio-error').textContent = 'Could not save your link just now. Try again.';
+          return;
+        }
+        dlg.close();
         $('link-audio-form').reset(); consentedOrigin = '';
         $('link-audio-state').textContent = ''; $('link-audio-note').textContent = '';
-        if (!saved) return;
         openPlayer(result.entry);
       };
       $('la-close').onclick = () => player.close();
@@ -889,7 +932,7 @@
       } else render();
     }
     function reset() {
-      generation++;
+      generation++; pendingAdd = null; pendingWrite = null; pendingConsent.clear();
       stopAll(true, false); // lock writes nothing; owner is dropped below
       entries = []; loaded = false; loadFailed = false; owner = null; mode = 'listen';
       consentedOrigin = '';
