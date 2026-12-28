@@ -1994,3 +1994,27 @@ deleting deployments, storage, or data; messages to other people.
 - Interview: none — read-only.
 - Real example/taste: short reply "Yes, you have finished this book, sir."
 
+
+## Proposed by Grok research Dec 28 2026 (queue empty — waiting for claim)
+
+### Spoken current page number by voice
+- Outcome: Replies with the current page from the open book's position.
+- Pass/fail: Synthetic at page 42 reports 42; no open book refused; no write.
+- Research: Existing book.pages and position; no page-number-only voice path. Common e-reader query. Local only.
+- Interview: none — read-only.
+- Real example/taste: short reply "You are on page 42, sir."
+
+### Spoken book title and author by voice
+- Outcome: Replies with both title and author of the open book.
+- Pass/fail: Synthetic "The Lantern" by "Ana Ruiz" reports both; missing one reports available; no open book refused; no write.
+- Research: Existing book.title and book.author; no combined voice path. Local only.
+- Interview: none — read-only.
+- Real example/taste: short reply "This is The Lantern by Ana Ruiz, sir."
+
+### List open books or recent books by voice
+- Outcome: Replies with the titles of the last three opened books or the current open one.
+- Pass/fail: Synthetic recent list of three reports them; none stated; no write.
+- Research: Existing recent books data; common library query. Local only.
+- Interview: none — read-only.
+- Real example/taste: short list "Your recent books are The Lantern, and two more."
+
