@@ -1,4 +1,6 @@
 'use strict';
+// Update check + one-tap in-app download (Dec 28): never a browser or
+// release page; panel lazy-loads from vendor/update-download-ui.js.
 const ThingsUpdate = (() => {
   const parse = value => typeof value === 'string' &&
     /^(?:0|[1-9]\d{0,5})\.(?:0|[1-9]\d{0,5})\.(?:0|[1-9]\d{0,5})(?![\s\S])/.test(value) ?
@@ -7,20 +9,16 @@ const ThingsUpdate = (() => {
     const here = parse(current), there = parse(latest);
     return !!here && !!there && (there.map((part, i) => part - here[i]).find(Boolean) || 0) > 0;
   }
-  // The one page a prompt may send the user to: this app's own release page
-  // for the exact validated version, where the per-platform installers live.
-  // Built only from a parsed version, never from response text, and the
-  // native shells allowlist exactly this shape before opening a browser.
-  function releaseUrl(latest) {
-    return parse(latest) ? `https://github.com/mwalikokelvo/AnFBooks/releases/tag/v${latest}` : null;
+  function formatSize(bytes) {
+    if (!Number.isFinite(bytes) || bytes <= 0) return '';
+    return bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(0)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`;
   }
   function message(current, latest) {
-    if (!parse(current) || !parse(latest)) return 'Could not check GitHub. You can try again.';
-    return newer(current, latest) ? `GitHub lists a newer stable version, ${latest}. Install it over this app — do not uninstall first, or your on-device library is deleted. No installer was downloaded or run.` :
-      'GitHub does not list a newer stable version.';
+    if (!parse(current) || !parse(latest)) return 'Could not check for an update. You can try again.';
+    return newer(current, latest)
+      ? `AnF Books ${latest} is available. Download it here in the app — no browser, no download page. It installs over this app; do not uninstall first, or your on-device library is deleted. Your system will show its own installer screen to confirm at the end.`
+      : 'No newer stable version is available.';
   }
-  // stored: the user's own Later/Skip choice for one version, kept on this
-  // device only. A newer version than the stored one always pops again.
   function shouldPop(current, latest, stored, now) {
     if (!newer(current, latest)) return false;
     if (!stored || stored.version !== latest) return true;
@@ -39,42 +37,39 @@ const ThingsUpdate = (() => {
     if (android) action.href = '/update-metadata';
     else action.type = 'button';
     action.className = 'secondary';
-    action.textContent = 'Check GitHub for a newer release';
+    action.textContent = 'Check for a newer release';
     const status = document.createElement('p');
     status.setAttribute('role', 'status');
+    let downloadUi=null; // panel lazy-loads on first offer (eager-JS budget)
+    function offer(info,host){
+      const load=window.ThingsUpdateDownload?Promise.resolve():new Promise((res,rej)=>{const s=document.createElement('script');s.src='vendor/update-download-ui.js';s.onload=res;s.onerror=rej;document.head.append(s);});
+      load.then(()=>{downloadUi??=window.ThingsUpdateDownload.mount({android,desktop});(host||area).append(downloadUi.panel);downloadUi.offer(info);})
+        .catch(()=>{status.textContent='The in-app download panel could not load. Retry the check; nothing was downloaded.';});
+    }
     let pending = false, timeout;
-    function complete(latest) {
+    function complete(info) {
       if (!pending) return;
       clearTimeout(timeout);
       pending = false;
       action.removeAttribute('aria-disabled');
-      status.textContent = message(current, latest);
-      if (newer(current, latest)) {
-        const get = document.createElement('a');
-        get.href = releaseUrl(latest);
-        get.target = '_blank'; get.rel = 'noopener';
-        get.textContent = 'Get the update';
-        status.append(' ', get);
-      }
+      const version = typeof info === 'string' ? info : info?.version;
+      status.textContent = message(current, version);
+      if (version && newer(current, version)) offer(info);
     }
     if (android) globalThis.ThingsUpdateAndroid = complete;
-    // Launch notice: native code makes the one metadata request itself and
-    // pushes the version here; the renderer never starts a background check.
     const KEY = 'thingsbook-update-notice';
     let notice;
-    function showNotice(latest) {
+    function showNotice(info) {
+      const version = typeof info === 'string' ? info : info?.version;
       let stored = null;
       try { stored = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch {}
-      if (!shouldPop(current, latest, stored, Date.now())) return;
+      if (!shouldPop(current, version, stored, Date.now())) return;
       if (!notice) {
         notice = document.createElement('div');
         notice.className = 'release-notice';
         notice.setAttribute('role', 'alertdialog');
         notice.setAttribute('aria-label', 'Update available');
         const text = document.createElement('p');
-        const get = document.createElement('a');
-        get.className = 'secondary'; get.target = '_blank'; get.rel = 'noopener';
-        get.textContent = 'Get the update';
         const later = document.createElement('button');
         later.type = 'button'; later.className = 'secondary'; later.textContent = 'Later';
         const skip = document.createElement('button');
@@ -87,14 +82,15 @@ const ThingsUpdate = (() => {
           save({ version: notice.dataset.version, until: Date.now() + 24 * 60 * 60 * 1000 }));
         skip.addEventListener('click', () =>
           save({ version: notice.dataset.version, skip: true }));
-        notice.append(text, get, later, skip);
+        notice.append(text, later, skip);
         document.body.append(notice);
       }
-      notice.dataset.version = latest;
-      notice.querySelector('a').href = releaseUrl(latest);
+      notice.dataset.version = version;
+      const size = typeof info === 'object' && info?.size ? ` (${formatSize(info.size)} download — mind mobile data)` : '';
       notice.querySelector('p').textContent =
-        `AnF Books ${latest} is available on GitHub. Nothing was downloaded. Install it over this app when ready — do not uninstall first, or your on-device library is deleted.`;
+        `AnF Books ${version} is available${size}. One tap downloads it here in the app — no browser. Install it over this app when ready; do not uninstall first, or your on-device library is deleted.`;
       notice.hidden = false;
+      offer(info,notice);
     }
     if (android) globalThis.ThingsUpdateAndroidAuto = showNotice;
     else if (typeof desktop?.onReleaseNotice === 'function') desktop.onReleaseNotice(showNotice);
@@ -106,13 +102,12 @@ const ThingsUpdate = (() => {
       }
       pending = true;
       action.setAttribute('aria-disabled', 'true');
-      status.textContent = 'Checking GitHub…';
+      status.textContent = 'Checking for an update…';
       if (android) {
-        // Leave the plain link's navigation gesture intact; native code
-        // consumes it and never navigates the WebView or opens a browser.
         timeout = setTimeout(() => complete(null), 6500);
       } else {
-        Promise.resolve().then(() => desktop.checkRelease()).then(complete, () => complete(null));
+        Promise.resolve().then(() => desktop.checkRelease()).then(version =>
+          complete(version), () => complete(null));
       }
     });
     action.addEventListener('auxclick', event => event.preventDefault());
@@ -120,6 +115,6 @@ const ThingsUpdate = (() => {
     footer.after(area);
   }
   if (typeof document !== 'undefined' && typeof module === 'undefined') mount();
-  return Object.freeze({ message, shouldPop, releaseUrl });
+  return Object.freeze({ message, shouldPop, formatSize });
 })();
 if (typeof module !== 'undefined') module.exports = ThingsUpdate;

@@ -32,7 +32,6 @@ const ReaderCore = {
     for (const piece of plain.split('/')) { if (!piece || piece === '.') continue; if (piece === '..') { if (!pieces.length) return null; pieces.pop(); } else pieces.push(piece); }
     return pieces.join('/');
   },
-  // Long plain-text paragraphs are split for reading and narration, always at the end of a sentence when
   // there is one (never mid-sentence unless a single sentence runs past 1000 characters).
   paragraphs(text) { return text.replace(/\r\n?/g,'\n').split(/\n\s*\n/).map(t => t.trim()).filter(Boolean).flatMap(t => ReaderCore.sentenceSplit(t)); },
   sentenceSplit(t, limit = 650) {
@@ -48,7 +47,6 @@ const ReaderCore = {
     if (rest) output.push(rest); return output;
   },
   // Rebuild PDF page text from item positions: pieces of one word are joined without a space, a line
-  // ending in a hyphen joins the next line, and paragraphs are found from indents, short last lines and
   // larger gaps, instead of adding a space after every text piece.
   pdfText(items) {
     const lines = []; let line = null, eol = false;
@@ -113,7 +111,6 @@ const ReaderCore = {
         if (target && label && !tocTitles.has(target)) tocTitles.set(target,label);
       }
     } catch {}
-    // fragment: the spine position KOReader numbers this chapter by (its DocFragment[n] counts every spine item
     // in the manifest, non-linear and unreadable ones included).
     const chapters = []; let spine = 0, skipped = 0;
     for (const n of packageDoc.getElementsByTagName('*')) if (n.localName === 'itemref') {
@@ -264,7 +261,7 @@ const ThingsReader = (() => {
     if(!fresh.length)return '';
     for(const v of fresh)announcedMissingCharacterVoices.add(v);
     const names=fresh.map(v=>v.slice('piper:'.length)).join(', ');
-    return ` The character voice${fresh.length===1?'':'s'} ${names} ${fresh.length===1?'is':'are'} not installed — those lines are read with the narrator voice. Add the voice files to the Piper folder to hear them.`;
+    return ` The character voice${fresh.length===1?'':'s'} ${names} ${fresh.length===1?'is':'are'} not installed — those lines are read with the narrator voice. Download the free Piper voice in the app (Pronunciation & offline narration) to hear them.`;
   }
   function piperReadingMessage(){return 'Reading with the free offline voice.'+missingCharacterVoiceNote();}
   // The per-book character→voice editor: the characters heard in this
@@ -393,7 +390,6 @@ const ThingsReader = (() => {
   function applyTheme() { q('reader-dialog').dataset.theme = q('reader-theme').value; q('reader-content').style.setProperty('--reader-font-size',q('reader-size').value + 'px'); if(session&&!session.loading)applyLayout();scheduleSave(); }
   function passages() { return [...q('reader-content').querySelectorAll('.reader-passage')]; }
   function setPassage(index, offset = 0) { if (!session) return; const nodes = passages(); session.paragraph = Math.max(0,Math.min(index,nodes.length-1)); nodes.forEach((n,i) => n.classList.toggle('speaking',playing && i === session.paragraph)); if (playing && q('narrator-follow').checked && q('reader-layout').value!=='fitpage') followText(nodes[session.paragraph],offset); updateScreen(); scheduleSave(); }
-  // Where a character of a passage is on screen (null when it is not laid out, e.g. a hidden transcript).
   function textRect(node, offset = 0) {
     if (!node || typeof document.createTreeWalker !== 'function' || !node.getClientRects) return null; const walker = document.createTreeWalker(node,4); let seen = 0;
     for (let t = walker.nextNode(); t; t = walker.nextNode()) { if (seen + t.data.length > offset) { const range = document.createRange(), at = Math.max(0,offset - seen); range.setStart(t,at); range.setEnd(t,Math.min(t.data.length,at + 1)); const rect = [...range.getClientRects()].find(r => r.width || r.height); if (rect) return rect; } seen += t.data.length; }
@@ -403,7 +399,6 @@ const ThingsReader = (() => {
   const onScreen = (rect, view = viewRect()) => !!rect && rect.bottom > view.top + 8 && rect.top < view.bottom - 8 && rect.right > view.left + 8 && rect.left < view.right - 8;
   // Character offset where each narration chunk starts inside its passage text.
   function chunkOffsets(text, chunks) { const offsets = []; let from = 0; for (const chunk of chunks) { const at = text.indexOf(chunk.slice(0,40), from); offsets.push(at >= 0 ? at : from); from = (at >= 0 ? at : from) + Math.max(1,chunk.length - 2); } return offsets; }
-  // Follow text: move only when the words being read leave the screen, and then to the screen holding
   // them, so the view never jumps back to the start of a long paragraph while it is read.
   function followText(node, offset = 0) {
     if (!node) return; const rect = textRect(node,offset); if (!rect) { revealPassage(node,true); return; }
@@ -445,7 +440,6 @@ const ThingsReader = (() => {
     box.style.height=Math.max(2,rect.height)+'px';
     if(q('narrator-follow').checked&&!onScreen(rect))followText(node,offset);
   }
-  // The first words on screen: the first passage that starts on screen, or the chunk of a long passage
   // that does. Read aloud and page turns during narration start here.
   function visibleStart() {
     const nodes = passages(), view = viewRect(); if (!nodes.length || !view.height) return null;
@@ -461,8 +455,6 @@ const ThingsReader = (() => {
   function paragraphize(host) {
     let candidates = [...host.querySelectorAll('p,h1,h2,h3,h4,li,blockquote,pre')].filter(n => n.textContent.trim() && !n.querySelector('p,li,blockquote,pre'));
     if (!candidates.length && host.textContent.trim()) { const text = host.textContent; host.replaceChildren(); for (const p of ReaderCore.paragraphs(text)) { const node = document.createElement('p'); node.textContent = p; host.append(node); } candidates = [...host.children]; }
-    // Book paragraphs stay whole so their italics, links and sentences are kept; narration splits long
-    // passages into sentences on its own. Only extreme blocks (no paragraph markup at all) are split.
     candidates = candidates.flatMap(n => { if (n.textContent.length <= 20000) return [n]; const nodes = ReaderCore.paragraphs(n.textContent).map(text => { const p=document.createElement('p');p.textContent=text;return p; });n.replaceWith(...nodes);return nodes; });
     candidates.forEach((n,i) => { n.classList.add('reader-passage'); n.dataset.passage = i; n.onclick=()=>{if(!playing){setPassage(i);candidates.forEach((p,j)=>p.classList.toggle('selected-passage',i===j));}}; });
     return candidates;
@@ -518,7 +510,6 @@ const ThingsReader = (() => {
   }
   // A page with no text layer whose image is (almost) all one light colour is blank, not a scan.
   function blankCanvas(canvas){try{const w=64,h=Math.max(1,Math.round(64*canvas.height/Math.max(1,canvas.width))),small=document.createElement('canvas');small.width=w;small.height=h;const ctx=small.getContext('2d',{willReadFrequently:true});ctx.drawImage(canvas,0,0,w,h);const data=ctx.getImageData(0,0,w,h).data;let ink=0;for(let i=0;i<data.length;i+=4){if(data[i+3]>16&&(data[i]+data[i+1]+data[i+2])/3<225)ink++;}return ink/(w*h)<.003;}catch{return false;}}
-  // Before 1.14.1 book paragraphs over 650 characters were shown as several passages, and saved places
   // count passages. Map an old passage number to the whole paragraph that now holds it.
   function legacyPassage(nodes,index){let old=0;for(let i=0;i<nodes.length;i++){const text=nodes[i].textContent;let count=1;if(text.length>650){count=0;for(const part of text.replace(/\r\n?/g,'\n').split(/\n\s*\n/).map(t=>t.trim()).filter(Boolean)){let rest=part;count++;while(rest.length>650){let stop=rest.lastIndexOf(' ',650);if(stop<200)stop=650;rest=rest.slice(stop).trim();if(rest)count++;}}count=Math.max(1,count);}if(index<old+count)return i;old+=count;}return Math.max(0,nodes.length-1);}
   function isPaged(){return !!session&&!session.pdf&&['paged','spread'].includes(q('reader-layout').value);}
@@ -1205,7 +1196,10 @@ function addHighlight(){
   if (!results.length) { say('No earlier mentions of that name before here.'); return; }
   const host = q('reader-message'); host.replaceChildren(document.createTextNode('Earlier mentions before here (tap to jump): '));
   results.forEach((r, i) => { const btn = document.createElement('button'); btn.type = 'button'; btn.className = 'secondary earlier-result'; btn.textContent = `${i+1}. Ch ${r.chapter+1}: ${r.text.slice(0,80)}…`; btn.onclick = async () => { try { await window.ThingsReader.jump(r.chapter, r.passage); say('Jumped to earlier mention. Back to previous spot returns you.'); } catch(e) { say(e.message || 'Could not jump there.'); } }; host.append(btn, ' '); }); const dismiss=document.createElement('button'); dismiss.type='button'; dismiss.className='secondary'; dismiss.textContent='Dismiss'; dismiss.onclick=()=>{host.replaceChildren();}; host.append(dismiss);
-};q('reader-content').addEventListener('scroll',scheduleSave,{passive:true});q('reader-theme').onchange=applyTheme;q('reader-size').oninput=applyTheme;q('reader-previous').onclick=()=>{markReturnPoint();moveTo(()=>showLocation(session.location-1)).catch(e=>say(e.message));};q('reader-next').onclick=()=>{markReturnPoint();moveTo(()=>showLocation(session.location+1)).catch(e=>say(e.message));};q('reader-location').onchange=()=>{markReturnPoint();moveTo(()=>showLocation(Number(q('reader-location').value))).catch(e=>say(e.message));};q('narrator-play').onclick=async()=>{try{if(!playing){say('Preparing narration…');await refreshVoices();}await playPause();}catch(e){stop();say('Read aloud could not start. Try again.');}};q('narrator-stop').onclick=stop;q('narrator-download').onclick=()=>{startNarrationDownload().catch(e=>say(e.message||'The download could not start.'));};q('narrator-export').onclick=()=>{startNarrationExport().catch(e=>say(e.message||'The export could not start.'));};q('reader-narration-details').addEventListener('toggle',()=>{if(q('reader-narration-details').open)renderCharacterVoices();});q('narrator-pronunciation-save').onclick=async()=>{
+
+};q('reader-content').addEventListener('scroll',scheduleSave,{passive:true});q('reader-theme').onchange=applyTheme;q('reader-size').oninput=applyTheme;q('reader-previous').onclick=()=>{markReturnPoint();moveTo(()=>showLocation(session.location-1)).catch(e=>say(e.message));};q('reader-next').onclick=()=>{markReturnPoint();moveTo(()=>showLocation(session.location+1)).catch(e=>say(e.message));};q('reader-location').onchange=()=>{markReturnPoint();moveTo(()=>showLocation(Number(q('reader-location').value))).catch(e=>say(e.message));};q('narrator-play').onclick=async()=>{try{if(!playing){say('Preparing narration…');await refreshVoices();}await playPause();}catch(e){stop();say('Read aloud could not start. Try again.');}};q('narrator-stop').onclick=stop;q('narrator-download').onclick=()=>{startNarrationDownload().catch(e=>say(e.message||'The download could not start.'));};
+  q('piper-download-row').hidden=!window.ThingsBookDesktop;
+  q('reader-narration-details').addEventListener('toggle',()=>{if(!q('reader-narration-details').open||!window.ThingsBookDesktop||window.ThingsPiperDownload)return;const s=document.createElement('script');s.src='vendor/piper-download-ui.js';s.onload=()=>window.ThingsPiperDownload?.mount(()=>refreshVoices());document.head.append(s);});q('narrator-export').onclick=()=>{startNarrationExport().catch(e=>say(e.message||'The export could not start.'));};q('reader-narration-details').addEventListener('toggle',()=>{if(q('reader-narration-details').open)renderCharacterVoices();});q('narrator-pronunciation-save').onclick=async()=>{
     // One entry per line: "word = say it". Lines that do not match are
     // ignored and counted, never guessed at. The dictionary is profile-wide
     // and applies to the free offline voice and to device voices; the page
@@ -1236,13 +1230,9 @@ function addHighlight(){
     if(!pdfCompatibility)pdfCompatibility=new Promise((resolve,reject)=>{const script=document.createElement('script');script.src='vendor/pdf-main-thread.js';script.onload=()=>resolve();script.onerror=()=>{pdfCompatibility=null;script.remove();reject(new Error('The bundled PDF compatibility engine could not load. Install the latest AnF Books update.'));};document.head.append(script);});
     return pdfCompatibility;
   }
-  // Precise highlights: a highlight made from a selection inside one passage keeps the selection's start and
-  // end (offsets in the passage text) and only that span is marked. Highlights without a span, or whose span
-  // no longer matches the passage text, mark the whole passage as before. Marks never change passage text.
   function selectionSpan(node,selection){if(!node||!selection?.rangeCount)return null;const range=selection.getRangeAt(0);if(!node.contains(range.startContainer)||!node.contains(range.endContainer))return null;
     const before=document.createRange();before.selectNodeContents(node);before.setEnd(range.startContainer,range.startOffset);let start=before.toString().length,end=start+range.toString().length;
     const text=node.textContent;while(start<end&&/\s/.test(text[start]))start++;while(end>start&&/\s/.test(text[end-1]))end--;return end>start?{start,end}:null;}
-  // Passages are numbered per chapter; when the numbering changed (1.14.1 keeps long paragraphs whole),
   // a highlight is found again by its text.
   function locateMark(nodes,mark){const node=nodes[mark.paragraph],probe=String(mark.text||'').slice(0,80).trim();if(!probe||node?.textContent.includes(probe))return node;return nodes.find(n=>n.textContent.includes(probe))||node;}
   function markPassage(node,mark){if(!node)return;const text=node.textContent;
@@ -1253,7 +1243,6 @@ function addHighlight(){
     for(let t=walker.nextNode();t;t=walker.nextNode()){const from=Math.max(start,offset),to=Math.min(end,offset+t.data.length);if(from<to)pieces.push([t,from-offset,to-offset]);offset+=t.data.length;if(offset>=end)break;}
     for(const [t,a,b] of pieces){const middle=t.splitText(a);middle.splitText(b-a);const mark=document.createElement('mark');mark.className='saved-highlight-range';mark.dataset.highlight=id;middle.replaceWith(mark);mark.append(middle);}}
   function unmarkPassage(node){node.classList.remove('saved-highlight');for(const mark of node.querySelectorAll('mark.saved-highlight-range'))mark.replaceWith(...mark.childNodes);node.normalize();}
-  // source: {size, read(begin,end)} reads a chunked book by byte range, so large PDFs open without loading the whole file.
   async function loadPdf(data,{signal,prompt=true,source=null}={}){
     await pdfEngine();
     const pdfjs=ThingsReaderLib.pdfjs;pdfjs.GlobalWorkerOptions.workerSrc='pdf.worker.mjs';

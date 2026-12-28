@@ -3,7 +3,8 @@ const assert = require('node:assert/strict');
 const { EventEmitter } = require('node:events');
 const fs = require('node:fs'), path = require('node:path');
 const { readRelease, metadataHandler } = require('../thingsbook-desktop/release-metadata.cjs');
-const { message, shouldPop, releaseUrl } = require('../../outputs/ThingsBook/vendor/update-check.js');
+const { message, shouldPop, formatSize } = require('../../outputs/ThingsBook/vendor/update-check.js');
+const { updateAsset } = require('../thingsbook-desktop/release-metadata.cjs');
 
 const stable = { tag_name: 'v1.20.0', draft: false, prerelease: false, body: 'ignored', assets: [{ name: 'ignored.exe' }] };
 function mocked({ status = 200, body = JSON.stringify(stable), headers, stall, fail } = {}) {
@@ -70,13 +71,25 @@ async function main() {
   const next = handle({ ...event, senderFrame: { url: 'thingsbook://library/index.html#shelf' } }); settle(null);
   assert.equal(await next, null);
   assert.equal(calls, 2);
-  assert.match(message('1.19.0', '1.20.0'), /1\.20\.0.*Install it over this app — do not uninstall first, or your on-device library is deleted\. No installer was downloaded or run/);
-  // The prompt's only destination is this app's release page for the exact
-  // validated version; anything unparsed builds no link at all.
-  assert.equal(releaseUrl('1.20.1'), 'https://github.com/mwalikokelvo/AnFBooks/releases/tag/v1.20.1');
-  for (const bad of [null, '1.20.1-beta.1', '1.20.1/../issues', 'v1.20.1', '1.20', {}, 1201])
-    assert.equal(releaseUrl(bad), null, JSON.stringify(bad));
-  for (const latest of ['1.19.0','1.18.9']) assert.match(message('1.19.0', latest), /does not list/);
+  assert.match(message('1.19.0', '1.20.0'), /1\.20\.0 is available\. Download it here in the app — no browser, no download page\..*do not uninstall first, or your on-device library is deleted\. Your system will show its own installer screen/);
+  assert.equal(formatSize(41162252), '39 MB');
+  // The in-app download asset is pinned exactly: name, size, SHA-256 digest
+  // and address must all match this app's own release shape.
+  const asset = { name: 'AnF-Books-Independent-1.20.1.exe', size: 178889728,
+    digest: 'sha256:' + 'a'.repeat(64),
+    browser_download_url: 'https://github.com/mwalikokelvo/AnFBooks/releases/download/v1.20.1/AnF-Books-Independent-1.20.1.exe' };
+  const release = { tag_name: 'v1.20.1', draft: false, prerelease: false, assets: [asset] };
+  assert.deepEqual(updateAsset(release, 'win32'),
+    { version: '1.20.1', name: asset.name, size: asset.size, sha256: 'a'.repeat(64), url: asset.browser_download_url });
+  for (const bad of [
+    { ...release, assets: [{ ...asset, browser_download_url: 'https://evil.example/x.exe' }] },
+    { ...release, assets: [{ ...asset, digest: 'sha256:xyz' }] },
+    { ...release, assets: [{ ...asset, size: 0 }] },
+    { ...release, assets: [{ ...asset, name: 'AnF-Books-Android-1.20.1.apk' }] },
+    { ...release, draft: true }, { ...release, assets: null },
+  ]) assert.equal(updateAsset(bad, 'win32'), null, JSON.stringify(bad).slice(0, 120));
+  assert.equal(updateAsset(release, 'darwin'), null, 'no asset, no download');
+  for (const latest of ['1.19.0','1.18.9']) assert.match(message('1.19.0', latest), /No newer stable version/);
   for (const latest of [null,'0.9.0-rc', '1.20.0\n', {}, '9999999.0.0']) assert.match(message('1.19.0',latest), /Could not check/);
 
   // Launch notice pops only for a newer version the user has not snoozed/skipped.
@@ -101,10 +114,12 @@ async function main() {
   assert.match(android, /ReleaseMetadata\.allows\(w\.getUrl\(\),url,r\.getMethod\(\),r\.isForMainFrame\(\),r\.hasGesture\(\)\)\)checkRelease/);
   assert.match(android, /https"\.equals\(u\.getScheme\(\)\)\|\|!"appassets\.androidplatform\.net"\.equals\(u\.getHost\(\)\)\)return blocked\(\)/);
   assert.match(android, /ReleaseMetadata\.stableVersion\(release\.opt\("draft"\),release\.opt\("prerelease"\),release\.opt\("tag_name"\)\)/);
-  assert.doesNotMatch(main+preload+android+manifest+html, /thingsbook:save-update|REQUEST_INSTALL_PACKAGES|beginUpdateInstall|api\.github\.com|release-assets\.githubusercontent\.com/);
+  assert.match(main, /thingsbook:download/);
+  assert.match(manifest, /REQUEST_INSTALL_PACKAGES/);
+  assert.doesNotMatch(main+preload+android+html, /releases\/tag|Get the update|api\.github\.com/);
   // Launch notice: native starts it once, renderer only receives; no polling.
   const renderer = src('outputs/ThingsBook/vendor/update-check.js');
-  assert.match(main, /readRelease\(\)\.then\(version=>\{[\s\S]*?thingsbook:release-notice/);
+  assert.match(main, /readUpdateAsset\(process\.platform\)\.then\(asset=>\{[\s\S]*?thingsbook:release-notice/);
   // A long-running app rechecks on return, throttled, never by polling:
   // desktop window focus and Android resume, at most every 6 hours.
   assert.match(main, /window\.on\('focus',\(\)=>releaseNoticeCheck\(false\)\)/);
@@ -115,12 +130,13 @@ async function main() {
   assert.ok(renderer.indexOf('ThingsUpdateAndroidAuto = showNotice') < renderer.indexOf("querySelector('#app footer')"),
     'notice handler registered before footer-dependent UI');
   assert.match(renderer, /do not uninstall first, or your on-device library is deleted/);
-  assert.match(renderer, /Get the update/);
+  assert.match(renderer, /Download update in app/);
+  assert.doesNotMatch(renderer, /target = '_blank'|releaseUrl|github\.com/);
   assert.match(preload, /onReleaseNotice:handler=>ipcRenderer\.on\('thingsbook:release-notice'/);
   assert.match(android, /onPageFinished[\s\S]*?!launchReleaseChecked[\s\S]*?checkRelease\(true\)/);
   assert.match(android, /ThingsUpdateAndroidAuto/);
   assert.doesNotMatch(main+renderer, /setInterval/, 'launch check must not poll');
   assert.doesNotMatch(renderer, /fetch\(|XMLHttpRequest/, 'renderer never requests the release itself');
-  console.log('Windows/Linux mocked native GET, caller binding and bounded failures; Android wire, launch notice and installer removal: OK');
+  console.log('Windows/Linux mocked native GET, pinned in-app update asset, caller binding; Android wire and launch notice: OK');
 }
 main().catch(error=>{console.error(error);process.exitCode=1;});

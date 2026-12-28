@@ -10,7 +10,8 @@ const kosync=require('./kosync.cjs');
 const {findPiper,findVoiceModel,synthesizeWithPiper}=require('./piper-engine.cjs');
 const {isExternalLink}=require('./external-links.cjs');
 const {createFileStore}=require('./readaloud-file-store.cjs');
-const {metadataHandler,readRelease}=require('./release-metadata.cjs');
+const {metadataHandler,readRelease,readUpdateAsset}=require('./release-metadata.cjs');
+const {InAppDownload,extractArchive,piperFiles,PIPER_LICENCE}=require('./inapp-download.cjs');
 const coreName=process.platform==='win32'?'thingsbook-core.exe':'thingsbook-core';
 const nativeCore=new NativeCore(app.isPackaged?path.join(process.resourcesPath,coreName):path.join(__dirname,'native',coreName));
 protocol.registerSchemesAsPrivileged([{scheme:'thingsbook',privileges:{standard:true,secure:true,supportFetchAPI:true,stream:true,corsEnabled:true}}]);
@@ -144,8 +145,79 @@ function speechProcess(mode,payload){return new Promise((resolve,reject)=>{
  child.stdin.on('error',()=>{});child.stdin.end(payload?JSON.stringify(payload)+'\n':'');
 });}
 let voicesCache;
+
+// One-tap in-app downloads (Dec 28 rule): update and Piper voice download
+// inside the app with progress/pause/resume/cancel/retry, pinned size and
+// SHA-256, then activation. The user is never sent to GitHub/Hugging Face
+// in a browser. Only the final OS installer screen is the system's, and the
+// renderer labels it as such.
+const downloads={update:null,piper:null};
+function sendDownload(kind,snap){if(window&&!window.isDestroyed())window.webContents.send('thingsbook:download-progress',{kind,...snap});}
+async function downloadAction(kind,action){
+ if(!['update','piper'].includes(kind)||!['start','pause','resume','cancel','install','status'].includes(action))throw new Error('Invalid download request');
+ const current=downloads[kind];
+ if(action==='status')return current?current.snapshot():{state:'idle',received:0,total:0,percent:0};
+ if(action==='pause')return current?current.pause():{state:'idle'};
+ if(action==='cancel')return current?current.cancel():{state:'idle'};
+ if(action==='install'){
+   if(kind!=='update'||!current||current.state!=='done')throw new Error('Download the update in the app first; nothing is ready to install.');
+   const failure=await shell.openPath(current.dest);
+   if(failure)throw new Error('Your system could not open the verified installer: '+failure);
+   return {...current.snapshot(),state:'installer-opened'};
+ }
+ if(kind==='update'){
+   if(current&&(current.state==='downloading'||current.state==='verifying'))return current.snapshot();
+   if(!current||action==='start'&&current.state==='done'||current.state==='error'||current.state==='cancelled'){
+     const asset=await readUpdateAsset(process.platform);
+     if(!asset)throw new Error('No verified installer for this computer was listed for the latest release. Nothing was downloaded; retry later.');
+     downloads.update=new InAppDownload({url:asset.url,sha256:asset.sha256,size:asset.size,
+       dest:path.join(profile,'Updates',asset.name),label:'AnF Books '+asset.version+' update',
+       onProgress:snap=>sendDownload('update',snap)});
+   }
+   return downloads.update.start();
+ }
+ // Piper: engine archive + voice model, sequential, each pinned; pause and
+ // resume act on the file in flight, finished files are kept and re-verified.
+ if(current&&current.state==='downloading')return current.snapshot();
+ const files=piperFiles(process.platform),total=files.reduce((sum,file)=>sum+file.size,0);
+ const staging=path.join(piperDir,'.staging');
+ let index=current?.index||0,before=files.slice(0,index).reduce((sum,file)=>sum+file.size,0);
+ const job={state:'downloading',index,received:before,total,percent:0,error:null,label:'Piper free offline voice',
+   snapshot(){return {state:this.state,label:this.label,received:this.received,total:this.total,
+     percent:Math.min(100,Math.floor(this.received*100/this.total)),error:this.error,licence:PIPER_LICENCE};},
+   pause(){this.file?.pause();this.state='paused';sendDownload('piper',this.snapshot());return this.snapshot();},
+   cancel(){this.file?.cancel();this.state='cancelled';this.index=0;this.received=0;sendDownload('piper',this.snapshot());return this.snapshot();}};
+ downloads.piper=job;
+ (async()=>{
+   try{
+     for(;index<files.length;index++){
+       job.index=index;before=files.slice(0,index).reduce((sum,file)=>sum+file.size,0);
+       const file=files[index];
+       job.file=new InAppDownload({url:file.url,sha256:file.sha256,size:file.size,
+         dest:path.join(staging,file.name),label:file.label,
+         onProgress:snap=>{job.received=before+snap.received;if(snap.state==='error'){job.state='error';job.error=snap.error;}sendDownload('piper',job.snapshot());}});
+       const result=await job.file.start();
+       if(result.state!=='done'){job.state=result.state;job.error=result.error;sendDownload('piper',job.snapshot());return;}
+     }
+     job.state='verifying';sendDownload('piper',job.snapshot());
+     const unpacked=path.join(staging,'unpacked');
+     await extractArchive(path.join(staging,files[0].name),unpacked);
+     const inner=path.join(unpacked,'piper');
+     await fs.mkdir(piperDir,{recursive:true});
+     for(const name of await fs.readdir(inner))await fs.cp(path.join(inner,name),path.join(piperDir,name),{recursive:true,force:true});
+     for(const file of files.slice(1))await fs.cp(path.join(staging,file.name),path.join(piperDir,file.name),{force:true});
+     if(process.platform!=='win32')await fs.chmod(path.join(piperDir,'piper'),0o755).catch(()=>{});
+     if(!findPiper([piperDir])||!findVoiceModel(piperDir,'en_US-lessac-medium'))
+       throw new Error('Piper downloaded and verified, but activation did not finish. Retry to finish installing it in the app.');
+     await fs.rm(staging,{recursive:true,force:true});
+     job.received=total;job.state='done';sendDownload('piper',job.snapshot());
+   }catch(error){job.state='error';job.error=error.message;sendDownload('piper',job.snapshot());}
+ })();
+ return job.snapshot();
+}
 function configureIpc(){
- ipcMain.handle('thingsbook:check-release',metadataHandler(trusted));
+ ipcMain.handle('thingsbook:check-release',metadataHandler(trusted,async()=>{const asset=await readUpdateAsset(process.platform);return asset?{version:asset.version,size:asset.size,name:asset.name}:readRelease();}));
+ ipcMain.handle('thingsbook:download',async(event,value)=>{if(!trusted(event)||!value)throw new Error('Unavailable');return downloadAction(value.kind,value.action);});
  ipcMain.handle('thingsbook:kosync',(event,value)=>{if(!trusted(event)||!value||JSON.stringify(value).length>4000)throw new Error('Invalid sync request');return kosync.request(value);});
  ipcMain.handle('thingsbook:protect-access',(event,secret)=>{
   if(!trusted(event)||typeof secret!=='string'||!secret.length||secret.length>4096||!safeStorage.isEncryptionAvailable()||process.platform!=='win32')throw new Error('Windows device protection is unavailable');
@@ -217,7 +289,8 @@ async function start(){
  window.once('ready-to-show',()=>{if(!process.env.THINGSBOOK_TEST_HIDDEN)window.show();});
  await window.loadURL(ORIGIN+'/');
  // Launch notice check, started by native code only: fixed GitHub metadata
- // endpoint, no polling, no download or installer. A failure or a current
+ // endpoint, no polling; the download itself starts only on the user's tap
+ // in the prompt and stays in the app. A failure or a current
  // version stays silent; the manual check below the footer remains.
  // Returning focus to a long-running window rechecks at most every 6 hours,
  // so a release published while the app sat open still prompts.
@@ -226,9 +299,9 @@ async function start(){
   if(process.env.THINGSBOOK_SMOKE_RESULT)return;
   if(!force&&Date.now()-lastReleaseCheck<6*60*60*1000)return;
   lastReleaseCheck=Date.now();
-  readRelease().then(version=>{
-   if(version&&window&&!window.isDestroyed()&&ownUrl(window.webContents.getURL()))
-    window.webContents.send('thingsbook:release-notice',version);
+  readUpdateAsset(process.platform).then(asset=>{
+   if(asset&&window&&!window.isDestroyed()&&ownUrl(window.webContents.getURL()))
+    window.webContents.send('thingsbook:release-notice',{version:asset.version,size:asset.size,name:asset.name});
   }).catch(()=>{});
  };
  releaseNoticeCheck(true);
