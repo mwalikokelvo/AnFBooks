@@ -1917,3 +1917,14 @@ deleting deployments, storage, or data; messages to other people.
 - Interview: none — read-only.
 - Real example/taste: short reply "About 45 minutes left in this book."
 
+
+
+## Proposed by Grok research Dec 27 2026 (queue empty — waiting for claim)
+
+### Spoken remaining pages in the current book
+- Outcome: Replies with the remaining pages from current position and book.pages; no open book refused; no write.
+- Pass/fail: Synthetic 250-page book at page 50: replies "There are 200 pages left."; no book replies clearly.
+- Research: Existing book.pages and position; no remaining-pages voice path. Common e-reader. Local only.
+- Interview: none — read-only.
+- Real example/taste: short reply "There are 200 pages left."
+
