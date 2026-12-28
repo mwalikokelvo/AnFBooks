@@ -211,25 +211,30 @@ const ThingsPdfPhoto = (() => {
     return { bytes: pdfFromJpegs(images), pages: images.length };
   }
   function textToPdf(text, title) {
-    const lines = wrapText(text, 92).slice(0, 4000);
+    const source = String(text || '');
+    if (/[^\x20-\x7e\r\n\t]/.test(source)) throw new Error('Text PDF currently supports printable ASCII only. Your text was not changed; no PDF was written.');
+    const lines = wrapText(source, 92);
+    if (lines.length > 4000) throw new Error('Text exceeds 4000 wrapped lines. Split it into smaller documents; no PDF was written.');
     const per = 46, pages = [];
     for (let i = 0; i < lines.length; i += per) pages.push(lines.slice(i, i + per));
     if (!pages.length) pages.push(['']);
     // Text pages as real PDF text (Helvetica), not images.
     const chunks = []; let len = 0; const offsets = [];
     const push = d => { const b = enc.encode(d); chunks.push(b); len += b.length; };
-    const esc = s => s.replace(/[\\()]/g, '\\$&').replace(/[^\x20-\x7e]/g, '?');
+    const esc = s => s.replace(/[\\()]/g, '\\$&');
     push('%PDF-1.4\n');
     const ids = pages.map((_, i) => 3 + i * 2);
+    const fontId = 3 + pages.length * 2;
     const obj = (id, body) => { offsets[id] = len; push(id + ' 0 obj\n' + body + '\nendobj\n'); };
     obj(1, '<< /Type /Catalog /Pages 2 0 R >>');
     obj(2, '<< /Type /Pages /Kids [' + ids.map(id => id + ' 0 R').join(' ') + '] /Count ' + pages.length + ' >>');
     pages.forEach((page, i) => {
-      obj(ids[i], '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F /Helvetica >> >> /Contents ' + (ids[i] + 1) + ' 0 R >>'.replace('/F /Helvetica', '/F << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>'));
+      obj(ids[i], '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F ' + fontId + ' 0 R >> >> /Contents ' + (ids[i] + 1) + ' 0 R >>');
       const body = 'BT /F 11 Tf 56 736 Td 15 TL ' + page.map(l => '(' + esc(l) + ') Tj T*').join(' ') + ' ET';
       obj(ids[i] + 1, '<< /Length ' + body.length + ' >>\nstream\n' + body + '\nendstream');
     });
-    const xref = len, count = 3 + pages.length * 2;
+    obj(fontId, '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>');
+    const xref = len, count = fontId + 1;
     push('xref\n0 ' + count + '\n0000000000 65535 f \n');
     for (let id = 1; id < count; id++) push(String(offsets[id]).padStart(10, '0') + ' 00000 n \n');
     push('trailer\n<< /Size ' + count + ' /Root 1 0 R >>\nstartxref\n' + xref + '\n%%EOF\n');
