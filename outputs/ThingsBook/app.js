@@ -168,16 +168,41 @@ window.ThingsPronunciation={
 // Preview/proposal state lives only in the planner module's memory;
 // this bridge is called only after the user approves, or to load/remove
 // an already-approved plan.
+async function writeSyllabusPlan(plan) {
+  const vaultKey = key, vaultDb = db;
+  const check = () => { if (!vaultKey || key !== vaultKey || db !== vaultDb || !config) throw new Error('Open your library first.'); };
+  check();
+  const sealed = plan === null ? null : await ThingsVault.sealJSON(plan,vaultKey);
+  check();
+  const updated = {...config, syllabusPlanSealed:sealed};
+  await transaction(['settings'], tx => tx.objectStore('settings').put(updated,'vault'));
+  check(); // a late commit belongs to the old vault; never republish its settings
+  config = updated;
+}
+window.ThingsLinkJobsStore={async load(){const k=key;if(!k||!config?.linkJobsSealed)return[];const jobs=await readJSON(config.linkJobsSealed,k);if(key!==k)throw Error('Changed');return jobs},async save(j){const k=key,d=db;const check=()=>{if(!k||key!==k||db!==d||!config)throw Error('Locked')};check();const sealed=await ThingsVault.sealJSON(j,k);check();const u={...config,linkJobsSealed:sealed};await transaction(['settings'],tx=>tx.objectStore('settings').put(u,'vault'));check();config=u}};
 window.ThingsSyllabusStore={
   async load(){ if(!key||!config?.syllabusPlanSealed) return null; return readJSON(config.syllabusPlanSealed); },
-  async save(plan){ if(!key) throw new Error('Open your library first.'); await saveLibrarySettings({syllabusPlanSealed:await sealJSON(plan)}); },
-  async clear(){ if(!key) throw new Error('Open your library first.'); await saveLibrarySettings({syllabusPlanSealed:null}); },
+  async save(plan){ await writeSyllabusPlan(plan); },
+  async clear(){ await writeSyllabusPlan(null); },
 };
 // Offline share packet: only the fields a packet may carry, only
 // while unlocked. The panel queues packets locally; it never sends.
 window.ThingsShareQueueStore={owner:()=>key,
 async load(o){const k=key;if(!k||o!==k)throw new Error('Locked');if(!config?.shareQueueSealed)return[];const q=await readJSON(config.shareQueueSealed,k);if(key!==k)throw new Error('Changed');return q;},
 save(q,o){return settingsWrite(async()=>{const k=key;if(!k||o!==k||!config)throw new Error('Locked');const s=await ThingsVault.sealJSON(q,k);if(key!==k)throw new Error('Changed');const u={...config,shareQueueSealed:s};await transaction(['settings'],x=>x.objectStore('settings').put(u,'vault'));if(key!==k)throw new Error('Changed');config=u;});}};
+// Study-plan progress: sealed in the vault settings record like the
+// share queue, owner-fenced so a lock or library switch mid-save can
+// never write one library's progress under another's key.
+window.ThingsStudyPlanStore={owner:()=>key,
+async load(o){const k=key;if(!k||o!==k)throw new Error('Locked');if(!config?.studyPlanSealed)return null;const v=await readJSON(config.studyPlanSealed,k);if(key!==k)throw new Error('Changed');return v;},
+save(v,o){return settingsWrite(async()=>{const k=key;if(!k||o!==k||!config)throw new Error('Locked');const sealed=await ThingsVault.sealJSON(v,k);if(key!==k)throw new Error('Changed');const u={...config,studyPlanSealed:sealed};await transaction(['settings'],x=>x.objectStore('settings').put(u,'vault'));if(key!==k)throw new Error('Changed');config=u;});}};
+// Add-by-link player: entries (links, supplied text, clips, positions,
+// approved streaming origin) sealed with the library key, fenced to the
+// unlocked owner like the share queue; a late write for a previous
+// owner is refused, never republished under the next library.
+window.ThingsLinkAudioStore={owner:()=>key,
+async load(o){const k=key;if(!k||o!==k)throw new Error('Locked');if(!config?.linkAudioSealed)return[];const e=await readJSON(config.linkAudioSealed,k);if(key!==k)throw new Error('Changed');return e;},
+save(entries,o){return settingsWrite(async()=>{const k=key;if(!k||o!==k||!config)throw new Error('Locked');const s=await ThingsVault.sealJSON(entries,k);if(key!==k)throw new Error('Changed');const u={...config,linkAudioSealed:s};await transaction(['settings'],x=>x.objectStore('settings').put(u,'vault'));if(key!==k)throw new Error('Changed');config=u;});}};
 window.ThingsShareSource={snapshot(){return key?books.map(b=>({id:b.id,title:b.title,author:b.author||'',percent:b.progress?.percent||0})):null;},queueStore:window.ThingsShareQueueStore};
 // Shelf lifecycle: renaming changes only the name, deleting moves the shelf's books to another shelf
 // and never deletes a book. Removing the last shelf creates the default shelf a new library starts with.
@@ -229,15 +254,17 @@ async function closeReader() { if (typeof ThingsReader !== 'undefined') await Th
 async function lock() {
   window.ThingsTriageOwner=null;clearBackupDialog();window.ThingsLibraryTriage?.reset();
   window.ThingsNoteIntegrityLocked=true;window.ThingsNoteIntegrity?.clear();
-  window.ThingsOfflineShare?.reset?.();pauseImport();try{await window.ThingsPrerendered?.clear();}catch{}window.ThingsBackground?.clear();window.ThingsProviders?.clear();window.ThingsDiscovery?.clear();window.ThingsReadingSources?.clear();window.ThingsReaderGestures?.reset();window.ThingsPrivacy?.show();window.ThingsNativeSearch?.clear();if(typeof ThingsReader!=='undefined')ThingsReader.stop();window.ThingsBookDesktop?.stopSpeech?.();window.ThingsBookAndroid?.stopSpeech?.();
+  window.ThingsOfflineShare?.reset?.();pauseImport();window.ThingsLinkAudiobook?.reset?.();window.ThingsLinkAudio?.reset?.();try{await window.ThingsPrerendered?.clear();}catch{}window.ThingsBackground?.clear();window.ThingsProviders?.clear();window.ThingsDiscovery?.clear();window.ThingsReadingSources?.clear();window.ThingsReaderGestures?.reset();window.ThingsPrivacy?.show();window.ThingsNativeSearch?.clear();if(typeof ThingsReader!=='undefined')ThingsReader.stop();window.ThingsBookDesktop?.stopSpeech?.();window.ThingsBookAndroid?.stopSpeech?.();
   if(busy){if(!pendingLock)pendingLock=new Promise(resolve=>{const retry=()=>{if(busy){setTimeout(retry,100);return;}pendingLock=null;lock().then(resolve);};setTimeout(retry,100);});return pendingLock;}
-  busy = true; try { await closeReader(); window.ThingsKosync?.clear(); await metadataQueue; document.querySelectorAll('dialog[open]').forEach(d => d.close()); key = null; $('offline-ready-result').textContent=''; clearTimeout(searchTimer);searchTimer=null;libraryNeedsRender=false;storagePreview++; $('upload-storage').textContent=''; $('backup-storage').textContent=''; $('import-status').textContent=''; $('upload-error').textContent=''; $('import-progress').hidden=true; books = []; shelves = []; activeBook = null;window.ThingsSanctuary?.locked(); $('backup-recovery').value = ''; $('book-detail').replaceChildren(); $('shelves').replaceChildren(); $('shelf-nav').replaceChildren(); $('continue-reading').replaceChildren(); $('upload-form').reset(); $('search').value = ''; clearTimeout(idleTimer); $('app').hidden = true; $('gate').hidden = false; gateState();window.ThingsPrivacy?.hide();window.ThingsSyllabusPlanner?.reset?.();window.ThingsOfflineShare?.reset?.(); (hasDeviceAccess && !pendingBackup ? $('unlock-button') : $('password')).focus(); } catch {window.ThingsPrivacy?.failed(); toast('Could not save your reading position. Retry locking after checking free space.'); } finally { busy = false; } }
+  busy = true; try { await closeReader(); window.ThingsKosync?.clear(); await metadataQueue; document.querySelectorAll('dialog[open]').forEach(d => d.close()); key = null; $('offline-ready-result').textContent=''; clearTimeout(searchTimer);searchTimer=null;libraryNeedsRender=false;storagePreview++; $('upload-storage').textContent=''; $('backup-storage').textContent=''; $('import-status').textContent=''; $('upload-error').textContent=''; $('import-progress').hidden=true; books = []; shelves = []; activeBook = null;window.ThingsSanctuary?.locked(); $('backup-recovery').value = ''; $('book-detail').replaceChildren(); $('shelves').replaceChildren(); $('shelf-nav').replaceChildren(); $('continue-reading').replaceChildren(); $('upload-form').reset(); $('search').value = ''; clearTimeout(idleTimer); $('app').hidden = true; $('gate').hidden = false; gateState();window.ThingsPrivacy?.hide();window.ThingsSyllabusPlanner?.reset?.();window.ThingsOfflineShare?.reset?.();window.StudyPlan?.reset?.(); (hasDeviceAccess && !pendingBackup ? $('unlock-button') : $('password')).focus(); } catch {window.ThingsPrivacy?.failed(); toast('Could not save your reading position. Retry locking after checking free space.'); } finally { busy = false; } }
 async function unlock(event) {
   event.preventDefault(); if (busy) return; busy = true; $('unlock-button').disabled = true; $('gate-error').textContent = '';
   try {
     let password = $('password').value;
     if (!config && !pendingBackup && password && password !== $('confirm-password').value) throw new Error('The passwords do not match.');
-    const source = pendingBackup?.config || config;
+    // A settings commit issued before lock can finish after its callback is stale.
+    const source = pendingBackup ? pendingBackup.config : config && await request(db.transaction('settings').objectStore('settings').get('vault'));
+    if (config && !source) throw new Error('The existing library settings are unavailable. Your books have not changed.');
     const salt = source?.salt || crypto.getRandomValues(new Uint8Array(16));
     let candidateKey, remembered;
     if (source && !pendingBackup && !password && hasDeviceAccess) {
@@ -2977,17 +3004,7 @@ function currentBookHighlightCount() {
 window.currentBookHighlightCount = currentBookHighlightCount;
 
 
-// Highlight of the day: the library home shows one of your own saved
-// passages, a different one each day and the same one all day, so old
-// highlights come back to mind (Proposed, Competitor Watch Dec 11 PM).
-// Picks from passages with text in the real highlights store
-// (book.highlights[]), in a stable order (book id, then highlight id,
-// location, paragraph), stepping one per local calendar day. A passage
-// graded in the recall check below carries recallDue (a local
-// YYYY-MM-DD day): due passages come first, oldest due first, and a
-// passage graded into the future rests until its day — rereading a
-// passage you just recalled is recognition, not memory. Returns
-// {book, highlight} or null when there is nothing to show. Read-only, no AI.
+// Local-day rotation; due first, remembering preferred without excluding other intentions.
 function highlightOfTheDay(list, date = new Date()) {
   const pool = [];
   for (const book of list || []) for (const h of (book && book.highlights) || []) if (h && String(h.text || '').trim()) pool.push({book, highlight: h});
@@ -2995,28 +3012,25 @@ function highlightOfTheDay(list, date = new Date()) {
   const key = x => [x.book.id, x.highlight.id, x.highlight.location, x.highlight.paragraph].map(v => String(v ?? '')).join('\u0000');
   const pad = n => String(n).padStart(2, '0');
   const today = `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+  const priority = x => Number(x.highlight.intent === 'remember');
   const due = pool.filter(x => /^\d{4}-\d{2}-\d{2}$/.test(x.highlight.recallDue || '') && x.highlight.recallDue <= today)
-    .sort((a, b) => a.highlight.recallDue < b.highlight.recallDue ? -1 : a.highlight.recallDue > b.highlight.recallDue ? 1 : key(a) < key(b) ? -1 : 1);
+    .sort((a, b) => a.highlight.recallDue < b.highlight.recallDue ? -1 : a.highlight.recallDue > b.highlight.recallDue ? 1 : priority(b)-priority(a) || (key(a) < key(b) ? -1 : 1));
   if (due.length) return due[0];
   const fresh = pool.filter(x => !/^\d{4}-\d{2}-\d{2}$/.test(x.highlight.recallDue || ''));
   if (!fresh.length) return null;
   fresh.sort((a, b) => { const ka = key(a), kb = key(b); return ka < kb ? -1 : ka > kb ? 1 : 0; });
   const day = Math.floor(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / 86400000);
-  return fresh[((day % fresh.length) + fresh.length) % fresh.length];
+  const weighted = [...fresh, ...fresh.filter(priority)];
+  return weighted[((day % weighted.length) + weighted.length) % weighted.length];
 }
 window.highlightOfTheDay = highlightOfTheDay;
 
-// Recall-first grading for the highlight of the day: hide the passage,
-// say the idea in your own words, reveal, then grade honestly. Still
-// fuzzy comes back tomorrow; remembered rests 3, then 7, 16, 35, then
-// 75 days (spaced retrieval beats rereading after a delay). Pure: the
-// caller persists the returned fields on the highlight itself, so the
-// schedule travels with the book record and its encrypted backup.
+// Fuzzy: tomorrow. Remembered: normal spacing; quote/question gets a longer rest.
 function highlightRecallNext(highlight, remembered, date = new Date()) {
   const pad = n => String(n).padStart(2, '0');
   const dayKey = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
   const step = remembered ? Math.min(Math.max(Math.floor(Number(highlight?.recallStep)) || 0, 0) + 1, 5) : 0;
-  const rest = remembered ? [3, 7, 16, 35, 75][step - 1] : 1;
+  const rest = remembered ? [3, 7, 16, 35, 75][step - 1] + (['quote','question'].includes(highlight?.intent) ? 3 : 0) : 1;
   const due = new Date(date.getFullYear(), date.getMonth(), date.getDate() + rest);
   return {recallStep: step, recallDue: dayKey(due), recallLast: dayKey(date)};
 }
@@ -3274,6 +3288,8 @@ function render() {
   if (window.ThingsSyllabusPlanner) window.ThingsSyllabusPlanner.refresh?.();
   else if (!window.__syllabusPlannerLoading) { window.__syllabusPlannerLoading = true; const sc = document.createElement('script'); sc.src = 'vendor/syllabus-planner.js'; sc.onload = () => window.ThingsSyllabusPlanner?.refresh?.(); document.head.append(sc); }
   if(window.ThingsTriageOwner)import('./vendor/library-triage.js').then(()=>window.ThingsLibraryTriage?.refresh()).catch(()=>{});
+  const linkLazy=(g,f)=>{if(window[g])window[g].refresh?.();else if(!window['__'+g]){window['__'+g]=1;if(!document.querySelector('link[href="vendor/link.css"]')){const l=document.createElement('link');l.rel='stylesheet';l.href='vendor/link.css';document.head.append(l);}const sc=document.createElement('script');sc.src=f;sc.onload=()=>window[g]?.refresh?.();sc.onerror=()=>{window['__'+g]=0;};document.head.append(sc);}};
+  linkLazy('ThingsLinkAudiobook','vendor/link-audiobook.js');linkLazy('ThingsLinkAudio','vendor/link-player.js');
   if (window.ThingsOfflineShare) window.ThingsOfflineShare.refresh?.();
   else if (!window.__offlineShareLoading) { window.__offlineShareLoading = true; const sc = document.createElement('script'); sc.src = 'vendor/offline-share.js'; sc.onload = () => window.ThingsOfflineShare?.refresh?.(); document.head.append(sc); }
   const current = shelves.find(s => s.id === filter), statusView = STATUS_VIEWS[filter]; $('location').textContent = current?.name || statusView?.name || 'All books'; $('library-heading').textContent = current?.name || statusView?.name || 'Your bookshelf'; $('result-count').textContent = books.length ? `${found.length} ${found.length === 1 ? 'book' : 'books'}${tagName ? ` tagged ${tagName}` : ''} · a little world of your own` : 'A collection that grows with you';
@@ -3343,12 +3359,12 @@ function openUpload(files) { if (!key || busy) return; $('upload-form').reset();
 function pauseImport(){if(!importRun)return;importRun.paused=true;$('pause-import').disabled=true;$('pause-import').textContent='Finishing current book…';}
 function retainImportFiles(files){try{const transfer=new DataTransfer();for(const file of files)transfer.items.add(file);$('book-files').files=transfer.files;return true;}catch{$('book-files').value='';return false;}}
 async function upload(event) {
-  event.preventDefault();if(busy)return;const files=[...$('book-files').files];if(!files.length)return;$('upload-error').textContent='';
-  for(const file of files){const limit=file.size>MAX_FILE&&file.size<=MAX_PDF&&await isPdfFile(file)?MAX_PDF:MAX_FILE;if(!file.size||file.size>limit){$('upload-error').textContent=file.size>MAX_FILE&&await isPdfFile(file)?`${file.name}: choose a PDF under 500 MB.`:`${file.name}: choose a nonempty file under 100 MB (PDFs up to 500 MB).`;return;}}
+  event.preventDefault();const none={saved:0,skipped:0,failed:0,remaining:0,started:false};if(busy)return none;const files=[...$('book-files').files];if(!files.length)return none;$('upload-error').textContent='';
+  for(const file of files){const limit=file.size>MAX_FILE&&file.size<=MAX_PDF&&await isPdfFile(file)?MAX_PDF:MAX_FILE;if(!file.size||file.size>limit){$('upload-error').textContent=file.size>MAX_FILE&&await isPdfFile(file)?`${file.name}: choose a PDF under 500 MB.`:`${file.name}: choose a nonempty file under 100 MB (PDFs up to 500 MB).`;return none;}}
   const details={title:$('book-title').value.trim(),author:$('book-author').value.trim(),rating:Number($('book-rating').value),color:$('book-color').value,shelfId:$('shelf-select').value};
-  const run={paused:false};importRun=run;busy=true;$('save-book').disabled=true;$('book-files').disabled=true;let saved=0,count=0,fallbackCount=0,remaining=[],failed=[],skipped=[],started=false;const allowCopies=!!$('import-duplicates')?.checked;
+  const run={paused:false};importRun=run;busy=true;$('save-book').disabled=true;$('book-files').disabled=true;let saved=0,count=0,fallbackCount=0,remaining=[],failed=[],skipped=[],started=false,threw=false;const allowCopies=!!$('import-duplicates')?.checked;
   try{
-    if(!await confirmStorage(files.reduce((n,file)=>n+file.size,0),'import'))return;
+    if(!await confirmStorage(files.reduce((n,file)=>n+file.size,0),'import'))return none;
     started=true;$('import-progress').hidden=false;$('import-progress').max=files.length;$('import-progress').value=0;$('pause-import').hidden=false;$('pause-import').disabled=false;$('pause-import').textContent='Pause after current book';
     for(let index=0;index<files.length;index++){
       if(run.paused){remaining.push(...files.slice(index));break;}
@@ -3397,8 +3413,9 @@ async function upload(event) {
     const skippedNote=skipped.length?`Already in your library, not added again: ${skipped.slice(0,5).map(item=>`${item.file.name} (${item.title})`).join(', ')}${skipped.length>5?` and ${skipped.length-5} more`:''}. To keep a second copy, tick “Also import books already in my library”.`:'';
     if(remaining.length){const retained=retainImportFiles(remaining);if(files.length>1)$('book-title').value='';fileSummary();$('upload-error').textContent=failed.length?failed.slice(0,10).map(item=>`${item.file.name}: ${item.message}`).join('\n')+(failed.length>10?`\nAnd ${failed.length-10} more failed files.`:'')+(skippedNote?`\n${skippedNote}`:'')+(retained?'\nOnly failed or waiting books remain selected. Saved books will not be imported again by Retry/Continue.':'\nChoose the failed or waiting files again; the file picker could not retain them.'):(retained?'':'Choose the waiting files again; the file picker could not retain them.');}
     else{$('book-files').value='';$('upload-dialog').close();toast(`${saved||!skipped.length?`${saved} ${saved===1?'book has':'books have'} found a home. `:''}${skippedNote}${fallbackCount?` Embedded details or covers were unavailable for ${fallbackCount}; you can edit their details.`:''}`.trim());}
-  }catch(error){$('upload-error').textContent=storageError(error)+' Earlier books in this batch remain saved.';}
+  }catch(error){threw=true;$('upload-error').textContent=storageError(error)+' Earlier books in this batch remain saved.';}
   finally{importRun=null;busy=false;$('save-book').disabled=false;$('book-files').disabled=false;$('pause-import').hidden=true;$('save-book').textContent=remaining.length?(run.paused?'Continue remaining books →':'Retry remaining books →'):'Add to my library →';if(!started)$('import-status').textContent='';render();resetIdle();}
+  return {saved,skipped:skipped.length,failed:failed.length,remaining:remaining.length,started,error:threw};
 }
 // A cover's declared type is not proof: JPEG/PNG/WebP magic bytes are checked before any decoder sees it (an SVG renamed .png is refused), then it is re-encoded, which strips EXIF.
 async function makeCover(file){if(!['image/jpeg','image/png','image/webp'].includes(file.type)||file.size>10*1024*1024)throw new Error('Choose a JPEG, PNG or WebP image under 10 MB.');const head=new Uint8Array(await file.slice(0,12).arrayBuffer()),ascii=(at,text)=>[...text].every((c,i)=>head[at+i]===c.charCodeAt(0));if(!((head[0]===0xff&&head[1]===0xd8&&head[2]===0xff)||(head[0]===0x89&&ascii(1,'PNG'))||(ascii(0,'RIFF')&&ascii(8,'WEBP'))))throw new Error('Choose a JPEG, PNG or WebP image under 10 MB.');const image=await createImageBitmap(file);try{if(!image.width||!image.height||image.width*image.height>50000000)throw new Error('Choose a smaller cover image.');const canvas=document.createElement('canvas');const scale=Math.min(1,720/Math.max(image.width,image.height));canvas.width=Math.max(1,Math.round(image.width*scale));canvas.height=Math.max(1,Math.round(image.height*scale));canvas.getContext('2d').drawImage(image,0,0,canvas.width,canvas.height);return canvas.toDataURL('image/jpeg',.82);}finally{image.close();}}
@@ -3654,6 +3671,7 @@ async function init() {
     try { const result=await offlineReadyCheck(); if(key===session) out.textContent=result; }
     catch { if(key===session) out.textContent='Could not load the record check. Try again.'; }
   };
+  $('constraint-picker').onclick=async()=>{const owner=key,valid=()=>owner&&key===owner&&!busy&&!$('app').hidden&&!$('app').inert; if(valid()&&!document.querySelector('dialog[open]')){const m=new WeakMap();(await import('./vendor/local-book-picker.mjs')).openPicker(valid,()=>books.map(b=>({token:m.get(b)||m.set(b,Symbol()).get(b),id:b.id,title:b.title,tags:b.tags?.slice(),pages:b.pages,status:b.status,progress:{percent:b.progress?.percent}})),readBook);};};
   $('search').oninput = scheduleLibrarySearch;
   $('search').addEventListener('keydown', e => { if (e.key === 'Escape' && $('search').value) { e.preventDefault(); $('search').value = ''; scheduleLibrarySearch(); } });
   new MutationObserver(()=>{if(!key){libraryNeedsRender=false;return;}if(libraryNeedsRender&&!$('reader-dialog').open)render();}).observe($('reader-dialog'),{attributes:true,attributeFilter:['open']}); $('sort').onchange = render;
@@ -3670,7 +3688,7 @@ async function init() {
   const zone = $('drop-zone'); zone.onclick = () => openUpload(); zone.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openUpload(); } };
   for (const type of ['dragenter','dragover']) zone.addEventListener(type,e => { e.preventDefault(); zone.classList.add('dragover'); }); zone.ondragleave = () => zone.classList.remove('dragover'); zone.ondrop = e => { e.preventDefault(); zone.classList.remove('dragover'); openUpload(e.dataTransfer.files); };
   window.addEventListener('dragover',e => e.preventDefault()); window.addEventListener('drop',e => e.preventDefault());
-  $('rescan-metadata').onclick = rescanLibraryMetadata; $('what-was-i-reading').onclick = () => toast(whatWasIReading()); $('survival-library').onclick = () => openSurvivalLibrary().catch(() => toast('Could not load.')); $('mobile-rescan').onclick = rescanLibraryMetadata; $('backup').onclick = prepareBackup; for (const id of ['restore','gate-restore']) $(id).onclick = () => { if (!busy) $('backup-file').click(); }; $('backup-file').onchange = () => restoreFile($('backup-file').files[0]);
+  $('rescan-metadata').onclick = rescanLibraryMetadata; $('what-was-i-reading').onclick = () => toast(whatWasIReading()); $('survival-library').onclick = () => openSurvivalLibrary().catch(() => toast('Could not load.')); $('study-plan-nav').onclick = () => { if (window.StudyPlan) StudyPlan.open(); else { const sc = document.createElement('script'); sc.src = 'vendor/study-plan.js'; sc.onload = () => StudyPlan.open(); sc.onerror = () => toast('Could not load.'); document.head.append(sc); } }; $('mobile-rescan').onclick = rescanLibraryMetadata; $('backup').onclick = prepareBackup; for (const id of ['restore','gate-restore']) $(id).onclick = () => { if (!busy) $('backup-file').click(); }; $('backup-file').onchange = () => restoreFile($('backup-file').files[0]);
   $('mobile-shelf').onclick = () => $('new-shelf').click(); $('mobile-backup').onclick = prepareBackup; $('mobile-restore').onclick = () => $('restore').click(); $('mobile-lock').onclick = lock;
   for (const type of ['pointerdown','keydown','scroll']) window.addEventListener(type,resetIdle,{passive:true});
   window.addEventListener('beforeunload',e => { if (busy) { e.preventDefault(); e.returnValue = ''; } });

@@ -35,7 +35,9 @@ public class MainActivity extends Activity {
   private final String origin=ReleaseMetadata.PAGE;
   // The only external pages the app may open in the system browser: the
   // voluntary Ko-fi tip jar, the GitHub issue links from the library footer,
-  // and Open Library work pages for borrowable catalog titles.
+  // this app's own release page for one exact version (the update prompt's
+  // "Get the update" link), and Open Library work pages for borrowable
+  // catalog titles.
   // Everything else outside the app origin stays blocked, exactly as before.
   private static final String[] EXTERNAL_LINKS={
     "https://ko-fi.com/alwaysnforever1",
@@ -50,6 +52,8 @@ public class MainActivity extends Activity {
     if(url.matches("https://librivox\\.org/[a-z0-9][a-z0-9-]{0,180}-by-[a-z0-9][a-z0-9-]{0,100}/?"))return true;
     // Borrow deep-link: exactly a work page, nothing beyond it.
     if(url.matches("https://openlibrary\\.org/works/OL[1-9][0-9]{0,12}W"))return true;
+    // Update deep-link: exactly this app's release page for one stable tag.
+    if(url.matches("https://github\\.com/mwalikokelvo/AnFBooks/releases/tag/v(0|[1-9][0-9]{0,5})\\.(0|[1-9][0-9]{0,5})\\.(0|[1-9][0-9]{0,5})"))return true;
     String path=url.split("[?#]",2)[0];
     for(String seg:path.split("/",-1)){String d=seg.replace("%2e",".").replace("%2E",".");if(d.equals(".")||d.equals(".."))return false;}
     for(String allowed:EXTERNAL_LINKS){
@@ -62,12 +66,13 @@ public class MainActivity extends Activity {
   private volatile EncryptedTransfer staged;
   private boolean checkingRelease,manualReleaseWanted;
   private static boolean launchReleaseChecked;
+  private static long lastReleaseCheckMs;
   private final java.util.concurrent.ExecutorService releaseWorker=java.util.concurrent.Executors.newSingleThreadExecutor();
   private void checkRelease() { checkRelease(false); }
   private void checkRelease(boolean launch) {
     if (closing) return;
     if (checkingRelease) { if (!launch) manualReleaseWanted=true; return; }
-    checkingRelease=true;
+    checkingRelease=true; lastReleaseCheckMs=System.currentTimeMillis();
     releaseWorker.execute(() -> {
       String version=null;
       try {
@@ -138,7 +143,7 @@ public class MainActivity extends Activity {
       @Override public WebResourceResponse shouldInterceptRequest(WebView w,WebResourceRequest r){
         Uri u=r.getUrl();
         if(!"https".equals(u.getScheme())||!"appassets.androidplatform.net".equals(u.getHost()))return blocked();
-        String path=u.getPath();if("/shared-file".equals(path))return "GET".equals(r.getMethod())&&u.getQueryParameterNames().size()==1?sharedFile(u.getQueryParameter("ticket")):blocked();if("/personal-audio".equals(path))return "GET".equals(r.getMethod())&&u.getQueryParameterNames().size()==1?personal.serve(u.getQueryParameter("ticket"),r.getRequestHeaders().get("Range")):blocked();if("/catalog".equals(path))return "GET".equals(r.getMethod())?BookCatalog.fetch(u):blocked();if("/".equals(path))path="/index.html";
+        String path=u.getPath();if("/shared-file".equals(path))return "GET".equals(r.getMethod())&&u.getQueryParameterNames().size()==1?sharedFile(u.getQueryParameter("ticket")):blocked();if("/personal-audio".equals(path))return "GET".equals(r.getMethod())&&u.getQueryParameterNames().size()==1?personal.serve(u.getQueryParameter("ticket"),r.getRequestHeaders().get("Range")):blocked();if("/catalog".equals(path))return "GET".equals(r.getMethod())?BookCatalog.fetch(u):blocked();if("/link-media".equals(path))return "GET".equals(r.getMethod())?BookCatalog.fetchMedia(u,r.getRequestHeaders().get("Range")):blocked();if("/".equals(path))path="/index.html";
         if(path==null||path.contains("..")||path.contains("\\"))return blocked();
         if(!Arrays.asList("/index.html","/style.css","/app.js","/reader.js","/reader.css","/pdf.worker.mjs").contains(path)&&!path.startsWith("/vendor/")&&!path.startsWith("/cmaps/")&&!path.startsWith("/wasm/")&&!path.startsWith("/standard_fonts/"))return blocked();
         String mime=path.endsWith(".js")||path.endsWith(".mjs")?"text/javascript":path.endsWith(".css")?"text/css":path.endsWith(".wasm")?"application/wasm":path.endsWith(".html")?"text/html":path.endsWith(".mp3")?"audio/mpeg":path.endsWith(".wav")?"audio/wav":"application/octet-stream";
@@ -294,7 +299,12 @@ public class MainActivity extends Activity {
     if(request==4){personalPicker=false;if(result==RESULT_OK&&data!=null&&data.getData()!=null){try{InputStream input=getContentResolver().openInputStream(data.getData());if(input==null)throw new IOException();notice("Installing and protecting your private voices on this device…");personal.install(input,"pack-import");}catch(Exception e){notice("The selected voice pack could not open.");}}}
 
   }
-  @Override protected void onResume(){super.onResume();stopped=false;if(web!=null)web.evaluateJavascript("window.nativeSpeechReady && window.nativeSpeechReady()",null);}
+  @Override protected void onResume(){super.onResume();stopped=false;if(web!=null)web.evaluateJavascript("window.nativeSpeechReady && window.nativeSpeechReady()",null);
+    // Returning to a still-running app rechecks at most every 6 hours, so a
+    // release published while the process sat in recents still prompts.
+    // Event-driven (resume), never polling; same metadata-only request.
+    if(launchReleaseChecked&&web!=null&&ReleaseMetadata.isLibrary(web.getUrl())
+        &&System.currentTimeMillis()-lastReleaseCheckMs>6L*60*60*1000)checkRelease(true);}
   @Override protected void onStop(){super.onStop();stopped=true;if(!backgroundRunning&&picker==null&&!personalPicker&&staged==null&&!pdfActive&&web!=null){if(personal!=null)personal.stop(true);web.evaluateJavascript("window.nativeLock && window.nativeLock()",null);}}
   @Override protected void onDestroy(){closing=true;try{unregisterReceiver(noisy);}catch(Exception ignored){}releaseWorker.shutdownNow();if(audioManager!=null&&speechFocus!=null)audioManager.abandonAudioFocusRequest(speechFocus);stopService(new Intent(this,ListeningService.class));if(current.get()==this)current.clear();if(personal!=null)personal.close();syncWorker.shutdownNow();if(picker!=null)picker.onReceiveValue(null);localFiles.cancelTransfer();if(speech!=null){speech.stop();speech.shutdown();}if(web!=null)web.destroy();super.onDestroy();}
 }
