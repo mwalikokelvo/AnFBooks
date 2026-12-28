@@ -1944,3 +1944,13 @@ deleting deployments, storage, or data; messages to other people.
 - Interview: none — read-only.
 - Real example/taste: the user's calm reading; short reply.
 
+
+## Proposed by Grok research Dec 27 2026 (queue empty — waiting for claim)
+
+### Spoken author of the current book
+- Outcome: Replies with the author from the open book metadata.
+- Pass/fail: Synthetic author "Ana Ruiz" reports it; no author reports unknown; no open book refused; no write.
+- Research: Existing book.author; no author-only voice path. Common e-reader query. Local only. Sources: Kindle/Apple Books metadata queries.
+- Interview: none — read-only.
+- Real example/taste: short reply "This book is by Ana Ruiz, sir."
+
