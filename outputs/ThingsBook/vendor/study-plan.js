@@ -74,13 +74,17 @@
   var FIELDS = ['intelligence','memory','education','skills','money'];
   var SPACING = [1,3,7,14,30]; /* days after first study: distributed practice */
 
+  function localDateISO(d) {
+    var m = d.getMonth() + 1, day = d.getDate();
+    return d.getFullYear() + '-' + (m < 10 ? '0' : '') + m + '-' + (day < 10 ? '0' : '') + day;
+  }
+
   function buildPlan(startISO, opts) {
     opts = opts || {};
-    var start = startISO ? new Date(startISO + 'T00:00:00') : new Date();
+    var start = new Date((startISO || localDateISO(new Date())) + 'T00:00:00Z');
     var days = [];
-    function iso(d){ var m = d.getMonth() + 1, day = d.getDate();
-      return d.getFullYear() + '-' + (m < 10 ? '0' : '') + m + '-' + (day < 10 ? '0' : '') + day; }
-    function add(d,n){ var x=new Date(d); x.setDate(x.getDate()+n); return x; }
+    function iso(d){ return d.toISOString().slice(0,10); }
+    function add(d,n){ var x=new Date(d); x.setUTCDate(x.getUTCDate()+n); return x; }
     TOPICS.forEach(function(t,i){
       days.push({ day:i+1, date:iso(add(start,i)), kind:'topic', topic:t.id,
         title:t.name, field:t.field, claim:t.claim, source:t.source,
@@ -255,7 +259,8 @@
        moved in (that move is one explicit click, so nothing diverges). */
     var editable = !locked && !sealedError && !legacyCorrupt && !(!sealed && legacy);
     var ext = !!state.extension15;
-    var plan = buildPlan(state.start || new Date().toISOString().slice(0,10), { extension15: ext });
+    var displayedStart = state.start || localDateISO(new Date());
+    var plan = buildPlan(displayedStart, { extension15: ext });
     var dlg = document.getElementById('study-plan-dialog');
     if (dlg) dlg.remove();
     dlg = document.createElement('dialog');
@@ -274,6 +279,7 @@
       var job = function() {
         if (gen !== generation) return false;
         var next = mutator(state);
+        if (!next.start) next.start = displayedStart;
         return bridge.save(next, owner).then(function(){
           if (gen !== generation) return false;
           state = next;
@@ -337,6 +343,10 @@
     startInput.disabled = !editable;
     startInput.addEventListener('change', function(){
       var wanted = startInput.value;
+      if (!cleanState({ start: wanted }).start) {
+        startInput.value = state.start || displayedStart;
+        setStatus('Choose a valid start date. Progress is unchanged.'); return;
+      }
       persist(function(s){ var n = cleanState(s); n.start = wanted; return n; }).then(function(ok){
         if (gen !== generation) return;
         if (ok) { dlg.close(); openPlan(); } else startInput.value = state.start || plan[0].date;
@@ -420,7 +430,7 @@
         var search = document.getElementById('search');
         dlg.close();
         if (search) {
-          search.value = d.title.split('—')[0].trim();
+          search.value = d.title.split('—')[0].replace(/\s*\(15-day variant\)\s*$/, '').trim();
           search.dispatchEvent(new Event('input', { bubbles:true }));
           search.focus();
         }
