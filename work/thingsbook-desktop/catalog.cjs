@@ -9,13 +9,17 @@ function allowed(value){
   if(u.pathname==='/ebooks/search.opds/'){return params(u,['query','start_index'])&&(u.searchParams.get('query')||'').length<=160&&(!u.searchParams.has('start_index')||/^\d{1,5}$/.test(u.searchParams.get('start_index')));}
   if(u.search)return false;
   return /^\/ebooks\/[1-9]\d{0,6}\.(?:opds|epub\.(?:images|noimages)|epub3\.images|txt\.utf-8)$/.test(u.pathname)||/^\/cache\/epub\/[1-9]\d{0,6}\/(?:pg[1-9]\d{0,6}[a-zA-Z0-9._-]*\.(?:epub|txt)|pg[1-9]\d{0,6}\.cover\.(?:small|medium)\.jpg)$/.test(u.pathname)||/^\/files\/[1-9]\d{0,6}\/[a-zA-Z0-9._-]+\.(?:epub|txt)$/.test(u.pathname);}
- if(u.hostname==='librivox.org'){const m=value.match(/^https:\/\/librivox\.org\/api\/feed\/audiobooks\/\?title=([A-Za-z0-9!~*'()._-]|%[0-9A-F]{2})+&format=json&limit=20&fields=%7Bid%2Ctitle%2Cauthors%2Clanguage%2Curl_librivox%7D$/);if(!m||/\s/.test(value))return false;const q=u.searchParams.get('title');return !!q&&q.length<=160&&!/[\x00-\x1f\x7f\uFFFD]/.test(q)&&q[0]!==' '&&q.at(-1)!==' ';}
+ if(u.hostname==='librivox.org'){
+  // Borrow shelf: catalogue search (two exact field sets) + the book's own
+  // chapter RSS. Chapter audio itself streams via /link-media, not here.
+  if(/^\/rss\/[1-9]\d{0,12}$/.test(u.pathname))return !u.search;
+  const m=value.match(/^https:\/\/librivox\.org\/api\/feed\/audiobooks\/\?title=([A-Za-z0-9!~*'()._-]|%[0-9A-F]{2})+&format=json&limit=20&fields=(?:%7Bid%2Ctitle%2Cauthors%2Clanguage%2Curl_librivox%7D|%7Bid%2Ctitle%2Cauthors%2Clanguage%2Curl_librivox%2Curl_rss%2Ctotaltime%2Cnum_sections%7D)$/);if(!m||/\s/.test(value))return false;const q=u.searchParams.get('title');return !!q&&q.length<=160&&!/[\x00-\x1f\x7f\uFFFD]/.test(q)&&q[0]!==' '&&q.at(-1)!==' ';}
  if(u.hostname==='gutendex.com'){return u.pathname==='/books'&&params(u,['search','copyright','page'])&&u.searchParams.get('copyright')==='false'&&(u.searchParams.get('search')||'').length<=160&&(!u.searchParams.has('page')||/^[1-9]\d{0,3}$/.test(u.searchParams.get('page')));}
  if(u.hostname==='standardebooks.org'){
   if(u.pathname==='/feeds/atom/new-releases')return !u.search;
   return /^\/ebooks\/[a-z0-9-]+\/[a-z0-9-]+(?:\/[a-z0-9-]+)?\/downloads\/[a-z0-9_-]+\.epub$/.test(u.pathname)&&u.search==='?source=download';}
  if(u.hostname==='openlibrary.org'){
-  if(u.pathname==='/search.json')return params(u,['q','page','limit','fields'])&&(u.searchParams.get('q')||'').length<=160&&(!u.searchParams.has('page')||/^[1-9]\d{0,3}$/.test(u.searchParams.get('page')))&&(!u.searchParams.has('limit')||/^(?:[1-9]|1\d|20)$/.test(u.searchParams.get('limit')))&&(!u.searchParams.has('fields')||u.searchParams.get('fields')==='key,title,author_name,cover_i,ia,ebook_access,language,first_publish_year,subject,availability');
+  if(u.pathname==='/search.json')return params(u,['q','page','limit','fields'])&&(u.searchParams.get('q')||'').length<=160&&(!u.searchParams.has('page')||/^[1-9]\d{0,3}$/.test(u.searchParams.get('page')))&&(!u.searchParams.has('limit')||/^(?:[1-9]|1\d|20)$/.test(u.searchParams.get('limit')))&&(!u.searchParams.has('fields')||u.searchParams.get('fields')==='key,title,author_name,cover_i,ia,ebook_access,language,first_publish_year,subject,availability'||u.searchParams.get('fields')==='key,title,author_name,number_of_pages_median,subject,ebook_access,first_publish_year');
   // Trending shelf: read-only JSON, small page, no query beyond limit.
   if(/^\/trending\/(?:daily|weekly)\.json$/.test(u.pathname))return params(u,['limit'])&&(!u.searchParams.has('limit')||/^(?:[1-9]|1\d|20)$/.test(u.searchParams.get('limit')));
   return false;}
@@ -73,7 +77,7 @@ async function feedHostResolvesPublic(url,lookup){
  const answers=await resolve(host);
  return answers.length>0&&answers.every(a=>!privateAddress(a.address));
 }
-function kind(value){const u=new URL(value);if(!allowed(value))return 'feed';if(u.pathname.includes('.opds')||u.pathname.startsWith('/feeds/atom/'))return 'feed';if(u.hostname==='librivox.org'||u.hostname==='gutendex.com'||u.hostname==='openlibrary.org'||u.hostname==='openstax.org')return 'json';if(u.pathname.endsWith('.jpg'))return 'image';return 'file';}
+function kind(value){const u=new URL(value);if(!allowed(value))return 'feed';if(u.pathname.includes('.opds')||u.pathname.startsWith('/feeds/atom/')||/^\/rss\/[1-9]\d{0,12}$/.test(u.pathname))return 'feed';if(u.hostname==='librivox.org'||u.hostname==='gutendex.com'||u.hostname==='openlibrary.org'||u.hostname==='openstax.org')return 'json';if(u.pathname.endsWith('.jpg'))return 'image';return 'file';}
 async function handle(request,fetcher,lookup){
  const headers={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'};
  try{const outer=new URL(request.url);if(request.method!=='GET'||outer.searchParams.size!==1||!outer.searchParams.has('url'))return new Response('Blocked',{status:403,headers});
