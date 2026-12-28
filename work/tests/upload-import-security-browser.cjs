@@ -20,9 +20,12 @@ async function main() {
     const page = context.pages()[0] || await context.newPage();
     page.on('dialog', d => d.dismiss());
     await page.goto('http://127.0.0.1:8765/');
-    await page.waitForFunction(() => typeof ThingsComic !== 'undefined' && typeof ThingsDocx !== 'undefined' &&
-      typeof ThingsFB2 !== 'undefined' && typeof ReaderCore !== 'undefined' && typeof makeCover !== 'undefined',
+    await page.waitForFunction(() => typeof ThingsFB2 !== 'undefined' &&
+      typeof ReaderCore !== 'undefined' && typeof makeCover !== 'undefined',
       null, {timeout:20000});
+    // DOCX/CBZ converters are lazy now (eager-JS budget); load them the
+    // way a cold import does before exercising them directly.
+    await page.evaluate(async () => { await loadConverter('DOCX'); await loadConverter('CBZ'); });
     const run = body => page.evaluate(body);
 
     // Word zip bomb first, before mammoth could be loaded by anything:

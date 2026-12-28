@@ -1,0 +1,292 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AnF Books — PDF &amp; photo tools (on this device)</title>
+<style>
+ body{font-family:Georgia,serif;background:#10241c;color:#f3ead8;margin:0;padding:20px;max-width:960px;margin-inline:auto}
+ a{color:#e8c877} section{background:#183528;border:1px solid #2c5240;border-radius:14px;padding:18px;margin:16px 0}
+ button{background:#e8c877;color:#10241c;border:0;border-radius:9px;padding:9px 14px;font-weight:700;cursor:pointer;margin:4px 4px 4px 0}
+ input,select,textarea{background:#0c1d16;color:#f3ead8;border:1px solid #2c5240;border-radius:8px;padding:8px;margin:4px 4px 4px 0}
+ textarea{width:100%;min-height:110px} .fine{opacity:.85;font-size:.92em} .receipt{white-space:pre-wrap;overflow-wrap:anywhere;background:#0c1d16;padding:10px;border-radius:9px}
+ #grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
+ figure{margin:0;background:#0c1d16;border-radius:10px;padding:8px} figure img{width:100%;height:120px;object-fit:cover;border-radius:7px}
+ figcaption{font-size:.82em;word-break:break-all}
+</style></head><body>
+<p><a href="index.html">← Back to your library</a></p>
+<h1>PDF &amp; photo tools</h1>
+<p>Everything here runs <b>on this device</b>. No uploads, no account, no server.
+Listening/read-aloud, the encrypted library vault, and the offline survival
+library live in the main library — this page adds the PDF and photo pieces.</p>
+
+<section aria-labelledby="pdf-h"><h2 id="pdf-h">PDF tools</h2>
+<p class="fine">Split, merge, reorder and rotate re-render each page as an image
+into a fresh PDF: the look is kept, selectable text is not. Password-protected
+PDFs are refused — unlock them in the reader first. Manual limit, stated plainly:
+there is no OCR, signing, or form-filling here.</p>
+<label>PDF file(s) <input id="pdf-files" type="file" accept="application/pdf" multiple></label><br>
+<label>Pages (one file only, e.g. 1-3,5 or 3-1) <input id="pdf-pages" placeholder="all pages"></label>
+<label>Rotate <select id="pdf-rotate"><option value="0">0°</option><option value="90">90°</option>
+<option value="180">180°</option><option value="270">270°</option></select></label><br>
+<button id="pdf-inspect">Inspect</button>
+<button id="pdf-run">Make PDF from chosen pages</button>
+<p id="pdf-out" class="receipt" role="status">Choose a PDF to begin.</p>
+<hr>
+<label>Images → PDF <input id="img-files" type="file" accept="image/*" multiple></label>
+<button id="img-run">Make PDF from images</button><br>
+<label for="txt">Text → PDF</label>
+<textarea id="txt" placeholder="Paste text; it becomes a real-text PDF (plain letters; accents become ?)."></textarea>
+<button id="txt-run">Make PDF from text</button>
+</section>
+
+<section aria-labelledby="photo-h"><h2 id="photo-h">Photo library (this device)</h2>
+<p class="fine">Import, de-duplicate by fingerprint, search, albums and favourites —
+stored only in this browser/app on this device. Manual limit, stated plainly:
+no cloud backup or sync and no face recognition, because no server is bundled;
+move photos yourself with Download. Deleting here deletes this copy only.</p>
+<label>Import photos <input id="photo-files" type="file" accept="image/*" multiple></label>
+<button id="photo-import">Import</button><br>
+<label>Search <input id="photo-q" type="search" placeholder="name, tag or album"></label>
+<label>Album <select id="photo-album"><option value="">All albums</option></select></label>
+<p id="photo-out" class="receipt" role="status"></p>
+<div id="grid"></div>
+</section>
+
+<section aria-labelledby="backup-h"><h2 id="backup-h">Backup verification (this device)</h2>
+<p class="fine">Make a fingerprint manifest for any files (or your photo library above),
+verify a copy against it later, run a synthetic restore drill, and see honest 3-2-1
+status. Everything runs here; nothing is uploaded, synced or deleted. Manual limits,
+stated plainly: this app cannot see external drives or cloud copies, so 3-2-1 counts
+only copies you declare below with a manifest root you verified recently — it never
+claims a copy exists. Checking a Books backup file proves its structure and fingerprint,
+not that it can be decrypted; only a real restore proves that. Duplicate reporting is
+exact-fingerprint only; similar-looking files are never guessed to be the same.</p>
+<label>Files <input id="bv-files" type="file" multiple></label>
+<button id="bv-manifest">Make manifest + duplicate report</button>
+<button id="bv-photo-manifest">Manifest from photo library</button><br>
+<label>Manifest file <input id="bv-manifest-file" type="file" accept="application/json,.json"></label>
+<button id="bv-verify">Verify chosen files against manifest</button><br>
+<label>AnF Books backup file <input id="bv-backup-file" type="file"></label>
+<button id="bv-check-backup">Check backup structure + fingerprint</button>
+<button id="bv-drill">Run synthetic restore drill</button>
+<p id="bv-out" class="receipt" role="status">No verification run yet.</p>
+<h3>3-2-1 copies you declare</h3>
+<label>Label <input id="bv-copy-label" placeholder="e.g. USB drive in drawer"></label>
+<label>Medium <select id="bv-copy-medium">
+<option value="this device">this device</option>
+<option value="external drive">external drive</option>
+<option value="cloud">cloud</option>
+<option value="another computer">another computer</option>
+<option value="other">other</option></select></label>
+<label><input id="bv-copy-offsite" type="checkbox"> offsite (different building)</label>
+<label><input id="bv-copy-verified" type="checkbox"> I verified this copy against the latest manifest root</label>
+<button id="bv-copy-add">Add declared copy</button>
+<p id="bv-321" class="receipt" role="status"></p>
+<div id="bv-copies"></div>
+</section>
+
+<script src="vendor/pdf-photo-tools.js"></script>
+<script src="vendor/backup.js"></script>
+<script src="vendor/backup-verify.js"></script>
+<script>
+'use strict';
+const T = ThingsPdfPhoto, $ = id => document.getElementById(id);
+const say = (id, msg) => { $(id).textContent = msg; };
+const fail = (id, e) => say(id, 'Not done: ' + (e && e.message || e));
+$('pdf-inspect').onclick = async () => {
+  try {
+    const files = [...$('pdf-files').files]; if (!files.length) throw new Error('Choose a PDF first.');
+    const lines = [];
+    for (const f of files) {
+      const info = T.inspectPdf(new Uint8Array(await f.arrayBuffer()));
+      lines.push(f.name + ' — PDF ' + info.version + ', ' + (info.pages || 'page count not plainly readable') +
+        ' pages (plain count; compressed files may hold more), ' + info.bytes + ' bytes' + (info.title ? ', title “' + info.title + '”' : '') +
+        (info.encrypted ? ', PASSWORD-PROTECTED' : ''));
+    }
+    say('pdf-out', lines.join('\n'));
+  } catch (e) { fail('pdf-out', e); }
+};
+$('pdf-run').onclick = async () => {
+  try {
+    const files = [...$('pdf-files').files]; if (!files.length) throw new Error('Choose a PDF first.');
+    say('pdf-out', 'Working on this device…');
+    const r = await T.pdfPagesToPdf(files, $('pdf-pages').value.trim(), +$('pdf-rotate').value);
+    T.download(r.bytes, 'anfbooks-pages.pdf', 'application/pdf');
+    say('pdf-out', 'Done. ' + r.receipts.join('; ') + ' → anfbooks-pages.pdf (' + r.pages +
+      ' pages (plain count; compressed files may hold more), ' + r.bytes.length + ' bytes). Pages are images in the new file.');
+  } catch (e) { fail('pdf-out', e); }
+};
+$('img-run').onclick = async () => {
+  try {
+    const files = [...$('img-files').files]; if (!files.length) throw new Error('Choose images first.');
+    const r = await T.imagesToPdf(files);
+    T.download(r.bytes, 'anfbooks-images.pdf', 'application/pdf');
+    say('pdf-out', 'Done. ' + r.pages + ' image(s) → anfbooks-images.pdf (' + r.bytes.length + ' bytes).');
+  } catch (e) { fail('pdf-out', e); }
+};
+$('txt-run').onclick = () => {
+  try {
+    if (!$('txt').value.trim()) throw new Error('Paste some text first.');
+    const r = T.textToPdf($('txt').value);
+    T.download(r.bytes, 'anfbooks-text.pdf', 'application/pdf');
+    say('pdf-out', 'Done. Text → anfbooks-text.pdf (' + r.pages + ' pages (plain count; compressed files may hold more), ' + r.bytes.length + ' bytes).');
+  } catch (e) { fail('pdf-out', e); }
+};
+let photos = [];
+async function refresh(message) {
+  photos = await T.listPhotos();
+  const albums = T.albumsOf(photos), sel = $('photo-album'), keep = sel.value;
+  sel.innerHTML = '<option value="">All albums</option>' + albums.map(a =>
+    '<option' + (a === keep ? ' selected' : '') + '>' + a.replace(/[<>&"]/g, '') + '</option>').join('');
+  const shown = T.searchPhotos(photos, $('photo-q').value, sel.value);
+  $('grid').innerHTML = '';
+  for (const p of shown) {
+    const fig = document.createElement('figure');
+    const img = document.createElement('img'); img.alt = p.name;
+    img.src = URL.createObjectURL(p.blob);
+    const cap = document.createElement('figcaption');
+    cap.textContent = p.name + ' · ' + new Date(p.takenAt).toLocaleDateString() +
+      (p.album ? ' · ' + p.album : '') + (p.favourite ? ' · ★' : '');
+    const fav = document.createElement('button'); fav.textContent = p.favourite ? '★ Favourite' : '☆ Favourite';
+    fav.onclick = async () => { p.favourite = !p.favourite; await T.savePhoto(p); refresh(); };
+    const alb = document.createElement('button'); alb.textContent = 'Album…';
+    alb.onclick = async () => { const name = prompt('Album name (blank removes):', p.album || '');
+      if (name !== null) { p.album = name.trim().slice(0, 60); await T.savePhoto(p); refresh(); } };
+    const dl = document.createElement('button'); dl.textContent = 'Download';
+    dl.onclick = async () => T.download(new Uint8Array(await p.blob.arrayBuffer()), p.name, p.type);
+    const del = document.createElement('button'); del.textContent = 'Delete';
+    del.onclick = async () => { if (confirm('Delete this device copy of ' + p.name + '?')) {
+      await T.deletePhoto(p.hash); refresh('Deleted ' + p.name + ' from this device.'); } };
+    fig.append(img, cap, fav, alb, dl, del); $('grid').append(fig);
+  }
+  say('photo-out', (message ? message + '\n' : '') + photos.length + ' photo(s) on this device, ' +
+    shown.length + ' shown, newest first.');
+}
+$('photo-import').onclick = async () => {
+  try {
+    const files = [...$('photo-files').files]; if (!files.length) throw new Error('Choose photos first.');
+    const r = await T.importPhotos(files);
+    await refresh('Imported ' + r.added + ' new photo(s); ' + r.duplicates + ' duplicate(s) skipped by fingerprint.');
+  } catch (e) { fail('photo-out', e); }
+};
+$('photo-q').oninput = () => refresh();
+$('photo-album').onchange = () => refresh();
+const V = ThingsBackupVerify;
+const store = { get: k => { try { return localStorage.getItem(k); } catch { return null; } },
+  set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* storage unavailable; status still renders */ } } };
+let lastRoot = store.get('thingsbook-backup-root') || '';
+const bvEntries = () => [...$('bv-files').files].map(f => ({ name: f.webkitRelativePath || f.name, blob: f }));
+const dedupeLines = d => 'Duplicate report (exact fingerprints only): ' + d.files + ' file(s), ' +
+  d.uniqueFiles + ' unique, ' + d.duplicateFiles + ' duplicate(s), ' + d.wastedBytes + ' byte(s) in extra copies.' +
+  d.groups.slice(0, 10).map(g => '\n  ' + g.copies + ' copies of ' + g.size + ' bytes: ' + g.names.join(', ')).join('');
+async function showManifest(entries, note) {
+  const manifest = await V.manifestFor(entries);
+  lastRoot = manifest.root;
+  store.set('thingsbook-backup-root', lastRoot);
+  T.download(new TextEncoder().encode(JSON.stringify(manifest, null, 2)),
+    'anfbooks-backup-manifest.json', 'application/json');
+  say('bv-out', note + '\nManifest downloaded: ' + manifest.files.length + ' file(s), ' +
+    manifest.totalBytes + ' bytes.\nManifest root: ' + manifest.root + '\n' +
+    dedupeLines(V.dedupeReport(manifest.files)) +
+    '\nKeep the manifest with each copy; verify a copy against it before trusting that copy.');
+  render321();
+}
+$('bv-manifest').onclick = async () => {
+  try {
+    const entries = bvEntries();
+    if (!entries.length) throw new Error('Choose files first.');
+    say('bv-out', 'Fingerprinting on this device…');
+    await showManifest(entries, 'Files fingerprinted on this device.');
+  } catch (e) { fail('bv-out', e); }
+};
+$('bv-photo-manifest').onclick = async () => {
+  try {
+    const stored = await T.listPhotos();
+    if (!stored.length) throw new Error('No photos on this device yet; import some above first.');
+    // Photo names can repeat, so manifest names carry a short fingerprint
+    // prefix to stay unambiguous; the full fingerprint is in the manifest.
+    await showManifest(stored.map(p => ({ name: p.hash.slice(0, 8) + '-' + p.name, size: p.size, sha256: p.hash })),
+      'Photo library manifest (names prefixed with a short fingerprint so repeats stay distinct). ' +
+      'Duplicates were already refused at import, so the duplicate report should show none.');
+  } catch (e) { fail('bv-out', e); }
+};
+$('bv-verify').onclick = async () => {
+  try {
+    const manifestFile = $('bv-manifest-file').files[0];
+    if (!manifestFile) throw new Error('Choose a manifest file first.');
+    const entries = bvEntries();
+    if (!entries.length) throw new Error('Choose the files to verify (the Files picker above).');
+    say('bv-out', 'Verifying on this device…');
+    const r = await V.verifyManifest(await manifestFile.text(), entries);
+    lastRoot = r.computedRoot;
+    store.set('thingsbook-backup-root', lastRoot);
+    const list = (label, names, count) => count ? '\n' + label + ' (' + count + '): ' + names.join(', ') +
+      (count > names.length ? ', …' : '') : '';
+    say('bv-out', (r.ok ? 'VERIFIED: every file matches the manifest.' :
+      'NOT VERIFIED: this copy does not fully match the manifest.') +
+      '\nMatched ' + r.matched + ' of ' + r.total + ' file(s), ' + r.totalBytes + ' bytes.' +
+      '\nManifest root ' + (r.rootOk ? 'matches its file list.' : 'DOES NOT match its file list — treat the manifest as tampered or damaged.') +
+      list('Missing', r.missing, r.missingCount) + list('Changed', r.changed, r.changedCount) +
+      list('Extra, not in manifest', r.extra, r.extraCount));
+    render321();
+  } catch (e) { fail('bv-out', e); }
+};
+$('bv-check-backup').onclick = async () => {
+  try {
+    const file = $('bv-backup-file').files[0];
+    if (!file) throw new Error('Choose an AnF Books backup file first.');
+    say('bv-out', 'Checking on this device…');
+    const r = await V.checkBooksBackup(file, ThingsBackup);
+    say('bv-out', 'Backup structure OK: ' + r.books + ' book(s), ' + r.bytes + ' bytes.\nSHA-256: ' + r.sha256 + '\n' + r.label);
+  } catch (e) { fail('bv-out', e); }
+};
+$('bv-drill').onclick = async () => {
+  try {
+    const r = await V.restoreDrill();
+    say('bv-out', (r.ok ? 'Restore drill PASSED' : 'Restore drill FAILED') + ': ' + r.files +
+      ' synthetic file(s), ' + r.totalBytes + ' bytes, restored byte-exact: ' + r.restoredByteExact +
+      '; flipped-byte tamper detected: ' + r.tamperDetected +
+      '; forged manifest root detected: ' + r.forgedRootDetected + '.\nRoot: ' + r.root + '\n' + r.label);
+  } catch (e) { fail('bv-out', e); }
+};
+const loadCopies = () => { try { return JSON.parse(store.get('thingsbook-backup-copies') || '[]'); } catch { return []; } };
+function render321() {
+  const copies = loadCopies();
+  const status = V.threeTwoOne(copies, { root: lastRoot || undefined });
+  const rule = (label, r) => label + ': ' + r.have + ' of ' + r.need + (r.met ? ' ✓' : ' — not yet');
+  say('bv-321', '3-2-1 status: ' + (status.metAll ? 'all three rules met by declared, verified copies.' : 'not met yet.') +
+    '\n' + rule('Copies', status.rules.copies) + '\n' + rule('Different media', status.rules.media) +
+    '\n' + rule('Offsite', status.rules.offsite) +
+    (lastRoot ? '\nLatest manifest root: ' + lastRoot : '\nNo manifest made or verified yet on this device.') +
+    status.excluded.map(e => '\nNot counted: ' + e.label + ' — ' + e.reason).join('') +
+    '\n' + status.honest);
+  const box = $('bv-copies'); box.innerHTML = '';
+  copies.forEach((copy, index) => {
+    const row = document.createElement('p');
+    row.textContent = copy.label + ' · ' + copy.medium + (copy.offsite ? ' · offsite' : '') +
+      (copy.verifiedAt ? ' · verified ' + copy.verifiedAt.slice(0, 10) : ' · never verified') + ' ';
+    const remove = document.createElement('button'); remove.textContent = 'Remove';
+    remove.onclick = () => {
+      const next = loadCopies(); next.splice(index, 1);
+      store.set('thingsbook-backup-copies', JSON.stringify(next)); render321();
+    };
+    row.append(remove); box.append(row);
+  });
+}
+$('bv-copy-add').onclick = () => {
+  try {
+    const label = $('bv-copy-label').value.trim();
+    if (!label) throw new Error('Give the copy a label first.');
+    const verified = $('bv-copy-verified').checked;
+    if (verified && !lastRoot) throw new Error('Make or verify a manifest first, so the verified root can be recorded.');
+    const copies = loadCopies();
+    copies.push({ label: label.slice(0, 80), medium: $('bv-copy-medium').value,
+      offsite: $('bv-copy-offsite').checked,
+      verifiedAt: verified ? new Date().toISOString() : null, root: verified ? lastRoot : '' });
+    store.set('thingsbook-backup-copies', JSON.stringify(copies));
+    $('bv-copy-label').value = ''; $('bv-copy-verified').checked = false; $('bv-copy-offsite').checked = false;
+    render321();
+  } catch (e) { fail('bv-321', e); }
+};
+render321();
+refresh().catch(e => fail('photo-out', e));
+</script></body></html>
