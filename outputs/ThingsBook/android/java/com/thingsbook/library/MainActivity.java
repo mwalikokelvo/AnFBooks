@@ -321,6 +321,13 @@ public class MainActivity extends Activity {
       if(id==null||!id.matches("[a-zA-Z0-9-]{1,80}")||json==null||json.length()>4000)return;
       syncWorker.execute(()->{String answer;try{answer=KoreaderSync.request(new JSONObject(json));}catch(Exception e){answer="{\"error\":\"Invalid sync request.\"}";}final String result=answer;runOnUiThread(()->{if(!closing)web.evaluateJavascript("window.ThingsKosync && window.ThingsKosync.receive("+JSONObject.quote(id)+","+JSONObject.quote(result)+")",null);});});
     }
+    @JavascriptInterface public void accountSyncRequest(String id,String json){
+      if(id==null||!id.matches("[a-zA-Z0-9-]{1,80}")||json==null||json.length()>16*1024*1024+8192)return;
+      syncWorker.execute(()->{String answer;try{answer=AccountSync.request(MainActivity.this,new JSONObject(json));}catch(Exception e){answer="{\"error\":\"Invalid account-sync request.\"}";}final String result=answer;runOnUiThread(()->{if(!closing)web.evaluateJavascript("window.ThingsAccountSyncNative && window.ThingsAccountSyncNative.receive("+JSONObject.quote(id)+","+JSONObject.quote(result)+")",null);});});
+    }
+    @JavascriptInterface public void accountSyncForgetOrigin(String origin){
+      if(origin!=null&&origin.length()<=500)AccountSync.forgetOrigin(MainActivity.this,origin);
+    }
     @JavascriptInterface public String protectAccess(String secret) { return DeviceAccess.protect(secret); }
     @JavascriptInterface public String revealAccess(String wrapped) { return DeviceAccess.reveal(wrapped); }
     @JavascriptInterface public boolean acquireSpeechFocus(){return audioManager!=null&&speechFocus!=null&&audioManager.requestAudioFocus(speechFocus)==android.media.AudioManager.AUDIOFOCUS_REQUEST_GRANTED;}

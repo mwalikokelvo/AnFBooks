@@ -119,7 +119,7 @@ async function main() {
   const main = src('work/thingsbook-desktop/main.cjs'), preload = src('work/thingsbook-desktop/preload.cjs');
   const android = src('outputs/ThingsBook/android/java/com/thingsbook/library/MainActivity.java');
   const html = src('outputs/ThingsBook/index.html'), manifest = src('outputs/ThingsBook/android/AndroidManifest.xml');
-  assert.match(main, /thingsbook:check-release',metadataHandler\(trusted\)/);
+  assert.match(main, /thingsbook:check-release',metadataHandler\(trusted,async\(\)=>\{const asset=await readUpdateAsset\(process\.platform\)/);
   assert.match(preload, /navigator\.userActivation\.isActive \? ipcRenderer\.invoke\('thingsbook:check-release'\)/);
   assert.match(main, /cancel:!\(ownUrl\(details\.url\)\|\|details\.url\.startsWith\('blob:'/);
   assert.match(android, /ReleaseMetadata\.allows\(w\.getUrl\(\),url,r\.getMethod\(\),r\.isForMainFrame\(\),r\.hasGesture\(\)\)\)checkRelease/);

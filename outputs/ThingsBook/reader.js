@@ -1,10 +1,31 @@
 'use strict';
 /* All imported book markup is rebuilt from a small inert whitelist. */
 const ReaderCore = {
+  // UTF-8, UTF-16 (BOM or not), else windows-1252.
   decodeText(data) {
     const bytes = data instanceof Uint8Array ? data : new Uint8Array(data);
-    const encoding = bytes[0] === 255 && bytes[1] === 254 ? 'utf-16le' : bytes[0] === 254 && bytes[1] === 255 ? 'utf-16be' : 'utf-8';
-    return new TextDecoder(encoding).decode(bytes);
+    if (bytes[0] === 255 && bytes[1] === 254) return new TextDecoder('utf-16le').decode(bytes);
+    if (bytes[0] === 254 && bytes[1] === 255) return new TextDecoder('utf-16be').decode(bytes);
+    let le = 0, be = 0, pairs = 0;
+    for (let i = 0; i + 1 < Math.min(bytes.length, 4096); i += 2) { pairs++; if (!bytes[i + 1] && bytes[i]) le++; if (!bytes[i] && bytes[i + 1]) be++; }
+    if (pairs > 1 && le / pairs > 0.7) return new TextDecoder('utf-16le').decode(bytes);
+    if (pairs > 1 && be / pairs > 0.7) return new TextDecoder('utf-16be').decode(bytes);
+    try { return new TextDecoder('utf-8', {fatal: true}).decode(bytes); }
+    catch { return new TextDecoder('windows-1252').decode(bytes); }
+  },
+  textParts(text) {
+    const heading = /^(?:chapter|part|book)\s+(?:\d+|[ivxlc]+)\b[^\n]{0,80}$/i;
+    const chapters = []; let title = '', lines = [];
+    const flush = () => { const paras = ReaderCore.paragraphs(lines.join('\n')); if (paras.length) chapters.push({title, paras}); lines = []; };
+    for (const line of text.replace(/\r\n?/g, '\n').split('\n')) {
+      if (heading.test(line.trim())) { flush(); title = line.trim().slice(0, 120); lines = [line]; }
+      else lines.push(line);
+    }
+    flush();
+    const titled = chapters.filter(c => c.title).length >= 2;
+    const source = titled ? chapters : [{title: '', paras: ReaderCore.paragraphs(text)}], parts = [];
+    for (const c of source) for (let i = 0; i < c.paras.length; i += 40) parts.push({title: c.title, paras: c.paras.slice(i, i + 40)});
+    return parts.length ? parts : [{title: '', paras: ['This file contains no text.']}];
   },
   speechChunks(text, limit = 600) {
     const chunks = []; let rest = text.trim();
@@ -1271,7 +1292,7 @@ function addHighlight(){
       // an empty book.
       let text=decoded,smartSummary='';
       if(typeof ThingsReadAloudSmartImport!=='undefined'&&typeof ThingsReadAloudCleaner!=='undefined'){try{const smart=ThingsReadAloudSmartImport.smartImport(decoded,ThingsReadAloudCleaner);if(smart.text.trim()){text=smart.text;smartSummary=smart.summary;}}catch{}}
-      const paragraphs=ReaderCore.paragraphs(text);current.textChapters=[];for(let i=0;i<paragraphs.length;i+=40)current.textChapters.push(paragraphs.slice(i,i+40));if(!current.textChapters.length)current.textChapters=[['This file contains no text.']];current.count=current.textChapters.length;if(smartSummary)current.progress.smartImport=smartSummary;}for(let i=0;i<current.count;i++){const option=document.createElement('option');option.value=i;option.textContent=current.epub?current.epub.chapters[i].title:current.pdf?`Page ${i+1}`:`Part ${i+1}`;q('reader-location').append(option);}current.reentry=current.epub&&book.lastRead>0&&Date.now()-book.lastRead>=14*86400000;await showLocation(current.location,true);
+      const parts=ReaderCore.textParts(text);current.textChapters=parts.map(p=>p.paras);current.textTitles=parts.map(p=>p.title);current.count=current.textChapters.length;if(smartSummary)current.progress.smartImport=smartSummary;}for(let i=0;i<current.count;i++){const option=document.createElement('option');option.value=i;option.textContent=current.epub?current.epub.chapters[i].title:current.pdf?`Page ${i+1}`:current.textTitles?.[i]||`Part ${i+1}`;q('reader-location').append(option);}current.reentry=current.epub&&book.lastRead>0&&Date.now()-book.lastRead>=14*86400000;await showLocation(current.location,true);
     if(!book.progress?.updated&&current.progress.smartImport)say(current.progress.smartImport);if(current.epub?.skipped)say(`${current.epub.skipped} chapter${current.epub.skipped===1?' was':'s were'} skipped: unsupported XML declarations.`);
     // Restore the per-book narration state: the download status from the last
     // run, and the pronunciation dictionary into its editor. The download
