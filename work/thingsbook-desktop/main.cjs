@@ -130,10 +130,10 @@ function streamResponse(request,token){
  if(item.started)return new Response('Narration is still being prepared',{status:409});item.started=true;return new Response(item.stream,{headers});
 }
 function speechProcess(mode,payload){return new Promise((resolve,reject)=>{
- // System voices (SpeechBridge.exe) are Windows-only. On Linux the voices
- // list is empty and synthesis says so; the free Piper voice is the way
- // to read aloud there.
- if(process.platform!=='win32')return reject(new Error('System voices are not available on Linux. Use the free Piper voice instead.'));
+ // System voices (SpeechBridge.exe) are Windows-only. On Linux and macOS
+ // the voices list is empty and synthesis says so; the free Piper voice
+ // is the way to read aloud there.
+ if(process.platform!=='win32')return reject(new Error('System voices are not available on this system. Use the free Piper voice instead.'));
  const child=spawn(helper(),[mode],{windowsHide:true,stdio:['pipe','pipe','pipe']});
  if(mode==='--voices')voiceListJob=child;
  if(mode==='--synthesize'){cancelSpeech();speechJob=child;}
@@ -215,7 +215,9 @@ async function start(){
  });
  configureIpc();
  window=new BrowserWindow({width:1280,height:880,minWidth:760,minHeight:620,show:false,title:'AnF Books',backgroundColor:'#f5f1e9',icon:process.platform==='win32'?path.join(__dirname,'icon.ico'):undefined,webPreferences:{preload:path.join(__dirname,'preload.cjs'),nodeIntegration:false,contextIsolation:true,sandbox:true,webSecurity:true,webviewTag:false,devTools:!!process.env.THINGSBOOK_TEST_PROFILE}});
- Menu.setApplicationMenu(null);
+ // macOS needs an Edit menu or Cmd+C/V/X/A never reach text fields.
+ if(process.platform==='darwin')Menu.setApplicationMenu(Menu.buildFromTemplate([{label:app.name,submenu:[{role:'about'},{type:'separator'},{role:'hide'},{role:'hideOthers'},{role:'unhide'},{type:'separator'},{role:'quit'}]},{label:'Edit',submenu:[{role:'undo'},{role:'redo'},{type:'separator'},{role:'cut'},{role:'copy'},{role:'paste'},{role:'selectAll'}]}]));
+ else Menu.setApplicationMenu(null);
  const ses=window.webContents.session;
  ses.setPermissionRequestHandler((wc,permission,callback)=>callback(wc===window.webContents&&ownUrl(wc.getURL())&&['persistent-storage','fullscreen'].includes(permission)));
  ses.setPermissionCheckHandler((wc,permission)=>wc===window.webContents&&ownUrl(wc.getURL())&&['persistent-storage','fullscreen'].includes(permission));
