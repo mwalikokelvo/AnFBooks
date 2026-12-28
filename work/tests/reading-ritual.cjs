@@ -8,7 +8,7 @@ const fs = require('node:fs'), path = require('node:path');
 const assert = require('node:assert/strict');
 
 const ritual = require(path.join(__dirname, '../../outputs/ThingsBook/vendor/reading-ritual.js'));
-const { FIELDS, suggestedField, cleanEntries, isComplete, stats, pending, upsert, remove, exportJSON, importJSON, sampleEntry } = ritual;
+const { FIELDS, suggestedField, cleanEntries, isComplete, isSampleAbstract, sampleFlagFor, stats, pending, upsert, remove, exportJSON, importJSON, sampleEntry } = ritual;
 
 const done = (date, extra) => ({
   id: `ritual-${date}`, date, field: 'memory', abstract: 'An abstract.',
@@ -30,12 +30,12 @@ assert.equal(isComplete(done('2026-12-22', { transfer: '' })), false);
 // Honest counts: gaps are rest days; an open today breaks nothing.
 const entries = [done('2026-12-22'), done('2026-12-23'), done('2026-12-26', { summary: '' }), done('2026-12-27', { transfer: '' })];
 let s = stats(entries, '2026-12-27');
-assert.deepEqual(s, { completed: 2, waiting: 2, run: 0, restDays: 0 }, 'two done, two waiting, no fake run');
+assert.deepEqual(s, { completed: 2, waiting: 2, run: 0, restDays: 0, sample: 0, future: 0 }, 'two done, two waiting entries, no fake run');
 s = stats([done('2026-12-25'), done('2026-12-26')], '2026-12-27');
 assert.equal(s.run, 2, 'run ending yesterday survives an open today');
 s = stats([done('2026-12-22'), done('2026-12-25')], '2026-12-25');
 assert.deepEqual([s.completed, s.run, s.restDays], [2, 1, 2], 'gap counted as rest days, neutrally');
-assert.deepEqual(stats([], '2026-12-27'), { completed: 0, waiting: 0, run: 0, restDays: 0 }, 'empty install counts zero');
+assert.deepEqual(stats([], '2026-12-27'), { completed: 0, waiting: 0, run: 0, restDays: 0, sample: 0, future: 0 }, 'empty install counts zero');
 
 // Pending waits oldest first, gently.
 assert.deepEqual(pending(entries).map(e => e.date), ['2026-12-26', '2026-12-27'], 'pending oldest first');
@@ -68,7 +68,7 @@ const roundTrip = importJSON([], exported);
 assert.equal(roundTrip.ok, true);
 assert.deepEqual(roundTrip.entries, cleanEntries(list), 'round-trip preserves entries');
 const again = importJSON(roundTrip.entries, exported);
-assert.deepEqual([again.added, again.skipped], [0, 2], 're-import dedupes by id');
+assert.deepEqual([again.added, again.skipped, again.conflicts, again.dropped], [0, 2, 0, 0], 're-import dedupes by id, nothing dropped');
 assert.equal(importJSON([], '{"kind":"other","entries":[]}').ok, false, 'foreign JSON refused');
 assert.equal(importJSON([], 'not json').ok, false, 'unreadable file refused');
 
@@ -95,5 +95,82 @@ assert.ok(app.includes('window.ThingsRitualStore='), 'sealed store bridge in app
 assert.ok(app.includes('ritualSealed'), 'entries sealed, never plaintext storage');
 assert.ok(app.includes("vendor/reading-ritual.js"), 'module lazy-loaded from render');
 assert.ok(app.includes('window.ThingsReadingRitual?.reset?.()'), 'lock drops ritual entries from memory');
+
+// --- Hostile-review fixes ---
+
+// (4) Future-dated entries can never complete: stats, pending, isComplete.
+const futureDone = done('2026-12-28');
+assert.equal(isComplete(futureDone, '2026-12-27'), false, 'future entry not complete');
+assert.equal(isComplete(futureDone, '2026-12-28'), true, 'same entry completes when its day arrives');
+s = stats([done('2026-12-27'), futureDone], '2026-12-27');
+assert.deepEqual([s.completed, s.waiting, s.run, s.future], [1, 0, 1, 1],
+  'future counted separately, never completed or waiting');
+assert.deepEqual(pending([futureDone], '2026-12-27').map(e => e.date), ['2026-12-28'],
+  'future entry stays visible in pending, labelled in UI');
+assert.ok(source.includes('date.max = today'), 'date picker capped at today');
+assert.ok(source.includes("entry.date > today"), 'save refuses future-dated completion');
+
+// (5) Import receipt accounts for every file entry: added/skipped/conflicts/dropped.
+const current = [done('2026-12-22'), done('2026-12-23')];
+const mixed = JSON.stringify({ kind: 'anfbooks-reading-ritual', version: 1, entries: [
+  done('2026-12-24'),                                            // added
+  done('2026-12-22'),                                            // skipped, identical
+  done('2026-12-23', { summary: 'Different sentence.' }),        // skipped, conflict
+  { date: 'not-a-date' }, 42,                                    // dropped invalid x2
+  done('2026-12-24'),                                            // dropped duplicate in file
+]});
+const mixedResult = importJSON(current, mixed);
+assert.equal(mixedResult.ok, true);
+assert.deepEqual([mixedResult.added, mixedResult.skipped, mixedResult.conflicts, mixedResult.dropped],
+  [1, 2, 1, 3], 'receipt: 1 added, 2 skipped (1 conflict), 3 dropped');
+assert.equal(mixedResult.added + mixedResult.skipped + mixedResult.dropped, 6, 'receipt sums to file count');
+assert.equal(mixedResult.entries.find(e => e.date === '2026-12-23').summary, 'One sentence.',
+  'same-id-different-content keeps the existing entry');
+assert.ok(source.includes('await file.text()') && source.includes('Could not read that file'),
+  'file.text() failure reported, nothing imported');
+assert.ok(source.includes('dropped as invalid or duplicate'), 'receipt names dropped count');
+
+// (6) Sample can never fake completion; flag preserved until abstract replaced.
+const filledSample = { ...sample, summary: 'One sentence.', transfer: 'Applies.' };
+assert.equal(isComplete(filledSample, '2026-12-27'), false, 'sample + summary/transfer still not complete');
+assert.equal(isComplete({ ...filledSample, sample: false }, '2026-12-27'), false,
+  'abstract starting SAMPLE cannot complete even without the flag');
+assert.equal(isSampleAbstract('  SAMPLE — replace me'), true);
+assert.equal(isSampleAbstract('Sampling theory, an abstract.'), false, 'real abstract starting Sampling is fine');
+assert.equal(sampleFlagFor(sample, sample.abstract), true, 'flag preserved when abstract untouched');
+assert.equal(sampleFlagFor(sample, 'SAMPLE — edited but still sample'), true, 'flag preserved while SAMPLE remains');
+assert.equal(sampleFlagFor(sample, 'A real abstract I pasted.'), false, 'flag clears when abstract replaced');
+assert.equal(sampleFlagFor(done('2026-12-27'), 'SAMPLE x'), false, 'non-sample entry gains no flag');
+s = stats([sample, done('2026-12-26', { summary: '' })], '2026-12-27');
+assert.deepEqual([s.completed, s.waiting, s.sample], [0, 1, 1], 'sample excluded from waiting count, counted apart');
+assert.ok(source.includes("status(host, 'Sample added"), 'sample status re-set after render');
+
+// (1) Load state machine wiring: states, error honesty, disabled until ready.
+for (const needle of ["loadState = 'idle'", "loadState = 'loading'", "loadState = 'ready'", "loadState = 'error'",
+  "couldn't load saved entries — saving off until this loads",
+  'loadedOnce = false', 'if (loadState === \'loading\' && loadPromise) return loadPromise',
+  "loadState !== 'ready'", 'syncButtons(host)']) {
+  assert.ok(source.includes(needle), `load state machine: ${needle}`);
+}
+assert.ok(source.indexOf('Loading your saved entries') < source.indexOf('installs start empty'),
+  'no empty-install claim before a successful load');
+
+// (2) Owner fence is real and mandatory on both sides of the bridge.
+assert.ok(source.includes('store().load(owner)'), 'module passes captured owner to load');
+assert.ok(source.includes('store().save(computed, owner)'), 'module passes captured owner to save');
+assert.ok(source.includes('store().owner()'), 'module captures owner at action start');
+const ritualBridge = app.slice(app.indexOf('window.ThingsRitualStore='), app.indexOf('window.ThingsShareQueueStore='));
+assert.ok(ritualBridge.includes('o!==k'), 'bridge owner check present');
+assert.equal(ritualBridge.includes('(o&&o!==k)'), false, 'bridge owner check is mandatory, not optional');
+
+// (3) Concurrent persists compose inside the queue and buttons disable.
+assert.ok(source.includes('makeNext(entries)'), 'next computed inside queued job from current entries');
+assert.ok(source.includes('persisting++; syncButtons(host)'), 'action buttons disabled during persist');
+assert.ok(source.includes('current => remove(current, e.id)'), 'delete recomputes from current entries');
+assert.ok(source.includes('importJSON(current, text)'), 'import recomputes from current entries');
+
+// (7) Honest units and save label for non-today dates.
+assert.ok(source.includes('waiting entr'), 'waiting labelled as entries, completed/run as days');
+assert.ok(source.includes('Save entry for this day'), 'save button does not say today for other dates');
 
 console.log('reading-ritual: all assertions passed');

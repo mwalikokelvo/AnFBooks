@@ -189,8 +189,8 @@ window.ThingsSyllabusStore={
 // summaries, transfer notes) sealed with the library key, owner-fenced
 // like the link-audio store; a late write for a previous owner is refused.
 window.ThingsRitualStore={owner:()=>key,
-async load(o){const k=key;if(!k||(o&&o!==k))throw new Error('Locked');if(!config?.ritualSealed)return[];const e=await readJSON(config.ritualSealed,k);if(key!==k)throw new Error('Changed');return e;},
-save(entries,o){return settingsWrite(async()=>{const k=key;if(!k||(o&&o!==k)||!config)throw new Error('Locked');const s=await ThingsVault.sealJSON(entries,k);if(key!==k)throw new Error('Changed');const u={...config,ritualSealed:s};await transaction(['settings'],x=>x.objectStore('settings').put(u,'vault'));if(key!==k)throw new Error('Changed');config=u;});}};
+async load(o){const k=key;if(!k||o!==k)throw new Error('Locked');if(!config?.ritualSealed)return[];const e=await readJSON(config.ritualSealed,k);if(key!==k)throw new Error('Changed');return e;},
+save(entries,o){return settingsWrite(async()=>{const k=key;if(!k||o!==k||!config)throw new Error('Locked');const s=await ThingsVault.sealJSON(entries,k);if(key!==k)throw new Error('Changed');const u={...config,ritualSealed:s};await transaction(['settings'],x=>x.objectStore('settings').put(u,'vault'));if(key!==k)throw new Error('Changed');config=u;});}};
 // Offline share packet: only the fields a packet may carry, only
 // while unlocked. The panel queues packets locally; it never sends.
 window.ThingsShareQueueStore={owner:()=>key,

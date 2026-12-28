@@ -75,19 +75,36 @@
 
   /* A day counts as completed when the reader has done the whole ritual:
      an abstract, a one-sentence summary, and a transfer note. Unclear
-     words may honestly be none, so they never block completion. */
-  const isComplete = e => !!(e && e.abstract.trim() && e.summary.trim() && e.transfer.trim());
+     words may honestly be none, so they never block completion. A
+     future-dated entry can never be complete yet, and neither can the
+     labelled sample (or any entry whose abstract still starts SAMPLE) —
+     adding a summary to the sample must not fake a completed day. */
+  const isSampleAbstract = abstract => /^SAMPLE\b/.test(String(abstract || '').trim());
+  function isComplete(e, todayKey) {
+    if (!e || e.sample || isSampleAbstract(e.abstract)) return false;
+    const today = parseDayKey(todayKey) ? todayKey : dayKey(new Date());
+    if (!parseDayKey(e.date) || e.date > today) return false;
+    return !!(e.abstract.trim() && e.summary.trim() && e.transfer.trim());
+  }
+  /* Editing the sample keeps its flag while the abstract still starts
+     SAMPLE; replacing the abstract with the reader's own clears it. */
+  const sampleFlagFor = (existing, abstract) => !!(existing && existing.sample && isSampleAbstract(abstract));
 
-  /* Honest counts only. `run` is consecutive completed days ending today,
-     or ending yesterday when today is still open — an open today never
-     breaks anything. Days inside the span with no completed entry are
-     rest days, named neutrally. */
+  /* Honest counts only, units named: completed/run/rest are days,
+     waiting/sample/future are entries. `run` is consecutive completed
+     days ending today, or ending yesterday when today is still open —
+     an open today never breaks anything. Days inside the span with no
+     completed entry are rest days, named neutrally. The sample and
+     future-dated entries are counted separately, never as waiting. */
   function stats(entries, todayKey) {
     const list = cleanEntries(entries);
     const today = parseDayKey(todayKey) || new Date();
-    const done = new Set(list.filter(isComplete).map(e => e.date));
-    const waiting = list.filter(e => !isComplete(e)).length;
-    let run = 0, cursor = done.has(dayKey(today)) ? today : addDays(today, -1);
+    const todayStr = dayKey(today);
+    const done = new Set(list.filter(e => isComplete(e, todayStr)).map(e => e.date));
+    const waiting = list.filter(e => e.date <= todayStr && !e.sample && !isComplete(e, todayStr)).length;
+    const sample = list.filter(e => e.sample).length;
+    const future = list.filter(e => e.date > todayStr).length;
+    let run = 0, cursor = done.has(todayStr) ? today : addDays(today, -1);
     while (done.has(dayKey(cursor))) { run++; cursor = addDays(cursor, -1); }
     let restDays = 0;
     if (done.size) {
@@ -95,12 +112,14 @@
       const span = Math.round((parseDayKey(days[days.length - 1]) - parseDayKey(days[0])) / 86400000) + 1;
       restDays = Math.max(0, span - done.size);
     }
-    return { completed: done.size, waiting, run, restDays };
+    return { completed: done.size, waiting, run, restDays, sample, future };
   }
 
   /* Unfinished entries, oldest first: they wait, gently, in the order
-     they were started. Nothing here expires or stacks up as a debt. */
-  const pending = entries => cleanEntries(entries).filter(e => !isComplete(e))
+     they were started. Nothing here expires or stacks up as a debt.
+     Sample and future-dated entries stay visible here (labelled in the
+     UI) even though stats counts them separately. */
+  const pending = (entries, todayKey) => cleanEntries(entries).filter(e => !isComplete(e, todayKey))
     .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
 
   function upsert(entries, entry) {
@@ -123,18 +142,35 @@
   }
 
   /* Import merges by id: re-importing your own export adds nothing twice.
-     A file that is not a ritual export is refused with a plain reason. */
+     A file that is not a ritual export is refused with a plain reason.
+     The receipt accounts for every entry in the file: added + skipped
+     (id already here, yours kept — `conflicts` of those differ in
+     content) + dropped (invalid, duplicate id inside the file, or over
+     the entry cap) always equals the file's entry count. */
   function importJSON(current, rawText) {
     let parsed;
     try { parsed = JSON.parse(String(rawText || '')); } catch { return { ok: false, error: 'That file is not readable JSON — nothing was imported.' }; }
     if (!parsed || parsed.kind !== 'anfbooks-reading-ritual' || !Array.isArray(parsed.entries)) {
       return { ok: false, error: 'That is not a reading-ritual export — nothing was imported.' };
     }
-    const incoming = cleanEntries(parsed.entries);
+    const raw = parsed.entries;
+    let dropped = Math.max(0, raw.length - MAX_ENTRIES);
+    const valid = [];
+    for (const e of raw.slice(0, MAX_ENTRIES)) {
+      const clean = cleanEntries([e])[0];
+      if (clean) valid.push(clean); else dropped++;
+    }
+    const incoming = cleanEntries(valid);
+    dropped += valid.length - incoming.length; // duplicate ids inside the file
     const before = cleanEntries(current);
-    const ids = new Set(before.map(e => e.id));
-    const added = incoming.filter(e => !ids.has(e.id));
-    return { ok: true, entries: cleanEntries([...before, ...added]), added: added.length, skipped: incoming.length - added.length };
+    const byId = new Map(before.map(e => [e.id, e]));
+    const added = incoming.filter(e => !byId.has(e.id));
+    const skippedEntries = incoming.filter(e => byId.has(e.id));
+    const conflicts = skippedEntries.filter(e => JSON.stringify(byId.get(e.id)) !== JSON.stringify(e)).length;
+    return {
+      ok: true, entries: cleanEntries([...before, ...added]),
+      added: added.length, skipped: skippedEntries.length, conflicts, dropped,
+    };
   }
 
   /* One clearly-labelled sample so the shape is visible on a fresh
@@ -151,14 +187,20 @@
     };
   }
 
-  const api = { FIELDS, dayKey, parseDayKey, suggestedField, cleanEntries, isComplete, stats, pending, upsert, remove, exportJSON, importJSON, sampleEntry };
+  const api = { FIELDS, dayKey, parseDayKey, suggestedField, cleanEntries, isComplete, isSampleAbstract, sampleFlagFor, stats, pending, upsert, remove, exportJSON, importJSON, sampleEntry };
   root.ThingsReadingRitual = api;
   if (typeof module !== 'undefined' && module.exports) { module.exports = api; return; }
   if (typeof document === 'undefined') return;
 
   /* ---- UI ---- */
-  let entries = [], loadedOnce = false, generation = 0, editingId = null, dirty = false;
+  /* Load state machine: idle -> loading -> ready | error. Saving (and
+     sample/import) stays off until the first load succeeds; an error
+     leaves loadedOnce false so the next refresh retries, and the panel
+     never claims an empty install before a successful load. */
+  let entries = [], loadedOnce = false, loadState = 'idle', loadPromise = null, loadedOwner = null;
+  let generation = 0, editingId = null, dirty = false, persisting = 0;
   let saveChain = Promise.resolve();
+  const canSave = () => loadState === 'ready' && !!store() && persisting === 0;
   const enqueueSave = (gen, job) => {
     const run = () => { if (gen === generation) return job(); };
     saveChain = saveChain.then(run, run);
@@ -182,20 +224,48 @@
     node.textContent = msg;
   }
 
-  async function persist(host, next, receipt) {
+  /* Disable every action button while a persist is in flight (or before
+     the first load succeeds), so a second tap cannot race the first. */
+  function syncButtons(host) {
+    const off = !canSave();
+    host.querySelectorAll('.ritual-form button, .ritual-entry button, .ritual-tools button, .ritual-tools input')
+      .forEach(node => { node.disabled = off; });
+  }
+
+  /* Persist through the sealed bridge, owner-fenced: the owner is
+     captured when the action starts and passed to save(next, owner);
+     the bridge refuses if the library changed meanwhile. `makeNext`
+     runs inside the queued job against the then-current entries, so
+     concurrent persists compose instead of clobbering each other.
+     Returns the saved entries, or false. */
+  async function persist(host, makeNext, receipt) {
     const gen = generation;
+    const owner = store() && store().owner ? store().owner() : undefined;
     if (!store()) { status(host, 'Saving is off in this build: the sealed library store is unavailable, so nothing was saved.'); return false; }
+    if (loadState !== 'ready') { status(host, "couldn't load saved entries — saving off until this loads."); return false; }
+    persisting++; syncButtons(host);
     try {
-      await enqueueSave(gen, () => store().save(next));
-      if (gen !== generation) return false;
-      entries = next;
-      status(host, receipt);
-      return true;
-    } catch {
-      if (gen === generation) status(host, 'Could not save — your saved entries are unchanged. Try again.');
+      const next = await enqueueSave(gen, async () => {
+        const computed = typeof makeNext === 'function' ? makeNext(entries) : makeNext;
+        await store().save(computed, owner);
+        if (gen === generation) entries = computed;
+        return computed;
+      });
+      if (gen !== generation || next === undefined) return false;
+      status(host, typeof receipt === 'function' ? receipt(next) : receipt);
+      return next;
+    } catch (err) {
+      if (gen === generation) {
+        status(host, err && err.ritualValidation ? err.message
+          : 'Could not save — your saved entries are unchanged. Try again.');
+      }
       return false;
+    } finally {
+      persisting = Math.max(0, persisting - 1);
+      if (gen === generation) syncButtons(host);
     }
   }
+  const validationError = msg => Object.assign(new Error(msg), { ritualValidation: true });
 
   function render() {
     const host = document.getElementById('reading-ritual');
@@ -211,13 +281,18 @@
       'It does not fetch, choose, or write abstracts or answers for you.'));
     const s = stats(entries, today);
     host.append(el('p', 'fine ritual-counts',
-      entries.length
-        ? `${s.completed} day${s.completed === 1 ? '' : 's'} completed · ${s.waiting} waiting when you're ready · current run ${s.run} day${s.run === 1 ? '' : 's'}${s.restDays ? ` · ${s.restDays} rest day${s.restDays === 1 ? '' : 's'} along the way` : ''}. Rest days are just rest days.`
-        : 'Nothing here yet — installs start empty. Add today\'s abstract below, or look at a labelled sample first.'));
+      loadState === 'error'
+        ? "Sorry — couldn't load saved entries — saving off until this loads. Unlock or refresh to try again; nothing was overwritten."
+        : loadState !== 'ready'
+          ? 'Loading your saved entries — saving off until this loads.'
+          : entries.length
+            ? `${s.completed} day${s.completed === 1 ? '' : 's'} completed · ${s.waiting} waiting entr${s.waiting === 1 ? 'y' : 'ies'} when you're ready · current run ${s.run} day${s.run === 1 ? '' : 's'}${s.restDays ? ` · ${s.restDays} rest day${s.restDays === 1 ? '' : 's'} along the way` : ''}${s.sample ? ` · ${s.sample} labelled sample (not counted)` : ''}${s.future ? ` · ${s.future} future-dated entr${s.future === 1 ? 'y' : 'ies'} (can't complete yet)` : ''}. Rest days are just rest days.`
+            : 'Nothing here yet — installs start empty. Add today\'s abstract below, or look at a labelled sample first.'));
 
     const form = el('div', 'ritual-form');
     const dateLabel = el('label', '', 'Day ');
     const date = el('input'); date.type = 'date'; date.id = 'ritual-date'; date.value = keep?.date || today;
+    date.max = today; // a future day cannot be completed yet
     dateLabel.append(date);
     const fieldLabel = el('label', '', 'Field ');
     const field = el('select'); field.id = 'ritual-field';
@@ -225,9 +300,14 @@
     field.value = keep?.field || suggestedField(date.value);
     fieldLabel.append(field);
     const suggestion = el('p', 'fine', `Suggested field for this day: ${suggestedField(date.value)} (the five fields take turns — pick any).`);
-    date.onchange = () => { if (!editingId) field.value = suggestedField(date.value); suggestion.textContent = `Suggested field for this day: ${suggestedField(date.value)} (the five fields take turns — pick any).`; };
+    date.onchange = () => {
+      if (!editingId) field.value = suggestedField(date.value);
+      suggestion.textContent = `Suggested field for this day: ${suggestedField(date.value)} (the five fields take turns — pick any).`;
+      const saveBtn = host.querySelector('.ritual-form button.primary');
+      if (saveBtn && !editingId) saveBtn.textContent = date.value === today ? 'Save today\'s entry' : 'Save entry for this day';
+    };
     const abstract = el('textarea'); abstract.id = 'ritual-abstract'; abstract.rows = 5;
-    abstract.placeholder = 'Paste today\'s abstract here, in your own copy…';
+    abstract.placeholder = 'Paste the abstract here, in your own copy…';
     abstract.value = keep?.abstract || '';
     const source = el('input'); source.id = 'ritual-source'; source.placeholder = 'Source (title, author, where you found it)';
     source.value = keep?.source || '';
@@ -242,7 +322,8 @@
     for (const node of [date, field, abstract, source, words, summary, transfer]) {
       node.addEventListener('input', () => { dirty = true; });
     }
-    const save = el('button', 'primary', editingId ? 'Save changes' : 'Save today\'s entry');
+    const save = el('button', 'primary',
+      editingId ? 'Save changes' : date.value === today ? 'Save today\'s entry' : 'Save entry for this day');
     save.type = 'button';
     save.onclick = async () => {
       const entry = {
@@ -255,14 +336,25 @@
         summary: summary.value, transfer: transfer.value, updatedAt: Date.now(),
       };
       if (!parseDayKey(entry.date)) { status(host, 'Pick a day first — nothing was saved.'); return; }
+      if (entry.date > today) { status(host, 'That day is in the future — it cannot be completed yet. Pick today or an earlier day; nothing was saved.'); return; }
       if (!entry.abstract.trim()) { status(host, 'Paste the abstract first — nothing was saved.'); return; }
-      const next = upsert(entries, entry);
-      const done = isComplete(cleanEntries([entry])[0]);
-      if (await persist(host, next, done
-        ? `Saved. ${pretty(entry.date)} is complete — abstract, summary, and transfer note are on this device.`
-        : `Saved. ${pretty(entry.date)} is waiting when you're ready — finish the summary and transfer note whenever.`)) {
+      let saved = null;
+      const receipt = () => {
+        if (saved && saved.sample) return 'Saved as the labelled sample — it is not counted. Replace the SAMPLE abstract with your own to make it a real entry.';
+        if (isSampleAbstract(entry.abstract)) return `Saved. ${pretty(entry.date)} is waiting — an abstract starting SAMPLE cannot complete a day; replace it with your own abstract.`;
+        return isComplete(saved, today)
+          ? `Saved. ${pretty(entry.date)} is complete — abstract, summary, and transfer note are on this device.`
+          : `Saved. ${pretty(entry.date)} is waiting when you're ready — finish the summary and transfer note whenever.`;
+      };
+      if (await persist(host, current => {
+        const existing = current.find(e => e.id === entry.id) || null;
+        saved = cleanEntries([{ ...entry, sample: sampleFlagFor(existing, entry.abstract) }])[0];
+        if (!saved) throw validationError('That entry could not be read — nothing was saved.');
+        if (saved.date > dayKey(new Date())) throw validationError('That day is in the future — it cannot be completed yet. Nothing was saved.');
+        return upsert(current, saved);
+      }, receipt)) {
         editingId = null; dirty = false; render();
-        status(host, done ? `Saved. ${pretty(entry.date)} is complete.` : `Saved. ${pretty(entry.date)} is waiting when you're ready.`);
+        status(host, receipt());
       }
     };
     form.append(dateLabel, document.createTextNode(' '), fieldLabel, suggestion, abstract, source, words, summary, transfer, save);
@@ -270,21 +362,27 @@
       const sample = el('button', 'secondary', 'Show a labelled sample');
       sample.type = 'button';
       sample.onclick = async () => {
-        if (await persist(host, upsert(entries, sampleEntry(today)), 'Sample added — it is labelled SAMPLE and you can delete it any time.')) render();
+        if (await persist(host, current => {
+          if (current.length) throw validationError('Sample not added — you already have entries.');
+          return upsert(current, sampleEntry(today));
+        }, 'Sample added — it is labelled SAMPLE, not counted, and you can delete it any time.')) {
+          render();
+          status(host, 'Sample added — it is labelled SAMPLE, not counted, and you can delete it any time.');
+        }
       };
       form.append(document.createTextNode(' '), sample);
     }
     host.append(form);
 
-    const waiting = pending(entries);
+    const waiting = loadState === 'ready' ? pending(entries, today) : [];
     if (waiting.length) {
       host.append(el('h3', '', 'Waiting when you\'re ready'));
-      host.append(el('p', 'fine', 'Unfinished days wait here quietly. Answer them at your pace — nothing expires, nothing stacks up.'));
+      host.append(el('p', 'fine', 'Unfinished entries wait here quietly. Answer them at your pace — nothing expires, nothing stacks up.'));
       const list = el('ul', 'ritual-pending');
-      for (const e of waiting) list.append(entryRow(host, e, 'waiting'));
+      for (const e of waiting) list.append(entryRow(host, e, e.date > today ? 'future' : 'waiting'));
       host.append(list);
     }
-    const history = entries.filter(isComplete);
+    const history = loadState === 'ready' ? entries.filter(e => isComplete(e, today)) : [];
     if (history.length) {
       host.append(el('h3', '', 'Completed days'));
       const list = el('ul', 'ritual-history');
@@ -306,17 +404,29 @@
     const imp = el('input'); imp.type = 'file'; imp.accept = '.json,application/json';
     imp.onchange = async () => {
       const file = imp.files && imp.files[0];
+      imp.value = '';
       if (!file) return;
-      const result = importJSON(entries, await file.text());
-      if (!result.ok) { status(host, result.error); return; }
-      if (await persist(host, result.entries, `Import done: ${result.added} added, ${result.skipped} already here.`)) {
-        render(); status(host, `Import done: ${result.added} added, ${result.skipped} already here.`);
+      let text;
+      try { text = await file.text(); }
+      catch { status(host, 'Could not read that file — nothing was imported.'); return; }
+      const precheck = importJSON(entries, text);
+      if (!precheck.ok) { status(host, precheck.error); return; }
+      let result = precheck;
+      const receipt = () => `Import done: ${result.added} added, ${result.skipped} skipped (${result.conflicts} with the same id but different content — yours kept), ${result.dropped} dropped as invalid or duplicate in the file.`;
+      if (await persist(host, current => {
+        result = importJSON(current, text);
+        if (!result.ok) throw validationError(result.error);
+        return result.entries;
+      }, receipt)) {
+        render(); status(host, receipt());
       }
     };
     impLabel.append(imp);
     tools.append(exp, document.createTextNode(' '), impLabel);
     host.append(tools);
+    syncButtons(host);
     if (!store()) status(host, 'Preview only in this build: the sealed library store is unavailable, so entries cannot be saved here.');
+    else if (loadState === 'error') status(host, "couldn't load saved entries — saving off until this loads.");
   }
 
   function readForm(host) {
@@ -331,7 +441,7 @@
 
   function entryRow(host, e, state) {
     const row = el('li', 'ritual-entry');
-    const title = `${pretty(e.date)} · ${e.field}${e.sample ? ' · SAMPLE' : ''} · ${state === 'complete' ? 'complete' : 'waiting when you\'re ready'}`;
+    const title = `${pretty(e.date)} · ${e.field}${e.sample ? ' · SAMPLE (not counted)' : ''} · ${state === 'complete' ? 'complete' : state === 'future' ? 'future-dated — cannot complete yet' : 'waiting when you\'re ready'}`;
     row.append(el('strong', '', title));
     if (e.source) row.append(el('p', 'fine', e.source));
     if (e.summary) row.append(el('p', '', e.summary));
@@ -350,7 +460,7 @@
     const del = el('button', 'secondary', 'Delete');
     del.type = 'button';
     del.onclick = async () => {
-      if (await persist(host, remove(entries, e.id), `Deleted the ${pretty(e.date)} entry.`)) {
+      if (await persist(host, current => remove(current, e.id), `Deleted the ${pretty(e.date)} entry.`)) {
         if (editingId === e.id) { editingId = null; dirty = false; }
         render(); status(host, `Deleted the ${pretty(e.date)} entry.`);
       }
@@ -359,27 +469,52 @@
     return row;
   }
 
-  /* Called by the library render after unlock. Loads sealed entries once;
-     never re-renders over a half-written entry. */
-  api.refresh = async () => {
-    if (!document.getElementById('reading-ritual')) return;
-    if (!loadedOnce) {
-      loadedOnce = true;
-      const gen = generation;
-      try {
-        const loaded = store() ? cleanEntries(await store().load()) : [];
-        if (gen !== generation) return;
-        entries = loaded;
-      } catch { if (gen !== generation) return; entries = []; }
+  /* Called by the library render after unlock. State machine:
+     idle/error -> loading -> ready | error. A refresh during an
+     in-flight load returns that same load instead of starting a second
+     one that could clobber entries or a half-written form. An error
+     keeps loadedOnce false, so the next refresh retries the load. */
+  api.refresh = () => {
+    if (!document.getElementById('reading-ritual')) return Promise.resolve();
+    if (loadState === 'loading' && loadPromise) return loadPromise;
+    const owner = store() && store().owner ? store().owner() : undefined;
+    if (loadState === 'ready' && owner === loadedOwner) {
       if (!dirty) render();
-      return;
+      return Promise.resolve();
     }
-    if (!dirty) render();
+    if (loadState === 'ready') { // owner changed without a reset: drop, reload
+      entries = []; editingId = null; dirty = false;
+    }
+    loadState = 'loading'; loadedOnce = false;
+    const gen = generation;
+    render();
+    loadPromise = (async () => {
+      try {
+        const loaded = store() ? cleanEntries(await store().load(owner)) : [];
+        if (gen !== generation) return;
+        const nowOwner = store() && store().owner ? store().owner() : undefined;
+        if (nowOwner !== owner) { // library changed mid-load: discard, retry next refresh
+          entries = []; loadedOwner = null; loadState = 'idle'; loadedOnce = false;
+          render();
+          return;
+        }
+        entries = loaded; loadedOwner = owner;
+        loadState = 'ready'; loadedOnce = true;
+      } catch {
+        if (gen !== generation) return;
+        loadedOwner = null; loadState = 'error'; loadedOnce = false;
+      } finally {
+        if (gen === generation) loadPromise = null;
+      }
+      if (gen === generation) render();
+    })();
+    return loadPromise;
   };
   /* Locking drops entries from memory: another library must never see them. */
   api.reset = () => {
-    generation++; saveChain = Promise.resolve(); entries = []; loadedOnce = false;
-    editingId = null; dirty = false;
+    generation++; saveChain = Promise.resolve(); entries = [];
+    loadedOnce = false; loadState = 'idle'; loadPromise = null; loadedOwner = null;
+    editingId = null; dirty = false; persisting = 0;
     const host = document.getElementById('reading-ritual');
     if (host) host.replaceChildren();
   };
