@@ -40,6 +40,37 @@ const lineOf = start => { const l = appSrc.split('\n').find(x => x.startsWith(st
   assert(core.decodeText(utf16le).endsWith('Hi')); assert(core.decodeText(utf16be).endsWith('Hi'));
   assert.equal(core.decodeText(utf16le.buffer), core.decodeText(utf16le), 'ArrayBuffer and Uint8Array decode alike');
 
+  // TXT metadata reads a bounded prefix, not EOF. Run only the actual TXT and clean helpers.
+  const importSrc = fs.readFileSync(path.join(app, 'vendor/import.js'), 'utf8');
+  const cleanFn = importSrc.split('\n').find(line => line.startsWith('  const clean = '));
+  const startTxt = importSrc.indexOf('  function txt(data)');
+  const endTxt = importSrc.indexOf('  return {format,epub,pdf,txt};', startTxt);
+  assert(cleanFn && startTxt >= 0 && endTxt > startTxt);
+  vm.runInContext(cleanFn + '\n' + importSrc.slice(startTxt, endTxt) + '\nglobalThis.txtMeta = txt;', context);
+  const enc = new TextEncoder(), title = 'Café du matin', author = 'René';
+  const header = title + '\nby ' + author + '\n\n';
+  const checkMeta = bytes => {
+    const result = context.txtMeta(bytes);
+    assert.equal(result.title, title);
+    assert.equal(result.author, author);
+  };
+  for (const char of ['é', '€', '😀']) {
+    for (let split = 1; split < enc.encode(char).length; split++) {
+      const padding = 'x'.repeat(8192 - enc.encode(header).length - split);
+      checkMeta(enc.encode(header + padding + char + '\n'));
+    }
+  }
+  checkMeta(enc.encode(header + 'Complete UTF-8 text.'));
+  checkMeta(Uint8Array.from(Buffer.from(header + 'Legacy text.', 'latin1')));
+  const leText = Buffer.from(header + 'UTF-16 text.', 'utf16le');
+  checkMeta(Uint8Array.from(Buffer.concat([Buffer.from([255, 254]), leText])));
+  const beText = Buffer.from(leText).swap16();
+  checkMeta(Uint8Array.from(Buffer.concat([Buffer.from([254, 255]), beText])));
+  assert.equal(core.decodeText(Uint8Array.from([0xe9, 0x20, 0xc3]), {partial:true}), 'é Ã');
+  assert.equal(core.decodeText(Uint8Array.from([0xc3])), 'Ã', 'complete input still flushes the decoder');
+  assert.equal(core.decodeText(Uint8Array.from([0xc3]), {partial:true}), '', 'partial input does not flush an incomplete scalar');
+
+
   // Relative EPUB paths: normalised, and anything escaping the book or pointing outside is refused.
   assert.equal(core.cleanPath('OEBPS/text/ch1.xhtml', '../images/a.png'), 'OEBPS/images/a.png');
   assert.equal(core.cleanPath('OEBPS/ch1.xhtml', './b.xhtml#note?x=1'), 'OEBPS/b.xhtml');

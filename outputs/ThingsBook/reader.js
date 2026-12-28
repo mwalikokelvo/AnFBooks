@@ -2,7 +2,7 @@
 /* All imported book markup is rebuilt from a small inert whitelist. */
 const ReaderCore = {
   // UTF-8, UTF-16 (BOM or not), else windows-1252.
-  decodeText(data) {
+  decodeText(data, { partial = false } = {}) {
     const bytes = data instanceof Uint8Array ? data : new Uint8Array(data);
     if (bytes[0] === 255 && bytes[1] === 254) return new TextDecoder('utf-16le').decode(bytes);
     if (bytes[0] === 254 && bytes[1] === 255) return new TextDecoder('utf-16be').decode(bytes);
@@ -10,7 +10,7 @@ const ReaderCore = {
     for (let i = 0; i + 1 < Math.min(bytes.length, 4096); i += 2) { pairs++; if (!bytes[i + 1] && bytes[i]) le++; if (!bytes[i] && bytes[i + 1]) be++; }
     if (pairs > 1 && le / pairs > 0.7) return new TextDecoder('utf-16le').decode(bytes);
     if (pairs > 1 && be / pairs > 0.7) return new TextDecoder('utf-16be').decode(bytes);
-    try { return new TextDecoder('utf-8', {fatal: true}).decode(bytes); }
+    try { return new TextDecoder('utf-8', {fatal: true}).decode(bytes, {stream: partial}); }
     catch { return new TextDecoder('windows-1252').decode(bytes); }
   },
   textParts(text) {
