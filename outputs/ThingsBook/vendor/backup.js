@@ -48,7 +48,7 @@ const ThingsBackup = (() => {
   }
   const b64Length = n => 4 * Math.ceil(n / 3);
 
-  const SEALED = ['recovery', 'syllabusPlanSealed', 'shareQueueSealed', 'writingCourseSealed', 'linkAudioSealed', 'linkJobsSealed', 'studyPlanSealed', 'accountSyncStateSealed', 'accountSyncDeletedSealed'];
+  const SEALED = ['recovery', 'syllabusPlanSealed', 'shareQueueSealed', 'writingCourseSealed', 'linkAudioSealed', 'linkJobsSealed', 'studyPlanSealed', 'accountSyncStateSealed', 'accountSyncDeletedSealed', 'orbitScopesSealed', 'readingSources'];
   function packConfig(config) {
     const p = {version:1, salt:b64(config.salt), check:pack(config.check), library:pack(config.library)};
     for (const f of SEALED) if (config[f]) p[f] = pack(config[f]);
