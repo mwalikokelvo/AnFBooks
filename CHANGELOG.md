@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Pre-rendered audiobook waveforms now require a small, verifiable bare MPEG-1 Layer III MP3 and supported frame decoder; one bounded local job at a time, no full-file PCM decode or guessed channel/rate budget. Other audio keeps its normal chapter/bookmark/seek controls; unsupported or incomplete waveform inputs are refused honestly. Device UNVERIFIED; no release.
+
 - Narration chunk scorecard: Unicode-aware tokenization treats curly and straight apostrophes alike and preserves non-Latin words (boundaries remain approximate). Empty or malformed scoring evidence exits with an input error instead of a clean report; empty heard text with a real source requires rebuilding. Finite measured WER/word-count ratios may exceed one. Covered by `work/tests/narration-scorecard.cjs`; no real audio or device verification, no release.
 
 - Voice Studio (reader → narration details): catalog of voices already on this device, manual external-render planner with honest receipts, and labelled stock/clone imports — never labelled as a personal voice pack, nothing uploaded. Imports are sealed with the library key (sealed metadata + chunked sealed audio, owner-fenced, playable only while that library is open; lock revokes playback and blanks the list) instead of plaintext global storage; earlier unencrypted imports are counted but never shown, and move into sealed storage only by an explicit verified migration (plain copy removed after full-decryption readback), while another library's sealed imports are left untouched. Lazy-loaded on first reader open. Covered by `work/tests/voice-studio.cjs` + `voice-studio-browser.cjs`. Device/ears UNVERIFIED; no release in this change.
