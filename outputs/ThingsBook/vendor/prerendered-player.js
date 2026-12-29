@@ -144,7 +144,6 @@ const ThingsPrerenderedPlayerCore = (() => {
   async function boundedWaveform(data, plan, Decoder, Chunk, active) {
     if (!plan.ok || !active()) return null;
     const config = {codec: 'mp3', sampleRate: plan.rate, numberOfChannels: plan.channels};
-    if (!(await Decoder.isConfigSupported(config)).supported || !active()) return null;
     const found = new Array(240).fill(0);
     let received = 0, submitted = 0, decoder, failed = false, wake, stop;
     const stopped = new Promise(resolve => { stop = resolve; });
@@ -153,6 +152,8 @@ const ThingsPrerenderedPlayerCore = (() => {
     const check = () => { if (failed || !active()) throw new Error('Waveform did not finish.'); };
     const timer = setTimeout(fail, 60000);
     try {
+      const supported = await Promise.race([Decoder.isConfigSupported(config), stopped.then(() => null)]);
+      if (!supported?.supported || !active()) return null;
       decoder = new Decoder({
         output: frame => {
           try {
@@ -440,7 +441,8 @@ if (typeof document !== 'undefined') window.ThingsPrerenderedPlayer = (() => {
     wave = null; waveItemId = null; waveBlob = null; canvas.hidden = true;
     sayWave('Checking the local MP3 frame stream…');
     try {
-      const data = new Uint8Array(await blob.arrayBuffer());
+      const data = new Uint8Array(await Promise.race([blob.arrayBuffer(),
+        new Promise((_, reject) => setTimeout(() => reject(new Error('Waveform read timed out.')), 60000))]));
       if (!active()) return;
       const checked = core.waveformPlan({...input, data});
       if (!checked.ok) {

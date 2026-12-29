@@ -27,17 +27,18 @@ async function extrasCases() {
   let generation = 0, active = true, current = null, waveGate = null, decodes = 0;
   const audio = {currentTime:12,duration:60,volume:1,paused:true,addEventListener(){},play(){return Promise.resolve();},pause(){}};
   const playerBox = new Node('section'), chapterSelect = {value:'0'};
-  const sandbox = {window:{AudioContext:function(){decodes++;throw new Error('unexpected decode');}},document:{createElement:tag=>new Node(tag)},el:make,
+  const sandbox = {window:{AudioContext:function(){decodes++;throw new Error('unexpected decode');},AudioDecoder:Object.assign(function(){decodes++;throw new Error('unexpected decode');},{isConfigSupported:async()=>({supported:true})}),EncodedAudioChunk:function(){}},document:{createElement:tag=>new Node(tag)},el:make,
     setTimeout:fn=>{timers.push(fn);return timers.length;},clearTimeout(){},console};
   vm.runInNewContext(extrasSource,sandbox);
   const pane = sandbox.window.ThingsPrerenderedPlayer;
   const install = name => {
-    const item = {id:'same',chapters:[{title:name,start:0},{title:'Second',start:20}],bytes:128,bookmarks:[],queue:[]};
+    const item = {id:'same',kind:'mp3',chapters:[{title:name,start:0},{title:'Second',start:20}],bytes:417*40,bookmarks:[],queue:[]};
+    const waveBlob = {size:item.bytes,arrayBuffer:()=>waveGate.promise};
     current = item; active = true;
     const mine = generation;
     const context = {audio,playerBox,chapterSelect,core:{chapterAt:()=>0,formatTime:String},say:value=>notices.push(value),
       generation:()=>generation,active:()=>active && current===item && generation===mine,switching:()=>false,
-      blob:()=>waveGate && ({arrayBuffer:()=>waveGate.promise}),size:String,
+      blob:()=>waveGate && waveBlob,size:String,
       save:()=>{const gate=deferred();pending.push(gate);return gate.promise;}};
     pane.attach(context,item); return item;
   };
@@ -80,7 +81,7 @@ async function extrasCases() {
   assert.equal(note.textContent,'');
   // An old waveform read cannot decode for a replacement attachment or
   // write any rejection message into its view. No real decoding occurs.
-  waveGate=deferred();let waveRead=by(playerBox,'audiobook-waveform-show').onclick();
+  audio.duration=40*1152/44100;waveGate=deferred();let waveRead=by(playerBox,'audiobook-waveform-show').onclick();
   install('Synthetic F');waveGate.resolve(new ArrayBuffer(0));await waveRead;
   assert.equal(decodes,0);assert.equal(by(playerBox,'audiobook-waveform-note').textContent,'');
   waveGate=deferred();waveRead=by(playerBox,'audiobook-waveform-show').onclick();
