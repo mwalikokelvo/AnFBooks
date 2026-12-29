@@ -8,9 +8,9 @@
     {
       "id": "C2C-001",
       "name": "external-download-reroute",
-      "pattern": "(window\\.open|location\\.(href|assign)|<a[^>]+href)[^\\n]*huggingface\\.co",
+      "pattern": "(window\\.open|location\\.(href|assign)|<a[^>]+href)[^\\n]*(huggingface\\.co|https?://[^\\s'\\\")]+(\\.(onnx|gguf|safetensors|bin|zip|apk|exe|dmg|msi|tar\\.gz|tgz|mp3|wav|pt)(?=['\\\")?#\\s]|$)|/releases/download/|/download(/|\\?|['\\\")])))|<a[^>]+href\\s*=\\s*['\\\"]https?://[^>]*\\sdownload(?=[\\s>=])|<a[^>]*\\sdownload(?=[\\s>=])[^>]*href\\s*=\\s*['\\\"]https?://",
       "flags": "i",
-      "why": "One click must start the download in-app; rerouting the user to Hugging Face or another site to fetch a model/voice/pack/update is banned.",
+      "why": "One click must start the download in-app; rerouting the user to Hugging Face or any other site to fetch a model/voice/pack/update file is banned (download-shaped external URL: model/archive/installer/audio extension, a /download or /releases/download/ path, or a download-attribute anchor). Links to official/source pages are not banned. Indirect URLs built in variables are not visible to this line check and remain a reviewer responsibility.",
       "replacement": "In-app download with progress/resume/SHA-256 verification/install (source CDN may sit under the hood; the user never leaves the app).",
       "source": "Dec 28, 2026 permanent download-UX order (AGENTS.md); Spanish fix #228 merged same day."
     },

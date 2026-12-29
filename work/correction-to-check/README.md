@@ -11,7 +11,9 @@ test instead of another prose line. Prose repeats; checks fail loudly.
    id, pattern, why, replacement, escape hatch, and the real correction that
    spawned it. Current bans:
    - `C2C-001` external-download-reroute — one-click in-app download, never
-     reroute to Hugging Face/another site (Dec 28, 2026 order).
+     reroute to Hugging Face or any other site for a model/voice/pack/update
+     file (download-shaped external URL, not only Hugging Face; official/
+     source page links are not banned) (Dec 28, 2026 order).
    - `C2C-002` pack-voice-live-narration — pack/clone voices are preview-only;
      narration is pre-rendered with a receipt, live speech is labelled system
      voice (ears FAILED Dec 23, 2026; truth gate PR #170).
@@ -42,7 +44,13 @@ test instead of another prose line. Prose repeats; checks fail loudly.
   (non-author) reviewer sign-off naming the rule in the PR.
 - Ban-config/checker/workflow changes: CI fails until an independent reviewer
   adds the `c2c-independent-review` label. A check the violating agent can
-  edit in the same PR is not a check.
+  edit in the same PR is not a check. The workflow triggers on
+  `labeled`/`unlabeled` too, so adding the label re-runs CI with a fresh
+  event payload (re-running a failed job alone replays the original labels).
+  Residual, stated plainly: the label is **not bound to the reviewed SHA** —
+  it persists across later pushes. A post-review push therefore needs the
+  label removed and a fresh independent review of the new head before the
+  label is re-added; the reviewer should name the head SHA they reviewed.
 - `.github/CODEOWNERS` lists these paths for the repo owner as a signal.
   Honest limit: most PRs here are authored under the same account, so
   CODEOWNERS alone does not enforce independent review; the label gate plus
@@ -50,7 +58,10 @@ test instead of another prose line. Prose repeats; checks fail loudly.
   time, protection never relaxed) is the enforcement. If a second reviewer
   account joins, enable "require review from Code Owners" in branch
   protection to make it mechanical end to end.
-- Scope limit, stated plainly: the ratchet checks added lines only.
+- Scope limits, stated plainly: C2C-001 sees download-shaped external URLs
+  written on the line; a URL assembled in a variable or fetched at runtime is
+  not visible to a line check and stays a reviewer responsibility. The
+  ratchet checks added lines only.
   Pre-existing lines are not declared correct; they get fixed when their
   file is next honestly touched, or in a dedicated cleanup PR. Rollback =
   revert the PR that added this folder/workflow; prose rules remain.
