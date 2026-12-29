@@ -4046,3 +4046,44 @@ function spokenTotalBooksInLibrary() {
   return `You have ${count} books in your library.`;
 }
 window.spokenTotalBooksInLibrary = spokenTotalBooksInLibrary;
+
+// Spoken bookmark count for the current book: "how many bookmarks".
+function spokenBookmarkCount() {
+  const session = (typeof ThingsReader !== "undefined" && typeof ThingsReader.context === "function") ? ThingsReader.context() : null;
+  let book = null;
+  if (session && session.id) book = books.find(b => b.id === session.id);
+  if (!book) book = lastBookInProgress();
+  if (!book) return "No book is open.";
+  const count = (book.bookmarks || []).length;
+  if (!count) return "This book has no bookmarks.";
+  return `This book has ${count} bookmark${count === 1 ? "" : "s"}.`;
+}
+window.spokenBookmarkCount = spokenBookmarkCount;
+
+// Spoken last bookmark title or position: "what was my last bookmark".
+function spokenLastBookmark() {
+  const session = (typeof ThingsReader !== "undefined" && typeof ThingsReader.context === "function") ? ThingsReader.context() : null;
+  let book = null;
+  if (session && session.id) book = books.find(b => b.id === session.id);
+  if (!book) book = lastBookInProgress();
+  if (!book) return "No book is open.";
+  const marks = book.bookmarks || [];
+  if (!marks.length) return "This book has no bookmarks.";
+  const latest = marks.reduce((a, b) => (a.created > b.created ? a : b));
+  const pos = latest.location || latest.paragraph || "unknown position";
+  return `Your last bookmark is at ${pos}.`;
+}
+window.spokenLastBookmark = spokenLastBookmark;
+
+// Spoken whether the current page is bookmarked: "is this page bookmarked".
+function spokenPageBookmarked() {
+  const session = (typeof ThingsReader !== "undefined" && typeof ThingsReader.context === "function") ? ThingsReader.context() : null;
+  let book = null;
+  if (session && session.id) book = books.find(b => b.id === session.id);
+  if (!book) return "No book is open.";
+  const currentPos = session.position || session.page || "";
+  const marks = book.bookmarks || [];
+  const isMarked = marks.some(m => m.location === currentPos || m.paragraph === currentPos);
+  return isMarked ? "Yes, this page is bookmarked." : "No, this page is not bookmarked.";
+}
+window.spokenPageBookmarked = spokenPageBookmarked;
