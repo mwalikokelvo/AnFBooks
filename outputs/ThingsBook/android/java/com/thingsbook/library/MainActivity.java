@@ -42,11 +42,19 @@ public class MainActivity extends Activity {
     "https://ko-fi.com/alwaysnforever1",
     "https://github.com/mwalikokelvo/AnFBooks/issues/new",
     "mailto:alwaysnforeverapps@gmail.com"};
+  // Writing-course official pages, pinned EXACTLY (no suffix variants).
+  private static final String[] EXACT_EXTERNAL_LINKS={
+    "https://www.youtube.com/playlist?list=PLSH_xM-KC3ZvzkfVo_Dls0B5GiE2oMcLY",
+    "https://www.youtube.com/playlist?list=PLSH_xM-KC3Zv-79sVZTTj-YA6IAqh8qeQ",
+    "https://www.brandonsanderson.com/blogs/blog/brandon-sandersons-writing-class-2025-week-1",
+    "https://www.brandonsanderson.com/pages/byu-class-information",
+    "https://podcasts.apple.com/au/podcast/on-writing-with-brandon-sanderson-full-writing/id1798308121"};
   private static boolean isExternalLink(String url){
     if(url==null)return false;
     // Same rule as the desktop allowlist: a dot segment ("..", ".", %2e spellings)
     // or a backslash lets the browser climb out of the allowed page, so block it.
     if(url.indexOf('\\')>=0)return false;
+    for(String exact:EXACT_EXTERNAL_LINKS)if(url.equals(exact))return true;
     // LibriVox recording-page shape only.
     if(url.matches("https://librivox\\.org/[a-z0-9][a-z0-9-]{0,180}-by-[a-z0-9][a-z0-9-]{0,100}/?"))return true;
     // Borrow deep-link: exactly a work page, nothing beyond it.
