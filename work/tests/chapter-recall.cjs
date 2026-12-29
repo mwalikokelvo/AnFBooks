@@ -34,7 +34,7 @@ const content = (...passages) => ({querySelectorAll: selector => passages.map(p=
   .map(([tagName,textContent])=>({tagName,textContent}))});
 
 (async()=>{
-  const {excerpt,mount} = await import(pathToFileURL(path.join(root,app,asset)));
+  const {excerpt,mount,earlierPassages} = await import(pathToFileURL(path.join(root,app,asset)));
   const chapter1 = content('  ', 'The keeper lit the old lamp.', 'No spoilers beyond this chapter.');
   const chapter2 = content('The keeper returned at sunrise.');
   assert.equal(excerpt(chapter1),'The keeper lit the old lamp.');
@@ -75,5 +75,13 @@ const content = (...passages) => ({querySelectorAll: selector => passages.map(p=
   assert.equal(excerpt(content(['LI','Keep the signal in sight.'])),'Keep the signal in sight.');
   assert.equal(excerpt(content(['PRE','Night settles.\nThe lamp stays lit.'])),'Night settles.\nThe lamp stays lit.');
   assert.equal(excerpt(content(['IMG','Not readable prose'])),'');
+  const trail=[['H1','Heading'],['P','First'],['P',' '],['LI','Second'],['PRE','Third'],['P','Current secret'],['P','Future secret']].map(([tagName,textContent],i)=>({tagName,textContent,dataset:{passage:String(i)}}));
+  const snapshot={querySelectorAll:()=>trail};
+  assert.deepEqual(earlierPassages(snapshot,5),[{ordinal:2,text:'First'},{ordinal:4,text:'Second'},{ordinal:5,text:'Third'}]);
+  assert.deepEqual(earlierPassages(snapshot,0),[]);
+  assert.deepEqual(earlierPassages(snapshot,99),[]);
+  trail[5].dataset.passage='4'; assert.deepEqual(earlierPassages(snapshot,5),[]);
+  trail[5].dataset.passage='5'; trail[4].textContent='😀'.repeat(201);
+  assert.equal(Array.from(earlierPassages(snapshot,5).at(-1).text).length,180);
   console.log('chapter recall: local assets, optional reveal, no spoiler, draft reset and empty state passed');
 })().catch(error=>{console.error(error);process.exitCode=1;});

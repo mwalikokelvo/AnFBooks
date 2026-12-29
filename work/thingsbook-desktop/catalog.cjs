@@ -91,12 +91,63 @@ async function handle(request,fetcher,lookup){
  }catch{return new Response('Download failed, timed out or exceeded the 32 MB catalog limit. Your library was not changed.',{status:502,headers});}
 }
 
-function electronFetch(url,options){return new Promise((resolve,reject)=>{
+// User-approved link audio: the player streams a direct-audio link the
+// user explicitly consented to (rights + exact origin, stored sealed in
+// the app) through this same-origin route, so the page policy never
+// widens beyond media-src 'self'. Every hop is revalidated: https
+// only, no credentials/ports, public host resolving to public
+// addresses, audio-file path, audio content type, no cookies. Range
+// requests pass through so seeking works without downloading first.
+const MEDIA_TYPES={mp3:'audio/mpeg',m4a:'audio/mp4',m4b:'audio/mp4',ogg:'audio/ogg',oga:'audio/ogg',opus:'audio/opus',wav:'audio/wav',flac:'audio/flac',aac:'audio/aac'};
+function allowedMedia(value){
+ try{const u=new URL(value);if(u.protocol!=='https:'||u.port||u.username||u.password||u.hash||u.href.length>1600)return false;
+  const host=u.hostname.toLowerCase();
+  if(host==='localhost'||/\.(local|internal|home|lan)$/.test(host)||!host.includes('.')||host.includes(':'))return false;
+  if(!/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(host))return false;
+  if(host.split('.').every(l=>/^\d+$/.test(l)||/^0x[0-9a-f]+$/i.test(l))&&!/^\d+\.\d+\.\d+\.\d+$/.test(host))return false;
+  const ip=host.match(/^(\d+)\.(\d+)\.(\d+)\.(\d+)$/);
+  if(ip){const a=Number(ip[1]),b=Number(ip[2]);
+   if(a===0||a===10||a===127||a>=224||(a===169&&b===254)||(a===172&&b>=16&&b<=31)||(a===192&&b===168)||(a===100&&b>=64&&b<=127)||(a===192&&b===0)||(a===198&&b>=18&&b<=19))return false;}
+  const ext=(u.pathname.match(/\.([a-z0-9]+)$/i)||[])[1];
+  return !!ext&&Object.prototype.hasOwnProperty.call(MEDIA_TYPES,ext.toLowerCase());
+ }catch{return false;}
+}
+async function handleMedia(request,fetcher,lookup){
+ const headers={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Accept-Ranges':'bytes'};
+ try{const outer=new URL(request.url);if(request.method!=='GET'||outer.searchParams.size!==1||!outer.searchParams.has('url'))return new Response('Blocked',{status:403,headers});
+  let url=outer.searchParams.get('url');if(!allowedMedia(url))return new Response('Blocked',{status:403,headers});
+  const range=request.headers.get('range');
+  if(range&&!/^bytes=\d*-\d*$/.test(range))return new Response('Blocked',{status:403,headers});
+  const controller=new AbortController(),abort=()=>controller.abort();request.signal?.addEventListener('abort',abort,{once:true});
+  // Deadline covers connecting and first response only; a long
+  // audiobook stream must not be cut off mid-chapter.
+  let timer=setTimeout(abort,45000);
+  try{for(let hop=0;hop<5;hop++){
+   if(!allowedMedia(url))throw Error('Blocked media hop');
+   if(!(await feedHostResolvesPublic(url,lookup)))throw Error('Blocked media host');
+   const send={'Accept':'audio/*','User-Agent':'ThingsBook/1.20.0 (user-approved link audio; contact alwaysnforeverapps@gmail.com)'};
+   if(range)send.Range=range;
+   const response=await fetcher(url,{method:'GET',redirect:'manual',credentials:'omit',cache:'no-store',signal:controller.signal,headers:send,maxBytes:2*1024*1024*1024});
+   if([301,302,303,307,308].includes(response.status)){const location=response.headers.get('location');await response.body?.cancel();if(!location)throw Error('Blocked redirect');url=new URL(location,url).href;continue;}
+   clearTimeout(timer);timer=null;
+   if(![200,206,416].includes(response.status)){await response.body?.cancel();return new Response('The approved audio host did not answer. Try again later, or open it at the source.',{status:502,headers});}
+   const declared=Number(response.headers.get('content-length'));
+   if(declared>2*1024*1024*1024){await response.body?.cancel();throw Error('Too large');}
+   const upstreamType=(response.headers.get('content-type')||'').split(';')[0].trim().toLowerCase();
+   if(response.status!==416&&upstreamType&&!upstreamType.startsWith('audio/')&&upstreamType!=='application/octet-stream'&&upstreamType!=='binary/octet-stream'){await response.body?.cancel();return new Response('That link did not return audio. Nothing was played.',{status:502,headers});}
+   const ext=(new URL(url).pathname.match(/\.([a-z0-9]+)$/i)||[])[1].toLowerCase();
+   const out={...headers,'Content-Type':MEDIA_TYPES[ext]};
+   for(const name of ['content-length','content-range']){const v=response.headers.get(name);if(v)out[name==='content-length'?'Content-Length':'Content-Range']=v;}
+   return new Response(response.body,{status:response.status,headers:out});
+  }throw Error('Too many redirects');}finally{if(timer)clearTimeout(timer);request.signal?.removeEventListener('abort',abort);}
+ }catch{return new Response('The approved audio could not be streamed. Your library was not changed.',{status:502,headers});}
+}
+function electronFetch(url,options){const maxBytes=options.maxBytes||32*1024*1024;return new Promise((resolve,reject)=>{
  const {net,session}=require('electron');const req=net.request({url,method:'GET',session:session.fromPartition('public-book-catalog'),redirect:'manual',credentials:'omit',useSessionCookies:false,cache:'no-store',referrerPolicy:'no-referrer',headers:options.headers});let settled=false,streamController=null,ended=false;
  const abort=()=>{req.abort();if(!settled)reject(Error('Cancelled'));else if(streamController&&!ended){ended=true;streamController.error(Error('Cancelled'));}};
  options.signal?.addEventListener('abort',abort,{once:true});req.on('close',()=>options.signal?.removeEventListener('abort',abort));req.on('error',e=>{if(!settled)reject(e);else if(streamController&&!ended){ended=true;streamController.error(e);}});
  req.on('redirect',(status,method,target)=>{settled=true;resolve(new Response(null,{status,headers:{location:target}}));req.abort();});
- req.on('response',incoming=>{settled=true;let bytes=0;const stream=new ReadableStream({start(c){streamController=c;incoming.on('data',chunk=>{if(ended)return;bytes+=chunk.length;if(bytes>32*1024*1024){ended=true;c.error(Error('Too large'));req.abort();return;}c.enqueue(new Uint8Array(chunk));});incoming.on('end',()=>{if(!ended){ended=true;c.close();}});incoming.on('error',e=>{if(!ended){ended=true;c.error(e);}});},cancel(){ended=true;req.abort();}});const headers={};for(const [name,value]of Object.entries(incoming.headers))headers[name]=Array.isArray(value)?value.join(', '):String(value);resolve(new Response(stream,{status:incoming.statusCode,headers}));});
+ req.on('response',incoming=>{settled=true;let bytes=0;const stream=new ReadableStream({start(c){streamController=c;incoming.on('data',chunk=>{if(ended)return;bytes+=chunk.length;if(bytes>maxBytes){ended=true;c.error(Error('Too large'));req.abort();return;}c.enqueue(new Uint8Array(chunk));});incoming.on('end',()=>{if(!ended){ended=true;c.close();}});incoming.on('error',e=>{if(!ended){ended=true;c.error(e);}});},cancel(){ended=true;req.abort();}});const headers={};for(const [name,value]of Object.entries(incoming.headers))headers[name]=Array.isArray(value)?value.join(', '):String(value);resolve(new Response(stream,{status:incoming.statusCode,headers}));});
  if(options.signal?.aborted)abort();else req.end();
  });}
-module.exports={allowed,allowedFeed,allowedAny,privateAddress,feedHostResolvesPublic,handle,electronFetch};
+module.exports={allowed,allowedFeed,allowedAny,allowedMedia,privateAddress,feedHostResolvesPublic,handle,handleMedia,electronFetch};

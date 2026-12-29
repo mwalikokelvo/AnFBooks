@@ -12,10 +12,14 @@ const ThingsPrerenderedCore = (() => {
     const at = (i, s) => [...s].every((c, n) => b[i + n] === c.charCodeAt(0));
     if (b.length >= 12 && at(4, 'ftyp')) {
       const brand = String.fromCharCode(...b.subarray(8, 12));
-      if (['M4A ', 'M4B ', 'M4P ', 'isom', 'iso2', 'mp41', 'mp42', 'dash'].includes(brand)) return 'm4b';
+      if (brand === 'M4P ') return 'drm';
+      if (['M4A ', 'M4B ', 'isom', 'iso2', 'mp41', 'mp42', 'dash'].includes(brand)) return 'm4b';
       return null;
     }
-    if (at(0, 'ID3') || (b[0] === 0xff && (b[1] & 0xe0) === 0xe0)) return 'mp3';
+    if (at(0, 'ID3') || (b[0] === 0xff && (b[1] & 0xe0) === 0xe0 && (b[1] & 0x06) !== 0)) return 'mp3';
+    if (at(0, 'OggS')) return 'ogg';
+    if (at(0, 'RIFF') && at(8, 'WAVE')) return 'wav';
+    if (at(0, 'fLaC')) return 'flac';
     return null;
   }
 
@@ -213,10 +217,10 @@ if (typeof document !== 'undefined') window.ThingsPrerendered = (() => {
   let items = [], current = null, objectUrl = null, currentBlob = null, savedAt = 0, busyImport = false, extrasAt = null;
   const extras = item => {
     const vaultKey = key, mine = generation, source = objectUrl;
-    const active = () => key === vaultKey && mine === generation && current === item && objectUrl === source &&
+    const active = () => !!vaultKey && key === vaultKey && generation === mine && current === item && objectUrl === source &&
       findReady === item && !switching && findMediaReady();
     const attach = () => { if (active()) window.ThingsPrerenderedPlayer?.attach({audio, playerBox, chapterSelect, core, say, size,
-      save: savePosition, blob: () => currentBlob, switching: () => switching, generation: () => generation}, item); };
+      save: () => savePosition(item, vaultKey, mine), active, blob: () => currentBlob, switching: () => switching, generation: () => generation}, item); };
     if (window.ThingsPrerenderedPlayer) return attach();
     extrasAt ??= new Promise(done => { const s = el('script');
       s.src = 'vendor/prerendered-player.js'; s.onload = s.onerror = done; document.head.append(s); });
@@ -235,8 +239,8 @@ if (typeof document !== 'undefined') window.ThingsPrerendered = (() => {
   heading.append(titles, close);
   const intro = el('p', 'fine', 'Rendered on your own computer (e.g. pack voice via VoxCPM2), played here — no voice model runs/ships in the app. Narrator named only when the receipt matches the exact file, else unknown; separate from pack-sample preview (original recording); pack voices never narrate live. Encrypted with your library, not in encrypted backup yet — keep the rendered file.');
   const file = el('input'); file.type = 'file'; file.id = 'audiobook-files'; file.multiple = true;
-  file.accept = '.m4b,.m4a,.mp3,.json,audio/mp4,audio/mpeg,application/json';
-  const fileLabel = el('label', '', 'Add a rendered audiobook — the .m4b, plus its .anf-receipt.json if you have it');
+  file.accept = '.m4b,.m4a,.mp3,.ogg,.opus,.wav,.flac,.json,audio/mp4,audio/mpeg,audio/ogg,audio/wav,audio/flac,application/json';
+  const fileLabel = el('label', '', 'Add an audiobook — M4B, MP3, M4A, OGG, OPUS, WAV or FLAC, plus its .anf-receipt.json if you have it');
   fileLabel.htmlFor = 'audiobook-files';
   const status = el('p', 'fine'); status.id = 'audiobook-status'; status.setAttribute('role', 'status');
   const list = el('div'); list.id = 'audiobook-list';
@@ -325,7 +329,7 @@ if (typeof document !== 'undefined') window.ThingsPrerendered = (() => {
     for (const item of items) {
       const truth = core.truthLabel(item), row = el('div', 'audiobook-row');
       const about = el('div');
-      about.append(el('strong', '', item.title), el('p', 'fine', `${truth.narrator} · ${item.chapters.length ? `${item.chapters.length} chapters` : 'no chapter marks'} · ${size(item.bytes)}${item.position ? ` · at ${core.formatTime(item.position)}` : ''}`));
+      about.append(el('strong', '', item.title), el('p', 'fine', `${item.author ? `${item.author} · ` : ''}${truth.narrator} · ${item.chapters.length ? `${item.chapters.length} chapters` : 'no chapter marks'} · ${size(item.bytes)}${item.position ? ` · at ${core.formatTime(item.position)}` : ''}`));
       const play = el('button', 'primary', current?.id === item.id && !audio.paused ? 'Playing' : item.position ? '▶ Resume' : '▶ Play');
       play.type = 'button'; play.onclick = () => playItem(item.id).catch(e => say(e.message));
       const remove = el('button', 'secondary', 'Delete'); remove.type = 'button';
@@ -350,15 +354,19 @@ if (typeof document !== 'undefined') window.ThingsPrerendered = (() => {
       if (!Number.isSafeInteger(boxSize) || boxSize < 8 || at + boxSize > source.size) return [];
       if (type === 'moov') {
         if (boxSize > 64 * 1024 * 1024) return [];
-        return core.chaptersFromMoov(new Uint8Array(await source.slice(at, at + boxSize).arrayBuffer()));
+        const slice = new Uint8Array(await source.slice(at, at + boxSize).arrayBuffer());
+        return {chapters: core.chaptersFromMoov(slice), slice};
       }
       at += boxSize;
     }
-    return [];
+    return {chapters: [], slice: null};
   }
   const sha256 = async source => [...new Uint8Array(await crypto.subtle.digest('SHA-256', await source.arrayBuffer()))].map(b => b.toString(16).padStart(2, '0')).join('');
 
-  async function importFiles(files, attach = null) {
+  // fingerprint: the import queue's content fingerprint when it has one;
+  // the direct picker route computes it here instead. Either way the
+  // duplicate check below is by content, never by size and title.
+  async function importFiles(files, attach = null, fingerprint = null) {
     if (!key) throw new Error('Open your library first.');
     if (busyImport) throw new Error('An audiobook is already being added.');
     const chosen = [...files];
@@ -367,10 +375,17 @@ if (typeof document !== 'undefined') window.ThingsPrerendered = (() => {
     if (chosen.filter(f => !/\.json$/i.test(f.name)).length > 1) throw new Error('Add one audiobook at a time, so its receipt can only match its own file.');
     if (!audioFile) throw new Error('Choose the audio file itself (.m4b, .m4a or .mp3), with its receipt if you have one.');
     if (audioFile.size > core.MAX_BYTES) throw new Error(`That audiobook is ${size(audioFile.size)}; the limit here is 500 MB. Render it in parts or at a lower bitrate.`);
-    const kind = core.sniff(new Uint8Array(await audioFile.slice(0, 16).arrayBuffer()));
-    if (!kind) throw new Error('That file is not M4B/M4A or MP3 audio by its contents, whatever its name says. Nothing was added.');
+    /* Capture owner + busy BEFORE the first await: a lock/reopen during
+       the sniff must not let this file land in the next library. */
     busyImport = true;
     const vaultKey = key, id = crypto.randomUUID();
+    let kind;
+    try {
+      kind = core.sniff(new Uint8Array(await audioFile.slice(0, 16).arrayBuffer()));
+      if (key !== vaultKey) throw new Error('The library closed while adding; nothing was kept.');
+    } catch (error) { busyImport = false; throw error; }
+    if (kind === 'drm') { busyImport = false; throw new Error('This audiobook is DRM-protected (M4P). Only DRM-free audio can be imported; nothing was added.'); }
+    if (!kind) { busyImport = false; throw new Error('That file is not M4B/M4A, MP3, OGG, OPUS, WAV or FLAC audio by its contents, whatever its name says. Nothing was added.'); }
     try {
       say('Checking the file and its receipt…');
       let receipt = {verified: false, reason: 'no-receipt'}, receiptChapters = [], receiptTitle = null;
@@ -383,14 +398,38 @@ if (typeof document !== 'undefined') window.ThingsPrerendered = (() => {
           receiptChapters = checked.chapters; receiptTitle = checked.title;
         } else receipt = {verified: false, reason: checked.reason};
       }
-      const marked = kind === 'm4b' ? await fileChapters(audioFile) : [];
-      const chapters = marked.length ? marked : receiptChapters;
+      const moov = kind === 'm4b' ? await fileChapters(audioFile) : {chapters: [], slice: null};
+      // Tags/chapters from the file itself (lazy parser; decoration only).
+      let tags = {chapters: []};
+      try {
+        if (!window.ThingsMoreFormats) await new Promise((resolve, reject) => { const sc = el('script'); sc.src = 'vendor/more-formats.js'; sc.onload = resolve; sc.onerror = reject; document.head.append(sc); });
+        const head = new Uint8Array(await audioFile.slice(0, Math.min(audioFile.size, 4 * 1024 * 1024)).arrayBuffer());
+        tags = window.ThingsMoreFormats.audioMeta(kind, head, moov.slice);
+        if (tags.kind) tags = {...tags, kind: tags.kind};
+      } catch {}
+      const chapters = moov.chapters.length ? moov.chapters : tags.chapters?.length ? core.cleanChapters(tags.chapters) : receiptChapters;
+      const title = receiptTitle || tags.title || audioFile.name.replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' ').trim().slice(0, 200) || 'Audiobook';
+      // Duplicate means same content (SHA-256 fingerprint, piece-wise)
+      // with the same receipt claim; a different receipt (or none) is a
+      // different copy and imports as before. Size+title alone never
+      // refuses: split parts share a title and can share a size. Items
+      // stored before fingerprints existed have none and never match,
+      // so a legacy copy can be imported once more rather than a new
+      // part being silently refused.
+      const print = fingerprint || (typeof ThingsFingerprint !== 'undefined'
+        ? await ThingsFingerprint.ofFile(audioFile).catch(() => null) : null);
+      const existing = print && (await load()).find(item => item.fingerprint === print &&
+        !!item.receipt?.verified === !!receipt.verified &&
+        (item.receipt?.narrator || '') === (receipt.narrator || ''));
+      if (key !== vaultKey) throw new Error('The library closed while adding; nothing was kept.');
+      if (existing) return {...existing, duplicate: true};
       say('Encrypting the audiobook on this device…');
       const chunks = await ThingsChunks.write(audioFile, vaultKey, id,
         part => transaction(['audiochunks'], tx => tx.objectStore('audiochunks').put(part)));
       if (key !== vaultKey) throw new Error('The library closed while adding; nothing was kept.');
-      const meta = {id, title: receiptTitle || audioFile.name.replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' ').trim().slice(0, 200) || 'Audiobook',
-        kind, bytes: audioFile.size, chapters, receipt, position: 0, speed: 1, added: Date.now(), lastPlayed: 0,
+      const meta = {id, title, author: tags.author || '', album: tags.album || '',
+        kind: tags.kind || kind, bytes: audioFile.size, chapters, receipt, position: 0, speed: 1, added: Date.now(), lastPlayed: 0,
+        ...(print ? {fingerprint: print} : {}),
         ...(attach && receipt.verified ? {narration: attach} : {})};
       const sealed = await ThingsVault.sealJSON(meta, vaultKey);
       if (key !== vaultKey) throw new Error('The library closed while adding; nothing was kept.');
@@ -404,16 +443,18 @@ if (typeof document !== 'undefined') window.ThingsPrerendered = (() => {
 
   // Serialized meta writes; no stale overwrite.
   let saveChain = null;
-  function savePosition() {
-    if (!current || !key || switching) return Promise.resolve();
-    const item = current, vaultKey = key, at = audio.ended ? 0 : Math.max(0, audio.currentTime || 0),
-      rate = Number(speed.value) || 1;
+  function savePosition(item = current, vaultKey = key, mine = generation) {
+    const owns = () => !!vaultKey && !!item && current === item && key === vaultKey && generation === mine && !switching;
+    if (!owns()) return Promise.resolve(false);
+    const at = audio.ended ? 0 : Math.max(0, audio.currentTime || 0), rate = Number(speed.value) || 1;
     const run = async () => {
+      if (!owns()) return false;
       item.position = at; item.speed = rate; item.lastPlayed = Date.now();
-      if (current === item) savedAt = at;
+      savedAt = at;
       const {chunks, ...meta} = item, sealed = await ThingsVault.sealJSON(meta, vaultKey);
-      if (key === vaultKey)
-        await transaction(['audiobooks'], tx => tx.objectStore('audiobooks').put({id: item.id, meta: sealed, chunks}));
+      if (!owns()) return false;
+      await transaction(['audiobooks'], tx => tx.objectStore('audiobooks').put({id: item.id, meta: sealed, chunks}));
+      return owns();
     };
     return saveChain = (saveChain || Promise.resolve()).then(run, run);
   }
@@ -432,7 +473,7 @@ if (typeof document !== 'undefined') window.ThingsPrerendered = (() => {
     if (!item) throw new Error('That audiobook is no longer here.');
     const findVisit = ++findMediaVisit; findReady = null; clearFindLine(); cancelFindMetadata?.();
     const owns = () => key === vaultKey && mine === generation && findMediaVisit === findVisit;
-    const resume = item.position || 0, mime = item.kind === 'mp3' ? 'audio/mpeg' : 'audio/mp4';
+    const resume = item.position || 0, mime = {mp3: 'audio/mpeg', ogg: 'audio/ogg', opus: 'audio/ogg; codecs=opus', wav: 'audio/wav', flac: 'audio/flac'}[item.kind] || 'audio/mp4';
     try {
       await savePosition().catch(() => {});
       if (!owns()) return;

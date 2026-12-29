@@ -4,11 +4,12 @@
    downloaded from it): guides first, a catalogue of manuals / books /
    videos / encyclopedias / maps, pack tiers sized to real storage,
    a region map pack the person picks (never location-detected),
-   local AI that must cite library pages, gaps named out loud, and
+   planned local AI with verified citations, gaps named out loud, and
    checked files swapped in only after verification.
    Honest limits: this app downloads nothing and bundles no survival
-   content. It plans and browses material the user already owns or
-   legally obtains themselves, and says so. No network, no ports,
+   content. It plans and browses catalogue records for material the user
+   owns or legally obtains themselves, and says so. No file verification or
+   passage extraction is connected here. No network, no ports,
    no telemetry, no account. Lazy-loaded on first use. */
 (function (root) {
   'use strict';
@@ -49,13 +50,13 @@
 
   /* Local AI, honestly sized. The studied app offers a 26B model
      (~17 GB download, ~18 GB memory) — that does not fit an 8 GB
-     laptop or a phone, so this catalogue wires to the 4B-class
-     phone-brain models instead and says what that costs in quality:
-     answers are a starting point and must cite library pages. */
+     laptop or a phone, so this planner budgets for smaller models.
+     These are planning choices only; this panel cannot run a model
+     or retrieve verified library passages. */
   var MODELS = [
-    { id: 'gemma-4b', name: 'Gemma 4B-class (default phone brain)', gb: 2.6, ramGb: 4, note: 'Runs on a phone / 8 GB laptop. Weaker than a 26B; citations carry the trust, not the model.' },
-    { id: 'qwen3-1.7b', name: 'Qwen3 1.7B (small option)', gb: 1.1, ramGb: 2.5, note: 'For tight storage. Extractive, cited answers only; expect short replies.' },
-    { id: 'none', name: 'No model — search only', gb: 0, ramGb: 0, note: 'Chat still finds and cites the right pages; it just does not phrase an answer.' }
+    { id: 'gemma-4b', name: 'Gemma 4B-class (default phone brain)', gb: 2.6, ramGb: 4, note: 'Budget estimate only. No model download or verified passage search here.' },
+    { id: 'qwen3-1.7b', name: 'Qwen3 1.7B (small option)', gb: 1.1, ramGb: 2.5, note: 'Smaller budget estimate; not a measured device requirement.' },
+    { id: 'none', name: 'No model — search only', gb: 0, ramGb: 0, note: 'Catalogue title search does not require a model.' }
   ];
 
   function clean(s, n) { return String(s == null ? '' : s).replace(/\s+/g, ' ').trim().slice(0, n || 200); }
@@ -67,18 +68,21 @@
     if (!title) return null;
     var kind = KINDS.indexOf(raw.kind) >= 0 ? raw.kind : 'book';
     var topic = TOPICS.some(function (t) { return t[0] === raw.topic; }) ? raw.topic : '';
-    var sha = clean(raw.sha256, 64).toLowerCase();
+    // An expected digest is metadata, not a comparison against file bytes.
+    var sha = typeof raw.sha256 === 'string' ? raw.sha256.toLowerCase() : '';
     return {
       id: clean(raw.id, 80) || (kind + ':' + title.toLowerCase()),
       title: title, kind: kind, topic: topic,
       sizeMB: num(raw.sizeMB, 0, 1e6),
       pages: Math.round(num(raw.pages, 0, 1e6)),
       source: clean(raw.source), licence: clean(raw.licence, 120),
-      sha256: /^[0-9a-f]{64}$/.test(sha) ? sha : '',
-      present: raw.present !== false,
+      sha256: sha.length === 64 && /^[0-9a-f]{64}$/.test(sha) ? sha : '',
+      present: raw.present === true,
       excerpt: clean(raw.excerpt, 2000),
-      moments: (Array.isArray(raw.moments) ? raw.moments : []).slice(0, 50).map(function (m) {
-        return { name: clean(m && m.name, 80), atSeconds: Math.round(num(m && m.atSeconds, 0, 1e6)) };
+      moments: (Array.isArray(raw.moments) ? raw.moments : []).slice(0, 50).filter(function (m) {
+        return m && Number.isSafeInteger(m.atSeconds) && m.atSeconds >= 0 && m.atSeconds <= 1e6;
+      }).map(function (m) {
+        return { name: clean(m.name, 80), atSeconds: m.atSeconds };
       }).filter(function (m) { return m.name; })
     };
   }
@@ -104,14 +108,13 @@
         (!q || (e.title + ' ' + e.excerpt).toLowerCase().indexOf(q) >= 0);
     });
   }
-  /* Guides first: every topic, what the catalogue holds for it, and
-     the gap named when it holds nothing. */
+  /* Guides first: catalogue records by topic, not verified coverage. */
   function guideShelf(entries) {
     var list = normalizeCatalogue(entries);
     return TOPICS.map(function (t) {
-      var held = list.filter(function (e) { return e.topic === t[0] && e.present; });
-      return { topic: t[0], name: t[1], held: held,
-        gap: held.length ? '' : 'Nothing held for ' + t[1] + ' yet — add a manual, book or video you own, while internet works.' };
+      var records = list.filter(function (e) { return e.topic === t[0]; });
+      return { topic: t[0], name: t[1], records: records,
+        gap: records.length ? '' : 'No catalogue record for ' + t[1] + ' yet — gather material you own while internet works.' };
     });
   }
   function gaps(entries) {
@@ -151,47 +154,37 @@
     };
   }
 
-  /* Cited answer contract: extractive only. Returns the catalogue
-     passages that match, each with its citation; no match = a plain
-     refusal, never an invented answer. With a local model present,
-     promptPacket() hands it these sources and nothing else. */
+  /* The catalogue has metadata, not retrieved source passages. Neither a
+     declared checksum/presence nor an excerpt/page/moment is evidence of
+     the corresponding file and location. No citation or answer can be
+     issued here. Offer title matches only as navigation, not as evidence. */
   function citedAnswer(entries, question) {
     var words = clean(question).toLowerCase().split(/[^a-z0-9]+/)
-      .filter(function (w) { return w.length > 3; });
-    if (!words.length) return { answer: 'Ask in plain words — for example, "how do I make water safe to drink?"', citations: [] };
-    var hits = normalizeCatalogue(entries).filter(function (e) { return e.present && e.excerpt; })
-      .map(function (e) {
-        var hay = (e.title + ' ' + e.excerpt).toLowerCase();
-        var score = words.filter(function (w) { return hay.indexOf(w) >= 0; }).length;
-        return { e: e, score: score };
-      }).filter(function (h) { return h.score > 0; })
-      .sort(function (a, b) { return b.score - a.score; }).slice(0, 3);
-    if (!hits.length) return {
-      answer: 'Nothing in your offline catalogue covers that yet. That gap is named, not filled with a guess — add a source you trust while internet works.',
-      citations: [] };
+      .filter(function (w) { return w.length > 2; });
+    var hits = normalizeCatalogue(entries).filter(function (e) {
+      var titleWords = e.title.toLowerCase().split(/[^a-z0-9]+/);
+      return words.some(function (w) { return titleWords.indexOf(w) >= 0; });
+    }).slice(0, 3);
     return {
-      answer: hits.map(function (h) { return h.e.excerpt; }).join(' '),
-      citations: hits.map(function (h) {
-        return h.e.title + (h.e.pages ? ', p. 1 of ' + h.e.pages : '') +
-          (h.e.kind === 'video' && h.e.moments.length
-            ? ', at ' + h.e.moments[0].atSeconds + 's (' + h.e.moments[0].name + ')' : '');
-      })
+      answer: 'Cited answers are unavailable: this panel has no verified file passages or locations. ' +
+        (words.length ? (hits.length ? 'Look for the matching title in your own material and check the source.' : 'No matching catalogue title; coverage is unknown.') : 'Enter a word from a catalogue title to find a record.'),
+      citations: [],
+      matches: hits.map(function (e) { return e.title; })
     };
   }
   function promptPacket(entries, question, modelId) {
     var found = citedAnswer(entries, question);
     var model = MODELS.filter(function (m) { return m.id === modelId; })[0] || MODELS[0];
     return {
-      model: model.id, question: clean(question, 500),
+      model: model.id, question: clean(question, 500), available: false,
       sources: found.citations,
-      instruction: 'Answer only from the sources below. Cite the title (and page or timestamp) for every claim. If the sources do not cover it, say so plainly. This is not clinically reviewed and does not replace trained care.',
+      instruction: 'No verified passages are available. Do not generate an answer from this packet. This is not clinically reviewed and does not replace trained care.',
       extractiveAnswer: found.answer
     };
   }
 
-  /* Manifest: the pack record the user keeps beside their files.
-     Export/import is plain JSON; import validates every entry and
-     never trusts a checksum it cannot read. */
+  /* Manifest: expected checksums are stored, never verified by this panel.
+     Parsing JSON does not inspect any of the listed files. */
   function manifest(entries, plan) {
     var list = normalizeCatalogue(entries);
     return {
@@ -208,8 +201,8 @@
     try { data = JSON.parse(String(text || '')); } catch (e) { return { error: 'That is not a survival-library manifest (not JSON).' }; }
     if (!data || data.format !== 'anfbooks-survival-library') return { error: 'That JSON is not a survival-library manifest.' };
     var entries = normalizeCatalogue(data.entries);
-    return { entries: entries, gaps: gaps(entries),
-      unverified: entries.filter(function (e) { return !e.sha256; }).length };
+    return { entries: entries, gaps: gaps(entries), unverified: entries.length,
+      missingChecksum: entries.filter(function (e) { return !e.sha256; }).length };
   }
   var SWAP_CHECKLIST = [
     'Unpack / copy the new pack beside the old one — never over it.',
@@ -217,7 +210,7 @@
     'Reject unsafe paths, links and sizes that do not match the manifest.',
     'Switch to the new pack in one step only after checks pass.',
     'Keep the old pack until the new one opens offline; a failure leaves the old library as it was.',
-    'Test once with Wi-Fi off: open a guide, a manual page, a video moment, the map, and ask one cited question.'
+    'Test once with Wi-Fi off: open a guide, a manual page, a video moment and the map. Cited answers require verified passages, not just a manifest.'
   ];
 
   /* --- Panel (browser only; pure functions above are the contract) --- */
@@ -230,7 +223,7 @@
     } catch (e) { /* saved catalogue unreadable: books still show */ }
     function h(tag, text) { var n = document.createElement(tag); if (text) n.textContent = text; return n; }
     el.textContent = '';
-    el.append(h('p', 'Guides first, then manuals, books, videos, encyclopedias and maps — planned to your storage, browsed offline. This app downloads nothing and bundles no survival content: it organises material you own or may legally keep. No account, no telemetry, nothing sent anywhere.'));
+    el.append(h('p', 'Guides first, then manuals, books, videos, encyclopedias and maps — planned to your storage. This panel browses catalogue records; file availability and checksums are not verified here. It downloads nothing and bundles no survival content. No account, no telemetry, nothing sent anywhere.'));
     var free = h('input'); free.type = 'number'; free.min = '0'; free.value = '32';
     free.setAttribute('aria-label', 'Free space in GB');
     var region = h('input'); region.placeholder = 'Region / state for the detailed map (you pick; never detected)';
@@ -244,17 +237,17 @@
     var row = h('div'); row.append(h('label', 'Free GB '), free, region, planBtn);
     el.append(row, out);
     guideShelf(entries).forEach(function (g) {
-      var line = h('p', g.name + ': ' + (g.held.length
-        ? g.held.map(function (e) { return e.title; }).join('; ') : g.gap));
+      var line = h('p', g.name + ': ' + (g.records.length
+        ? 'Catalogue records (files not checked): ' + g.records.map(function (e) { return e.title; }).join('; ') : g.gap));
       el.append(line);
     });
-    var q = h('input'); q.placeholder = 'Ask your offline catalogue…';
-    q.setAttribute('aria-label', 'Ask your offline catalogue');
+    var q = h('input'); q.placeholder = 'Find catalogue titles…';
+    q.setAttribute('aria-label', 'Find catalogue titles');
     var askOut = h('p'); askOut.setAttribute('role', 'status');
-    var askBtn = h('button', 'Ask (cited)'); askBtn.type = 'button';
+    var askBtn = h('button', 'Find titles'); askBtn.type = 'button';
     askBtn.onclick = function () {
       var r = citedAnswer(entries, q.value);
-      askOut.textContent = r.answer + (r.citations.length ? ' Sources: ' + r.citations.join('; ') + '.' : '');
+      askOut.textContent = r.answer + (r.matches.length ? ' Catalogue titles (not sources checked): ' + r.matches.join('; ') + '.' : '');
     };
     var askRow = h('div'); askRow.append(q, askBtn);
     el.append(askRow, askOut);

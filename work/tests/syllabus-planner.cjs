@@ -80,7 +80,7 @@ assert(mod.includes('Approve & save selected'), 'explicit approval gate');
 assert(mod.includes('Nothing is saved yet'), 'proposal state is plain');
 assert(!/localStorage/.test(mod), 'plan never in plaintext localStorage');
 assert(!/fetch\(|XMLHttpRequest/.test(mod), 'parsing is local, no network');
-assert(app.includes('syllabusPlanSealed:await sealJSON(plan)'), 'approved plan sealed with library key');
+assert(app.includes('await ThingsVault.sealJSON(plan,vaultKey)') && app.includes('syllabusPlanSealed:sealed'), 'approved plan sealed with library key');
 assert(app.includes('ThingsSyllabusPlanner?.refresh'), 'library render refreshes planner after unlock');
 assert(!/innerHTML/.test(mod), 'syllabus text rendered as text, never markup');
 assert(app.includes('ThingsSyllabusPlanner?.reset'), 'locking drops the plan from memory');
@@ -109,3 +109,95 @@ assert.equal(Planner.parseSyllabus('Feb 29 — Read Augustine, pp. 7-31', new Da
 assert(mod.includes('boundTitle'), 'queued tick is bound to the reading it was clicked on');
 
 console.log('syllabus-planner: all checks passed');
+
+// Execute the actual bridge against deferred crypto and storage, with synthetic
+// identity objects (never a real key). A stale save must reject, not target
+// the next vault or republish old settings after transaction completion.
+const vm = require('node:vm');
+(async () => {
+  const bridge = app.slice(app.indexOf('async function writeSyllabusPlan'), app.indexOf('// Shelf lifecycle'));
+  const context = {key:{id:1}, db:{id:1}, config:{id:1}, window:{}, writes:[], books:[], shelves:[],
+    saveShelves:async()=>{}, updateBook:async()=>{}, render:()=>{}, toast:()=>{}, deleteBooks:()=>{},
+    ThingsVault:{sealJSON:()=>new Promise(resolve=>{context.finishSeal=resolve;})},
+    transaction:(_stores, fn)=>new Promise(resolve=>{fn({objectStore:()=>({put:v=>context.writes.push(v)})});context.finishWrite=resolve;})};
+  vm.createContext(context); vm.runInContext(bridge,context);
+  const first = context.window.ThingsSyllabusStore.save({items:[]});
+  context.key={id:2}; context.config={id:2}; context.finishSeal('cipher');
+  await assert.rejects(first); assert.equal(context.writes.length,0);
+  const second = context.window.ThingsSyllabusStore.save({items:[]});
+  context.finishSeal('newcipher'); await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(context.writes.length,1); assert.equal(context.writes[0].id,2);
+  context.key={id:3}; context.config={id:3}; context.finishWrite();
+  await assert.rejects(second); assert.equal(context.config.id,3);
+  context.key=null;
+  await assert.rejects(context.window.ThingsSyllabusStore.clear());
+  console.log('syllabus bridge: stale encryption/write rejected');
+})().catch(e=>{console.error(e);process.exitCode=1;});
+
+// A transaction already issued before lock can durably finish afterwards.
+// Reopen must use that durable vault record, not the rejected old callback.
+(async () => {
+  const bridge = app.slice(app.indexOf('async function writeSyllabusPlan'), app.indexOf('// Shelf lifecycle'));
+  const lifecycle = app.slice(app.indexOf('async function lock()'), app.indexOf('function bookButton('));
+  const nodes = new Map();
+  const fakePlan = {items:[{title:'synthetic old plan'}]};
+  const original = {salt:[],check:{iv:[]},library:'synthetic shelves',syllabusPlanSealed:fakePlan};
+  let durable=original, commit, failCommit, reads=0;
+  const context={key:{owner:1},config:original,db:{transaction:()=>({objectStore:()=>({get:k=>{if(k==='vault'){reads++;return durable;}return 'remembered';}})})},window:{},busy:false,pendingLock:null,pendingBackup:null,hasDeviceAccess:true,metadataQueue:Promise.resolve(),settingsChain:Promise.resolve(),accountSyncDeleted:new Map(),accountSyncAliases:{},accountSyncKnownShelves:[],accountSyncDuplicates:[],saveShelves:async()=>{},updateBook:async()=>{},deleteBooks:()=>{}, readerUrl:null,books:[],shelves:[],activeBook:null,searchTimer:null,idleTimer:null,libraryNeedsRender:false,storagePreview:0,filter:'all',tagFilter:'',
+    document:{querySelectorAll:()=>[]},$:id=>{if(!nodes.has(id))nodes.set(id,{value:'',replaceChildren(){},reset(){},focus(){}});return nodes.get(id);},
+    cancelImport(){},closeReader:async()=>{},clearTimeout(){},gateState(){},toast(){},restoreVoiceSettings(){},render(){},resetIdle(){}, navigator:{},
+    request:async x=>x,ThingsDeviceAccess:{open:async()=>({owner:2})},ThingsVault:{sealJSON:async p=>p},
+    decoder:{decode:()=> 'ThingsBook vault v1'},unseal:async()=>null,readJSON:async x=>x==='synthetic shelves'?[{id:'s',name:'S'}]:x,
+    allMetadata:async()=>[],removeOrphanChunks:async()=>{},removeOrphanRecognizedText:async()=>{},migrateBooks:async()=>{},tidyBookDetails(){},fingerprintBooks(){},storageError:e=>String(e),
+    transaction:(_stores,fn)=>new Promise((resolve,reject)=>{let updated;fn({objectStore:()=>({put:v=>{updated=v;}})});commit=()=>{durable=updated;resolve();};failCommit=()=>reject(new Error('synthetic storage refusal'));})};
+  vm.createContext(context);vm.runInContext(bridge+'\n'+lifecycle,context);
+  const pending=context.window.ThingsSyllabusStore.clear();
+  const rejected=assert.rejects(pending);
+  assert.equal(typeof commit,'function');
+  await context.lock();
+  assert.equal(context.key,null);
+  commit(); await rejected;
+  assert.equal(durable.syllabusPlanSealed,null);
+  assert.equal(context.config.syllabusPlanSealed,fakePlan,'late callback does not republish settings');
+  await context.unlock({preventDefault(){}});
+  assert.equal(await context.window.ThingsSyllabusStore.load(),null,'ordinary reopen honors the committed clear');
+  assert.equal(reads,1,'reopen reads durable vault settings exactly once');
+  // Approved save and completion tick have the same durable semantics.
+  for(const title of ['synthetic approved plan','synthetic completed plan']){
+    const plan={items:[{title,done:title.includes('completed')}]};
+    const pending=context.window.ThingsSyllabusStore.save(plan);
+    const rejected=assert.rejects(pending);
+    await new Promise(resolve=>setImmediate(resolve));
+    await context.lock();
+    commit(); await rejected;
+    assert.equal(durable.syllabusPlanSealed,plan);
+    await context.unlock({preventDefault(){}});
+    assert.equal(await context.window.ThingsSyllabusStore.load(),plan);
+  }
+  assert.equal(reads,3);
+  const prior=durable.syllabusPlanSealed;
+  const failed=context.window.ThingsSyllabusStore.clear();const failedResult=assert.rejects(failed);
+  await context.lock(); failCommit(); await failedResult;
+  await context.unlock({preventDefault(){}});
+  assert.equal(await context.window.ThingsSyllabusStore.load(),prior,'failed transaction leaves durable plan intact');
+  await context.lock();
+  durable=null;
+  await context.unlock({preventDefault(){}});
+  assert.equal(context.key,null,'missing durable existing vault cannot create a new one');
+  assert.match(nodes.get('gate-error').textContent,/library settings/i);
+  // A pending backup is a separately selected source; cancel its restore
+  // without reading the missing durable vault or modifying either source.
+  const backupConfig={...original,syllabusPlanSealed:{items:[{title:'synthetic backup'}]}};
+  context.pendingBackup={config:backupConfig,books:[]};
+  nodes.get('password').value='synthetic backup password';
+  context.derive=async()=>({owner:3});context.encoder={encode:x=>x};
+  context.seal=async x=>x;context.ThingsStorage={payload:()=>0};
+  context.confirmStorage=async()=>false;
+  const beforeRestoreReads=reads;
+  await context.unlock({preventDefault(){}});
+  assert.equal(reads,beforeRestoreReads,'backup restore does not read ordinary vault settings');
+  assert.equal(context.pendingBackup.config,backupConfig);
+  assert.match(nodes.get('gate-error').textContent,/Restore cancelled/);
+  assert.equal(context.key,null);
+  console.log('syllabus durable reopen: late clear remains cleared, missing settings refused');
+})().catch(e=>{console.error(e);process.exitCode=1;});
