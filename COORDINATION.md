@@ -2050,6 +2050,7 @@ deleting deployments, storage, or data; messages to other people.
 ## Proposed by Grok (Builder) Dec 28 2026 (queue empty — waiting for claim)
 
 - Spoken tags of the current book: voice "what tags does this book have" lists the tags.
+  - Status: Done on `integration/grok-kevo` (this commit, Grok (Builder), Dec 28). UNVERIFIED on a real desktop.
   - Outcome: Replies with the tags from the open book; none stated; no open book refused.
   - Pass/fail: Synthetic tags "fiction, classic" reports them; empty reports none; no write.
   - Research: Existing book.tags; no current tags-only voice path. Common library query. Local only.
@@ -2057,6 +2058,7 @@ deleting deployments, storage, or data; messages to other people.
   - Real example/taste: short reply "This book has the tags fiction and classic, sir."
 
 - Spoken estimated minutes to finish: voice "how long until I finish" estimates remaining time.
+  - Status: Done on `integration/grok-kevo` (this commit, Grok (Builder), Dec 28). UNVERIFIED on a real desktop.
   - Outcome: Replies with minutes based on remaining pages at a standard rate; no book refused.
   - Pass/fail: Synthetic 60 pages left at 30 pages/hour reports about 120 minutes; no write.
   - Research: Existing position and book.pages; common e-reader estimate. Local only.
@@ -2064,6 +2066,7 @@ deleting deployments, storage, or data; messages to other people.
   - Real example/taste: short reply "About 2 hours left, sir."
 
 - Spoken whether the current book is a favorite or rated: voice "did I rate this" or "is this a favorite".
+  - Status: Done on `integration/grok-kevo` (this commit, Grok (Builder), Dec 28). UNVERIFIED on a real desktop.
   - Outcome: Replies with rating or favorite status; none clear.
   - Pass/fail: Rated 5 reports 5 stars; unrated reports not rated; no write.
   - Research: Existing book.rating; common reader query. Local only.
