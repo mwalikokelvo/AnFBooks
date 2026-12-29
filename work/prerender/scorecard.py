@@ -20,18 +20,24 @@ uploaded anywhere by this tool):
     "heard": "The train crossed the river."},
    {"chunk": "ch01-004", "wer": 0.24}]
 
-Coverage is checked too: a chunk that silently stops early (heard
-words far fewer than expected, tail missing) is flagged even when
-the words it did say were perfect.
+Coverage is the heard / expected token-count ratio (optional on a
+measured WER entry); repetitions can make either ratio exceed one.
+A chunk that silently stops early is flagged even when the words it
+did say were perfect. Text is Unicode-normalized, but word boundaries
+are approximate, particularly in scripts without spaces.
 
 Usage: python3 work/prerender/scorecard.py scores.json [--json]
 Exit code 1 when any chunk needs rebuilding, so a render script can
 stop instead of assembling a chapter with a known-bad chunk inside.
+Exit code 2 for absent or invalid scoring evidence; no report is
+emitted. A blank heard transcript is valid missing narration, but
+expected text must contain at least one token.
 """
 import json
-import re
+import math
 import statistics
 import sys
+import unicodedata
 
 CLEAN_MAX = 0.05
 TOUCH_MAX = 0.15
@@ -39,7 +45,25 @@ COVERAGE_MIN = 0.8
 
 
 def words(text):
-    return re.findall(r"[a-z0-9']+", str(text or "").lower())
+    # Keep letters/numbers in every script and marks attached to a word.
+    # Apostrophes inside a word are meaningful; typography is not.
+    text = unicodedata.normalize("NFC", text)
+    text = unicodedata.normalize("NFC", text.casefold())
+    text = text.replace("’", "'").replace("‘", "'")
+    tokens, word = [], []
+    for i, char in enumerate(text):
+        category = unicodedata.category(char)[0]
+        if category in ("L", "N") or (category == "M" and word):
+            word.append(char)
+        elif (char == "'" and word and i + 1 < len(text)
+              and unicodedata.category(text[i + 1])[0] in ("L", "N")):
+            word.append(char)
+        elif word:
+            tokens.append("".join(word))
+            word = []
+    if word:
+        tokens.append("".join(word))
+    return tokens
 
 
 def word_error_rate(expected, heard):
@@ -65,16 +89,41 @@ def band(wer):
     return "rebuild"
 
 
+def nonnegative_number(value, field):
+    if type(value) not in (int, float):
+        raise ValueError(f"{field} must be a finite nonnegative number")
+    try:
+        number = float(value)
+    except OverflowError:
+        raise ValueError(f"{field} must be a finite nonnegative number") from None
+    if not math.isfinite(number) or number < 0:
+        raise ValueError(f"{field} must be a finite nonnegative number")
+    return number
+
+
 def score(entries):
+    if not isinstance(entries, list) or not entries:
+        raise ValueError("score input must be a nonempty list of chunks")
     chunks = []
-    for entry in entries:
+    for index, entry in enumerate(entries, 1):
+        label = f"chunk entry {index}"
+        if (not isinstance(entry, dict) or not isinstance(entry.get("chunk"), str)
+                or not entry["chunk"].strip()):
+            raise ValueError(f"{label} must have a nonempty chunk identifier")
         if "wer" in entry:
-            wer = float(entry["wer"])
+            wer = nonnegative_number(entry["wer"], f"{label} wer")
             coverage = entry.get("coverage")
+            if coverage is not None:
+                coverage = nonnegative_number(coverage, f"{label} coverage")
         else:
-            wer = word_error_rate(entry.get("expected"), entry.get("heard"))
-            exp, got = words(entry.get("expected")), words(entry.get("heard"))
-            coverage = (len(got) / len(exp)) if exp else 1.0
+            expected, heard = entry.get("expected"), entry.get("heard")
+            if not isinstance(expected, str) or not isinstance(heard, str):
+                raise ValueError(f"{label} requires expected and heard text or a measured wer")
+            exp, got = words(expected), words(heard)
+            if not exp:
+                raise ValueError(f"{label} expected text must contain a token")
+            wer = word_error_rate(expected, heard)
+            coverage = len(got) / len(exp)
         b = band(wer)
         silent_drop = coverage is not None and coverage < COVERAGE_MIN
         if silent_drop:
@@ -82,13 +131,16 @@ def score(entries):
         chunks.append({"chunk": entry.get("chunk"), "wer": round(wer, 4),
                        "coverage": None if coverage is None else round(coverage, 3),
                        "band": b, "silentDrop": bool(silent_drop)})
-    wers = [c["wer"] for c in chunks]
-    worst = max(chunks, key=lambda c: c["wer"]) if chunks else None
+    wers = sorted(c["wer"] for c in chunks)
+    lo, hi = wers[(len(wers) - 1) // 2], wers[len(wers) // 2]
+    # Avoid overflowing while averaging valid finite measurements.
+    median = lo + (hi - lo) / 2
+    worst = max(chunks, key=lambda c: c["wer"])
     return {
         "schema": "anf-narration-scorecard/1",
         "chunks": len(chunks),
-        "medianWer": round(statistics.median(wers), 4) if wers else None,
-        "meanWer": round(statistics.fmean(wers), 4) if wers else None,
+        "medianWer": round(median, 4),
+        "meanWer": round(statistics.mean(wers), 4),
         "worst": worst,
         "bands": {b: sum(1 for c in chunks if c["band"] == b)
                   for b in ("clean", "touch", "rebuild")},
@@ -102,15 +154,23 @@ def score(entries):
     }
 
 
+def reject_constant(_value):
+    raise ValueError("invalid JSON number")
+
+
 def main(argv):
     if len(argv) < 2:
         print(__doc__)
         return 2
-    with open(argv[1], encoding="utf-8") as handle:
-        entries = json.load(handle)
-    result = score(entries)
+    try:
+        with open(argv[1], encoding="utf-8") as handle:
+            entries = json.load(handle, parse_constant=reject_constant)
+        result = score(entries)
+    except (OSError, ValueError) as error:
+        print(f"Input error: {error}", file=sys.stderr)
+        return 2
     if "--json" in argv:
-        print(json.dumps(result, indent=2))
+        print(json.dumps(result, indent=2, allow_nan=False))
     else:
         print(f"{result['chunks']} chunks · median WER {result['medianWer']} · "
               f"mean {result['meanWer']} (mean alone hides the tail)")

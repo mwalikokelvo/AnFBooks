@@ -8,7 +8,7 @@ try { ({chromium}=require('playwright')); } catch { console.log('SKIP: Playwrigh
 const app = path.resolve(__dirname,'../../outputs/ThingsBook');
 const origin = 'http://127.0.0.1:8765';
 const shots = process.env.ANF_RELEASE_CHECK_SHOTS;
-const label = 'Check GitHub for a newer release';
+const label = 'Check for a newer release';
 // Versions derive from the shipped package version so a release bump cannot stale this test:
 // current never pops, minor+1 pops/snoozes, minor+2 pops again after Skip.
 const current = require('../thingsbook-desktop/package.json').version;
@@ -61,7 +61,7 @@ async function test(mode, size, color) {
     await page.locator('#app').waitFor({state:'visible'});
     if (mode==='web') await page.waitForTimeout(3200); // Old code polled once at 3s; this must stay quiet.
     assert.deepEqual(remote,[]);
-    const area=page.locator('.release-check'), status=area.getByRole('status');
+    const area=page.locator('.release-check'), status=area.locator('> p[role="status"]');
     if (mode==='web') {
       assert.equal(await area.count(),0,'ordinary browser has no release bridge or network check');
       assert.ok(!paths.includes('/update-metadata'));
@@ -77,7 +77,7 @@ async function test(mode, size, color) {
       const before=await count();
       if (android) await action.tap();
       else await action.press('Enter');
-      await page.waitForFunction(()=>document.querySelector('.release-check [role=status]').textContent==='Checking GitHub…');
+      await page.waitForFunction(()=>document.querySelector('.release-check [role=status]').textContent==='Checking for an update…');
       for (let tries=0; await count()===before && tries<25; tries++) await page.waitForTimeout(20);
       assert.equal(await count(),before+1,'only the real activation reaches the bridge');
       if (first) {
@@ -98,17 +98,16 @@ async function test(mode, size, color) {
     assert.equal(await notice.count(),0,'current version never pops');
     await fireNotice(null);
     assert.equal(await notice.count(),0,'failed launch check stays silent');
+    const pinned=v=>({version:v,size:12345678,
+      name:(android?'AnF-Books-Android-':'AnF-Books-Linux-')+v+(android?'.apk':'.tar.gz')});
+    // Version-only info (no pinned asset): notice is honest, offers nothing.
     await fireNotice(newer);
     await notice.waitFor({state:'visible'});
     assert.ok((await notice.textContent()).includes(newer+' is available'));
-    assert.ok((await notice.textContent()).includes('do not uninstall first, or your on-device library is deleted'),
-      'prompt carries the install-over-existing rule');
-    const get=notice.getByRole('link',{name:'Get the update'});
-    assert.equal(await get.getAttribute('href'),
-      `https://github.com/mwalikokelvo/AnFBooks/releases/tag/v${newer}`,'prompt links to that exact release');
-    assert.equal(await get.getAttribute('target'),'_blank');
-    assert.ok(await get.evaluate(n=>{const r=n.getBoundingClientRect();
-      return r.height>=44 && r.left>=0 && r.right<=innerWidth;}),'Get the update is a 44px in-viewport control');
+    assert.ok((await notice.textContent()).includes('pinned in-app download is not ready'),
+      'unpinned update promises no download');
+    assert.equal(await notice.getByRole('button',{name:'Download update in app'}).count(),0,
+      'unpinned update offers no download button');
     for (const name of ['Later','Skip this version']) {
       const b=notice.getByRole('button',{name});
       assert.equal(await b.evaluate(n=>{const r=n.getBoundingClientRect();
@@ -123,9 +122,15 @@ async function test(mode, size, color) {
     await notice.waitFor({state:'hidden'});
     await fireNotice(newer);
     assert.equal(await notice.isVisible(),false,'Later snoozes that version');
-    await fireNotice(newest);
+    await fireNotice(pinned(newest));
     await notice.waitFor({state:'visible'});
     assert.ok((await notice.textContent()).includes(newest+' is available'));
+    assert.ok((await notice.textContent()).includes('do not uninstall first, or your on-device library is deleted'),
+      'prompt carries the install-over-existing rule');
+    const get=notice.getByRole('button',{name:'Download update in app'});
+    assert.equal(await notice.getByRole('link').count(),0,'prompt never links out to a browser or release page');
+    assert.ok(await get.evaluate(n=>{const r=n.getBoundingClientRect();
+      return r.height>=44 && r.left>=0 && r.right<=innerWidth;}),'Download update in app is a 44px in-viewport control');
     const skip=notice.getByRole('button',{name:'Skip this version'});
     if (android) await skip.tap(); else await skip.click();
     await notice.waitFor({state:'hidden'});
@@ -138,9 +143,9 @@ async function test(mode, size, color) {
     await action.evaluate(n=>n.click());
     assert.equal(await count(),0,'do not check before a real tap or key');
     assert.equal(await status.textContent(),'');
-    await attempt(newer,newer+'. Install it over this app — do not uninstall first',true);
-    assert.equal(await status.getByRole('link',{name:'Get the update'}).getAttribute('href'),
-      `https://github.com/mwalikokelvo/AnFBooks/releases/tag/v${newer}`,'manual result links to that exact release');
+    await attempt(pinned(newer),newer+' is available. Download it here in the app',true);
+    assert.equal(await area.getByRole('button',{name:'Download update in app'}).isVisible(),true,
+      'manual result offers the one-tap in-app download, not a link out');
     assert.equal(await action.evaluate(n=>{
       const r=n.getBoundingClientRect(), p=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);
       return r.left>=0 && r.right<=innerWidth && r.height>=44 && n.contains(p);
@@ -155,8 +160,8 @@ async function test(mode, size, color) {
       await area.evaluate(n=>n.scrollIntoView({block:'center'}));
       await page.screenshot({path:path.join(shots,`${size}-${color}.png`)});
     }
-    await attempt(current,'does not list a newer');
-    await attempt(null,'Could not check GitHub');
+    await attempt(current,'No newer stable version');
+    await attempt(null,'Could not check for an update');
     assert.ok(page.url()===origin+'/#','no reload, external navigation or handoff');
     assert.ok(!paths.includes('/update-metadata'),'local action was consumed rather than fetched');
     assert.deepEqual([remote,errors,popup,downloads],[[],[],[],[]]);

@@ -212,14 +212,20 @@ if (typeof document !== 'undefined') window.ThingsPrerenderedPlayer = (() => {
   let ctx = null, item = null, sleep = null, sleepTimer = null, lastChapter = -1, lastTime = 0, seeking = false,
     stoppedAt = null, wave = null, waveItemId = null, waveBlob = null, drawnSecond = -1;
   let box, sleepSelect, sleepNote, resumeButton, bookmarkList, queueList, volume, keepPitch, canvas, waveNote;
-  let waveBusy = false, waveVisit = 0;
-
-  const chapterTitle = () => item?.chapters[ctx.core.chapterAt(item.chapters, ctx.audio.currentTime)]?.title || '';
-  // A kept claim is made only after the sealed write lands; a durable
-  // failure is said plainly instead of swallowed.
-  const save = async what => {
-    try { await ctx.save(); return true; }
-    catch (error) { ctx.say(`Could not keep ${what} on this device (${error.message}). It is shown for now but may not survive closing.`); return false; }
+  let visit = 0, receiptEpoch = 0, waveBusy = false, waveVisit = 0;
+  const owner = () => item && ctx && {playing: item, context: ctx, visit, generation: ctx.generation()};
+  const live = current => !!current && current.visit === visit && current.playing === item && current.context === ctx &&
+    current.generation === ctx.generation() && ctx.active();
+  // A kept claim belongs only to the current attachment and latest edit,
+  // and only after the sealed transaction has actually completed.
+  const save = async (what, current = owner(), kept) => {
+    if (!live(current)) return;
+    const receipt = ++receiptEpoch;
+    let saved = false;
+    try { saved = await current.context.save() === true; } catch {}
+    if (!live(current) || receipt !== receiptEpoch) return;
+    if (saved) kept?.();
+    else current.context.say(`Could not keep ${what} on this device. It is shown for now but may not survive closing.`);
   };
 
   function build() {
@@ -227,8 +233,8 @@ if (typeof document !== 'undefined') window.ThingsPrerenderedPlayer = (() => {
     const row = el('div', 'audiobook-controls');
     const mark = el('button', 'secondary', '🔖 Bookmark here'); mark.type = 'button'; mark.id = 'audiobook-bookmark-add';
     mark.onclick = async () => {
-      if (!item) return;
-      const at = ctx.audio.currentTime, chapter = chapterTitle();
+      const current = owner(); if (!live(current)) return;
+      const at = ctx.audio.currentTime, chapter = item.chapters[ctx.core.chapterAt(item.chapters, at)]?.title || '';
       const result = core.addBookmark(item.bookmarks, at, chapter);
       item.bookmarks = result.bookmarks; renderBookmarks();
       if (!result.added) {
@@ -236,8 +242,8 @@ if (typeof document !== 'undefined') window.ThingsPrerenderedPlayer = (() => {
           : 'A bookmark already sits at this exact place.');
         return;
       }
-      if (await save('that bookmark'))
-        ctx.say(`Bookmarked at ${ctx.core.formatTime(at)}${chapter ? ` in ${chapter}` : ''}, kept on this device.`);
+      await save('that bookmark', current, () =>
+        ctx.say(`Bookmarked at ${ctx.core.formatTime(at)}${chapter ? ` in ${chapter}` : ''}, kept on this device.`));
     };
     sleepSelect = el('select'); sleepSelect.id = 'audiobook-sleep'; sleepSelect.setAttribute('aria-label', 'Sleep timer');
     for (const [value, label] of [['off', 'Off'], ['chapters:1', 'End of this chapter'], ['chapters:2', 'After 2 chapters'],
@@ -249,40 +255,46 @@ if (typeof document !== 'undefined') window.ThingsPrerenderedPlayer = (() => {
     const sleepLabel = el('label', '', 'Sleep timer'); sleepLabel.append(sleepSelect);
     volume = el('input'); volume.type = 'range'; volume.id = 'audiobook-volume';
     volume.min = '0'; volume.max = '1'; volume.step = '0.05'; volume.setAttribute('aria-label', 'Volume for this audiobook');
-    volume.oninput = () => { if (item) { item.volume = Number(volume.value); ctx.audio.volume = item.volume; } };
+    volume.oninput = () => { if (live(owner())) { receiptEpoch++; item.volume = Number(volume.value); ctx.audio.volume = item.volume; } };
     volume.onchange = () => save('the volume preset');
     const volumeLabel = el('label', '', 'Volume (this book)'); volumeLabel.append(volume);
     keepPitch = el('input'); keepPitch.type = 'checkbox'; keepPitch.id = 'audiobook-keep-pitch';
-    keepPitch.onchange = () => { if (item) { item.keepPitch = keepPitch.checked; applyPreset(); save('the pitch preset'); } };
+    keepPitch.onchange = () => { if (live(owner())) { item.keepPitch = keepPitch.checked; applyPreset(); return save('the pitch preset'); } };
     const pitchLabel = el('label', '', 'Keep pitch natural at speed'); pitchLabel.append(keepPitch);
     pitchLabel.title = 'On: voices keep their natural pitch when the speed changes. Off: pitch follows speed, like a record. This player cannot shift pitch on its own, so no pitch shifter is claimed.';
     const queueAdd = el('button', 'secondary', 'Queue selected chapter'); queueAdd.type = 'button'; queueAdd.id = 'audiobook-queue-add';
     queueAdd.onclick = async () => {
-      if (!item?.chapters.length) { ctx.say('This file has no chapter marks to queue.'); return; }
+      const current = owner(); if (!live(current)) return;
+      if (!item.chapters.length) { ctx.say('This file has no chapter marks to queue.'); return; }
       const index = Number(ctx.chapterSelect.value);
       if (!Number.isSafeInteger(index) || !item.chapters[index]) { ctx.say('Pick a chapter first, then queue it.'); return; }
-      item.queue = core.cleanQueue([...(item.queue || []), index], item.chapters.length);
-      renderQueue();
-      if (await save('the chapter queue'))
-        ctx.say(`Queued: ${item.chapters[index].title}. It plays when the current chapter ends, and the queue is kept if you close the app.`);
+      const previous = core.cleanQueue(item.queue, item.chapters.length);
+      if (previous.length >= core.MAX_QUEUE) { ctx.say('The chapter queue is full; remove one first.'); return; }
+      const title = item.chapters[index].title;
+      item.queue = [...previous, index]; renderQueue();
+      await save('the chapter queue', current, () =>
+        ctx.say(`Queued: ${title}. It plays when the current chapter ends, and the queue is kept if you close the app.`));
     };
     row.append(mark, sleepLabel, volumeLabel, pitchLabel, queueAdd);
     sleepNote = el('p', 'fine'); sleepNote.id = 'audiobook-sleep-note'; sleepNote.setAttribute('role', 'status');
     resumeButton = el('button', 'secondary', '▶ Resume where sleep stopped'); resumeButton.type = 'button';
     resumeButton.id = 'audiobook-sleep-resume'; resumeButton.hidden = true;
     resumeButton.onclick = () => {
-      if (stoppedAt === null) return;
+      if (!live(owner()) || stoppedAt === null) return;
       ctx.audio.currentTime = stoppedAt; stoppedAt = null; resumeButton.hidden = true;
       applyPreset(); ctx.audio.play().catch(() => {});
     };
     bookmarkList = el('div'); bookmarkList.id = 'audiobook-bookmarks';
     queueList = el('div'); queueList.id = 'audiobook-queue';
     const waveButton = el('button', 'secondary', 'Show waveform'); waveButton.type = 'button'; waveButton.id = 'audiobook-waveform-show';
-    waveButton.onclick = () => showWaveform();
+    waveButton.onclick = () => {
+      const current = owner(); if (!live(current)) return;
+      return showWaveform(current).catch(() => { if (live(current)) waveNote.textContent = 'Could not decode this waveform.'; });
+    };
     canvas = document.createElement('canvas'); canvas.id = 'audiobook-waveform'; canvas.hidden = true;
     canvas.height = 72; canvas.setAttribute('role', 'slider'); canvas.setAttribute('aria-label', 'Waveform seek');
     canvas.onclick = event => {
-      if (!wave || ctx.blob() !== waveBlob || !ctx.audio.duration) return;
+      if (!live(owner()) || !wave || ctx.blob() !== waveBlob || !ctx.audio.duration) return;
       const rect = canvas.getBoundingClientRect();
       ctx.audio.currentTime = Math.min(ctx.audio.duration, Math.max(0, (event.clientX - rect.left) / rect.width * ctx.audio.duration));
       drawWave(true);
@@ -308,6 +320,7 @@ if (typeof document !== 'undefined') window.ThingsPrerenderedPlayer = (() => {
     const marks = core.cleanBookmarks(item?.bookmarks);
     if (item) item.bookmarks = marks;
     if (!marks.length) return;
+    const current = owner();
     bookmarkList.append(el('p', 'fine', 'Bookmarks'));
     for (const mark of marks) {
       const row = el('div', 'audiobook-row');
@@ -315,9 +328,9 @@ if (typeof document !== 'undefined') window.ThingsPrerenderedPlayer = (() => {
       about.append(el('strong', '', ctx.core.formatTime(mark.at)),
         el('p', 'fine', mark.label || mark.chapter || 'Audiobook bookmark'));
       const jump = el('button', 'secondary', '▶ Jump'); jump.type = 'button';
-      jump.onclick = () => { ctx.audio.currentTime = mark.at; ctx.audio.play().catch(() => {}); };
+      jump.onclick = () => { if (live(current) && bookmarkList.contains(row)) { ctx.audio.currentTime = mark.at; ctx.audio.play().catch(() => {}); } };
       const remove = el('button', 'secondary', 'Delete'); remove.type = 'button';
-      remove.onclick = () => { item.bookmarks = marks.filter(other => other.at !== mark.at); renderBookmarks(); save('the bookmark change'); };
+      remove.onclick = () => { if (live(current) && bookmarkList.contains(row)) { item.bookmarks = marks.filter(other => other.at !== mark.at); renderBookmarks(); return save('the bookmark change', current); } };
       row.append(about, jump, remove); bookmarkList.append(row);
     }
   }
@@ -327,53 +340,56 @@ if (typeof document !== 'undefined') window.ThingsPrerenderedPlayer = (() => {
     if (!item) return;
     item.queue = core.cleanQueue(item.queue, item.chapters.length);
     if (!item.queue.length) return;
-    queueList.append(el('p', 'fine', 'Chapter queue — plays in this order, kept across closing'));
+    const current = owner();
+    queueList.append(el('p', 'fine', 'Chapter queue — plays in this order'));
     item.queue.forEach((index, place) => {
       const row = el('div', 'audiobook-row');
       const about = el('div');
       about.append(el('strong', '', `${place + 1}. ${item.chapters[index].title}`),
         el('p', 'fine', `starts ${ctx.core.formatTime(item.chapters[index].start)}`));
       const remove = el('button', 'secondary', 'Remove'); remove.type = 'button';
-      remove.onclick = () => { item.queue = item.queue.filter((_, at) => at !== place); renderQueue(); save('the chapter queue'); };
+      remove.onclick = () => { if (live(current) && queueList.contains(row)) { item.queue = item.queue.filter((_, at) => at !== place); renderQueue(); return save('the chapter queue', current); } };
       row.append(about, remove); queueList.append(row);
     });
     const clear = el('button', 'secondary', 'Clear queue'); clear.type = 'button';
-    clear.onclick = () => { item.queue = []; renderQueue(); save('the chapter queue'); };
+    clear.onclick = () => { if (live(current) && queueList.contains(clear)) { item.queue = []; renderQueue(); return save('the chapter queue', current); } };
     queueList.append(clear);
   }
 
   function setSleep(value) {
+    const current = owner(); if (!live(current)) return;
     clearTimeout(sleepTimer); sleepTimer = null; sleep = core.sleepPlan(value);
     stoppedAt = null; resumeButton.hidden = true; applyPreset();
     if (!sleep) { sleepNote.textContent = ''; return; }
     if (sleep.kind === 'minutes') {
       const stopAt = Date.now() + sleep.amount * 60 * 1000;
       sleep = {...sleep, stopAt};
-      sleepTimer = setTimeout(stopForSleep, sleep.amount * 60 * 1000);
-      sleepNote.textContent = `Sleep in ${sleep.amount} minutes: the volume fades in the last 15 seconds, then playback pauses and your place is kept.`;
+      const planned = sleep;
+      sleepTimer = setTimeout(() => { if (live(current) && sleep === planned) stopForSleep(); }, sleep.amount * 60 * 1000);
+      sleepNote.textContent = `Sleep in ${sleep.amount} minutes: the volume fades in the last 15 seconds, then playback pauses and tries to save your place.`;
     } else {
       sleepNote.textContent = sleep.amount === 1
-        ? 'Sleep at the end of this chapter: the volume fades in its last 15 seconds, then playback pauses and your place is kept.'
-        : `Sleep after ${sleep.amount} chapters: the volume fades in the last chapter's final 15 seconds, then playback pauses and your place is kept.`;
+        ? 'Sleep at the end of this chapter: the volume fades in its last 15 seconds, then playback pauses and tries to save your place.'
+        : `Sleep after ${sleep.amount} chapters: the volume fades in the last chapter's final 15 seconds, then playback pauses and tries to save your place.`;
     }
   }
   function stopForSleep() {
+    const current = owner(); if (!live(current)) return;
     clearTimeout(sleepTimer); sleepTimer = null; sleep = null; sleepSelect.value = 'off';
     stoppedAt = Math.max(0, ctx.audio.currentTime || 0);
     ctx.audio.pause(); applyPreset(); resumeButton.hidden = false;
     // At the very end the saved place would reset to zero as "finished";
     // step a breath back so sleep keeps the place it stopped at.
     if (ctx.audio.ended) ctx.audio.currentTime = Math.max(0, stoppedAt - 0.05);
-    sleepNote.textContent = `Sleep stopped playback at ${ctx.core.formatTime(stoppedAt)}.`;
-    save('your place').then(kept => {
-      if (kept) sleepNote.textContent += ' Your place and chapter queue are kept.';
-    });
+    const stoppedNote = `Sleep stopped playback at ${ctx.core.formatTime(stoppedAt)}.`;
+    sleepNote.textContent = stoppedNote;
+    save('your place', current, () => { if (sleepNote.textContent === stoppedNote) sleepNote.textContent += ' Your place and chapter queue are kept.'; });
   }
 
   // Playback events only, no polling: chapter crossings drive the queue
   // and sleep-by-chapters; the fade follows timeupdate inside its window.
   function onTime() {
-    if (!item || ctx.switching()) return;
+    if (!live(owner()) || ctx.switching()) return;
     const audio = ctx.audio, index = ctx.core.chapterAt(item.chapters, audio.currentTime);
     if (sleep?.kind === 'minutes') {
       const left = (sleep.stopAt - Date.now()) / 1000;
@@ -404,10 +420,10 @@ if (typeof document !== 'undefined') window.ThingsPrerenderedPlayer = (() => {
     drawWave(false);
   }
 
-  async function showWaveform() {
-    if (!item) return;
+  async function showWaveform(current) {
+    if (!live(current)) return;
     const playing = item, context = ctx, visit = waveVisit, mine = ctx.generation(), blob = ctx.blob();
-    const active = () => item === playing && ctx === context && visit === waveVisit &&
+    const active = () => live(current) && item === playing && ctx === context && visit === waveVisit &&
       ctx.generation() === mine && !ctx.switching() && ctx.blob() === blob && (!ctx.active || ctx.active());
     const sayWave = message => { if (active()) waveNote.textContent = message; };
     if (!active()) return;
@@ -443,7 +459,7 @@ if (typeof document !== 'undefined') window.ThingsPrerenderedPlayer = (() => {
     } finally { waveBusy = false; }
   }
   function drawWave(force) {
-    if (!wave || waveItemId !== item?.id || ctx.blob() !== waveBlob) { canvas.hidden = true; return; }
+    if (!live(owner()) || !wave || waveItemId !== item?.id || ctx.blob() !== waveBlob) { canvas.hidden = true; return; }
     if (canvas.hidden) return;
     const second = Math.floor(ctx.audio.currentTime || 0);
     if (!force && second === drawnSecond) return;
@@ -469,7 +485,7 @@ if (typeof document !== 'undefined') window.ThingsPrerenderedPlayer = (() => {
   // The final chapter ends without a crossing: run the same finish
   // logic there, so a queued chapter still plays and sleep still stops.
   function onEnded() {
-    if (!item || ctx.switching()) return;
+    if (!live(owner()) || ctx.switching()) return;
     const result = core.chapterFinished({queue: item.queue, chaptersLeft: sleep?.kind === 'chapters' ? sleep.amount : null});
     if (result.action === 'sleep') { stopForSleep(); return; }
     if (sleep?.kind === 'chapters') {
@@ -477,7 +493,7 @@ if (typeof document !== 'undefined') window.ThingsPrerenderedPlayer = (() => {
       // sleep is spent here; with a queue, the count carries over.
       if (result.action !== 'queue') { stopForSleep(); return; }
       sleep = {...sleep, amount: result.chaptersLeft};
-      sleepNote.textContent = `Sleep after ${sleep.amount} more chapter${sleep.amount === 1 ? '' : 's'}: the volume fades in the last chapter's final 15 seconds, then playback pauses and your place is kept.`;
+      sleepNote.textContent = `Sleep after ${sleep.amount} more chapter${sleep.amount === 1 ? '' : 's'}: the volume fades in the last chapter's final 15 seconds, then playback pauses and tries to save your place.`;
     }
     if (result.action === 'queue' && result.next !== null) {
       item.queue = result.queue; renderQueue();
@@ -490,7 +506,7 @@ if (typeof document !== 'undefined') window.ThingsPrerenderedPlayer = (() => {
   }
 
   function attach(context, playing) {
-    waveVisit++; ctx = context; item = playing;
+    visit++; receiptEpoch++; waveVisit++; ctx = context; item = playing;
     if (!box) {
       build();
       ctx.audio.addEventListener('timeupdate', onTime);
@@ -513,8 +529,8 @@ if (typeof document !== 'undefined') window.ThingsPrerenderedPlayer = (() => {
     applyPreset(); renderBookmarks(); renderQueue();
   }
   function clear() {
-    waveVisit++; clearTimeout(sleepTimer); sleepTimer = null; sleep = null; item = null; wave = null; waveItemId = null; waveBlob = null;
-    if (box) { bookmarkList.replaceChildren(); queueList.replaceChildren(); sleepNote.textContent = ''; waveNote.textContent = ''; canvas.hidden = true; resumeButton.hidden = true; }
+    visit++; receiptEpoch++; waveVisit++; clearTimeout(sleepTimer); sleepTimer = null; sleep = null; stoppedAt = null; item = null; wave = null; waveItemId = null; waveBlob = null;
+    if (box) { bookmarkList.replaceChildren(); queueList.replaceChildren(); sleepNote.textContent = ''; waveNote.textContent = ''; canvas.hidden = true; resumeButton.hidden = true; box.remove(); }
   }
   return {attach, clear};
 })();
