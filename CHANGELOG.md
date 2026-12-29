@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Reader highlights: Next and Previous now visit each highlight in reading order, including multiple selections within one paragraph, and preserve navigation across programmatic scroll. Manual navigation or leaving the current reader resets the cursor. Device UNVERIFIED; no release.
+
 - Dictionary: turn a saved looked-up word and its real sentence into a private Daily recall card on explicit tap; duplicate cards are not added, and stale reader visits or failed encrypted writes cannot claim success. Uses existing FSRS review and encrypted backup. Covered by work/tests/lookup-vocab-recall.cjs. Device UNVERIFIED; no release in this change.
 
 - Pre-rendered audiobook waveforms now require a small, verifiable bare MPEG-1 Layer III MP3 and supported frame decoder; one bounded local job at a time, no full-file PCM decode or guessed channel/rate budget. Other audio keeps its normal chapter/bookmark/seek controls; unsupported or incomplete waveform inputs are refused honestly. Device UNVERIFIED; no release.
