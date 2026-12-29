@@ -43,7 +43,7 @@ const audio={duration:4,currentTime:0,paused:true,currentSrc:'blob:existing',rea
 const tickFile = (file,value,size=value.length) => {
   file.files=[{size,text:async()=>value}]; return file.onchange();
 };
-const deferred = () => {let resolve;const promise=new Promise(done=>{resolve=done;});return {promise,resolve};};
+const deferred = () => {let resolve,reject;const promise=new Promise((done,no)=>{resolve=done;reject=no;});return {promise,resolve,reject};};
 
 // Execute the actual production player seam in an inert DOM.
 const seamStart=player.indexOf('  const findLineButton =');
@@ -119,7 +119,7 @@ const watchdog=setTimeout(()=>{console.error('find-line test did not settle');pr
   const extrasEnd=player.indexOf('\n  // A lock invalidates',extrasStart);
   assert.ok(extrasStart>=0&&extrasEnd>extrasStart);
   const extraAttaches=[];
-  window.ThingsPrerenderedPlayer={attach:(_ctx,item)=>extraAttaches.push(item.id),clear:()=>{}};
+  const extraCtxs=[];window.ThingsPrerenderedPlayer={attach:(ctx,item)=>{extraAttaches.push(item.id);extraCtxs.push(ctx);},clear:()=>{}};
   const raceBody=[
     "const dialog=el('dialog'),close=el('button'),nowTitle=el('h3'),nowTruth=el('p'),controls=el('div'),chapterSelect=el('select'),speed=el('select');",
     "dialog.open=true;dialog.close=()=>{dialog.open=false;dialog.listeners.close();};",
@@ -199,6 +199,17 @@ const watchdog=setTimeout(()=>{console.error('find-line test did not settle');pr
   await raceView.open();assert.equal(by(realHost,'audiobook-find-line'),undefined);
   media.currentSrc=media.assignedSrc;retryLoaded();await retry;assert.equal(mediaPlays,beforeRetry.plays+1);
   await raceView.open();assert.ok(by(realHost,'audiobook-find-line'));
+  // A failed switch (decrypt rejects) must not strand the previous,
+  // still-playing book: Find reopens, extras stay live, same-item play
+  // takes the fast path with no re-decrypt.
+  gates.set('B',deferred());
+  const failedSwitch=raceView.play('B');const switchRejection=assert.rejects(failedSwitch,/private decrypt/);
+  await drain();gates.get('B').reject(new Error('private decrypt'));await switchRejection;
+  assert.equal(raceView.owner(),'A','failed switch keeps previous book current');
+  assert.equal(extraCtxs.at(-1).active(),true,'extras stay live for the still-playing book');
+  await raceView.open();assert.ok(by(realHost,'audiobook-find-line'),'Find reopens after failed switch');
+  const beforeFastA={reads:readCount,plays:mediaPlays};await raceView.play('A');
+  assert.deepEqual({reads:readCount,plays:mediaPlays},{reads:beforeFastA.reads,plays:beforeFastA.plays+1},'same-item resume after failed switch does not decrypt again');
   // A different owner before save finishes cannot even begin decryption.
   saveGate=deferred();
   const oldOwner=raceView.play('B');const beforeOwner={reads:readCount,notices:notices.length};

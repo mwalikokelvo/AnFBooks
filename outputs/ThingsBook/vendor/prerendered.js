@@ -270,7 +270,11 @@ if (typeof document !== 'undefined') window.ThingsPrerendered = (() => {
     const item = current, vaultKey = key, mine = generation, visit = findEpoch;
     const active = () => !!vaultKey && key === vaultKey && generation === mine && findEpoch === visit &&
       !!item && current === item && findReady === item && dialog.open && !switching && findMediaReady();
-    if (!active()) return;
+    if (!active()) {
+      if (item && current === item && key === vaultKey && generation === mine && dialog.open)
+        say('This audiobook is not ready yet. Press Play, then try Find a line.');
+      return;
+    }
     if (!Number.isFinite(audio.duration) || audio.duration <= 0) { say('Open an audiobook with a known duration first.'); return; }
     if (findPanel) return;
     try {
@@ -534,6 +538,10 @@ if (typeof document !== 'undefined') window.ThingsPrerendered = (() => {
       render(); announce();
     } catch (error) {
       if (!owns()) return;
+      // A failed switch must not strand the previous, still-live book:
+      // restore its ready state (metadata failure has current === item
+      // and stays unready, so a broken source is never blessed).
+      if (current && current !== item && objectUrl && findMediaReady()) findReady = current;
       switching = false;
       throw error;
     }
