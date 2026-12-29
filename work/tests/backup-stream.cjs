@@ -106,6 +106,33 @@ async function main() {
   assert.equal(fromV1.config.linkAudioSealed, undefined, 'old backups have no link shelf field');
   assert.equal(fromV1.config.linkJobsSealed, undefined, 'old backups have no link jobs field');
 
+  // Study plan + account-sync state/deletion fingerprints travel too, and
+  // completeness is pinned: every *Sealed config key app.js writes must be
+  // listed in backup.js SEALED, so a future sealed record cannot be
+  // silently dropped by backup/restore.
+  const fs = require('node:fs');
+  const appText = fs.readFileSync(path.join(root, 'outputs/ThingsBook/app.js'), 'utf8');
+  const backupText = fs.readFileSync(path.join(root, 'outputs/ThingsBook/vendor/backup.js'), 'utf8');
+  const sealedList = backupText.match(/const SEALED = \[([^\]]+)\]/)[1];
+  const listed = new Set([...sealedList.matchAll(/'([A-Za-z]+)'/g)].map(m => m[1]));
+  for (const name of new Set(appText.match(/[A-Za-z]+Sealed/g))) {
+    assert(listed.has(name), `${name} is written by app.js but missing from backup SEALED`);
+  }
+  const withSync = await library(key, [17]);
+  withSync.config.studyPlanSealed = await ThingsVault.sealJSON({goal:'read daily'}, key);
+  withSync.config.accountSyncStateSealed = await ThingsVault.sealJSON({deleted:{}, deletedFingerprints:['fp1']}, key);
+  withSync.config.accountSyncDeletedSealed = await ThingsVault.sealJSON(['book-1'], key);
+  for (const restored of [await ThingsBackup.read(ThingsBackup.legacy(withSync.records, withSync.config, created)),
+                          await ThingsBackup.read(await streamOf(withSync, created))]) {
+    for (const name of ['studyPlanSealed', 'accountSyncStateSealed', 'accountSyncDeletedSealed']) {
+      assert(same(restored.config[name].data, withSync.config[name].data), `sealed ${name} preserved`);
+    }
+    assert.equal((await ThingsVault.readJSON(restored.config.studyPlanSealed, key)).goal, 'read daily');
+    assert.deepEqual((await ThingsVault.readJSON(restored.config.accountSyncStateSealed, key)).deletedFingerprints, ['fp1']);
+    assert.deepEqual(await ThingsVault.readJSON(restored.config.accountSyncDeletedSealed, key), ['book-1']);
+  }
+  assert.equal(fromV1.config.studyPlanSealed, undefined, 'old backups have no study plan field');
+
   // Reads go one book at a time: no single read is larger than the largest book.
   const watch = tracked(v2); await ThingsBackup.read(watch);
   assert(Math.max(...watch.reads) <= 2 * 1024 * 1024 + 5 + 16, `largest read ${Math.max(...watch.reads)}`);
