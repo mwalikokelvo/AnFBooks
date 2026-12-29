@@ -156,11 +156,66 @@ async function main() {
     // that must never be exported. An exclusion without a reason fails below.
   };
   for (const [name, reason] of Object.entries(EXCLUDED)) assert(reason && reason.length > 10, `excluded config key ${name} needs a stated reason`);
-  const patchKeys = new Set([...appText.matchAll(/saveLibrarySettings\(\{\s*([A-Za-z]+)/g)].map(m => m[1]));
+  // Scan every app script (incl. reader.js and nested vendor; skip minified
+  // and wasm bundles): every key of every saveLibrarySettings({...}) literal,
+  // and every direct {...config, key:} / {...source, key:} spread writer,
+  // must be carried or excluded. A non-literal patch the scan cannot read
+  // fails loudly instead of passing silently.
+  const CORE = new Set(['version', 'salt', 'check', 'library', 'recovery', 'plainSettingsSealed']);
+  const carried = name => plain.has(name) || listed.has(name) || CORE.has(name) || name in EXCLUDED;
+  const appDir = path.join(root, 'outputs/ThingsBook');
+  const scriptFiles = [];
+  (function walk(dir) { for (const e of nodeFs.readdirSync(dir, {withFileTypes:true})) {
+    const full = path.join(dir, e.name);
+    if (e.isDirectory()) { if (e.name !== 'wasm') walk(full); }
+    else if (e.name.endsWith('.js') && !e.name.endsWith('.min.js') && !e.name.endsWith('.wasm.js')) scriptFiles.push(full);
+  } })(appDir);
+  assert(scriptFiles.length > 50, 'script scan covers the app');
+  const patchKeys = new Set();
+  for (const file of scriptFiles) {
+    const text = nodeFs.readFileSync(file, 'utf8'), rel = path.relative(root, file);
+    for (const m of text.matchAll(/saveLibrarySettings\s*\(/g)) {
+      const before = text.slice(Math.max(0, m.index - 30), m.index);
+      if (/function\s*$/.test(before) || /typeof\s*$/.test(before)) continue;
+      let i = m.index + m[0].length;
+      while (/\s/.test(text[i])) i++;
+      assert.equal(text[i], '{', `${rel}: saveLibrarySettings argument must be an object literal the backup completeness scan can read`);
+      let depth = 0, quote = null, expectKey = true;
+      for (let j = i; j < text.length; j++) {
+        const c = text[j];
+        if (quote) { if (c === '\\') j++; else if (c === quote) quote = null; continue; }
+        if (c === "'" || c === '"' || c === '`') { quote = c; continue; }
+        if (c === '{' || c === '[' || c === '(') depth++;
+        else if (c === '}' || c === ']' || c === ')') { depth--; if (!depth) break; }
+        else if (depth === 1 && c === ',') expectKey = true;
+        else if (depth === 1 && expectKey && !/\s/.test(c)) {
+          const key = text.slice(j).match(/^(['"]?)([A-Za-z_$][\w$]*)\1\s*[:,}]/);
+          assert(key, `${rel}: unreadable saveLibrarySettings key near ${JSON.stringify(text.slice(j, j + 30))}`);
+          patchKeys.add(key[2]); expectKey = false;
+        }
+      }
+    }
+    for (const m of text.matchAll(/\{\s*\.\.\.(?:config|source)\s*,\s*([A-Za-z_$][\w$]*)\s*:/g)) {
+      assert(carried(m[1]), `${rel}: direct config writer key ${m[1]} is neither carried in backup (PLAIN/SEALED/CORE) nor explicitly excluded with a reason`);
+    }
+  }
   assert(patchKeys.size >= 6, 'saveLibrarySettings scan found the plain keys');
   for (const name of patchKeys) {
-    assert(plain.has(name) || listed.has(name) || name in EXCLUDED,
+    assert(carried(name),
       `${name} is written via saveLibrarySettings but neither carried in backup (PLAIN/SEALED) nor explicitly excluded with a reason`);
+  }
+  // Glue pins: backup seals+deletes+fences; restore merges whitelist-only.
+  const appJs = nodeFs.readFileSync(path.join(appDir, 'app.js'), 'utf8');
+  assert.match(appJs, /for \(const name of PLAIN_SETTINGS\) if \(name in backupConfig\) \{ plain\[name\]=backupConfig\[name\]; delete backupConfig\[name\]; \}/, 'backupBlob moves plain keys out of the snapshot');
+  assert.match(appJs, /backupConfig\.plainSettingsSealed=await ThingsVault\.sealJSON\(plain,vaultKey\); if \(key!==vaultKey\)/, 'backupBlob seals plain settings with owner fence');
+  assert.match(appJs, /for \(const name of PLAIN_SETTINGS\) if \(name in plain\) updated\[name\] = plain\[name\];/, 'restore merges whitelist-only');
+  assert.match(appJs, /delete updated\.plainSettingsSealed;/, 'sealed plain settings never persist in the vault record');
+  { // Crafted payload: only whitelisted keys land, core/prototype keys cannot.
+    const crafted = JSON.parse('{"salt":"x","library":"x","__proto__":{"polluted":true},"readingTheme":"sepia"}');
+    const updated = {salt:'real', library:'real'};
+    for (const name of appPlain) if (name in crafted) updated[name] = crafted[name];
+    assert.equal(updated.salt, 'real'); assert.equal(updated.library, 'real');
+    assert.equal(updated.readingTheme, 'sepia'); assert.equal({}.polluted, undefined);
   }
   const plainValues = {pronunciationDictionary:[{word:'SealedWordProbe', say:'seeld'}], readingGoal:{target:24, year:2027},
     readingSession:{bookId:'b1', startedAt:null, accumulatedMs:60000, bankedMs:0},
