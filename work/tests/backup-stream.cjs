@@ -110,11 +110,11 @@ async function main() {
   // completeness is pinned: every *Sealed config key app.js writes must be
   // listed in backup.js SEALED, so a future sealed record cannot be
   // silently dropped by backup/restore.
-  const fs = require('node:fs');
+  const nodeFs = require('node:fs');
   const vendorDir = path.join(root, 'outputs/ThingsBook/vendor');
-  const appText = [fs.readFileSync(path.join(root, 'outputs/ThingsBook/app.js'), 'utf8'),
-    ...fs.readdirSync(vendorDir).filter(f => f.endsWith('.js')).map(f => fs.readFileSync(path.join(vendorDir, f), 'utf8'))].join('\n');
-  const backupText = fs.readFileSync(path.join(root, 'outputs/ThingsBook/vendor/backup.js'), 'utf8');
+  const appText = [nodeFs.readFileSync(path.join(root, 'outputs/ThingsBook/app.js'), 'utf8'),
+    ...nodeFs.readdirSync(vendorDir).filter(f => f.endsWith('.js')).map(f => nodeFs.readFileSync(path.join(vendorDir, f), 'utf8'))].join('\n');
+  const backupText = nodeFs.readFileSync(path.join(root, 'outputs/ThingsBook/vendor/backup.js'), 'utf8');
   const sealedList = backupText.match(/const SEALED = \[([^\]]+)\]/)[1];
   const listed = new Set([...sealedList.matchAll(/'([A-Za-z]+)'/g)].map(m => m[1]));
   // readingSources is sealed too but its name does not end in Sealed.
