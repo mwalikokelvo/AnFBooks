@@ -15,7 +15,7 @@
 // voice is ~80 MB, and the released binary also ships espeak-ng libraries.
 // The app looks for Piper in the user profile (the same pattern as
 // VoicePack) and fails visibly — with install instructions — when it is
-// absent. A first-run download is a later step, not this round.
+// absent. The one-tap in-app download (inapp-download.cjs) installs it.
 //
 // Voice files are .onnx + .onnx.json pairs from rhasspy/piper-voices.
 // Default voice: en_US-lessac-medium (clear US English, 22050 Hz).
@@ -31,10 +31,9 @@ const DEFAULT_TIMEOUT_MS = 30000;
 const MAX_TEXT_CHARS = 4000; // matches the existing speech IPC cap
 const MAX_AUDIO_BYTES = 16 * 1024 * 1024; // matches the speech helper cap
 
-const INSTALL_HELP = 'The free Piper voice is not installed yet. Download Piper ' + PIPER_VERSION
-  + ' for your computer from ' + PIPER_RELEASE
-  + ' and the ' + DEFAULT_VOICE_ID + ' voice files (.onnx and .onnx.json) from ' + VOICES_PAGE
-  + ', then put the piper program and the voice files together in the Piper folder.';
+const INSTALL_HELP = 'The free Piper voice is not installed yet. Open Pronunciation & offline narration '
+  + 'in the reader and tap “Download free Piper voice in app” — it downloads and installs here, '
+  + 'about 86 MB, with no browser or download page.';
 
 // Where the app looks for the Piper program, in order. The wiring step
 // passes the real profile folder; tests pass a temporary folder.

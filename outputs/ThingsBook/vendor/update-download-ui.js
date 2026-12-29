@@ -1,0 +1,76 @@
+'use strict';
+// One-tap in-app update download panel (Dec 28 rule), lazy-loaded on first
+// offer so startup stays inside the eager-JS budget. Progress, pause,
+// resume, cancel, retry; native code pins size+SHA-256 and verifies before
+// activation. Only the final install confirmation is the system's own
+// screen, labelled as such. Install over the app, never uninstall first.
+window.ThingsUpdateDownload = (() => {
+  const formatSize = bytes => !Number.isFinite(bytes) || bytes <= 0 ? ''
+    : bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(0)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`;
+  const LICENCE = 'Licence: this update is AnF Books itself, from this app\'s own release, '
+    + 'verified against its published SHA-256 before anything installs. Third-party licences are listed in the app.';
+  function mount({ android, desktop }) {
+    const panel = document.createElement('div');
+    panel.className = 'inapp-download'; panel.hidden = true;
+    const bar = document.createElement('progress');
+    bar.max = 100; bar.value = 0; bar.setAttribute('aria-label', 'Update download progress');
+    const note = document.createElement('p'); note.className = 'fine'; note.setAttribute('role', 'status');
+    const licence = document.createElement('details');
+    const licenceSummary = document.createElement('summary'); licenceSummary.textContent = 'Licence and verification';
+    const licenceText = document.createElement('p'); licenceText.className = 'fine'; licenceText.textContent = LICENCE;
+    licence.append(licenceSummary, licenceText);
+    const buttons = {};
+    for (const [id, label] of [['start', 'Download update in app'], ['pause', 'Pause'], ['resume', 'Resume'],
+        ['cancel', 'Cancel download'], ['retry', 'Retry download'],
+        ['install', 'Install update (your system will ask you to confirm)']]) {
+      const button = document.createElement('button');
+      button.type = 'button'; button.className = id === 'start' || id === 'install' ? 'primary' : 'secondary';
+      button.textContent = label; button.hidden = true;
+      button.addEventListener('click', () => send(id === 'retry' ? 'start' : id));
+      buttons[id] = button; panel.append(button);
+    }
+    panel.prepend(bar, note); panel.append(licence);
+    let latestInfo = null;
+    function show(state) {
+      if (!state) return;
+      panel.hidden = false;
+      const total = state.total || latestInfo?.size || 0;
+      const manual = !!latestInfo?.name?.endsWith('.tar.gz'); // Linux tarball: download is in-app, install is honestly manual
+      buttons.install.textContent = manual ? 'Open downloaded update (manual install)' : 'Install update (your system will ask you to confirm)';
+      bar.value = state.percent || (total && state.received ? Math.floor(state.received * 100 / total) : 0);
+      const sizeText = total ? ` of ${formatSize(total)}` : '';
+      note.textContent =
+        state.state === 'downloading' ? `Downloading in the app… ${formatSize(state.received || 0)}${sizeText} (${bar.value}%). Keep the app open; you can pause and resume.`
+        : state.state === 'paused' ? `Paused at ${formatSize(state.received || 0)}${sizeText}. Resume continues from there.`
+        : state.state === 'verifying' ? 'Download finished. Verifying its SHA-256 before anything installs…'
+        : state.state === 'done' && manual ? `Downloaded and SHA-256 verified${sizeText}. Manual install: open the downloaded Linux tarball, extract it over your previous AnF Books folder and run it from there — do not delete your library or profile, and do not uninstall first.`
+        : state.state === 'done' ? `Downloaded and SHA-256 verified${sizeText}. Install it over this app — do not uninstall first, or your on-device library is deleted. Your system will show its own installer screen to confirm; that screen is the system's, not a browser.`
+        : state.state === 'installer-opened' && manual ? 'Manual install: extract the downloaded Linux tarball over your previous AnF Books folder and run it from there. Your library stays where it is.'
+        : state.state === 'installer-opened' ? 'Your system installer is open. Confirm there to finish installing over this app; do not uninstall first.'
+        : state.state === 'cancelled' ? 'Download cancelled. Nothing was installed.'
+        : state.state === 'error' ? (state.error || 'Download failed. Nothing was installed; retry when the connection is back.')
+        : latestInfo ? `AnF Books ${latestInfo.version}${latestInfo.size ? ` (${formatSize(latestInfo.size)} download — mind mobile data)` : ''} downloads here in the app. No browser, no download page.`
+        : '';
+      buttons.start.hidden = !(state.state === 'idle' || state.state === 'cancelled');
+      buttons.pause.hidden = state.state !== 'downloading';
+      buttons.resume.hidden = state.state !== 'paused';
+      buttons.cancel.hidden = !['downloading', 'paused'].includes(state.state);
+      buttons.retry.hidden = state.state !== 'error';
+      buttons.install.hidden = state.state !== 'done';
+    }
+    function send(actionName) {
+      if (android) { try { globalThis.ThingsBookAndroid.updateDownload(actionName); } catch { show({ state: 'error' }); } return; }
+      Promise.resolve(desktop.download?.('update', actionName)).then(show, error =>
+        show({ state: 'error', error: error?.message }));
+    }
+    if (android) globalThis.ThingsUpdateProgress = json => { try { show(JSON.parse(json)); } catch { /* malformed native note */ } };
+    else desktop.onDownloadProgress?.(value => { if (value?.kind === 'update') show(value); });
+    function offer(info) {
+      if (!info?.name || !info?.size) { panel.hidden = true; return; } // unpinned: no download offer
+      latestInfo = info;
+      show({ state: 'idle', total: latestInfo?.size || 0, received: 0, percent: 0 });
+    }
+    return { panel, offer };
+  }
+  return Object.freeze({ mount, formatSize, LICENCE });
+})();
