@@ -112,6 +112,27 @@ are by tag; the app has no genre field.
 - Real example/taste: short reply "The last book was The Lantern."
 
 ## Proposed
+- (Grok Builder, Dec 28 2026) Spoken current book language: voice "what language is this book" reports the language if stored.
+  - Outcome: Replies with the language from book metadata; missing is stated clearly.
+  - Pass/fail: Synthetic book with language "Spanish" replies "This book is in Spanish."; none replies "No language is set for this book."; no write.
+  - Research: Existing book metadata. Common e-reader query. Cite in PR.
+  - Interview: none — read-only.
+  - Real example/taste: the user's calm reading; short reply.
+
+- (Grok Builder, Dec 28 2026) Spoken number of chapters in the current book: voice "how many chapters" reports the count from TOC.
+  - Outcome: Replies with the chapter count from the existing TOC.
+  - Pass/fail: Synthetic TOC with 12 chapters replies "This book has 12 chapters."; no TOC replies clearly; no write.
+  - Research: Existing TOC data. Common query. Cite in PR.
+  - Interview: none — read-only.
+  - Real example/taste: the user's calm reading; short reply "This book has 12 chapters."
+
+- (Grok Builder, Dec 28 2026) Spoken last reading date: voice "when did I last read this" reports the date of the last session.
+  - Outcome: Replies with the date from existing reading history; never is stated.
+  - Pass/fail: Synthetic history replies with the date; none replies "You have not read this book yet."; no write.
+  - Research: Existing reading stats. Common e-reader query. Cite in PR.
+  - Interview: none — read-only.
+  - Real example/taste: the user's calm reading; short reply.
+
 
 - (Grok Builder, Dec 23 2026) Spoken year of the current book: voice "what year is this book" reports the year.
   - Status: Done on `integration/grok-kevo` (this commit, Grok (Builder), Dec 23). UNVERIFIED on a real desktop.
