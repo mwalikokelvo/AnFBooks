@@ -8,6 +8,14 @@ const root = path.resolve(__dirname, '../..');
 const read = name => fs.readFileSync(path.join(root, name), 'utf8');
 const m = require(path.join(root, 'outputs/ThingsBook/vendor/writing-course.js'));
 
+// Union preservation: main's window-wide drag-and-drop must survive
+// beside the writing-course wiring (overlay, depth, locked/busy toasts).
+const appSource = read('outputs/ThingsBook/app.js');
+assert.match(appSource, /drop-overlay/, 'drop overlay wiring survives');
+assert.match(appSource, /dragDepth/, 'drag depth tracking survives');
+assert.match(appSource, /Unlock first, then drop the books again/, 'locked drop toast survives');
+assert.match(appSource, /writing-course.*openWritingCourse/, 'writing course wiring present');
+
 // Syllabus: 16 entries, lectures #1-#12 plus .5 Q&As, unique ids, both languages.
 assert.equal(m.LECTURES.length, 16);
 assert.equal(new Set(m.LECTURES.map(l => l.id)).size, 16);

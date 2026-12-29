@@ -3744,8 +3744,21 @@ async function init() {
   document.querySelectorAll('[data-close]').forEach(btn => btn.onclick = () => { if (busy) { toast('Please wait for the current save to finish.'); return; } btn.closest('dialog').close(); });
   document.querySelectorAll('dialog').forEach(d => d.addEventListener('cancel',e => { if (busy) e.preventDefault(); })); $('reader-dialog').addEventListener('close',() => {if(!$('reader-dialog').open){pauseReadingSession();closeReader().catch(() => toast('Reading position could not be saved.'));}}); ThingsReader.init();
   const zone = $('drop-zone'); zone.onclick = () => openUpload(); zone.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openUpload(); } };
-  for (const type of ['dragenter','dragover']) zone.addEventListener(type,e => { e.preventDefault(); zone.classList.add('dragover'); }); zone.ondragleave = () => zone.classList.remove('dragover'); zone.ondrop = e => { e.preventDefault(); zone.classList.remove('dragover'); openUpload(e.dataTransfer.files); };
-  window.addEventListener('dragover',e => e.preventDefault()); window.addEventListener('drop',e => e.preventDefault());
+  let dragDepth = 0; const fileDrag = e => [...(e.dataTransfer?.types || [])].includes('Files');
+  const showDrop = on => { const o = $('drop-overlay');
+    // Top layer via popover, so the overlay shows over whichever dialog
+    // is actually on top (DOM order is not stacking order); reparenting
+    // into the last open dialog is the fallback where popover is absent.
+    if (on) { o.hidden = false; try { o.showPopover(); } catch { ($('upload-dialog').open ? $('upload-dialog') : [...document.querySelectorAll('dialog[open]')].at(-1) || document.body).append(o); } }
+    else { try { o.hidePopover(); } catch {} o.hidden = true; }
+    zone.classList.toggle('dragover', on); };
+  window.addEventListener('dragenter', e => { if (!fileDrag(e)) return; e.preventDefault(); dragDepth++; showDrop(true); });
+  window.addEventListener('dragover', e => { e.preventDefault(); if (fileDrag(e)) e.dataTransfer.dropEffect = key && !busy ? 'copy' : 'none'; });
+  window.addEventListener('dragleave', e => { if (fileDrag(e) && --dragDepth <= 0) { dragDepth = 0; showDrop(false); } });
+  window.addEventListener('drop', e => { e.preventDefault(); dragDepth = 0; showDrop(false); const files = e.dataTransfer?.files; if (!files?.length) return;
+    if (!key) toast('Unlock first, then drop the books again — nothing was added.');
+    else if (busy) toast('Wait for the current save, then drop again — nothing was added.');
+    else openUpload(files); });
   $('rescan-metadata').onclick = rescanLibraryMetadata; $('what-was-i-reading').onclick = () => toast(whatWasIReading()); $('writing-course').onclick = () => openWritingCourse().catch(() => toast('Could not load.')); $('survival-library').onclick = () => openSurvivalLibrary().catch(() => toast('Could not load.')); $('account-sync-open').onclick = () => { const show = () => document.querySelector('.account-sync-panel')?.scrollIntoView({behavior:'smooth'}); if (document.querySelector('.account-sync-panel')) show(); else { const sc = document.createElement('script'); sc.src = 'vendor/account-sync.js'; sc.onload = show; sc.onerror = () => toast('Could not load.'); document.head.append(sc); } }; $('mobile-rescan').onclick = rescanLibraryMetadata; $('backup').onclick = prepareBackup; for (const id of ['restore','gate-restore']) $(id).onclick = () => { if (!busy) $('backup-file').click(); }; $('study-plan-nav').onclick = () => { if (window.StudyPlan) StudyPlan.open(); else { const sc = document.createElement('script'); sc.src = 'vendor/study-plan.js'; sc.onload = () => StudyPlan.open(); sc.onerror = () => toast('Could not load.'); document.head.append(sc); } }; $('mobile-rescan').onclick = rescanLibraryMetadata; $('backup').onclick = prepareBackup; for (const id of ['restore','gate-restore']) $(id).onclick = () => { if (!busy) $('backup-file').click(); }; $('backup-file').onchange = () => restoreFile($('backup-file').files[0]);
   $('mobile-shelf').onclick = () => $('new-shelf').click(); $('mobile-backup').onclick = prepareBackup; $('mobile-restore').onclick = () => $('restore').click(); $('mobile-lock').onclick = lock;
   for (const type of ['pointerdown','keydown','scroll']) window.addEventListener(type,resetIdle,{passive:true});
