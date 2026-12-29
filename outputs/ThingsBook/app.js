@@ -265,7 +265,7 @@ function gateState() {
 function resetIdle() { if (!key) return; clearTimeout(idleTimer); idleTimer = setTimeout(() => { if (busy || (typeof ThingsReader !== 'undefined' && ThingsReader.isSpeaking()) || window.ThingsPrerendered?.isPlaying()) resetIdle(); else { lock(); toast('Library closed after 15 minutes of inactivity. Open it to continue.'); } },15 * 60 * 1000); }
 async function closeReader() { if (typeof ThingsReader !== 'undefined') await ThingsReader.close(); window.ThingsKosync?.closed(); $('reader-content').replaceChildren(); if (readerUrl) URL.revokeObjectURL(readerUrl); readerUrl = null; }
 async function lock() {
-  window.ThingsTriageOwner=null;window.ThingsLibraryTriage?.reset();window.ThingsOrbitShelves?.reset();
+  window.ThingsTriageOwner=null;clearBackupDialog();window.ThingsLibraryTriage?.reset();window.ThingsOrbitShelves?.reset();
   window.ThingsNoteIntegrityLocked=true;window.ThingsNoteIntegrity?.clear();
   window.ThingsOfflineShare?.reset?.();cancelImport();window.ThingsLinkAudiobook?.reset?.();window.ThingsLinkAudio?.reset?.();try{await window.ThingsPrerendered?.clear();}catch{}window.ThingsBackground?.clear();window.ThingsProviders?.clear();window.ThingsDiscovery?.clear();window.ThingsReadingSources?.clear();window.ThingsReaderGestures?.reset();window.ThingsPrivacy?.show();window.ThingsNativeSearch?.clear();if(typeof ThingsReader!=='undefined')ThingsReader.stop();window.ThingsBookDesktop?.stopSpeech?.();window.ThingsBookAndroid?.stopSpeech?.();
   if(busy){if(!pendingLock)pendingLock=new Promise(resolve=>{const retry=()=>{if(busy){setTimeout(retry,100);return;}pendingLock=null;lock().then(resolve);};setTimeout(retry,100);});return pendingLock;}
@@ -308,7 +308,7 @@ async function unlock(event) {
       // Reopening an already remembered library is read-only: low disk space
       // must not prevent access merely because another key write would fail.
       if (saveAccess || pendingBackup) await transaction(pendingBackup ? ['settings','books','chunks','staging','ocr','audiobooks','audiochunks'] : ['settings'], tx => {
-        if (pendingBackup) { swapStaged(tx,pendingBackup); tx.objectStore('audiobooks').clear(); tx.objectStore('audiochunks').clear(); tx.objectStore('settings').delete('narration-jobs'); }
+        if (pendingBackup) { swapStaged(tx,pendingBackup); tx.objectStore('audiobooks').clear(); tx.objectStore('audiochunks').clear(); tx.objectStore('settings').delete('narration-jobs'); tx.objectStore('settings').delete('backup-handoff'); }
         tx.objectStore('settings').put(updated,'vault'); tx.objectStore('settings').put(remembered,'device-access');
       });
       pendingBackup = null; config = updated; key = candidateKey; shelves = decodedShelves; books = decodedBooks;
@@ -3563,16 +3563,18 @@ function showDetail(id, fromReader = false) {
   content.append(form); const remove = el('button','text-button danger','Remove this book'); remove.onclick = async () => { if (busy || !confirm(`Remove “${book.title}” and its stored file from this library?`)) return; busy = true; try { await transaction(['books','chunks','ocr'],tx => deleteBooks(tx,[id])); const canonical=accountSyncAliases[id]||id;books = books.filter(b => b.id !== id); accountSyncDeleted.set(canonical,book.fingerprint||null);delete accountSyncAliases[id]; await persistAccountSyncDeleted().catch(()=>toast('The book was removed here, but its deletion could not be saved for account sync; it may reappear from another device.')); $('detail-dialog').close(); render(); toast('Book removed.'); } catch(e) { toast(storageError(e)); } finally { busy = false; } }; if (!fromReader) content.append(remove);
   if (!$('detail-dialog').open) $('detail-dialog').showModal();
 }
-async function nativeTransfer(blob, filename, mode) {
+async function nativeTransfer(blob, filename, mode, current=()=>true) {
+  if(!current())throw new Error('File save cancelled.');
   const bridge = window.ThingsBookAndroid;
   if (!bridge.beginTransfer(filename,blob.type,mode)) throw new Error('Finish the current file save first.');
   try { for (let offset = 0; offset < blob.size; offset += 96 * 1024) {
     const chunk = await blob.slice(offset,offset + 96 * 1024).arrayBuffer();
+    if(!current())throw new Error('File save cancelled.');
     if (!bridge.writeChunk(b64(chunk))) throw new Error('Could not stage this file. Check free space.');
-  } if (!bridge.finishTransfer()) throw new Error('Could not finish staging this file.'); }
+  } if(!current())throw new Error('File save cancelled.'); if (!bridge.finishTransfer()) throw new Error('Could not finish staging this file.'); }
   catch(e) { bridge.cancelTransfer(); throw e; }
 }
-async function downloadBlob(blob, filename) { if (window.ThingsBookAndroid) return nativeTransfer(blob,filename,'export'); const url = URL.createObjectURL(blob), a = el('a'); a.href = url; a.download = filename; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url),60000); }
+async function downloadBlob(blob, filename, current=()=>true) { if(!current())throw new Error('File save cancelled.'); if (window.ThingsBookAndroid) return nativeTransfer(blob,filename,'export',current); const url = URL.createObjectURL(blob), a = el('a'); a.href = url; a.download = filename; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url),60000); }
 // Restore, bounded in memory: each piece (or whole-file book) of a backup is read from the file, verified
 // with the backup's key and written to the "staging" store, one at a time; swapStaged() then replaces the
 // library in one transaction. Until that transaction commits, the existing library is untouched.
@@ -3647,30 +3649,45 @@ async function bookSource(id) {
 async function downloadBook(id) { if (busy) return; busy = true; try { const book = books.find(b => b.id === id); await downloadBlob(await bookBlob(id),book.filename); toast(book.sourceFormat ? (window.ThingsBookAndroid ? 'Choose where to save the converted EPUB. This copy is unencrypted.' : 'Converted EPUB downloaded. Keep this unencrypted copy somewhere private.') : window.ThingsBookAndroid ? 'Choose where to save your original. This copy is unencrypted.' : 'Original downloaded. Keep this unencrypted copy somewhere private.'); } catch { toast('Could not decrypt or save this book. Check free space and try again.'); } finally { busy = false; resetIdle(); } }
 let recentBooks = [];
 async function readBook(id) { if (busy) return; busy = true; try { const book = books.find(b => b.id === id); const blob = (book?.format === 'PDF' && await bookSource(id)) || await bookBlob(id); if (book.status === 'unread') await updateBook(id,{status:'reading'}); await closeReader(); $('detail-dialog').close(); if (!$('reader-dialog').open) $('reader-dialog').showModal(); await ThingsReader.open(book,blob,changes => updateBook(id,changes).then(next => { window.ThingsKosync?.saved(id,next); return next; })); startSessionForBook(book); if(recentBooks[0] !== id){recentBooks = [id, recentBooks[0]].filter(Boolean).slice(0,2);} wireSwitchBook(); if (!book.sourceFormat) window.ThingsKosync?.opened(book,blob); } catch(e) { const message=e.message || 'Could not open this book. Check its format or download the original.'; $('reader-message').textContent=message;const notice=el('p','reading-error',message);$('reader-content').replaceChildren(notice);$('reader-save-status').textContent='Book could not be opened';toast(message); } finally { busy = false; resetIdle(); } }
+let backupLoad, backupVisit=0;
+function clearBackupDialog(){++backupVisit;$('backup-history').textContent='';$('backup-summary').textContent='';$('backup-storage').textContent='';$('backup-recovery').value='';$('backup-ack').checked=false;$('backup-export').disabled=true;$('recovery-details').open=false;}
+
+function backupEngine(){return typeof ThingsBackup!=='undefined'?Promise.resolve():backupLoad ||= new Promise((resolve,reject)=>{const script=el('script');script.src='vendor/backup.js';const failed=()=>{backupLoad=null;script.remove();reject(new Error('Backup tools unavailable.'));};script.onload=()=>typeof ThingsBackup==='undefined'?failed():resolve();script.onerror=failed;document.head.append(script);});}
 async function prepareBackup() {
-  if (busy || !key) return;
+  if (busy || !key || !window.ThingsTriageOwner || $('backup-dialog').open) return;
   busy = true;
+  const owner=window.ThingsTriageOwner, vaultKey=key, visit=++backupVisit;
+  const current=()=>key===vaultKey&&window.ThingsTriageOwner===owner&&backupVisit===visit;
   try {
-    await closeReader(); await metadataQueue;
+    await backupEngine(); await closeReader(); await metadataQueue;
+    if(!current())return;
     // close() precedes showModal() so the summary can never be hidden by a reader.
     $('reader-dialog').close();
     const recovery = config.recovery ? decoder.decode(await unseal(config.recovery)) : '';
-    $('backup-summary').textContent = `${books.length} books · ${shelves.length} shelves · ${size(books.reduce((total,book)=>total+book.size,0))} of original files. Includes reading positions, notes, highlights and imported covers/fonts. Books and metadata stay encrypted.`;
-    $('backup-storage').textContent=storageDescription(await ThingsStorage.inspect(0))+' Backup files are larger than the originals because of encryption and encoding. Check space in your chosen save folder; its free space is not reported here.';
-    $('backup-recovery').value = recovery; $('recovery-details').hidden = !recovery;
+    const summary = `${books.length} books · ${shelves.length} shelves · ${size(books.reduce((total,book)=>total+book.size,0))} of original files. Includes reading positions, notes, highlights and imported covers/fonts. Books and metadata stay encrypted.`;
+    const storage=storageDescription(await ThingsStorage.inspect(0))+' Backup files are larger than the originals because of encryption and encoding. Check space in your chosen save folder; its free space is not reported here.';
+    let receipt;
+    try { const record=await request(db.transaction('settings').objectStore('settings').get('backup-handoff')); receipt=record===undefined?null:await ThingsVault.readJSON(record,vaultKey); } catch { receipt=undefined; }
+    const history=ThingsBackup.handoffLabel(receipt,Date.now(),!!window.ThingsBookAndroid);
+    if (!current() || $('backup-dialog').open) return;
+    $('backup-summary').textContent=summary;
+    $('backup-storage').textContent=storage;
+    $('backup-recovery').value=recovery; $('recovery-details').hidden=!recovery;
+    $('backup-history').textContent=history;
     $('backup-ack').checked = false; $('backup-export').disabled = true;
     $('backup-dialog').showModal();
-  } catch { toast('Could not prepare your backup. Check free space and try again.'); }
+  } catch { if(current())toast('Could not prepare your backup. Check free space and try again.'); }
   finally { busy = false; resetIdle(); }
 }
 async function downloadRecovery() {
-  if (busy || !key || !$('backup-recovery').value) return;
+  if (busy || !key || !window.ThingsTriageOwner || !$('backup-dialog').open || !$('backup-recovery').value) return;
   busy = true;
+  const owner=window.ThingsTriageOwner,vaultKey=key,visit=backupVisit,current=()=>key===vaultKey&&window.ThingsTriageOwner===owner&&backupVisit===visit&&$('backup-dialog').open;
   try {
     const text = 'AnF Books recovery code\n\n'+$('backup-recovery').value+'\n\nKeep this separately from your encrypted .thingsbook backup. Anyone with both can read that backup. Use the exact code, including hyphens, when restoring on another device. Clearing app data or uninstalling can remove device access.\n';
-    await downloadBlob(new Blob([text],{type:'text/plain'}),'AnF-Books-recovery-code.txt');
-    toast('Save the recovery code somewhere safe, separately from the backup.');
-  } catch { toast('Recovery code was not saved. Try again before moving your library.'); }
+    await downloadBlob(new Blob([text],{type:'text/plain'}),'AnF-Books-recovery-code.txt',current);
+    if(current())toast('Save the recovery code somewhere safe, separately from the backup.');
+  } catch { if(current())toast('Recovery code was not saved. Try again before moving your library.'); }
   finally { busy = false; resetIdle(); }
 }
 // Ciphertext sizes of every stored book, reading one record at a time.
@@ -3681,10 +3698,10 @@ async function recordSizes() { return new Promise((resolve,reject) => {
 }); }
 // Small libraries of whole-file books keep backup version 1 so older releases can restore them.
 // Larger libraries, and any library with chunked books (which version 1 cannot hold), stream as version 2.
-async function backupBlob(created) { const sizes = await recordSizes(), recognizedText = await request(db.transaction('ocr').objectStore('ocr').count()) > 0; if (!recognizedText && !sizes.some(s => s.chunked) && ThingsBackup.fitsLegacy(sizes,config)) return ThingsBackup.legacy(await allRecords(),config,created); return ThingsBackup.stream(config,sizes.map(s => s.id),async id => { const record = await getRecord(id); if (record) record.ocr = (await request(db.transaction('ocr').objectStore('ocr').getAll(chunkRange(id)))).map(r => ({page:r.page,iv:r.iv,data:r.data})); if (record?.chunks) { /* two passes: piece details first, then one piece's bytes at a time */ record.partInfo = []; for (let index = 0; index < record.chunks.count; index++) { const part = await getChunk(id,index); if (!part) throw new Error('A book file is incomplete. Restore it from a backup before backing up.'); record.partInfo.push({book:part.book,index:part.index,iv:part.iv,size:part.data.byteLength}); } record.partData = index => getChunk(id,index); } return record; },created); }
-async function backup() { if (busy || !key) return; busy = true; try { await closeReader(); await metadataQueue; const created = new Date().toISOString(); await downloadBlob(await backupBlob(created),`AnF-Books-backup-${created.slice(0,10)}.thingsbook`); $('backup-dialog').close(); $('backup-recovery').value = ''; toast(window.ThingsBookAndroid ? 'Choose where to save your encrypted backup. Keep its recovery code separately.' : 'Encrypted backup exported. Keep the recovery code separately for another device.'); } catch { toast('Could not export the backup. Check free space, close other apps and try again.'); } finally { busy = false; resetIdle(); } }
+async function backupBlob(created) { await backupEngine(); const sizes = await recordSizes(), recognizedText = await request(db.transaction('ocr').objectStore('ocr').count()) > 0; if (!recognizedText && !sizes.some(s => s.chunked) && ThingsBackup.fitsLegacy(sizes,config)) return ThingsBackup.legacy(await allRecords(),config,created); return ThingsBackup.stream(config,sizes.map(s => s.id),async id => { const record = await getRecord(id); if (record) record.ocr = (await request(db.transaction('ocr').objectStore('ocr').getAll(chunkRange(id)))).map(r => ({page:r.page,iv:r.iv,data:r.data})); if (record?.chunks) { /* two passes: piece details first, then one piece's bytes at a time */ record.partInfo = []; for (let index = 0; index < record.chunks.count; index++) { const part = await getChunk(id,index); if (!part) throw new Error('A book file is incomplete. Restore it from a backup before backing up.'); record.partInfo.push({book:part.book,index:part.index,iv:part.iv,size:part.data.byteLength}); } record.partData = index => getChunk(id,index); } return record; },created); }
+async function backup() { if (busy || !key || !window.ThingsTriageOwner || !$('backup-dialog').open || !$('backup-ack').checked) return; busy = true; const owner=window.ThingsTriageOwner,vaultKey=key,visit=backupVisit,current=()=>key===vaultKey&&window.ThingsTriageOwner===owner&&backupVisit===visit&&$('backup-dialog').open&&$('backup-ack').checked; try { await backupEngine(); await closeReader(); await metadataQueue; const created=new Date().toISOString(),blob=await backupBlob(created);if(!current())return;await downloadBlob(blob,`AnF-Books-backup-${created.slice(0,10)}.thingsbook`,current);if(!current())return;let recorded=true;if(!window.ThingsBookAndroid){try{const sealed=await ThingsVault.sealJSON({handoff:Date.now()},vaultKey);if(!current())return;await transaction(['settings'],tx=>tx.objectStore('settings').put(sealed,'backup-handoff'));}catch{recorded=false;}}if(!current())return;$('backup-dialog').close();clearBackupDialog();toast(window.ThingsBookAndroid?'Choose where to save your encrypted backup. Keep its recovery code separately.':recorded?'Backup download requested. Verify the saved file and keep the recovery code separately.':'Backup download requested; date could not be recorded. Verify the saved file.');}catch{if(current())toast('Could not export the backup. Check free space, close other apps and try again.');}finally{busy=false;resetIdle();} }
 async function restoreFile(file) { if (!file || busy) return; busy = true; try {
-  const restored = await ThingsBackup.read(file,{lazy:true}); // version 1 or 2, fully validated; version 2 books are indexed, not loaded
+  await backupEngine(); const restored = await ThingsBackup.read(file,{lazy:true}); // version 1 or 2, fully validated; version 2 books are indexed, not loaded
   restored.file = file;
   if (config && !confirm(`Restore ${restored.books.length} books? This replaces the library on this device only after every book is verified. Export a current backup first to keep both collections. Continue?`)) return;
   pendingBackup = restored; busy = false; await lock(); gateState(); toast('Enter the recovery code or original backup password. Your existing library stays intact until verification succeeds.');
@@ -3699,7 +3716,7 @@ async function init() {
   $('backup-ack').onchange = () => { $('backup-export').disabled = !$('backup-ack').checked; };
   $('backup-export').onclick = () => { if ($('backup-ack').checked) backup(); };
   $('recovery-download').onclick = downloadRecovery;
-  $('backup-dialog').addEventListener('close',() => { if (!$('backup-dialog').open) { $('backup-recovery').value = ''; $('backup-ack').checked = false; $('recovery-details').open = false; } });
+  $('backup-dialog').addEventListener('close',() => { if (!$('backup-dialog').open) clearBackupDialog(); });
   $('all-books').onclick = () => { filter = 'all'; render(); }; for (const status of Object.keys(STATUS_VIEWS)) $(`${status}-filter`).onclick = () => { filter = status; render(); };
   $('offline-ready-check').onclick = async () => {
     if (!key || busy) return;

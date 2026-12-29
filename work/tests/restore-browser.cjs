@@ -47,7 +47,11 @@ async function main() {
   }
   const [firstId] = originals.keys();
   await a.page.evaluate(id => saveRecognizedPage(id, 4, {text:'Recognized words travel with the backup.', confidence:88}), firstId);
-  const [download] = await Promise.all([a.page.waitForEvent('download'), a.page.evaluate(() => backup())]);
+  await a.page.locator('#backup').click();
+  await a.page.locator('#backup-dialog').waitFor({state:'visible'});
+  assert.equal(await a.page.locator('#backup-export').isDisabled(), true, 'backup requires acknowledgement');
+  await a.page.locator('#backup-ack').check();
+  const [download] = await Promise.all([a.page.waitForEvent('download'), a.page.locator('#backup-export').click()]);
   const backupPath = path.join(temp, 'library.thingsbook'); await download.saveAs(backupPath);
   const size = fs.statSync(backupPath).size;
   assert.equal(fs.readFileSync(backupPath).subarray(0, 31).toString(), 'ThingsBook encrypted backup v2\n');
