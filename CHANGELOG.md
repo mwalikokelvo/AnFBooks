@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Audiobooks: optionally find a phrase in your own local plain-text WebVTT transcript and choose a cue's supplied timestamp; seeking never starts playback. Transcript and query are cleared on close, book switch or lock, not saved or synchronized. Word-level timing and device UI remain UNVERIFIED.
+
 - Reader highlights: Next and Previous now visit each highlight in reading order, including multiple selections within one paragraph, and preserve navigation across programmatic scroll. Manual navigation or leaving the current reader resets the cursor. Device UNVERIFIED; no release.
 
 - Dictionary: turn a saved looked-up word and its real sentence into a private Daily recall card on explicit tap; duplicate cards are not added, and stale reader visits or failed encrypted writes cannot claim success. Uses existing FSRS review and encrypted backup. Covered by work/tests/lookup-vocab-recall.cjs. Device UNVERIFIED; no release in this change.
