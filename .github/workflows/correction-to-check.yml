@@ -1,0 +1,58 @@
+# CORRECTION->CHECK: every correction becomes a mechanical check, not prose.
+# Cheap lint first (added lines only), proof pack on the core journey only.
+name: Correction to Check
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: c2c-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  banned-patterns:
+    name: Banned patterns (added lines)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Self-test (every ban fails its violation, passes its replacement)
+        run: node work/correction-to-check/check.cjs --self-test
+      - name: Check added lines against the ban list
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if [ -n "$BASE_SHA" ]; then
+            node work/correction-to-check/check.cjs --diff "$BASE_SHA"
+          elif git rev-parse HEAD~1 >/dev/null 2>&1; then
+            node work/correction-to-check/check.cjs --diff HEAD~1
+          else
+            echo "No parent commit to diff against; self-test above is the proof for this push."
+          fi
+      - name: Ban-config changes need independent review (label gate)
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HAS_LABEL: ${{ contains(github.event.pull_request.labels.*.name, 'c2c-independent-review') }}
+        run: |
+          changed="$(git diff --name-only "$BASE_SHA"...HEAD)"
+          if echo "$changed" | grep -Eq '^(work/correction-to-check/|\.github/workflows/correction-to-check\.yml|\.github/CODEOWNERS)$'; then
+            if [ "$HAS_LABEL" != "true" ]; then
+              echo "::error::This PR changes the CORRECTION->CHECK ban config/checker. A check the violating agent can edit in the same PR is not a check: an independent (non-author) reviewer must review the config change and add the 'c2c-independent-review' label. Replacement for editing a ban to pass: fix the code with the ban's named replacement, or use the c2c-allow escape hatch with reviewer sign-off naming the rule."
+              exit 1
+            fi
+            echo "Ban-config change carries the c2c-independent-review label."
+          else
+            echo "No ban-config change in this PR."
+          fi
