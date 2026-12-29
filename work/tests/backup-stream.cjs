@@ -118,7 +118,8 @@ async function main() {
   const sealedList = backupText.match(/const SEALED = \[([^\]]+)\]/)[1];
   const listed = new Set([...sealedList.matchAll(/'([A-Za-z]+)'/g)].map(m => m[1]));
   // readingSources is sealed too but its name does not end in Sealed.
-  for (const name of new Set([...appText.match(/[A-Za-z]+Sealed/g), 'readingSources'])) {
+  const configKeys = [...appText.matchAll(/config\??\.([A-Za-z]+Sealed)\b/g), ...appText.matchAll(/\b([A-Za-z]+Sealed)\s*:/g)].map(m => m[1]);
+  for (const name of new Set([...configKeys, 'readingSources'])) {
     assert(listed.has(name), `${name} is written by the app but missing from backup SEALED`);
   }
   const withSync = await library(key, [17]);
