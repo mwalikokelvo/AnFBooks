@@ -158,7 +158,7 @@ async function main() {
 
     // A renamed non-audio file is refused plainly.
     await page.setInputFiles('#audiobook-files', {name: 'book.m4b', mimeType: 'audio/mp4', buffer: Buffer.from('PK\x03\x04 not audio')});
-    await page.waitForFunction(() => document.getElementById('audiobook-status').textContent.includes('not M4B/M4A or MP3'), null, {timeout: 10000});
+    await page.waitForFunction(() => document.getElementById('audiobook-status').textContent.includes('not M4B/M4A, MP3, OGG, OPUS, WAV or FLAC'), null, {timeout: 10000});
 
     // Locking clears playback and the shelf from memory.
     await page.evaluate(() => lock());
