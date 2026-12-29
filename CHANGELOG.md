@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Dictionary: turn a saved looked-up word and its real sentence into a private Daily recall card on explicit tap; duplicate cards are not added, and stale reader visits or failed encrypted writes cannot claim success. Uses existing FSRS review and encrypted backup. Covered by work/tests/lookup-vocab-recall.cjs. Device UNVERIFIED; no release in this change.
+
 - Pre-rendered audiobook waveforms now require a small, verifiable bare MPEG-1 Layer III MP3 and supported frame decoder; one bounded local job at a time, no full-file PCM decode or guessed channel/rate budget. Other audio keeps its normal chapter/bookmark/seek controls; unsupported or incomplete waveform inputs are refused honestly. Device UNVERIFIED; no release.
 
 - Narration chunk scorecard: Unicode-aware tokenization treats curly and straight apostrophes alike and preserves non-Latin words (boundaries remain approximate). Empty or malformed scoring evidence exits with an input error instead of a clean report; empty heard text with a real source requires rebuilding. Finite measured WER/word-count ratios may exceed one. Covered by `work/tests/narration-scorecard.cjs`; no real audio or device verification, no release.
