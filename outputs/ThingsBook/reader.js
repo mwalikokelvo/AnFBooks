@@ -1,10 +1,31 @@
 'use strict';
 /* All imported book markup is rebuilt from a small inert whitelist. */
 const ReaderCore = {
+  // UTF-8, UTF-16 (BOM or not), else windows-1252.
   decodeText(data) {
     const bytes = data instanceof Uint8Array ? data : new Uint8Array(data);
-    const encoding = bytes[0] === 255 && bytes[1] === 254 ? 'utf-16le' : bytes[0] === 254 && bytes[1] === 255 ? 'utf-16be' : 'utf-8';
-    return new TextDecoder(encoding).decode(bytes);
+    if (bytes[0] === 255 && bytes[1] === 254) return new TextDecoder('utf-16le').decode(bytes);
+    if (bytes[0] === 254 && bytes[1] === 255) return new TextDecoder('utf-16be').decode(bytes);
+    let le = 0, be = 0, pairs = 0;
+    for (let i = 0; i + 1 < Math.min(bytes.length, 4096); i += 2) { pairs++; if (!bytes[i + 1] && bytes[i]) le++; if (!bytes[i] && bytes[i + 1]) be++; }
+    if (pairs > 1 && le / pairs > 0.7) return new TextDecoder('utf-16le').decode(bytes);
+    if (pairs > 1 && be / pairs > 0.7) return new TextDecoder('utf-16be').decode(bytes);
+    try { return new TextDecoder('utf-8', {fatal: true}).decode(bytes); }
+    catch { return new TextDecoder('windows-1252').decode(bytes); }
+  },
+  textParts(text) {
+    const heading = /^(?:chapter|part|book)\s+(?:\d+|[ivxlc]+)\b[^\n]{0,80}$/i;
+    const chapters = []; let title = '', lines = [];
+    const flush = () => { const paras = ReaderCore.paragraphs(lines.join('\n')); if (paras.length) chapters.push({title, paras}); lines = []; };
+    for (const line of text.replace(/\r\n?/g, '\n').split('\n')) {
+      if (heading.test(line.trim())) { flush(); title = line.trim().slice(0, 120); lines = [line]; }
+      else lines.push(line);
+    }
+    flush();
+    const titled = chapters.filter(c => c.title).length >= 2;
+    const source = titled ? chapters : [{title: '', paras: ReaderCore.paragraphs(text)}], parts = [];
+    for (const c of source) for (let i = 0; i < c.paras.length; i += 40) parts.push({title: c.title, paras: c.paras.slice(i, i + 40)});
+    return parts.length ? parts : [{title: '', paras: ['This file contains no text.']}];
   },
   speechChunks(text, limit = 600) {
     const chunks = []; let rest = text.trim();
@@ -32,7 +53,6 @@ const ReaderCore = {
     for (const piece of plain.split('/')) { if (!piece || piece === '.') continue; if (piece === '..') { if (!pieces.length) return null; pieces.pop(); } else pieces.push(piece); }
     return pieces.join('/');
   },
-  // Long plain-text paragraphs are split for reading and narration, always at the end of a sentence when
   // there is one (never mid-sentence unless a single sentence runs past 1000 characters).
   paragraphs(text) { return text.replace(/\r\n?/g,'\n').split(/\n\s*\n/).map(t => t.trim()).filter(Boolean).flatMap(t => ReaderCore.sentenceSplit(t)); },
   sentenceSplit(t, limit = 650) {
@@ -48,7 +68,6 @@ const ReaderCore = {
     if (rest) output.push(rest); return output;
   },
   // Rebuild PDF page text from item positions: pieces of one word are joined without a space, a line
-  // ending in a hyphen joins the next line, and paragraphs are found from indents, short last lines and
   // larger gaps, instead of adding a space after every text piece.
   pdfText(items) {
     const lines = []; let line = null, eol = false;
@@ -113,7 +132,6 @@ const ReaderCore = {
         if (target && label && !tocTitles.has(target)) tocTitles.set(target,label);
       }
     } catch {}
-    // fragment: the spine position KOReader numbers this chapter by (its DocFragment[n] counts every spine item
     // in the manifest, non-linear and unreadable ones included).
     const chapters = []; let spine = 0, skipped = 0;
     for (const n of packageDoc.getElementsByTagName('*')) if (n.localName === 'itemref') {
@@ -263,7 +281,7 @@ const ThingsReader = (() => {
     if(!fresh.length)return '';
     for(const v of fresh)announcedMissingCharacterVoices.add(v);
     const names=fresh.map(v=>v.slice('piper:'.length)).join(', ');
-    return ` The character voice${fresh.length===1?'':'s'} ${names} ${fresh.length===1?'is':'are'} not installed — those lines are read with the narrator voice. Add the voice files to the Piper folder to hear them.`;
+    return ` The character voice${fresh.length===1?'':'s'} ${names} ${fresh.length===1?'is':'are'} not installed — those lines are read with the narrator voice. Download the free Piper voice in the app (Pronunciation & offline narration) to hear them.`;
   }
   function piperReadingMessage(){return 'Reading with the free offline voice.'+missingCharacterVoiceNote();}
   // The per-book character→voice editor: the characters heard in this
@@ -391,8 +409,7 @@ const ThingsReader = (() => {
   }
   function applyTheme() { q('reader-dialog').dataset.theme = q('reader-theme').value; q('reader-content').style.setProperty('--reader-font-size',q('reader-size').value + 'px'); if(session&&!session.loading)applyLayout();scheduleSave(); }
   function passages() { return [...q('reader-content').querySelectorAll('.reader-passage')]; }
-  function setPassage(index, offset = 0) { if (!session) return; const nodes = passages(); session.paragraph = Math.max(0,Math.min(index,nodes.length-1)); nodes.forEach((n,i) => n.classList.toggle('speaking',playing && i === session.paragraph)); if (playing && q('narrator-follow').checked && q('reader-layout').value!=='fitpage') followText(nodes[session.paragraph],offset); updateScreen(); scheduleSave(); }
-  // Where a character of a passage is on screen (null when it is not laid out, e.g. a hidden transcript).
+  function setPassage(index, offset = 0) { if (!session) return; clearHighlightCursor(); const nodes = passages(); session.paragraph = Math.max(0,Math.min(index,nodes.length-1)); nodes.forEach((n,i) => n.classList.toggle('speaking',playing && i === session.paragraph)); if (playing && q('narrator-follow').checked && q('reader-layout').value!=='fitpage') followText(nodes[session.paragraph],offset); updateScreen(); scheduleSave(); }
   function textRect(node, offset = 0) {
     if (!node || typeof document.createTreeWalker !== 'function' || !node.getClientRects) return null; const walker = document.createTreeWalker(node,4); let seen = 0;
     for (let t = walker.nextNode(); t; t = walker.nextNode()) { if (seen + t.data.length > offset) { const range = document.createRange(), at = Math.max(0,offset - seen); range.setStart(t,at); range.setEnd(t,Math.min(t.data.length,at + 1)); const rect = [...range.getClientRects()].find(r => r.width || r.height); if (rect) return rect; } seen += t.data.length; }
@@ -402,7 +419,6 @@ const ThingsReader = (() => {
   const onScreen = (rect, view = viewRect()) => !!rect && rect.bottom > view.top + 8 && rect.top < view.bottom - 8 && rect.right > view.left + 8 && rect.left < view.right - 8;
   // Character offset where each narration chunk starts inside its passage text.
   function chunkOffsets(text, chunks) { const offsets = []; let from = 0; for (const chunk of chunks) { const at = text.indexOf(chunk.slice(0,40), from); offsets.push(at >= 0 ? at : from); from = (at >= 0 ? at : from) + Math.max(1,chunk.length - 2); } return offsets; }
-  // Follow text: move only when the words being read leave the screen, and then to the screen holding
   // them, so the view never jumps back to the start of a long paragraph while it is read.
   function followText(node, offset = 0) {
     if (!node) return; const rect = textRect(node,offset); if (!rect) { revealPassage(node,true); return; }
@@ -444,7 +460,6 @@ const ThingsReader = (() => {
     box.style.height=Math.max(2,rect.height)+'px';
     if(q('narrator-follow').checked&&!onScreen(rect))followText(node,offset);
   }
-  // The first words on screen: the first passage that starts on screen, or the chunk of a long passage
   // that does. Read aloud and page turns during narration start here.
   function visibleStart() {
     const nodes = passages(), view = viewRect(); if (!nodes.length || !view.height) return null;
@@ -460,14 +475,12 @@ const ThingsReader = (() => {
   function paragraphize(host) {
     let candidates = [...host.querySelectorAll('p,h1,h2,h3,h4,li,blockquote,pre')].filter(n => n.textContent.trim() && !n.querySelector('p,li,blockquote,pre'));
     if (!candidates.length && host.textContent.trim()) { const text = host.textContent; host.replaceChildren(); for (const p of ReaderCore.paragraphs(text)) { const node = document.createElement('p'); node.textContent = p; host.append(node); } candidates = [...host.children]; }
-    // Book paragraphs stay whole so their italics, links and sentences are kept; narration splits long
-    // passages into sentences on its own. Only extreme blocks (no paragraph markup at all) are split.
     candidates = candidates.flatMap(n => { if (n.textContent.length <= 20000) return [n]; const nodes = ReaderCore.paragraphs(n.textContent).map(text => { const p=document.createElement('p');p.textContent=text;return p; });n.replaceWith(...nodes);return nodes; });
     candidates.forEach((n,i) => { n.classList.add('reader-passage'); n.dataset.passage = i; n.onclick=()=>{if(!playing){setPassage(i);candidates.forEach((p,j)=>p.classList.toggle('selected-passage',i===j));}}; });
     return candidates;
   }
   async function showLocation(location, restore = false) {
-    const current = session; if (!current || current.disposing) return;
+    const current = session; if (!current || current.disposing) return; clearHighlightCursor();
     q('reader-recall')?.replaceChildren();q('reader-intent')?.replaceChildren();
     q('reader-reentry')?.remove();
     window.ThingsOCR?.cancel();current.pdfCanvas=null;current.pdfTranscript=null;q('ocr-language-controls').hidden=!current.pdf;q('reader-ocr').hidden=!current.pdf;q('narrator-ocr-label').hidden=!current.pdf;q('reader-ocr').disabled=true;q('reader-ocr-cancel').hidden=true;
@@ -517,7 +530,6 @@ const ThingsReader = (() => {
   }
   // A page with no text layer whose image is (almost) all one light colour is blank, not a scan.
   function blankCanvas(canvas){try{const w=64,h=Math.max(1,Math.round(64*canvas.height/Math.max(1,canvas.width))),small=document.createElement('canvas');small.width=w;small.height=h;const ctx=small.getContext('2d',{willReadFrequently:true});ctx.drawImage(canvas,0,0,w,h);const data=ctx.getImageData(0,0,w,h).data;let ink=0;for(let i=0;i<data.length;i+=4){if(data[i+3]>16&&(data[i]+data[i+1]+data[i+2])/3<225)ink++;}return ink/(w*h)<.003;}catch{return false;}}
-  // Before 1.14.1 book paragraphs over 650 characters were shown as several passages, and saved places
   // count passages. Map an old passage number to the whole paragraph that now holds it.
   function legacyPassage(nodes,index){let old=0;for(let i=0;i<nodes.length;i++){const text=nodes[i].textContent;let count=1;if(text.length>650){count=0;for(const part of text.replace(/\r\n?/g,'\n').split(/\n\s*\n/).map(t=>t.trim()).filter(Boolean)){let rest=part;count++;while(rest.length>650){let stop=rest.lastIndexOf(' ',650);if(stop<200)stop=650;rest=rest.slice(stop).trim();if(rest)count++;}}count=Math.max(1,count);}if(index<old+count)return i;old+=count;}return Math.max(0,nodes.length-1);}
   function isPaged(){return !!session&&!session.pdf&&['paged','spread'].includes(q('reader-layout').value);}
@@ -589,7 +601,7 @@ const ThingsReader = (() => {
   // words of the new screen instead of stopping. When paused or stopped it only moves.
   let moveEpoch=0;
   async function moveTo(action){
-    if(!session)return;const resume=playing&&!paused&&!selectionNarration,move=++moveEpoch;
+    if(!session)return;clearHighlightCursor();const resume=playing&&!paused&&!selectionNarration,move=++moveEpoch;
     if(!resume){stop();await action(false);return;}
     clearSpeech();passages().forEach(n=>n.classList.remove('speaking'));q('reader-dialog').dataset.narration='preparing';
     await action(true);if(!session||!playing||paused||move!==moveEpoch)return;
@@ -1059,7 +1071,7 @@ function setSleep(){clearTimeout(sleepTimer);if(typeof clearInterval==='function
   // show its chapter/page and passage and checkpoint the exact chunk, so
   // the next play resumes at those words. Shared so every voice converts
   // coordinates the same way.
-  async function jumpToSavedPlace(item){markReturnPoint();stop();await showLocation(item.location);const nodes=passages(),probe=String(item.text||'').slice(0,60).trim(),found=probe&&!nodes[item.paragraph||0]?.textContent.includes(probe)?nodes.findIndex(n=>n.textContent.includes(probe)):-1;session.paragraph=found>=0?found:item.paragraph||0;revealPassage(passages()[session.paragraph]);
+  async function jumpToSavedPlace(item){const owner=session;if(!owner||owner.disposing)return false;markReturnPoint();stop();const pending=showLocation(item.location),visit=owner.highlightVisit;const active=()=>session===owner&&!owner.disposing&&owner.highlightVisit===visit&&!owner.loading;await pending;if(!active())return false;const nodes=passages(),probe=String(item.text||'').slice(0,60).trim(),found=probe&&!nodes[item.paragraph||0]?.textContent.includes(probe)?nodes.findIndex(n=>n.textContent.includes(probe)):-1;session.paragraph=found>=0?found:item.paragraph||0;const destination=passages()[session.paragraph],mark=[...(destination?.querySelectorAll?.('mark.saved-highlight-range')||[])].find(n=>n.dataset.highlight===item.id);revealPassage(mark||destination);
     // A bookmark keeps the narration chunk it was made at, so pressing play
     // after jumping resumes from the bookmarked words, not from where
     // reading stopped. A bookmark from before this change has no chunk and
@@ -1092,16 +1104,17 @@ function setSleep(){clearTimeout(sleepTimer);if(typeof clearInterval==='function
         atChunk=foundPipeline??0;atChar=0;
       }catch{atChunk=0;atChar=0;fingerprintText=typeof ThingsReadAloudCleaner!=='undefined'?ThingsReadAloudCleaner.cleanText(passageText).text:passageText;}
     }
-    const saved=window.ListeningCore?.checkpoint({location:item.location,paragraph:session.paragraph,chunk:atChunk,character:atChar},fingerprintText);
+    if(!active())return false;const saved=window.ListeningCore?.checkpoint({location:item.location,paragraph:session.paragraph,chunk:atChunk,character:atChar},fingerprintText);
     if(saved)session.progress.listening=saved;
     // A bookmark jump is explicit: the next play resumes at the bookmark,
     // not at whatever chunk happens to be on screen (playPause's usual
     // "start at the screen" rule would discard it).
     if(typeof item.chunk==='number')bookmarkJump={location:item.location,paragraph:session.paragraph};
-    scheduleSave();}
-  async function jumpHighlight(d){const c=h=>(h.location-session.location)||((h.paragraph||0)-(session.paragraph||0)),L=[...session.highlights].sort((a,b)=>(c(a)-c(b))*d);let i=L.findIndex(h=>c(h)*d>0);if(i<0)i=0;await jumpToSavedPlace(L[i]);say(`Highlight ${d>0?i+1:L.length-i}/${L.length}`);}
+    scheduleSave();return true;}
+  function clearHighlightCursor(){if(session){session.highlightCursor=null;session.highlightVisit=(session.highlightVisit||0)+1;}}
+  async function jumpHighlight(d){const owner=session;if(!owner||owner.disposing||owner.loading||owner.highlightPending)return;const L=[...owner.highlights].sort((a,b)=>a.location-b.location||(a.paragraph||0)-(b.paragraph||0)||(a.start||0)-(b.start||0)||(a.end||0)-(b.end||0)||(a.created||0)-(b.created||0));if(!L.length)return;const selected=L.findIndex(h=>h.id===owner.highlightCursor),c=h=>h.location-owner.location||(h.paragraph||0)-(owner.paragraph||0);let i=selected>=0?(selected+d+L.length)%L.length:L.findIndex(h=>c(h)>=0);if(selected<0&&d<0){i=L.length-1;while(i>=0&&c(L[i])>0)i--;}if(i<0)i=d>0?0:L.length-1;owner.highlightPending=true;try{const item=L[i];if(await jumpToSavedPlace(item)&&session===owner&&!owner.disposing&&owner.highlights.some(h=>h.id===item.id)){owner.highlightCursor=item.id;say(`Highlight ${i+1}/${L.length}`);}}finally{owner.highlightPending=false;}}
   function renderNotes(){const host=q('reader-saved-notes');host.replaceChildren();if(!session)return;
-    if(session.highlights?.length){const nav=document.createElement('div');for(const d of[-1,1]){const b=document.createElement('button');b.className='secondary';b.textContent=d<0?'← Prev highlight':'Next highlight →';b.onclick=()=>jumpHighlight(d);nav.append(b);}host.append(nav);}for(const item of [...session.bookmarks.map(b=>({...b,kind:'bookmark'})),...session.highlights.map(h=>({...h,kind:'highlight'}))]){const row=document.createElement('div');row.className='saved-note';const jump=document.createElement('button');jump.className='secondary';jump.textContent=item.chapterTitle||`${session.pdf?'Page':'Chapter'} ${item.location+1}`;jump.onclick=()=>{jumpToSavedPlace(item);};const text=document.createElement('p');text.textContent=item.text||'Saved bookmark';const remove=document.createElement('button');remove.className='text-button danger';remove.textContent='Remove';remove.onclick=()=>{session[item.kind==='bookmark'?'bookmarks':'highlights']=session[item.kind==='bookmark'?'bookmarks':'highlights'].filter(n=>n.id!==item.id);renderNotes();{const nodes=passages();nodes.forEach(unmarkPassage);for(const h of session.highlights)if(h.location===session.location)markPassage(locateMark(nodes,h),h);}scheduleSave();};const content=document.createElement('div');content.className='note-content';const note=document.createElement('textarea');note.placeholder='Add a private note…';note.setAttribute('aria-label','Private note for '+item.kind+' on '+(session.pdf?'page ':'chapter ')+(item.location+1));note.maxLength=2000;note.value=item.note||'';note.oninput=()=>{const original=session[item.kind==='bookmark'?'bookmarks':'highlights'].find(n=>n.id===item.id);if(original){original.note=note.value;scheduleSave();}};content.append(text,note);if(item.kind==='highlight'){
+    if(session.highlights?.length){const owner=session,nav=document.createElement('div');for(const d of[-1,1]){const b=document.createElement('button');b.className='secondary';b.textContent=d<0?'← Prev highlight':'Next highlight →';b.onclick=()=>{if(session===owner)jumpHighlight(d).catch(e=>{if(session===owner&&!owner.disposing)say(e.message);});};nav.append(b);}host.append(nav);}for(const item of [...session.bookmarks.map(b=>({...b,kind:'bookmark'})),...session.highlights.map(h=>({...h,kind:'highlight'}))]){const row=document.createElement('div');row.className='saved-note';const jump=document.createElement('button');jump.className='secondary';jump.textContent=item.chapterTitle||`${session.pdf?'Page':'Chapter'} ${item.location+1}`;jump.onclick=()=>{jumpToSavedPlace(item);};const text=document.createElement('p');text.textContent=item.text||'Saved bookmark';const remove=document.createElement('button');remove.className='text-button danger';remove.textContent='Remove';remove.onclick=()=>{if(item.kind==='highlight')clearHighlightCursor();session[item.kind==='bookmark'?'bookmarks':'highlights']=session[item.kind==='bookmark'?'bookmarks':'highlights'].filter(n=>n.id!==item.id);renderNotes();{const nodes=passages();nodes.forEach(unmarkPassage);for(const h of session.highlights)if(h.location===session.location)markPassage(locateMark(nodes,h),h);}scheduleSave();};const content=document.createElement('div');content.className='note-content';const note=document.createElement('textarea');note.placeholder='Add a private note…';note.setAttribute('aria-label','Private note for '+item.kind+' on '+(session.pdf?'page ':'chapter ')+(item.location+1));note.maxLength=2000;note.value=item.note||'';note.oninput=()=>{const original=session[item.kind==='bookmark'?'bookmarks':'highlights'].find(n=>n.id===item.id);if(original){original.note=note.value;scheduleSave();}};content.append(text,note);if(item.kind==='highlight'){
   const link=document.createElement('button');link.type='button';link.className='secondary';link.textContent='Links';link.onclick=()=>window.ThingsResearch?.linkHighlight(session.id,item.id).catch(e=>say(e.message));content.append(link);
   const card=document.createElement('button');card.type='button';card.className='secondary';card.textContent='Quote card';card.onclick=async()=>{
     const blob = await makeQuoteCard(item);
@@ -1165,7 +1178,7 @@ function addHighlight(){
   }
   function findText(){if(!session)return;const needle=q('reader-search').value.trim().toLocaleLowerCase();if(!needle)return;const nodes=passages();const matches=nodes.map((node,index)=>({node,index})).filter(item=>item.node.textContent.toLocaleLowerCase().includes(needle));if(!matches.length){say('No match in this chapter or PDF page.');return;}const next=matches.find(item=>item.index>session.paragraph)||matches[0];markReturnPoint();stop();setPassage(next.index);nodes.forEach(node=>node.classList.remove('search-match'));next.node.classList.add('search-match');revealPassage(next.node,true);say(`${matches.length} matching passages in this chapter or PDF page.`);}
   async function openProof(){const owner=session,g=window.readingProofGate();const active=()=>!!owner&&session===owner&&!owner.disposing&&window.readingProofGate()===g&&g!==null;if(!active())return;try{if(!window.ReadingProof)await new Promise((res,rej)=>{const s=document.createElement("script");s.src="vendor/reading-proof.js";s.onload=res;s.onerror=rej;document.head.append(s)});if(active())window.ReadingProof.open(active,()=>owner.proof)}catch{if(active())say("Proof export unavailable.")}}
-  function init(){q("reading-proof").onclick=openProof;for(const id of ['reader-tracking','reader-measure','reader-alignment'])q(id).onchange=()=>applyLayout();q('reader-ocr').onclick=async()=>{stop();await recognizePage();};q('reader-ocr-cancel').onclick=()=>{stop();say('Text recognition cancelled. Your place is saved.');};q('narrator-ocr').onchange=()=>{if(!q('narrator-ocr').checked)window.ThingsOCR?.cancel();scheduleSave();};if(window.ResizeObserver)new ResizeObserver(()=>{if(session&&!session.loading)applyLayout(false);}).observe(q('reader-content'));q('reader-content').addEventListener('scroll',rememberVisiblePassage,{passive:true});document.addEventListener('scroll',updatePiperWordHighlight,{capture:true,passive:true});window.addEventListener('resize',updatePiperWordHighlight);q('reader-layout').onchange=()=>applyLayout();q('reader-typeface').onchange=()=>applyLayout();q('reader-spacing').onchange=()=>applyLayout();q('narrator-follow').onchange=scheduleSave;q('narrator-scope').onchange=scheduleSave;q('reader-screen-previous').onclick=()=>turnScreen(-1).catch(e=>say(e.message));q('reader-screen-next').onclick=()=>turnScreen(1).catch(e=>say(e.message));window.addEventListener('resize',()=>{if(session&&!session.loading)applyLayout();});q('reader-content').addEventListener('scroll',updateScreen,{passive:true});q('reader-content').onkeydown=e=>{if(!session||e.ctrlKey||e.metaKey||e.altKey||e.shiftKey)return;if(['ArrowRight','PageDown','ArrowLeft','PageUp'].includes(e.key)){e.preventDefault();turnScreen(['ArrowRight','PageDown'].includes(e.key)?1:-1).catch(error=>say(error.message));}};q('narrator-sample').onclick=hearSample;const voiceSearch=q('narrator-voice-search');if(voiceSearch)voiceSearch.oninput=()=>renderVoiceOptions(q('narrator-voice').value);q('narrator-settings').onclick=()=>{if(window.ThingsBookAndroid?.openSpeechSettings)window.ThingsBookAndroid.openSpeechSettings();else if(window.ThingsBookDesktop)say('Your personal neural narrators are included in the private voice edition. Choose one from Voice and use 1× for the original pitch. Headings, dialogue and punctuation guide delivery; the next passage is prepared while you listen. The installed model is English. Initial preparation and later pauses depend on your computer. Windows voices remain available below.');else say('Choose an installed offline device voice. Personal voices require a compatible local engine on this platform.');};q('reader-focus').onclick=()=>{const focus=q('reader-dialog').dataset.focus!=='true';q('reader-dialog').dataset.focus=String(focus);q('reader-focus').textContent=focus?'Controls':'Focus';q('reader-focus').setAttribute('aria-pressed',String(focus));applyLayout();};q('reader-find').onclick=findText;wireAsk();q('reader-search').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();findText();}};q('reader-earlier').onclick=()=>{
+  function init(){q("reading-proof").onclick=openProof;for(const id of ['reader-tracking','reader-measure','reader-alignment'])q(id).onchange=()=>applyLayout();q('reader-ocr').onclick=async()=>{stop();await recognizePage();};q('reader-ocr-cancel').onclick=()=>{stop();say('Text recognition cancelled. Your place is saved.');};q('narrator-ocr').onchange=()=>{if(!q('narrator-ocr').checked)window.ThingsOCR?.cancel();scheduleSave();};if(window.ResizeObserver)new ResizeObserver(()=>{if(session&&!session.loading)applyLayout(false);}).observe(q('reader-content'));q('reader-content').addEventListener('scroll',rememberVisiblePassage,{passive:true});for(const type of ['wheel','pointerdown','touchstart','keydown'])q('reader-content').addEventListener(type,clearHighlightCursor,{passive:true,capture:true});document.addEventListener('scroll',updatePiperWordHighlight,{capture:true,passive:true});window.addEventListener('resize',updatePiperWordHighlight);q('reader-layout').onchange=()=>applyLayout();q('reader-typeface').onchange=()=>applyLayout();q('reader-spacing').onchange=()=>applyLayout();q('narrator-follow').onchange=scheduleSave;q('narrator-scope').onchange=scheduleSave;q('reader-screen-previous').onclick=()=>turnScreen(-1).catch(e=>say(e.message));q('reader-screen-next').onclick=()=>turnScreen(1).catch(e=>say(e.message));window.addEventListener('resize',()=>{if(session&&!session.loading)applyLayout();});q('reader-content').addEventListener('scroll',updateScreen,{passive:true});q('reader-content').onkeydown=e=>{if(!session||e.ctrlKey||e.metaKey||e.altKey||e.shiftKey)return;if(['ArrowRight','PageDown','ArrowLeft','PageUp'].includes(e.key)){e.preventDefault();turnScreen(['ArrowRight','PageDown'].includes(e.key)?1:-1).catch(error=>say(error.message));}};q('narrator-sample').onclick=hearSample;const voiceSearch=q('narrator-voice-search');if(voiceSearch)voiceSearch.oninput=()=>renderVoiceOptions(q('narrator-voice').value);q('narrator-settings').onclick=()=>{if(window.ThingsBookAndroid?.openSpeechSettings)window.ThingsBookAndroid.openSpeechSettings();else if(window.ThingsBookDesktop)say('Your personal neural narrators are included in the private voice edition. Choose one from Voice and use 1× for the original pitch. Headings, dialogue and punctuation guide delivery; the next passage is prepared while you listen. The installed model is English. Initial preparation and later pauses depend on your computer. Windows voices remain available below.');else say('Choose an installed offline device voice. Personal voices require a compatible local engine on this platform.');};q('reader-focus').onclick=()=>{const focus=q('reader-dialog').dataset.focus!=='true';q('reader-dialog').dataset.focus=String(focus);q('reader-focus').textContent=focus?'Controls':'Focus';q('reader-focus').setAttribute('aria-pressed',String(focus));applyLayout();};q('reader-find').onclick=findText;wireAsk();q('reader-search').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();findText();}};q('reader-earlier').onclick=()=>{
   if (session?.pdf) { say('Earlier mentions works in EPUB and text books, not PDF pages.'); return; }
   const sel = window.getSelection()?.toString().trim() || q('reader-search').value.trim();
   if (!sel) { say('Select a name or type it in the search box, then tap Earlier mentions.'); return; }
@@ -1173,7 +1186,10 @@ function addHighlight(){
   if (!results.length) { say('No earlier mentions of that name before here.'); return; }
   const host = q('reader-message'); host.replaceChildren(document.createTextNode('Earlier mentions before here (tap to jump): '));
   results.forEach((r, i) => { const btn = document.createElement('button'); btn.type = 'button'; btn.className = 'secondary earlier-result'; btn.textContent = `${i+1}. Ch ${r.chapter+1}: ${r.text.slice(0,80)}…`; btn.onclick = async () => { try { await window.ThingsReader.jump(r.chapter, r.passage); say('Jumped to earlier mention. Back to previous spot returns you.'); } catch(e) { say(e.message || 'Could not jump there.'); } }; host.append(btn, ' '); }); const dismiss=document.createElement('button'); dismiss.type='button'; dismiss.className='secondary'; dismiss.textContent='Dismiss'; dismiss.onclick=()=>{host.replaceChildren();}; host.append(dismiss);
-};q('reader-content').addEventListener('scroll',scheduleSave,{passive:true});q('reader-theme').onchange=applyTheme;q('reader-size').oninput=applyTheme;q('reader-previous').onclick=()=>{markReturnPoint();moveTo(()=>showLocation(session.location-1)).catch(e=>say(e.message));};q('reader-next').onclick=()=>{markReturnPoint();moveTo(()=>showLocation(session.location+1)).catch(e=>say(e.message));};q('reader-location').onchange=()=>{markReturnPoint();moveTo(()=>showLocation(Number(q('reader-location').value))).catch(e=>say(e.message));};q('narrator-play').onclick=async()=>{try{if(!playing){say('Preparing narration…');await refreshVoices();}await playPause();}catch(e){stop();say('Read aloud could not start. Try again.');}};q('narrator-stop').onclick=stop;q('narrator-download').onclick=()=>{startNarrationDownload().catch(e=>say(e.message||'The download could not start.'));};q('narrator-export').onclick=()=>{startNarrationExport().catch(e=>say(e.message||'The export could not start.'));};q('reader-narration-details').addEventListener('toggle',()=>{if(q('reader-narration-details').open)renderCharacterVoices();});q('narrator-pronunciation-save').onclick=async()=>{
+
+};q('reader-content').addEventListener('scroll',scheduleSave,{passive:true});q('reader-theme').onchange=applyTheme;q('reader-size').oninput=applyTheme;q('reader-previous').onclick=()=>{markReturnPoint();moveTo(()=>showLocation(session.location-1)).catch(e=>say(e.message));};q('reader-next').onclick=()=>{markReturnPoint();moveTo(()=>showLocation(session.location+1)).catch(e=>say(e.message));};q('reader-location').onchange=()=>{markReturnPoint();moveTo(()=>showLocation(Number(q('reader-location').value))).catch(e=>say(e.message));};q('narrator-play').onclick=async()=>{try{if(!playing){say('Preparing narration…');await refreshVoices();}await playPause();}catch(e){stop();say('Read aloud could not start. Try again.');}};q('narrator-stop').onclick=stop;q('narrator-download').onclick=()=>{startNarrationDownload().catch(e=>say(e.message||'The download could not start.'));};
+  q('piper-download-row').hidden=!window.ThingsBookDesktop;
+  q('reader-narration-details').addEventListener('toggle',()=>{if(!q('reader-narration-details').open||!window.ThingsBookDesktop||window.ThingsPiperDownload)return;const s=document.createElement('script');s.src='vendor/piper-download-ui.js';s.onload=()=>window.ThingsPiperDownload?.mount(()=>refreshVoices());document.head.append(s);});q('narrator-export').onclick=()=>{startNarrationExport().catch(e=>say(e.message||'The export could not start.'));};q('reader-narration-details').addEventListener('toggle',()=>{if(q('reader-narration-details').open)renderCharacterVoices();});q('narrator-pronunciation-save').onclick=async()=>{
     // One entry per line: "word = say it". Lines that do not match are
     // ignored and counted, never guessed at. The dictionary is profile-wide
     // and applies to the free offline voice and to device voices; the page
@@ -1186,7 +1202,7 @@ function addHighlight(){
       say(q('narrator-pronunciation-status').textContent);
     }catch(e){q('narrator-pronunciation-status').textContent='Pronunciations could not be saved.';say(e.message||'Pronunciations could not be saved.');}
   };for(const [id,step]of[['narrator-previous',-1],['narrator-next',1]])q(id).onclick=()=>{if(!session)return;const wasPlaying=playing;clearSpeech();setPassage(session.paragraph+step);if(wasPlaying){paused=false;speakCurrent();}};q('narrator-speed').onchange=()=>{scheduleSave();if(audio)audio.playbackRate=Number(q('narrator-speed').value);else if(playing&&!paused)restartListening();};q('narrator-voice').onchange=()=>{pendingVoiceChoice=null;if(session)session.progress.voiceChosen=true;updateSample();scheduleSave();const refusal=packRefusal();if(refusal)sayVoiceNotice(refusal);else if(q('reader-message').querySelector('.reader-voice-migration'))say('');if(playing&&!paused)restartListening();else{const chosen=q('narrator-voice').value;const warm=chosen.startsWith('custom:')&&!chosen.startsWith('custom:pack-')?chosen.slice(7):null;if(warm)personalBridge()?.warmCustom?.(warm).catch(()=>{});}};q('narrator-sleep').onchange=()=>{setSleep();scheduleSave();};q('reader-mark').onclick=addHighlight;q('reader-bookmark').onclick=()=>{if(!session)return;if(session.bookmarks.length>=100){say('This book already has 100 bookmarks.');return;}session.bookmarks.push({id:crypto.randomUUID(),location:session.location,paragraph:session.paragraph,chapterTitle:q('reader-location').selectedOptions?.[0]?.textContent||'',...(bookmarkNarrationPlace()||{}),text:passages()[session.paragraph]?.textContent.slice(0,100)||'Saved bookmark',created:Date.now()});renderNotes();scheduleSave();say('Bookmark saved.');};q('reader-fullscreen').onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await q('reader-dialog').requestFullscreen();applyLayout();}catch{say('Full screen is unavailable in this reading window.');}};document.addEventListener('fullscreenchange',()=>q('reader-fullscreen').setAttribute('aria-pressed',String(!!document.fullscreenElement)));window.speechSynthesis?.addEventListener?.('voiceschanged',refreshVoices);window.nativeSpeechReady=refreshVoices;window.nativeSpeechEnded=id=>nextPassage(Number(id)).catch(e=>{stop();say(e.message);});window.nativeSpeechBoundary=(id,start)=>{if(Number(id)!==speechEpoch||!session||!playing)return;const at=Math.max(0,Number(start)||0);session.narrationChar=(session.spokenStart||0)+(spokenBoundaryMap?ThingsReadAloudPronunciation.spokenToDisplayed(spokenBoundaryMap,at):at);captureListening();};window.nativeSpeechError=id=>{if(Number(id)!==speechEpoch)return;stop();say('Android could not read this passage. Choose another offline voice.');};}
-  async function close(){window.ReadingProof?.reset();window.ThingsNoteIntegrity?.clear();window.ThingsSanctuary?.closed();const current=session;if(!current)return;if(current.closing)return current.closing;current.disposing=true;q('reader-reentry')?.remove();q('reader-recall')?.replaceChildren();q('reader-intent')?.replaceChildren();window.ThingsOCR?.reset();progress();if(pendingVoiceChoice?.owner===current)pendingVoiceChoice=null;cancelNarrationDownload();stop();epoch++;current.closing=(async()=>{if(!current.failed)await persist(current);if(current.renderTask){current.renderTask.cancel();try{await current.renderTask.promise;}catch{}}if(current.pdf)await current.pdf.destroy();current.source?.close?.();for(const url of current.urls)URL.revokeObjectURL(url);window.ThingsResearch?.purge(current);for(const bytes of Object.values(current.epub?.files||{}))bytes.fill(0);current.textChapters=[];current.ocrCache?.clear();if(session===current)session=null;window.ThingsListening?.stateChanged();})().catch(e=>{current.disposing=false;current.closing=null;throw e;});return current.closing;}
+  async function close(){window.ReadingProof?.reset();window.ThingsNoteIntegrity?.clear();window.ThingsSanctuary?.closed();const current=session;if(!current)return;if(current.closing)return current.closing;current.disposing=true;clearHighlightCursor();q('reader-reentry')?.remove();q('reader-recall')?.replaceChildren();q('reader-intent')?.replaceChildren();window.ThingsOCR?.reset();progress();if(pendingVoiceChoice?.owner===current)pendingVoiceChoice=null;cancelNarrationDownload();stop();epoch++;current.closing=(async()=>{if(!current.failed)await persist(current);if(current.renderTask){current.renderTask.cancel();try{await current.renderTask.promise;}catch{}}if(current.pdf)await current.pdf.destroy();current.source?.close?.();for(const url of current.urls)URL.revokeObjectURL(url);window.ThingsResearch?.purge(current);for(const bytes of Object.values(current.epub?.files||{}))bytes.fill(0);current.textChapters=[];current.ocrCache?.clear();if(session===current)session=null;window.ThingsListening?.stateChanged();})().catch(e=>{current.disposing=false;current.closing=null;throw e;});return current.closing;}
   let pdfCompatibility;
   function askPdfPassword(incorrect){return new Promise((resolve,reject)=>{const dialog=q('pdf-password-dialog'),input=q('pdf-password');input.value='';q('pdf-password-message').textContent=incorrect?'That document password did not work. Try again.':'Enter the document password to open this PDF. It will not be saved.';let settled=false;const cancel=()=>{if(!settled){settled=true;input.value='';dialog.close();reject(new Error('Opening the password-protected PDF was cancelled.'));}};q('pdf-password-cancel').onclick=cancel;dialog.oncancel=e=>{e.preventDefault();cancel();};q('pdf-password-form').onsubmit=e=>{e.preventDefault();settled=true;const password=input.value;input.value='';dialog.close();resolve(password);};dialog.showModal();input.focus();});}
   // pdf.js (vendor/reader-libs.js, 463,581 bytes) is only needed to open or
@@ -1204,13 +1220,9 @@ function addHighlight(){
     if(!pdfCompatibility)pdfCompatibility=new Promise((resolve,reject)=>{const script=document.createElement('script');script.src='vendor/pdf-main-thread.js';script.onload=()=>resolve();script.onerror=()=>{pdfCompatibility=null;script.remove();reject(new Error('The bundled PDF compatibility engine could not load. Install the latest AnF Books update.'));};document.head.append(script);});
     return pdfCompatibility;
   }
-  // Precise highlights: a highlight made from a selection inside one passage keeps the selection's start and
-  // end (offsets in the passage text) and only that span is marked. Highlights without a span, or whose span
-  // no longer matches the passage text, mark the whole passage as before. Marks never change passage text.
   function selectionSpan(node,selection){if(!node||!selection?.rangeCount)return null;const range=selection.getRangeAt(0);if(!node.contains(range.startContainer)||!node.contains(range.endContainer))return null;
     const before=document.createRange();before.selectNodeContents(node);before.setEnd(range.startContainer,range.startOffset);let start=before.toString().length,end=start+range.toString().length;
     const text=node.textContent;while(start<end&&/\s/.test(text[start]))start++;while(end>start&&/\s/.test(text[end-1]))end--;return end>start?{start,end}:null;}
-  // Passages are numbered per chapter; when the numbering changed (1.14.1 keeps long paragraphs whole),
   // a highlight is found again by its text.
   function locateMark(nodes,mark){const node=nodes[mark.paragraph],probe=String(mark.text||'').slice(0,80).trim();if(!probe||node?.textContent.includes(probe))return node;return nodes.find(n=>n.textContent.includes(probe))||node;}
   function markPassage(node,mark){if(!node)return;const text=node.textContent;
@@ -1221,7 +1233,6 @@ function addHighlight(){
     for(let t=walker.nextNode();t;t=walker.nextNode()){const from=Math.max(start,offset),to=Math.min(end,offset+t.data.length);if(from<to)pieces.push([t,from-offset,to-offset]);offset+=t.data.length;if(offset>=end)break;}
     for(const [t,a,b] of pieces){const middle=t.splitText(a);middle.splitText(b-a);const mark=document.createElement('mark');mark.className='saved-highlight-range';mark.dataset.highlight=id;middle.replaceWith(mark);mark.append(middle);}}
   function unmarkPassage(node){node.classList.remove('saved-highlight');for(const mark of node.querySelectorAll('mark.saved-highlight-range'))mark.replaceWith(...mark.childNodes);node.normalize();}
-  // source: {size, read(begin,end)} reads a chunked book by byte range, so large PDFs open without loading the whole file.
   async function loadPdf(data,{signal,prompt=true,source=null}={}){
     await pdfEngine();
     const pdfjs=ThingsReaderLib.pdfjs;pdfjs.GlobalWorkerOptions.workerSrc='pdf.worker.mjs';
@@ -1250,7 +1261,7 @@ function addHighlight(){
       // an empty book.
       let text=decoded,smartSummary='';
       if(typeof ThingsReadAloudSmartImport!=='undefined'&&typeof ThingsReadAloudCleaner!=='undefined'){try{const smart=ThingsReadAloudSmartImport.smartImport(decoded,ThingsReadAloudCleaner);if(smart.text.trim()){text=smart.text;smartSummary=smart.summary;}}catch{}}
-      const paragraphs=ReaderCore.paragraphs(text);current.textChapters=[];for(let i=0;i<paragraphs.length;i+=40)current.textChapters.push(paragraphs.slice(i,i+40));if(!current.textChapters.length)current.textChapters=[['This file contains no text.']];current.count=current.textChapters.length;if(smartSummary)current.progress.smartImport=smartSummary;}for(let i=0;i<current.count;i++){const option=document.createElement('option');option.value=i;option.textContent=current.epub?current.epub.chapters[i].title:current.pdf?`Page ${i+1}`:`Part ${i+1}`;q('reader-location').append(option);}current.reentry=current.epub&&book.lastRead>0&&Date.now()-book.lastRead>=14*86400000;await showLocation(current.location,true);
+      const parts=ReaderCore.textParts(text);current.textChapters=parts.map(p=>p.paras);current.textTitles=parts.map(p=>p.title);current.count=current.textChapters.length;if(smartSummary)current.progress.smartImport=smartSummary;}for(let i=0;i<current.count;i++){const option=document.createElement('option');option.value=i;option.textContent=current.epub?current.epub.chapters[i].title:current.pdf?`Page ${i+1}`:current.textTitles?.[i]||`Part ${i+1}`;q('reader-location').append(option);}current.reentry=current.epub&&book.lastRead>0&&Date.now()-book.lastRead>=14*86400000;await showLocation(current.location,true);
     if(!book.progress?.updated&&current.progress.smartImport)say(current.progress.smartImport);if(current.epub?.skipped)say(`${current.epub.skipped} chapter${current.epub.skipped===1?' was':'s were'} skipped: unsupported XML declarations.`);
     // Restore the per-book narration state: the download status from the last
     // run, and the pronunciation dictionary into its editor. The download

@@ -104,11 +104,11 @@ assert.match(src, /Open packet/, 'saved queue entries can be reopened/copied');
 assert.match(src, /could NOT be queued/, 'persistence failure reported, not faked');
 assert.match(src, /Move into sealed queue/, 'migration is explicit user choice, never automatic');
 assert.match(src, /Sealed queue could not be verified; plain copy kept/, 'verified readback before plain copy removal');
-assert.match(app, /ThingsOfflineShare\?\.reset\?\.\(\);pauseImport/, 'panel invalidated at lock initiation');
+assert.match(app, /ThingsOfflineShare\?\.reset\?\.\(\);cancelImport/, 'panel invalidated at lock initiation');
 assert.match(app, /if\(key!==k\)throw/, 'lock/library change during sealing rejects');
 assert.ok((app.match(/settingsWrite/g)||[]).length>=4, 'queue, shelves and settings share one serialized vault writer');
 const backup = fs.readFileSync(path.join(root, 'outputs/ThingsBook/vendor/backup.js'), 'utf8');
-assert.match(backup, /SEALED = \['recovery', 'syllabusPlanSealed', 'shareQueueSealed'\]/, 'backup pack/unpack/size preserve sealed queue');
+assert.match(backup, /SEALED = \['recovery', 'syllabusPlanSealed', 'shareQueueSealed', 'writingCourseSealed', 'linkAudioSealed', 'linkJobsSealed'\]/, 'backup pack/unpack/size preserve sealed queue');
 const snap = app.split('\n').find(l => l.includes('percent:b.progress'));
 assert.ok(snap && !/highlights|notes|file/.test(snap), 'snapshot exposes only packet fields');
 queueTests().then(() => console.log('offline-share: all assertions passed'))

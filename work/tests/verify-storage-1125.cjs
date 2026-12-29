@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const {webcrypto} = require('node:crypto');
 const path = require('node:path');
 const nodes = new Map();
-function node(id) { if (!nodes.has(id)) nodes.set(id,{value:'',textContent:'',hidden:false,disabled:false,required:false,files:[],classList:{add(){},remove(){},toggle(){}},replaceChildren(){},focus(){},reset(){},close(){},showModal(){}}); return nodes.get(id); }
+function node(id) { if (!nodes.has(id)) nodes.set(id,{value:'',textContent:'',hidden:false,disabled:false,required:false,files:[],classList:{add(){},remove(){},toggle(){}},replaceChildren(){},focus(){},reset(){},close(){this.open=false;},showModal(){this.open=true;}}); return nodes.get(id); }
 const memory = {settings:new Map(), books:new Map(), chunks:new Map(), staging:new Map(), ocr:new Map(), audiobooks:new Map(), audiochunks:new Map()};
 // Minimal IndexedDB stand-in. "chunks" and "staging" use the compound key [book, index]; a key range covers
 // one book. Like IndexedDB, a readwrite transaction completes only after its pending requests have finished.
@@ -40,7 +40,19 @@ vm.runInContext(source,context);
 context.fakeDb = fakeDb;
 const run = code => vm.runInContext(code,context);
 run('db = fakeDb; render = () => {}; toast = message => { window.lastToast = message; }; downloadBlob = (blob,filename) => { window.download = {blob,filename}; };');
+async function lazyBackupLoader() {
+  const scripts=[];
+  const scope=vm.createContext({Promise,Error,el:()=>({remove(){this.removed=true;}}),document:{head:{append(script){scripts.push(script);}}}});
+  vm.runInContext(source.slice(source.indexOf('let backupLoad'),source.indexOf('async function prepareBackup()')),scope);
+  const first=vm.runInContext('backupEngine()',scope),second=vm.runInContext('backupEngine()',scope);
+  assert.equal(first,second);assert.equal(scripts.length,1);assert.equal(scripts[0].src,'vendor/backup.js');
+  scripts[0].onerror();await assert.rejects(first,/unavailable/);assert(scripts[0].removed);
+  const retry=vm.runInContext('backupEngine()',scope);assert.equal(scripts.length,2);
+  vm.runInContext('const ThingsBackup={};',scope);scripts[1].onload();await retry;
+  await vm.runInContext('backupEngine()',scope);assert.equal(scripts.length,2);
+}
 async function main() {
+  await lazyBackupLoader();
   node('password').value = 'Test-only library password'; node('confirm-password').value = 'Test-only library password';
   await run('unlock({preventDefault(){}})');
   assert.equal(run('!!key'),true); assert(memory.settings.has('vault')); assert(memory.settings.has('device-access')); assert.equal(memory.settings.get('device-access').key.extractable,false);
@@ -81,7 +93,54 @@ async function main() {
     assert.equal(await (await run(`bookBlob('${id}')`)).text(),'A private chapter. <script>not executed</script>');
   }
   await run(`updateBook('${id}',{notes:'Page 42',status:'reading',rating:5,series:'Private series',year:2024,tags:['history'],progress:{location:3,percent:47,scratchpad:{3:{text:'Secret chapter reflection',created:123}},readingSeconds:120,tracking:0.04,measure:68,sleep:15},bookmarks:[{id:'mark',location:3}],highlights:[{id:'highlight',text:'private highlight'}],flashcards:[{id:'card',front:'Private recall question',back:'Private recall answer',schedule:{due:'2026-10-06T12:00:00.000Z'},reviews:[]}]})`);
-  await run('backup()'); const backup = context.window.download.blob;
+  assert.equal(memory.settings.has('backup-handoff'),false);
+  await run('prepareBackup()'); node('backup-ack').checked=true; await run('backup()'); const backup = context.window.download.blob;
+  const recorded=memory.settings.get('backup-handoff');
+  assert(recorded && recorded.iv && recorded.data);
+  assert.equal(recorded.handoff,undefined);
+  const receipt=await run("request(db.transaction('settings').objectStore('settings').get('backup-handoff')).then(r=>ThingsVault.readJSON(r,key))");
+  assert.equal(Object.keys(receipt).join(','),'handoff'); assert(Number.isSafeInteger(receipt.handoff));
+  await run('prepareBackup()'); assert.match(node('backup-history').textContent,/today.*File unverified/);
+  assert.match(run("ThingsBackup.handoffLabel({handoff:Date.now()},Date.now())"), /today.*File unverified/);
+  assert.match(run("ThingsBackup.handoffLabel({handoff:Date.now()-7*86400000},Date.now())"), /7 days ago.*fresh copy/);
+  assert.match(run("ThingsBackup.handoffLabel({handoff:Date.now()-30*86400000},Date.now())"), /30 days ago.*current copy/);
+  assert.match(run("ThingsBackup.handoffLabel(null,Date.now())"), /No backup download recorded/);
+  assert.match(run("ThingsBackup.handoffLabel({handoff:Date.now()+60000},Date.now())"), /unknown/);
+  assert.match(run("ThingsBackup.handoffLabel(null,Date.now(),true)"), /unknown on Android/);
+  node('backup-ack').checked=true;
+  run('window.goodDownload=downloadBlob;downloadBlob=()=>{throw new Error(\"synthetic failure\");}');
+  await run('backup()'); assert.deepEqual(memory.settings.get('backup-handoff'),recorded);
+  run('downloadBlob=window.goodDownload;window.oldOwner=window.ThingsTriageOwner;window.goodBlob=backupBlob;backupBlob=async()=>{window.ThingsTriageOwner=null;return new Blob([]);}');
+  await run('backup()'); assert.equal(context.window.download.blob,backup);assert.deepEqual(memory.settings.get('backup-handoff'),recorded);
+  run('backupBlob=window.goodBlob;window.ThingsTriageOwner=window.oldOwner;window.ThingsBookAndroid={};');
+  await run('backup()'); assert.deepEqual(memory.settings.get('backup-handoff'),recorded);
+  run('delete window.ThingsBookAndroid');
+  // Close after a confirmed export starts but before its blob resolves: no handoff or date.
+  await run('prepareBackup()'); node('backup-ack').checked=true;
+  context.lateBlob=new Promise(resolve=>{context.resolveLateBlob=resolve;});
+  run('backupBlob=()=>{window.blobEntered=true;return lateBlob;}');
+  const late=run('backup()'); while(!context.window.blobEntered)await new Promise(setImmediate);
+  const lastDownload=context.window.download;
+  node('backup-dialog').close();
+  context.resolveLateBlob(new Blob(['synthetic ciphertext']));await late;
+  assert.equal(context.window.download,lastDownload,'closed dialog cannot trigger download');
+  assert.deepEqual(memory.settings.get('backup-handoff'),recorded);
+  run('backupBlob=window.goodBlob; clearBackupDialog()');
+  // Defer the actual storage estimator while owner leaves. No transient recovery or summary DOM writes.
+  let releaseEstimate,enteredEstimate;const estimateEntered=new Promise(resolve=>{enteredEstimate=resolve;});
+  context.navigator.storage={estimate:()=>{enteredEstimate();return new Promise(resolve=>{releaseEstimate=resolve;});}};
+  const recoveryNode=node('backup-recovery');let recoveryValue='', transientWrites=0;
+  Object.defineProperty(recoveryNode,'value',{configurable:true,get:()=>recoveryValue,set:v=>{if(v)transientWrites++;recoveryValue=v;}});
+  const preparing=run('prepareBackup()');await estimateEntered;
+  run('window.ThingsTriageOwner=null');releaseEstimate({quota:1e9,usage:1});await preparing;
+  assert.equal(transientWrites,0,'stale owner recovery was never installed');assert.equal(recoveryNode.value,'');assert.equal(node('backup-summary').textContent,'');assert.equal(node('backup-dialog').open,false);
+  run('window.ThingsTriageOwner=window.oldOwner');delete context.navigator.storage;
+  // Direct invocation without a current acknowledged modal must not export.
+  await run('backup()');assert.equal(context.window.download,lastDownload);
+  await run('prepareBackup()');await run('backup()');assert.equal(context.window.download,lastDownload);
+  node('backup-dialog').close();run('clearBackupDialog()');
+  context.window.download={blob:backup};
+
   // Version 1 is only possible for whole-file books; chunked books always stream as version 2.
   if (legacyLibrary && !streamBackup) assert.equal(JSON.parse(await backup.text()).books.length,1); else assert((await backup.text()).startsWith('ThingsBook encrypted backup v2\n'));assert(!(await backup.text()).includes('Secret chapter reflection'));assert(!Buffer.from(memory.books.get(id).meta.data).includes(Buffer.from('Secret chapter reflection')));
   assert(! (await backup.text()).includes('Private Author'));assert(!(await backup.text()).includes('Private recall question'));assert(!Buffer.from(memory.books.get(id).meta.data).includes(Buffer.from('Private recall answer')));
@@ -92,7 +151,7 @@ async function main() {
   // Validate restoring the exported ciphertext, including an incorrect password.
   await run('restoreFile(window.download.blob)'); assert.equal(run('!!pendingBackup'),true);
   node('password').value = 'Wrong-backup-password'; await run('unlock({preventDefault(){}})'); assert.equal(memory.books.size,1); assert.equal(run('key'),null);
-  node('password').value = 'Test-only library password'; await run('unlock({preventDefault(){}})'); assert.equal(run('pendingBackup'),null); assert.equal(run('books[0].notes'),'Page 42');assert.equal(run('books[0].progress.scratchpad[3].text'),'Secret chapter reflection');assert.equal(run('books[0].series'),'Private series');assert.equal(run('books[0].progress.readingSeconds'),120);assert.equal(run('books[0].tags[0]'),'history');assert.equal(run('books[0].flashcards[0].front'),'Private recall question');
+  node('password').value = 'Test-only library password'; await run('unlock({preventDefault(){}})'); assert.equal(run('pendingBackup'),null); assert.equal(memory.settings.has('backup-handoff'),false); assert.equal(node('backup-history').textContent,''); assert.equal(run('books[0].notes'),'Page 42');assert.equal(run('books[0].progress.scratchpad[3].text'),'Secret chapter reflection');assert.equal(run('books[0].series'),'Private series');assert.equal(run('books[0].progress.readingSeconds'),120);assert.equal(run('books[0].tags[0]'),'history');assert.equal(run('books[0].flashcards[0].front'),'Private recall question');
   assert.equal(await (await run(`bookBlob('${id}')`)).text(),'A private chapter. <script>not executed</script>');
   assert.equal(memory.staging.size,0,'staging is emptied after a restore');
   if (streamBackup || !legacyLibrary) {
@@ -117,6 +176,13 @@ async function main() {
   context.androidPayload = new Blob(['sample data '.repeat(30000)],{type:'text/plain'});
   await run("nativeTransfer(androidPayload,'sample.txt','export')");
   assert.equal(Buffer.concat(chunks).toString(),'sample data '.repeat(30000)); assert(finished); assert(!cancelled);
+  // Android cancellation while a chunk is being read must cancel staging, not finish a stale picker.
+  let chunkEntered, releaseChunk;const startedChunk=new Promise(resolve=>{chunkEntered=resolve;});
+  context.delayedPayload={size:3,type:'application/octet-stream',slice:()=>({arrayBuffer:()=>{chunkEntered();return new Promise(resolve=>{releaseChunk=resolve;});}})};
+  context.currentTransfer=true;finished=false;cancelled=false;chunks.length=0;
+  const nativeLate=run("nativeTransfer(delayedPayload,'backup.thingsbook','export',()=>currentTransfer)");await startedChunk;
+  context.currentTransfer=false;releaseChunk(new Uint8Array([1,2,3]).buffer);await assert.rejects(nativeLate,/cancelled/);
+  assert.equal(chunks.length,0);assert.equal(finished,false);assert.equal(cancelled,true);
   context.window.ThingsBookAndroid.writeChunk=()=>false;
   await assert.rejects(run("nativeTransfer(androidPayload,'sample.txt','export')")); assert(cancelled);
   if (legacyLibrary) {

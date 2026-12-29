@@ -1,0 +1,109 @@
+# Builds the macOS app: an ad-hoc signed "AnF Books.app" in a .dmg.
+#
+# There is no Apple Developer account and no spending, so there is no
+# Developer ID certificate and no notarization: the bundle is ad-hoc signed
+# (codesign --sign -) and Gatekeeper asks for right-click > Open on first
+# launch. The INSTALL text inside the .dmg says exactly that. No secrets
+# are used anywhere in this workflow.
+#
+# This workflow only produces a build artifact. It does not publish a
+# release: release.yml does not ship a macOS build yet, and will not until
+# this build has run green and been tried on a real Mac.
+name: macOS (unsigned)
+
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/macos.yml'
+      - 'work/build-apps.py'
+      - 'work/package-macos.py'
+      - 'work/prepare-independent.py'
+      - 'work/tests/launch-packaged-macos.py'
+      - 'work/thingsbook-desktop/**'
+      - 'core/**'
+
+permissions:
+  contents: read
+
+jobs:
+  build-macos:
+    # macos-15 is Apple Silicon (arm64); macos-15-intel is Intel (x86_64).
+    # macos-14 was retired by GitHub on 2026-11-02: jobs on it are cancelled
+    # before provisioning ('macos-14-arm64-us-default is not supported'),
+    # so the arm64 leg never ran. macos-15 is the supported arm64 label.
+    # The architecture is named in the .dmg file name by package-macos.py,
+    # from the machine that built it, never assumed here.
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-15-intel]
+    steps:
+      - name: Verify runner architecture matches the matrix leg
+        # Fail loudly rather than ever labelling an Intel build arm64
+        # (or the reverse) if a runner label changes architecture.
+        run: |
+          actual="$(uname -m)"
+          if [ "${{ matrix.os }}" = "macos-15-intel" ]; then expected="x86_64"; else expected="arm64"; fi
+          echo "runner=${{ matrix.os }} uname -m=$actual expected=$expected"
+          test "$actual" = "$expected"
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: work/thingsbook-desktop/package-lock.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+        with:
+          toolchain: stable
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            core/target
+          key: cargo-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('core/Cargo.lock') }}
+      - name: Build native core
+        # build-apps.py macos requires core/target/release/thingsbook-core
+        # to exist before packaging.
+        run: cargo build --release --locked --bin thingsbook-core
+        working-directory: core
+        env:
+          CARGO_TERM_COLOR: never
+      - name: Build the macOS package (ad-hoc signed .app in a .dmg)
+        run: |
+          npm ci --no-audit --no-fund
+          cd "$GITHUB_WORKSPACE"
+          python work/build-apps.py macos
+        working-directory: work/thingsbook-desktop
+      - name: Smoke test the packaged macOS app
+        # Mounts the real .dmg and starts the .app inside it, the same
+        # packaged smoke the Linux and Windows builds run.
+        run: python work/tests/launch-packaged-macos.py
+      - name: Checksums and install notes
+        run: |
+          set -euo pipefail
+          ls -l outputs/AnF-Books-macOS-*
+          cat outputs/AnF-Books-macOS-*.dmg.sha256
+          {
+            echo '## macOS build (ad-hoc signed, not notarized)'
+            echo ''
+            echo 'First launch: right-click "AnF Books" in Applications > Open.'
+            echo 'There is no Apple Developer account behind this build, by choice.'
+            echo ''
+            echo '```'
+            cat outputs/AnF-Books-macOS-*.dmg.sha256
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload the macOS disk image
+        uses: actions/upload-artifact@v4
+        with:
+          name: anf-books-macos-${{ matrix.os }}
+          path: outputs/AnF-Books-macOS-*
+          if-no-files-found: error
