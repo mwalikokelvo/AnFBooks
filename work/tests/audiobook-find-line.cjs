@@ -64,7 +64,7 @@ const constructs=[
 const construct=new Function('el','playerBox','audio','document','window',constructs);
 const view=construct(make,host,audio,global.document,global.window);
 assert.match(player,/const findVisit = \+\+findMediaVisit; findReady = null; clearFindLine\(\); cancelFindMetadata\?\.\(\);[\s\S]*?await savePosition\(\)\.catch\(\(\) => \{\}\);\s*if \(!owns\(\)\) return;/);
-assert.match(player,/async function stop\(\) \{\s*generation\+\+; findMediaVisit\+\+; findReady = null; clearFindLine\(\); cancelFindMetadata\?\.\(\);/);
+assert.match(player,/async function stop\(\) \{\s*const mine=\+\+generation; closing=true; findMediaVisit\+\+; findReady = null; clearFindLine\(\); cancelFindMetadata\?\.\(\);/);
 assert.match(player,/if \(!dialog\.open\) \{ clearFindLine\(\); dialog\.showModal\(\); \}/);
 
 const watchdog=setTimeout(()=>{console.error('find-line test did not settle');process.exitCode=1;},5000);
