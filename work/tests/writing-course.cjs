@@ -156,6 +156,60 @@ const findAll = (node, pred, out = []) => { for (const c of node.children || [])
 const fakeLegacy = raw => ({ raw, getItem() { return this.raw; }, removeItem() { this.raw = null; } });
 
 (async () => {
+  // Bounded editor: a rejected paste never changes accepted words, save, or export.
+  {
+    const clone = s => JSON.parse(JSON.stringify(s));
+    let saved = { drafts: { l01: 'A short scene.' }, notes: { l01: 'Una nota.' } };
+    const writes = []; let release;
+    const pending = new Promise(r => { release = r; });
+    const store = { owner: () => 'synthetic-owner', load: async () => clone(saved),
+      save: async s => { const snapshot = clone(s); writes.push(snapshot); if (writes.length === 1) await pending; saved = snapshot; } };
+    const doc = fakeDoc(); m.mount(doc, { store, legacy: fakeLegacy(null) }); await tick();
+    const field = (d, name) => findAll(d.panel, n => n.dataset && n.dataset[name] === 'l01')[0];
+    const draft = field(doc, 'draft'), notes = field(doc, 'notes');
+    const dMax = 'd'.repeat(19998) + '😀', nMax = 'ñ'.repeat(3998) + '😀';
+    assert.equal(dMax.length, 20000); assert.equal(nMax.length, 4000);
+    draft.value = dMax; draft.dispatch('input');
+    assert.equal(draft.value, dMax); assert.equal(writes.length, 1);
+    draft.value = dMax + 'z'; draft.dispatch('input');
+    assert.equal(draft.value, dMax, 'oversized draft restores prior accepted text');
+    assert.match(field(doc,'draftLimit').textContent, /Draft edit not saved/);
+    notes.value = nMax; notes.dispatch('input');
+    notes.value = nMax + 'z'; notes.dispatch('input');
+    assert.equal(notes.value, nMax, 'oversized note restores prior accepted text');
+    notes.dispatch('change');
+    assert.match(field(doc,'noteLimit').textContent, /Note edit not saved/);
+    assert.equal(writes.length, 1, 'no extra save while first accepted edit is pending');
+    release(); await tick();
+    assert.equal(writes.length, 2, 'only accepted draft and note persisted');
+    assert.equal(saved.drafts.l01, dMax); assert.equal(saved.notes.l01, nMax);
+    assert.match(field(doc,'draftLimit').textContent, /Draft edit not saved/);
+    assert.match(field(doc,'noteLimit').textContent, /Note edit not saved/);
+    const journal = m.exportMarkdown(saved);
+    assert.ok(journal.includes(dMax) && journal.includes(nMax));
+    assert.ok(!journal.includes(dMax+'z') && !journal.includes(nMax+'z'));
+    m.reset(); const reopened = fakeDoc(); m.mount(reopened,{store,legacy:fakeLegacy(null)}); await tick();
+    assert.equal(field(reopened,'draft').value, dMax); assert.equal(field(reopened,'notes').value, nMax);
+    const d2 = field(reopened,'draft'), n2 = field(reopened,'notes');
+    // Reject when only a supplementary character crosses the cap (one unit over).
+    d2.value = 'd'.repeat(19999)+'😀'; d2.dispatch('input');
+    n2.value = 'ñ'.repeat(3999)+'😀'; n2.dispatch('change');
+    assert.equal(d2.value,dMax); assert.equal(n2.value,nMax); await tick();
+    assert.equal(writes.length,2);
+    d2.value='Ordinary short scene.'; d2.dispatch('input');
+    n2.value='Otra nota breve.'; n2.dispatch('change'); await tick();
+    assert.equal(saved.drafts.l01,d2.value); assert.equal(saved.notes.l01,n2.value);
+    assert.doesNotMatch(field(reopened,'draftLimit').textContent,/not saved/);
+    assert.doesNotMatch(field(reopened,'noteLimit').textContent,/not saved/);
+    const before = m.progress(saved).words;
+    field(reopened,'sprint').dispatch('click');
+    d2.value = 'word '.repeat(4001); d2.dispatch('input');
+    assert.equal(d2.value,'Ordinary short scene.');
+    field(reopened,'sprint').dispatch('click'); await tick();
+    assert.equal(m.progress(saved).words,before,'rejected extra writing never counts toward sprint');
+    assert.match(field(reopened,'draftLimit').textContent,/Draft edit not saved/,'warning survives sprint rerender');
+    m.reset();
+  }
   // Sealed draft renders; typing saves through the owner-fenced bridge.
   {
     const doc = fakeDoc(); let saved = null, loadOwner = null, saveOwner = null;

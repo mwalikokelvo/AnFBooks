@@ -232,6 +232,7 @@
     let state = null; // null until the sealed record is read; no editing before
     let sprintStart = 0, sprintLecture = '', sprintStartWords = 0;
     let saveStatus = null;
+    const rejected = { drafts: new Set(), notes: new Set() };
     const el = (tag, text, cls) => { const n = doc.createElement(tag); if (text) n.textContent = text; if (cls) n.className = cls; return n; };
     const link = (href, text) => { const a = el('a', text); a.href = href; a.target = '_blank'; a.rel = 'noopener noreferrer'; return a; };
     const say = msg => { if (alive() && saveStatus) saveStatus.textContent = msg; };
@@ -267,6 +268,29 @@
       rest.forEach(w => w.res());
     }
     const persist = () => { save().catch(() => {}); };
+
+    function showTextLimit(field, key, id, cap, feedback, label) {
+      const limit = cap.toLocaleString('en-US');
+      feedback.textContent = rejected[key].has(id)
+        ? label + ' edit not saved: over the ' + limit + ' text-unit limit. Previous accepted text restored. Keep the original and shorten the edit.'
+        : label + ': ' + field.value.length.toLocaleString('en-US') + ' / ' + limit + ' text units (some characters count as two).';
+    }
+    function acceptTextEdit(field, key, id, cap, feedback, label) {
+      if (!alive() || !state) return false;
+      const previous = state[key][id] || '';
+      if (field.value.length > cap) {
+        field.value = previous;
+        rejected[key].add(id);
+        showTextLimit(field, key, id, cap, feedback, label);
+        return false;
+      }
+      if (field.value === previous) return false;
+      rejected[key].delete(id);
+      state[key][id] = field.value;
+      showTextLimit(field, key, id, cap, feedback, label);
+      persist();
+      return true;
+    }
 
     function legacyState() {
       if (!legacy || typeof legacy.getItem !== 'function') return { kind: 'none' };
@@ -389,8 +413,13 @@
         draft.setAttribute('aria-label', 'Draft for ' + l.title);
         const status = el('p', '', 'fine'); status.dataset.status = l.id;
         const showWords = () => { status.textContent = countWords(draft.value) + ' words in this draft.'; };
-        draft.addEventListener('input', () => { state.drafts[l.id] = draft.value.slice(0, 20000); persist(); showWords(); });
-        card.appendChild(draft);
+        const draftLimit = el('p', '', 'fine');
+        draftLimit.dataset.draftLimit = l.id; draftLimit.setAttribute('role', 'status');
+        draft.addEventListener('input', () => {
+          if (acceptTextEdit(draft, 'drafts', l.id, 20000, draftLimit, 'Draft')) showWords();
+        });
+        card.appendChild(draft); card.appendChild(draftLimit);
+        showTextLimit(draft, 'drafts', l.id, 20000, draftLimit, 'Draft');
         const row = el('div', null, 'writing-course-controls');
         const sprint = el('button', sprintLecture === l.id && sprintStart ? 'Finish sprint & log words' : 'Start writing sprint', 'secondary');
         sprint.type = 'button'; sprint.dataset.sprint = l.id;
@@ -416,9 +445,14 @@
         const notes = doc.createElement('input');
         notes.type = 'text'; notes.placeholder = 'One-line note from this lecture…'; notes.value = state.notes[l.id] || '';
         notes.dataset.notes = l.id; notes.setAttribute('aria-label', 'Note for ' + l.title);
-        notes.addEventListener('change', () => { state.notes[l.id] = notes.value.slice(0, 4000); persist(); });
+        const noteLimit = el('p', '', 'fine');
+        noteLimit.dataset.noteLimit = l.id; noteLimit.setAttribute('role', 'status');
+        const editNote = () => acceptTextEdit(notes, 'notes', l.id, 4000, noteLimit, 'Note');
+        notes.addEventListener('input', editNote);
+        notes.addEventListener('change', editNote);
         row.appendChild(notes);
-        card.appendChild(row); card.appendChild(status); showWords();
+        card.appendChild(row); card.appendChild(noteLimit); card.appendChild(status); showWords();
+        showTextLimit(notes, 'notes', l.id, 4000, noteLimit, 'Note');
         panel.appendChild(card);
       });
 
