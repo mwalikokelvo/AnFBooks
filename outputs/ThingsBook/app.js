@@ -267,8 +267,9 @@ function gateState() {
 }
 function resetIdle() { if (!key) return; clearTimeout(idleTimer); idleTimer = setTimeout(() => { if (busy || (typeof ThingsReader !== 'undefined' && ThingsReader.isSpeaking()) || window.ThingsPrerendered?.isPlaying()) resetIdle(); else { lock(); toast('Library closed after 15 minutes of inactivity. Open it to continue.'); } },15 * 60 * 1000); }
 async function closeReader() { if (typeof ThingsReader !== 'undefined') await ThingsReader.close(); window.ThingsKosync?.closed(); $('reader-content').replaceChildren(); if (readerUrl) URL.revokeObjectURL(readerUrl); readerUrl = null; }
+let proofGate=0;window.readingProofGate=()=>key&&!busy&&proofGate%2?proofGate:null;
 async function lock() {
-  window.ThingsTriageOwner=null;clearBackupDialog();window.ThingsLibraryTriage?.reset();window.ThingsOrbitShelves?.reset();
+  window.ThingsTriageOwner=null;clearBackupDialog();if(proofGate%2)proofGate++;window.ReadingProof?.reset();window.ThingsLibraryTriage?.reset();window.ThingsOrbitShelves?.reset();
   window.ThingsNoteIntegrityLocked=true;window.ThingsNoteIntegrity?.clear();
   window.ThingsOfflineShare?.reset?.();cancelImport();window.ThingsLinkAudiobook?.reset?.();window.ThingsLinkAudio?.reset?.();window.ThingsWritingCourse?.reset?.();try{await window.ThingsPrerendered?.clear();}catch{}window.ThingsBackground?.clear();window.ThingsProviders?.clear();window.ThingsDiscovery?.clear();window.ThingsReadingSources?.clear();window.ThingsReaderGestures?.reset();window.ThingsPrivacy?.show();window.ThingsNativeSearch?.clear();if(typeof ThingsReader!=='undefined')ThingsReader.stop();window.ThingsBookDesktop?.stopSpeech?.();window.ThingsBookAndroid?.stopSpeech?.();
   if(busy){if(!pendingLock)pendingLock=new Promise(resolve=>{const retry=()=>{if(busy){setTimeout(retry,100);return;}pendingLock=null;lock().then(resolve);};setTimeout(retry,100);});return pendingLock;}
@@ -326,7 +327,7 @@ async function unlock(event) {
     hasDeviceAccess = true;
     window.ThingsTriageOwner={};
     window.ThingsNoteIntegrityLocked=false;
-    restoreVoiceSettings();
+    restoreVoiceSettings();proofGate+=proofGate%2?2:1;
     $('password').value = ''; $('confirm-password').value = ''; filter = 'all'; tagFilter = ''; $('gate').hidden = true; $('app').hidden = false; render(); resetIdle();
     if (navigator.storage?.persist) navigator.storage.persist().catch(() => {});
   } catch (e) { key = null; $('gate-error').textContent = e?.name==='QuotaExceededError'?'Not enough app storage to finish saving. Your existing library is unchanged. Free space, then retry or cancel this restore.':e?.message || storageError(e); }

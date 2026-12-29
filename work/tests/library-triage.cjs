@@ -57,6 +57,7 @@ const lockPrefix = app.slice(app.indexOf('async function lock() {')).split(/\baw
 assert.match(lockPrefix, /^async function lock\(\) \{\s*window\.ThingsTriageOwner=null;/, 'owner invalidated first on lock');
 assert.match(lockPrefix, /window\.ThingsLibraryTriage\?\.reset\(\);/, 'triage reset before any await on lock');
 assert.match(lockPrefix, /clearBackupDialog\(\);/, 'backup recovery and visit cleared before any await on lock');
+assert.match(lockPrefix, /if\(proofGate%2\)proofGate\+\+;window\.ReadingProof\?\.reset\(\);/, 'proof gate invalidated before any await on lock');
 assert.match(app, /window\.ThingsTriageOwner=\{\}/, 'fresh opaque owner on unlock');
 assert.doesNotMatch(app, /ThingsTriageSource/, 'triage snapshot bridge stays lazy');
 const snapLine = app.split('\n').find(l => l.includes('snapshot(){ if(!key)') && l.includes('status:b.status'));
