@@ -12,6 +12,7 @@ class Node {
   replaceChildren(...nodes){this.children=nodes;}
   insertBefore(node,before){this.children.splice(this.children.indexOf(before),0,node);}
   setAttribute(){}
+  addEventListener(){}
   showModal(){this.open=true;}
   close(){this.open=false;}
   remove(){}
