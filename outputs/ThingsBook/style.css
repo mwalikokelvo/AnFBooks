@@ -41,6 +41,7 @@
 .release-notice .secondary{display:inline-flex;align-items:center;justify-content:center;min-height:44px;margin:0 8px 8px 0;text-decoration:none}
 .release-check{margin-top:12px;text-align:center;color:var(--ink)}
 .release-check .secondary{display:inline-flex;align-items:center;justify-content:center;min-height:44px}
+.inapp-download button{display:inline-flex;align-items:center;justify-content:center;min-height:44px;margin:0 8px 8px 0}
 .release-check a:focus-visible{outline:2px solid var(--green);outline-offset:3px}
 .release-check [aria-disabled="true"]{opacity:.65;cursor:wait}
 .release-check p{margin:8px 0 0;line-height:1.45}
@@ -69,3 +70,11 @@
 .gate-progress span{flex:none;width:12px;height:12px;border:2px solid var(--line);border-top-color:var(--green);border-radius:50%}
 @keyframes gate-progress-turn{to{transform:rotate(360deg)}}
 @media(prefers-reduced-motion:no-preference){#unlock-button:disabled + #gate-error:empty + .gate-progress span{animation:gate-progress-turn .9s linear infinite}}
+/* Account sync panel */
+.account-sync-panel{margin:16px 0;padding:16px;border:1px solid #d9e0d1;border-radius:14px}
+.account-sync-panel label{display:block;margin:10px 0}
+.account-sync-panel input[type=url],.account-sync-panel input[type=email],.account-sync-panel input[type=password],.account-sync-panel input[type=text]{display:block;width:100%;box-sizing:border-box;margin-top:4px;padding:10px;border-radius:8px}
+.account-sync-panel button{margin:6px 6px 6px 0;min-height:44px}
+.account-sync-recovery-key{font-family:monospace;word-break:break-all}
+@media(max-width:560px){.account-sync-panel{padding:12px}}
+#drop-overlay{position:fixed;inset:0;z-index:200;display:grid;place-items:center;background:#162b23b8;pointer-events:none;margin:0;border:0;padding:0;width:auto;height:auto}#drop-overlay>div{border:2px dashed #b9d2a8;border-radius:16px;padding:44px 54px;text-align:center;color:#f4f1e6;background:#243b33e6;max-width:min(560px,90vw)}#drop-overlay h2{font-size:30px;margin-bottom:10px}#drop-overlay p{font-size:13px;line-height:1.7;color:#d8e2cf}

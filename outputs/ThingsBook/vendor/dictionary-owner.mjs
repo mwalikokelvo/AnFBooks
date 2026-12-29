@@ -25,13 +25,31 @@ export async function search(ui,scope,raw,visible,result){
  const entries=await ui.dictionaryLetter(word[0]);
  if(ui.owns(scope)&&visible())result.replaceChildren(...definitionNodes(ui.el,entries[word]||entries[word.replace(/s$/,'')]));
 }
+export async function makeRecallCard(ui,scope,item,valid){
+ if(!valid())return;
+ const word=item.word,sentence=item.sentence;
+ if(typeof word!=='string'||!/^[a-z][a-z'-]{0,79}$/.test(word)||typeof sentence!=='string'||!sentence.trim()||sentence.length>300||!Number.isSafeInteger(item.location)||item.location<0){ui.toast('This lookup has no usable saved context.');return;}
+ const edge="[^\\p{L}\\p{M}\\p{N}'’‐‑-]";const pattern=new RegExp('(^|'+edge+')('+word+')(?=$|'+edge+')','giu');
+ const front=sentence.replace(pattern,(_,prefix)=>prefix+'[…]');
+ if(front===sentence){ui.toast('This lookup has no usable saved context.');return;}
+ const back=word+' — '+sentence;
+ try{
+  await ui.updateBook(scope.owner.id,book=>{
+   const cards=book.flashcards||[];
+   if(cards.some(c=>c.front===front&&c.back===back&&c.location===item.location))throw new Error('Already in Daily recall.');
+   if(cards.length>=1000)throw new Error('This book has reached 1000 cards.');
+   return {flashcards:[...cards,{id:crypto.randomUUID(),front,back,location:item.location,created:Date.now(),schedule:FSRS.createEmptyCard(new Date()),reviews:[]}]};
+  },valid);
+  if(valid())ui.toast('Card saved in your encrypted library. Find it in Daily recall.');
+ }catch(e){if(valid())ui.toast(e.message==='Already in Daily recall.'||e.message==='This book has reached 1000 cards.'?e.message:'Could not save the recall card.');}
+}
 export function render(ui,scope,modal,rows){
  rows.replaceChildren();
  const list=scope.owner.progress.lookups||[];
  for(const item of list){
   const row=ui.el('section','hub-note');
   const valid=()=>ui.owns(scope)&&modal.open&&row.isConnected&&rows.contains(row)&&(scope.owner.progress.lookups||[]).includes(item);
-  row.append(ui.el('strong','',item.word),ui.el('blockquote','',item.sentence||''),ui.button('Open here',async()=>{if(valid()){modal.close();await ui.jump(item.location,item.paragraph||0);}}),ui.button('Remove',()=>{if(!valid())return;scope.owner.progress.lookups=scope.owner.progress.lookups.filter(entry=>entry!==item);ui.remember();render(ui,scope,modal,rows);}));
+  row.append(ui.el('strong','',item.word),ui.el('blockquote','',item.sentence||''),ui.button('Open here',async()=>{if(valid()){modal.close();await ui.jump(item.location,item.paragraph||0);}}),ui.button('Make recall card',()=>makeRecallCard(ui,scope,item,valid)),ui.button('Remove',()=>{if(!valid())return;scope.owner.progress.lookups=scope.owner.progress.lookups.filter(entry=>entry!==item);ui.remember();render(ui,scope,modal,rows);}));
   rows.append(row);
  }
  if(!list.length)rows.append(ui.el('p','','Words you open with Define in this book will be kept here with their sentence.'));

@@ -78,6 +78,37 @@ def linux():
     run(sys.executable, ROOT / 'work/package-linux.py')
     print('Linux build complete.', flush=True)
 
+def macos():
+    # macOS v1: the Electron app plus the native core, packaged as an
+    # ad-hoc signed .app in a .dmg (work/package-macos.py). No Apple
+    # Developer account, no notarization: Gatekeeper asks for
+    # right-click > Open on first launch, and the install text says so.
+    # No system-voice helper (SpeechBridge.exe is Windows-only; macOS uses
+    # the free Piper voice and the profile key, as on Linux).
+    import platform
+    native = ROOT / 'core/target/release/thingsbook-core'
+    if not native.is_file():
+        raise RuntimeError('Build the verified native core before packaging macOS (cargo build --release --locked --bin thingsbook-core in core/).')
+    shutil.copy2(native, DESKTOP / 'native/thingsbook-core')
+    # Electron 44+ no longer downloads its runtime during `npm ci`; its install.js does, checked against the
+    # package's pinned checksums. It exits at once when dist/ already holds this version for macOS.
+    electron = DESKTOP / 'node_modules/electron'
+    if not (electron / 'install.js').is_file():
+        raise RuntimeError('Run `npm ci` in work/thingsbook-desktop first (Electron is not installed).')
+    node = shutil.which('node')
+    if not node:
+        raise RuntimeError('Node.js is needed to fetch the Electron runtime.')
+    arch = {'arm64': 'arm64', 'x86_64': 'x64'}.get(platform.machine())
+    if not arch:
+        raise RuntimeError('Unsupported macOS architecture: ' + platform.machine())
+    subprocess.run([node, str(electron / 'install.js')], cwd=DESKTOP, check=True,
+                   env={**os.environ, 'ELECTRON_INSTALL_PLATFORM':'darwin', 'ELECTRON_INSTALL_ARCH':arch})
+    if not (electron / 'dist/Electron.app').is_dir():
+        raise RuntimeError('The Electron runtime did not install (node_modules/electron/dist/Electron.app is missing).')
+    run(sys.executable, ROOT / 'work/prepare-independent.py')
+    run(sys.executable, ROOT / 'work/package-macos.py')
+    print('macOS build complete.', flush=True)
+
 TEST_PACKAGE = 'com.thingsbook.library.test'
 
 def test_manifest(build):
@@ -177,7 +208,7 @@ def android(tools, jdk_home=None, sdk_root=None, signing=None, test=False, voice
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
-    parser.add_argument('platform', choices=['windows', 'android', 'linux'])
+    parser.add_argument('platform', choices=['windows', 'android', 'linux', 'macos'])
     parser.add_argument('--android-tools', type=Path, default=ROOT.parent.parent / '2026-10-03/https-github-com-louis-cfm-coucou/work/android-tools')
     parser.add_argument('--jdk', help='JDK home to use instead of the tools folder (for example JAVA_HOME)')
     parser.add_argument('--sdk', help='Android SDK root to use instead of the tools folder (for example ANDROID_HOME)')
@@ -189,5 +220,7 @@ if __name__ == '__main__':
         windows()
     elif args.platform == 'linux':
         linux()
+    elif args.platform == 'macos':
+        macos()
     else:
         android(args.android_tools.resolve(), args.jdk, args.sdk, args.signing, args.test, args.voice_pack)
