@@ -210,6 +210,19 @@ const watchdog=setTimeout(()=>{console.error('find-line test did not settle');pr
   await raceView.open();assert.ok(by(realHost,'audiobook-find-line'),'Find reopens after failed switch');
   const beforeFastA={reads:readCount,plays:mediaPlays};await raceView.play('A');
   assert.deepEqual({reads:readCount,plays:mediaPlays},{reads:beforeFastA.reads,plays:beforeFastA.plays+1},'same-item resume after failed switch does not decrypt again');
+  // Same-book reload failure: A ready -> B decrypt gated (findReady
+  // cleared) -> A re-selected (full re-decrypt) -> A rejects. A's old
+  // source is still live, so ready state must restore all the same.
+  gates.set('B',deferred());const gatedB=raceView.play('B');await drain();
+  gates.set('A',deferred());const reloadA=raceView.play('A');
+  const reloadRejection=assert.rejects(reloadA,/private reload/);
+  await drain();gates.get('A').reject(new Error('private reload'));await reloadRejection;
+  gates.get('B').resolve({});await gatedB;
+  assert.equal(raceView.owner(),'A','failed same-book reload keeps A current');
+  assert.equal(extraCtxs.at(-1).active(),true,'extras live after failed same-book reload');
+  await raceView.open();assert.ok(by(realHost,'audiobook-find-line'),'Find reopens after failed reload');
+  const beforeFastReload={reads:readCount,plays:mediaPlays};await raceView.play('A');
+  assert.deepEqual({reads:readCount,plays:mediaPlays},{reads:beforeFastReload.reads,plays:beforeFastReload.plays+1},'A fast-paths after failed reload');
   // A different owner before save finishes cannot even begin decryption.
   saveGate=deferred();
   const oldOwner=raceView.play('B');const beforeOwner={reads:readCount,notices:notices.length};

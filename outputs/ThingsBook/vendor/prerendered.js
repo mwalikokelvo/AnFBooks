@@ -538,10 +538,11 @@ if (typeof document !== 'undefined') window.ThingsPrerendered = (() => {
       render(); announce();
     } catch (error) {
       if (!owns()) return;
-      // A failed switch must not strand the previous, still-live book:
-      // restore its ready state (metadata failure has current === item
-      // and stays unready, so a broken source is never blessed).
-      if (current && current !== item && objectUrl && findMediaReady()) findReady = current;
+      // A failed switch must not strand the still-live book: restore
+      // its ready state. Metadata failure has readyState < 1 or a
+      // currentSrc mismatch, so findMediaReady() is false there and a
+      // broken source is never blessed.
+      if (current && objectUrl && findMediaReady()) findReady = current;
       switching = false;
       throw error;
     }
