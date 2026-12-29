@@ -50,7 +50,6 @@ for (const url of [
   'mailto:alwaysnforeverapps@gmail.com',
   'mailto:alwaysnforeverapps@gmail.com?subject=AnF%20Books%20feedback',
   'https://openlibrary.org/works/OL123W', // borrow deep-link
-  'https://github.com/mwalikokelvo/AnFBooks/releases/tag/v1.20.1', // update prompt
 ]) assert.equal(isExternalLink(url), true, `${url} opens externally`);
 
 // Stays blocked: anything else, including lookalikes on the same hosts.
@@ -60,6 +59,7 @@ for (const url of [
   'https://github.com/mwalikokelvo/AnFBooks/issues/newcomer',
   'https://github.com/mwalikokelvo/AnFBooks/issues/123',
   'https://github.com/mwalikokelvo/AnFBooks',
+  'https://github.com/mwalikokelvo/AnFBooks/releases/tag/v1.20.1', // update downloads in-app, never a page
   'https://github.com/mwalikokelvo/AnFBooks/releases',
   'https://github.com/mwalikokelvo/AnFBooks/releases/tag/v1.20.1-beta.1',
   'https://github.com/mwalikokelvo/AnFBooks/releases/tag/v1.20.1/extra',
@@ -118,7 +118,7 @@ for (const url of EXTERNAL_LINKS) assert(java.includes(`"${url}"`), `MainActivit
 for (const url of EXACT_EXTERNAL_LINKS) assert(java.includes(`"${url}"`), `MainActivity pins exact writing-course link ${url}`);
 assert(java.includes('for(String exact:EXACT_EXTERNAL_LINKS)if(url.equals(exact))return true;'), 'Android exact links match by equality only, no suffix widening');
 assert(java.includes('url.matches("https://openlibrary\\\\.org/works/OL[1-9][0-9]{0,12}W")'), 'Android allowlists borrow work pages only');
-assert(java.includes('AnFBooks/releases/tag/v(0|[1-9][0-9]{0,5})'), 'Android allowlists this app release pages only');
+assert(!java.includes('releases/tag'), 'Android never opens a release page; updates download in-app');
 assert(java.includes('s.setSupportMultipleWindows(true);'), 'multiple windows enabled for target=_blank links');
 assert.match(java, /onCreateWindow\(WebView w,boolean dialog,boolean userGesture,android\.os\.Message resultMsg\)/, 'onCreateWindow handles new windows');
 // Android applies the same dot-segment / backslash block as the desktop allowlist.

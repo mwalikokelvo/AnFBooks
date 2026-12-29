@@ -48,7 +48,7 @@ const ThingsBackup = (() => {
   }
   const b64Length = n => 4 * Math.ceil(n / 3);
 
-  const SEALED = ['recovery', 'syllabusPlanSealed', 'shareQueueSealed', 'writingCourseSealed'];
+  const SEALED = ['recovery', 'syllabusPlanSealed', 'shareQueueSealed', 'writingCourseSealed', 'linkAudioSealed', 'linkJobsSealed'];
   function packConfig(config) {
     const p = {version:1, salt:b64(config.salt), check:pack(config.check), library:pack(config.library)};
     for (const f of SEALED) if (config[f]) p[f] = pack(config[f]);
@@ -212,6 +212,15 @@ const ThingsBackup = (() => {
     return data;
   }
 
-  return Object.freeze({fitsLegacy, legacy, stream, read, load, MAGIC});
+  // A download click reports handoff, not the existence of a file on disk.
+  function handoffLabel(receipt,now,android=false) {
+    if (android) return 'Last saved backup: unknown on Android. Check the file in your chosen folder.';
+    if (receipt===null) return 'No backup download recorded on this library yet. Check your own saved copies.';
+    if (!receipt || !Number.isSafeInteger(receipt.handoff) || receipt.handoff<0 || receipt.handoff>now) return 'Last backup download: unknown. Check your saved copies.';
+    const days=Math.floor((now-receipt.handoff)/86400000);
+    const age=days===0?'today':days===1?'1 day ago':days+' days ago';
+    return 'Last backup download requested '+age+' ('+new Date(receipt.handoff).toISOString().slice(0,10)+' UTC). File unverified.'+(days>=30?' Consider exporting a current copy now.':days>=7?' Consider making a fresh copy.':'');
+  }
+  return Object.freeze({fitsLegacy, legacy, stream, read, load, MAGIC,handoffLabel});
 })();
 if (typeof module !== 'undefined') module.exports = ThingsBackup;

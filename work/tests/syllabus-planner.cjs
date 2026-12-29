@@ -116,7 +116,8 @@ console.log('syllabus-planner: all checks passed');
 const vm = require('node:vm');
 (async () => {
   const bridge = app.slice(app.indexOf('async function writeSyllabusPlan'), app.indexOf('// Shelf lifecycle'));
-  const context = {key:{id:1}, db:{id:1}, config:{id:1}, window:{}, writes:[],
+  const context = {key:{id:1}, db:{id:1}, config:{id:1}, window:{}, writes:[], books:[], shelves:[],
+    saveShelves:async()=>{}, updateBook:async()=>{}, render:()=>{}, toast:()=>{}, deleteBooks:()=>{},
     ThingsVault:{sealJSON:()=>new Promise(resolve=>{context.finishSeal=resolve;})},
     transaction:(_stores, fn)=>new Promise(resolve=>{fn({objectStore:()=>({put:v=>context.writes.push(v)})});context.finishWrite=resolve;})};
   vm.createContext(context); vm.runInContext(bridge,context);
@@ -141,10 +142,12 @@ const vm = require('node:vm');
   const nodes = new Map();
   const fakePlan = {items:[{title:'synthetic old plan'}]};
   const original = {salt:[],check:{iv:[]},library:'synthetic shelves',syllabusPlanSealed:fakePlan};
-  let durable=original, commit, failCommit, reads=0;
-  const context={key:{owner:1},config:original,db:{transaction:()=>({objectStore:()=>({get:k=>{if(k==='vault'){reads++;return durable;}return 'remembered';}})})},window:{},busy:false,pendingLock:null,pendingBackup:null,hasDeviceAccess:true,metadataQueue:Promise.resolve(), readerUrl:null,books:[],shelves:[],activeBook:null,searchTimer:null,idleTimer:null,libraryNeedsRender:false,storagePreview:0,filter:'all',tagFilter:'',
+  let durable=original, commit, failCommit, reads=0, backupDialogClears=0;
+  // The lifecycle slice excludes the real presentation helper, defined later in app.js.
+  assert(app.includes('function clearBackupDialog(){'), 'backup dialog reset helper exists in production');
+  const context={key:{owner:1},config:original,db:{transaction:()=>({objectStore:()=>({get:k=>{if(k==='vault'){reads++;return durable;}return 'remembered';}})})},window:{},busy:false,pendingLock:null,pendingBackup:null,hasDeviceAccess:true,metadataQueue:Promise.resolve(),settingsChain:Promise.resolve(),accountSyncDeleted:new Map(),accountSyncAliases:{},accountSyncKnownShelves:[],accountSyncDuplicates:[],saveShelves:async()=>{},updateBook:async()=>{},deleteBooks:()=>{}, readerUrl:null,books:[],shelves:[],activeBook:null,searchTimer:null,idleTimer:null,libraryNeedsRender:false,storagePreview:0,filter:'all',tagFilter:'',
     document:{querySelectorAll:()=>[]},$:id=>{if(!nodes.has(id))nodes.set(id,{value:'',replaceChildren(){},reset(){},focus(){}});return nodes.get(id);},
-    pauseImport(){},closeReader:async()=>{},clearTimeout(){},gateState(){},toast(){},restoreVoiceSettings(){},render(){},resetIdle(){}, navigator:{},
+    clearBackupDialog(){backupDialogClears++;},cancelImport(){},closeReader:async()=>{},clearTimeout(){},gateState(){},toast(){},restoreVoiceSettings(){},render(){},resetIdle(){}, navigator:{},
     request:async x=>x,ThingsDeviceAccess:{open:async()=>({owner:2})},ThingsVault:{sealJSON:async p=>p},
     decoder:{decode:()=> 'ThingsBook vault v1'},unseal:async()=>null,readJSON:async x=>x==='synthetic shelves'?[{id:'s',name:'S'}]:x,
     allMetadata:async()=>[],removeOrphanChunks:async()=>{},removeOrphanRecognizedText:async()=>{},migrateBooks:async()=>{},tidyBookDetails(){},fingerprintBooks(){},storageError:e=>String(e),
@@ -154,6 +157,7 @@ const vm = require('node:vm');
   const rejected=assert.rejects(pending);
   assert.equal(typeof commit,'function');
   await context.lock();
+  assert.equal(backupDialogClears,1,'lock calls the backup dialog presentation reset');
   assert.equal(context.key,null);
   commit(); await rejected;
   assert.equal(durable.syllabusPlanSealed,null);

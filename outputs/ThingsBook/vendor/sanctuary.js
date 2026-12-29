@@ -72,7 +72,7 @@ window.ThingsSanctuary=(()=>{
    return pending;
  }
  const loadDictionary=()=>import('./dictionary-owner.mjs');
- const dictionaryUI={el,button,dialog,dictionaryLetter,owns,toast,remember:()=>ThingsReader.remember(),jump:(...args)=>ThingsReader.jump(...args)};
+ const dictionaryUI={el,button,dialog,dictionaryLetter,owns:o=>owns(o)&&!window.ThingsNoteIntegrityLocked,updateBook,toast,remember:()=>ThingsReader.remember(),jump:(...args)=>ThingsReader.jump(...args)};
  selection.append(button('Highlight',()=>annotate()),button('Note',()=>annotate(true)),button('Copy',async()=>{await navigator.clipboard.writeText(chosen);selection.hidden=true;toast('Copied to your device clipboard.');}),button('Speak',async()=>{selection.hidden=true;await ThingsReader.speakSelection(chosen);}),button('Define',async()=>{if(selection.hidden||definition?.open)return;lookupEpoch++;const o=lookupOwner(),word=chosen,sentence=chosenSentence,paragraph=anchor;try{const m=await loadDictionary();await m.define(dictionaryUI,o,{word,sentence,paragraph},d=>{selection.hidden=true;definition=d;d.addEventListener('close',()=>{if(definition===d)definition=null;},{once:true});});}catch(e){if(owns(o))throw e;}}));
  function paint(){if(!current)return;for(const node of q('reader-content').querySelectorAll('.reader-passage')){delete node.dataset.highlight;const mark=current.highlights.find(item=>item.location===current.location&&item.paragraph===Number(node.dataset.passage));if(mark)node.dataset.highlight=mark.color||'gold';}}
  const dictionarySearch=dialog('dictionary-search','Offline dictionary'),dictionaryWord=el('input'),dictionaryResult=el('div');dictionaryWord.setAttribute('aria-label','Dictionary word');dictionaryWord.placeholder='An English word';

@@ -77,6 +77,98 @@ final class BookCatalog {
  }
  private static String kind(String value){try{if(!allowed(value))return "feed";URI u=new URI(value);String path=u.getRawPath();if(path.contains(".opds")||path.startsWith("/feeds/atom/"))return "feed";if("librivox.org".equals(u.getHost())||"gutendex.com".equals(u.getHost())||"openlibrary.org".equals(u.getHost())||"openstax.org".equals(u.getHost()))return "json";if(path.endsWith(".jpg"))return "image";return "file";}catch(Exception e){return "file";}}
  static WebResourceResponse response(int code,String mime,byte[] bytes){Map<String,String> h=new HashMap<>();h.put("Cache-Control","no-store");h.put("X-Content-Type-Options","nosniff");return new WebResourceResponse(mime,"UTF-8",code,code==200?"OK":"Unavailable",h,new ByteArrayInputStream(bytes));}
+// User-approved link audio: the player streams a direct-audio link the
+ // user explicitly consented to (rights + exact origin, stored sealed in
+ // the app) through this same-origin route, so the page policy never
+ // widens beyond media-src 'self'. Every hop is revalidated: https
+ // only, no credentials/ports, public host resolving to public
+ // addresses, audio-file path, audio content type, no cookies. Range
+ // requests pass through so seeking works without downloading first.
+ static boolean allowedMedia(String value){try{
+  URI u=new URI(value);String host=u.getHost(),path=u.getRawPath();
+  if(!"https".equals(u.getScheme())||host==null||path==null||u.getPort()!=-1||u.getUserInfo()!=null||u.getFragment()!=null||value.length()>1600)return false;
+  host=host.toLowerCase(Locale.ROOT);
+  if(host.equals("localhost")||host.matches(".*\\.(local|internal|home|lan)")||!host.contains(".")||host.contains(":"))return false;
+  if(!host.matches("[a-z0-9-]+(\\.[a-z0-9-]+)+"))return false;
+  boolean numericHost=true;for(String label:host.split("\\."))if(!label.matches("\\d+")&&!label.matches("0x[0-9a-f]+"))numericHost=false;
+  if(numericHost&&!host.matches("\\d+\\.\\d+\\.\\d+\\.\\d+"))return false;
+  java.util.regex.Matcher ip=java.util.regex.Pattern.compile("^(\\d+)\\.(\\d+)\\.\\d+\\.\\d+$").matcher(host);
+  if(ip.matches()){int a=Integer.parseInt(ip.group(1)),b=Integer.parseInt(ip.group(2));
+   if(a==0||a==10||a==127||a>=224||(a==169&&b==254)||(a==172&&b>=16&&b<=31)||(a==192&&b==168)||(a==100&&b>=64&&b<=127)||(a==192&&b==0)||(a==198&&b>=18&&b<=19))return false;}
+  return path.toLowerCase(Locale.ROOT).matches(".*\\.(mp3|m4a|m4b|ogg|oga|opus|wav|flac|aac)");
+ }catch(Exception e){return false;}}
+ private static String mediaType(String value){
+  String path=value.toLowerCase(Locale.ROOT);
+  int query=path.indexOf('?');if(query>=0)path=path.substring(0,query);
+  if(path.endsWith(".mp3"))return "audio/mpeg";
+  if(path.endsWith(".m4a")||path.endsWith(".m4b"))return "audio/mp4";
+  if(path.endsWith(".ogg")||path.endsWith(".oga"))return "audio/ogg";
+  if(path.endsWith(".opus"))return "audio/opus";
+  if(path.endsWith(".wav"))return "audio/wav";
+  if(path.endsWith(".flac"))return "audio/flac";
+  if(path.endsWith(".aac"))return "audio/aac";
+  return "application/octet-stream";
+ }
+ static WebResourceResponse fetchMedia(Uri outer,String range){
+  String value=outer.getQueryParameter("url");
+  if(outer.getQueryParameterNames().size()!=1||value==null||!allowedMedia(value))return response(403,"text/plain",new byte[0]);
+  if(range!=null&&!range.matches("bytes=\\d*-\\d*"))return response(403,"text/plain",new byte[0]);
+  try{for(int hop=0;hop<5;hop++){
+   if(!allowedMedia(value)||!feedHostResolvesPublic(value))throw new IOException();
+   HttpURLConnection c=(HttpURLConnection)new URL(value).openConnection();
+   c.setInstanceFollowRedirects(false);c.setConnectTimeout(15000);c.setReadTimeout(30000);c.setUseCaches(false);
+   c.setRequestProperty("User-Agent","ThingsBook/1.20.0 (user-approved link audio; contact alwaysnforeverapps@gmail.com)");
+   c.setRequestProperty("Accept","audio/*");
+   if(range!=null)c.setRequestProperty("Range",range);
+   int status=c.getResponseCode();
+   if(Arrays.asList(301,302,303,307,308).contains(status)){
+    String location=c.getHeaderField("Location");c.disconnect();
+    if(location==null)throw new IOException();
+    value=new URL(new URL(value),location).toString();continue;
+   }
+   if(status!=200&&status!=206&&status!=416){c.disconnect();throw new IOException();}
+   if(c.getContentLengthLong()>2L*1024*1024*1024){c.disconnect();throw new IOException();}
+   String upstream=c.getContentType();
+   if(status!=416&&upstream!=null){
+    String type=upstream.split(";")[0].trim().toLowerCase(Locale.ROOT);
+    if(!type.startsWith("audio/")&&!type.equals("application/octet-stream")&&!type.equals("binary/octet-stream")){c.disconnect();throw new IOException();}
+   }
+   Map<String,String> h=new HashMap<>();
+   h.put("Cache-Control","no-store");h.put("X-Content-Type-Options","nosniff");h.put("Accept-Ranges","bytes");
+   String contentRange=c.getHeaderField("Content-Range");if(contentRange!=null)h.put("Content-Range",contentRange);
+   // A 416 carries an empty body here: never copy the upstream length,
+   // or the WebView waits for bytes that will not arrive.
+   long length=c.getContentLengthLong();if(status!=416&&length>=0)h.put("Content-Length",String.valueOf(length));
+   InputStream in=status==416?new ByteArrayInputStream(new byte[0]):new CappedInputStream(c.getInputStream());
+   return new WebResourceResponse(mediaType(value),"UTF-8",status,status==206?"Partial Content":status==416?"Range Not Satisfiable":"OK",h,in);
+  }}catch(Exception e){}
+  return response(502,"text/plain","The approved audio could not be streamed. Your library was not changed.".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+ }
+ // In-stream byte cap for link audio: a lying or absent declared
+ // length must not stream unbounded past the 2 GB ceiling.
+ private static final class CappedInputStream extends FilterInputStream{
+  private long left=2L*1024*1024*1024;
+  CappedInputStream(InputStream in){super(in);}
+  private int counted(int read)throws IOException{
+   if(read>0){left-=read;if(left<0)throw new IOException("link audio over cap");}
+   return read;
+  }
+  public int read()throws IOException{
+   int b=super.read();
+   if(b!=-1){left--;if(left<0)throw new IOException("link audio over cap");}
+   return b;
+  }
+  public int read(byte[] b,int off,int len)throws IOException{
+   if(len<=0)return 0;
+   return counted(super.read(b,off,(int)Math.min(len,left+1)));
+  }
+  public boolean markSupported(){return false;}
+  public long skip(long n)throws IOException{
+   long skipped=super.skip(Math.min(n,left+1));
+   if(skipped>0){left-=skipped;if(left<0)throw new IOException("link audio over cap");}
+   return skipped;
+  }
+ }
  static WebResourceResponse fetch(Uri outer){
   String value=outer.getQueryParameter("url");if(outer.getQueryParameterNames().size()!=1||value==null||!allowedAny(value))return response(403,"text/plain",new byte[0]);boolean feedMode=!allowed(value),librivox=value.startsWith("https://librivox.org/api/feed/audiobooks/?");
   long deadline=System.currentTimeMillis()+45000;
