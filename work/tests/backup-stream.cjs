@@ -141,6 +141,41 @@ async function main() {
   }
   assert.equal(fromV1.config.studyPlanSealed, undefined, 'old backups have no study plan field');
 
+  // Plain vault-config preferences/data (pronunciation dictionary, reading
+  // goal/session/time, read-aloud style, reading theme) travel sealed as
+  // plainSettingsSealed in both formats, never as plaintext in the file.
+  // Completeness: every key saveLibrarySettings writes must be carried
+  // (PLAIN or SEALED) or explicitly excluded below with a reason, so a
+  // future config key cannot be silently dropped by backup/restore.
+  const plainList = backupText.match(/const PLAIN = \[([^\]]+)\]/)[1];
+  const plain = new Set([...plainList.matchAll(/'([A-Za-z]+)'/g)].map(m => m[1]));
+  const appPlain = new Set([...appText.match(/const PLAIN_SETTINGS=\[([^\]]+)\]/)[1].matchAll(/'([A-Za-z]+)'/g)].map(m => m[1]));
+  assert.deepEqual([...appPlain].sort(), [...plain].sort(), 'app.js PLAIN_SETTINGS must equal backup.js PLAIN');
+  const EXCLUDED = {
+    // (none today) Add a key here only with its reason, e.g. a secret/token
+    // that must never be exported. An exclusion without a reason fails below.
+  };
+  for (const [name, reason] of Object.entries(EXCLUDED)) assert(reason && reason.length > 10, `excluded config key ${name} needs a stated reason`);
+  const patchKeys = new Set([...appText.matchAll(/saveLibrarySettings\(\{\s*([A-Za-z]+)/g)].map(m => m[1]));
+  assert(patchKeys.size >= 6, 'saveLibrarySettings scan found the plain keys');
+  for (const name of patchKeys) {
+    assert(plain.has(name) || listed.has(name) || name in EXCLUDED,
+      `${name} is written via saveLibrarySettings but neither carried in backup (PLAIN/SEALED) nor explicitly excluded with a reason`);
+  }
+  const plainValues = {pronunciationDictionary:[{word:'SealedWordProbe', say:'seeld'}], readingGoal:{target:24, year:2027},
+    readingSession:{bookId:'b1', startedAt:null, accumulatedMs:60000, bankedMs:0},
+    readingTimeByDay:{'2026-12-29':3600000}, readAloudStyle:'calm', readingTheme:'sepia'};
+  for (const name of Object.keys(plainValues)) assert(plain.has(name), `${name} must be in backup PLAIN`);
+  const withPlain = await library(key, [17]);
+  withPlain.config.plainSettingsSealed = await ThingsVault.sealJSON(plainValues, key);
+  for (const blob of [ThingsBackup.legacy(withPlain.records, withPlain.config, created), await streamOf(withPlain, created)]) {
+    assert(!(await blob.text()).includes('SealedWordProbe'), 'plain settings never plaintext in backup file');
+    const restored = await ThingsBackup.read(blob);
+    assert(same(restored.config.plainSettingsSealed.data, withPlain.config.plainSettingsSealed.data), 'sealed plain settings preserved');
+    assert.deepEqual(await ThingsVault.readJSON(restored.config.plainSettingsSealed, key), plainValues);
+  }
+  assert.equal(fromV1.config.plainSettingsSealed, undefined, 'old backups have no plain settings field');
+
   // Reads go one book at a time: no single read is larger than the largest book.
   const watch = tracked(v2); await ThingsBackup.read(watch);
   assert(Math.max(...watch.reads) <= 2 * 1024 * 1024 + 5 + 16, `largest read ${Math.max(...watch.reads)}`);
