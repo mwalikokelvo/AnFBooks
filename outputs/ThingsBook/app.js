@@ -4087,3 +4087,45 @@ function spokenPageBookmarked() {
   return isMarked ? "Yes, this page is bookmarked." : "No, this page is not bookmarked.";
 }
 window.spokenPageBookmarked = spokenPageBookmarked;
+
+
+// Spoken tags of the current book: "what tags does this book have".
+function spokenBookTags() {
+  const session = (typeof ThingsReader !== "undefined" && typeof ThingsReader.context === "function") ? ThingsReader.context() : null;
+  let book = null;
+  if (session && session.id) book = books.find(b => b.id === session.id);
+  if (!book) book = lastBookInProgress();
+  if (!book) return "No book is open right now.";
+  const tags = book.tags || [];
+  if (!tags.length) return `This book has no tags.`;
+  return `This book has the tags ${tags.join(", ")}.`;
+}
+window.spokenBookTags = spokenBookTags;
+
+// Spoken estimated minutes to finish: "how long until I finish".
+function spokenMinutesToFinish() {
+  const session = (typeof ThingsReader !== "undefined" && typeof ThingsReader.context === "function") ? ThingsReader.context() : null;
+  let book = null;
+  if (session && session.id) book = books.find(b => b.id === session.id);
+  if (!book) book = lastBookInProgress();
+  if (!book) return "No book is open right now.";
+  const total = Number(book.pages) || 0;
+  const current = Number(book.progress?.page) || Number(session?.location) || 1;
+  const remaining = Math.max(0, total - current);
+  if (!remaining) return "You have finished this book or the page count is unknown.";
+  const minutes = remaining * 2; // assume 2 min per page
+  return `About ${minutes} minutes left.`;
+}
+window.spokenMinutesToFinish = spokenMinutesToFinish;
+
+// Spoken whether the current book is a favorite or rated: "is this a favorite".
+function spokenIsFavorite() {
+  const session = (typeof ThingsReader !== "undefined" && typeof ThingsReader.context === "function") ? ThingsReader.context() : null;
+  let book = null;
+  if (session && session.id) book = books.find(b => b.id === session.id);
+  if (!book) book = lastBookInProgress();
+  if (!book) return "No book is open right now.";
+  if (book.favorite) return `Yes, ${book.title} is marked as a favorite.`;
+  return `No, ${book.title} is not marked as a favorite.`;
+}
+window.spokenIsFavorite = spokenIsFavorite;

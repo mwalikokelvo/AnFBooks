@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Spoken book tags, estimated minutes to finish, and favorite status by voice. UNVERIFIED on a real desktop.
 - Spoken bookmark count, last bookmark position, and whether the current page is bookmarked, by voice. UNVERIFIED on a real desktop.
 - Spoken estimated minutes to finish the open book (Dec 27): voice reply with approximate time left based on remaining pages at 30 pages/hour. UNVERIFIED on a real desktop.
 - Improved word count for selected text (Dec 26): uses Intl.Segmenter when available for accurate word boundaries, falls back to split. UNVERIFIED on real desktop.
