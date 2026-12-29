@@ -2093,3 +2093,26 @@ deleting deployments, storage, or data; messages to other people.
   - Research: Existing book.rating; common reader query. Local only.
   - Interview: none — read-only.
   - Real example/taste: short reply "You rated this book 5 stars, sir."
+
+## Proposed by Grok (Builder) Dec 29 2026 (queue empty — waiting for claim)
+
+- Spoken total page count of the current book: voice "how many pages in this book" reports book.pages length.
+  - Outcome: Replies with the number; no open book refused.
+  - Pass/fail: Synthetic book with 250 pages reports 250; no write.
+  - Research: Existing book.pages; common e-reader query. Local only.
+  - Interview: none — read-only.
+  - Real example/taste: short reply "This book has 250 pages."
+
+- Spoken last highlight text in the current book: voice "what was my last highlight" quotes the most recent.
+  - Outcome: Replies with the text of the newest highlight; none stated.
+  - Pass/fail: Synthetic highlight "The lamp stayed lit" reports it; empty reports none; no write.
+  - Research: Existing book.highlights array. Local only.
+  - Interview: none — read-only.
+  - Real example/taste: short reply "Your last highlight was: The lamp stayed lit."
+
+- Spoken whether the current page is bookmarked: voice "is this page bookmarked" checks for a bookmark on current position.
+  - Outcome: Replies yes or no; no open book refused.
+  - Pass/fail: Synthetic bookmark on current page reports yes; none reports no; no write.
+  - Research: Existing bookmarks data. Local only.
+  - Interview: none — read-only.
+  - Real example/taste: short reply "Yes, this page is bookmarked."
