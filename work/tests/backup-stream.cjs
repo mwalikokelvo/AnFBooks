@@ -168,35 +168,58 @@ async function main() {
   (function walk(dir) { for (const e of nodeFs.readdirSync(dir, {withFileTypes:true})) {
     const full = path.join(dir, e.name);
     if (e.isDirectory()) { if (e.name !== 'wasm') walk(full); }
-    else if (e.name.endsWith('.js') && !e.name.endsWith('.min.js') && !e.name.endsWith('.wasm.js')) scriptFiles.push(full);
+    else if ((e.name.endsWith('.js') || e.name.endsWith('.mjs')) && !e.name.endsWith('.min.js') && !e.name.endsWith('.wasm.js') && e.name !== 'pdf.worker.mjs') scriptFiles.push(full);
   } })(appDir);
   assert(scriptFiles.length > 50, 'script scan covers the app');
+  // Top-level keys of the object literal opening at text[i] (quoted and
+  // shorthand included); spreads are returned as '...name' entries.
+  function literalKeys(text, i, rel) {
+    const keys = [];
+    let depth = 0, quote = null, expectKey = true;
+    for (let j = i; j < text.length; j++) {
+      const c = text[j];
+      if (depth === 1 && expectKey && (c === "'" || c === '"')) {
+        const key = text.slice(j).match(/^(['"])([A-Za-z_$][\w$]*)\1\s*:/);
+        assert(key, `${rel}: unreadable quoted key near ${JSON.stringify(text.slice(j, j + 30))}`);
+        keys.push(key[2]); expectKey = false; quote = c; continue;
+      }
+      if (quote) { if (c === '\\') j++; else if (c === quote) quote = null; continue; }
+      if (c === "'" || c === '"' || c === '`') { quote = c; continue; }
+      if (c === '{' || c === '[' || c === '(') depth++;
+      else if (c === '}' || c === ']' || c === ')') { depth--; if (!depth) break; }
+      else if (depth === 1 && c === ',') expectKey = true;
+      else if (depth === 1 && expectKey && !/\s/.test(c)) {
+        const spread = text.slice(j).match(/^\.\.\.([A-Za-z_$][\w$]*)/);
+        const key = text.slice(j).match(/^([A-Za-z_$][\w$]*)\s*[:,}]/);
+        assert(spread || key, `${rel}: unreadable config key near ${JSON.stringify(text.slice(j, j + 30))}`);
+        keys.push(spread ? '...' + spread[1] : key[1]); expectKey = false;
+      }
+    }
+    return keys;
+  }
   const patchKeys = new Set();
   for (const file of scriptFiles) {
     const text = nodeFs.readFileSync(file, 'utf8'), rel = path.relative(root, file);
-    for (const m of text.matchAll(/saveLibrarySettings\s*\(/g)) {
+    for (const m of text.matchAll(/saveLibrarySettings\s*(?:\?\.)?\s*\(/g)) {
       const before = text.slice(Math.max(0, m.index - 30), m.index);
       if (/function\s*$/.test(before) || /typeof\s*$/.test(before)) continue;
       let i = m.index + m[0].length;
       while (/\s/.test(text[i])) i++;
       assert.equal(text[i], '{', `${rel}: saveLibrarySettings argument must be an object literal the backup completeness scan can read`);
-      let depth = 0, quote = null, expectKey = true;
-      for (let j = i; j < text.length; j++) {
-        const c = text[j];
-        if (quote) { if (c === '\\') j++; else if (c === quote) quote = null; continue; }
-        if (c === "'" || c === '"' || c === '`') { quote = c; continue; }
-        if (c === '{' || c === '[' || c === '(') depth++;
-        else if (c === '}' || c === ']' || c === ')') { depth--; if (!depth) break; }
-        else if (depth === 1 && c === ',') expectKey = true;
-        else if (depth === 1 && expectKey && !/\s/.test(c)) {
-          const key = text.slice(j).match(/^(['"]?)([A-Za-z_$][\w$]*)\1\s*[:,}]/);
-          assert(key, `${rel}: unreadable saveLibrarySettings key near ${JSON.stringify(text.slice(j, j + 30))}`);
-          patchKeys.add(key[2]); expectKey = false;
-        }
+      for (const name of literalKeys(text, i, rel)) {
+        assert(!name.startsWith('...'), `${rel}: saveLibrarySettings spread ${name} cannot be completeness-checked; write keys literally`);
+        patchKeys.add(name);
       }
     }
-    for (const m of text.matchAll(/\{\s*\.\.\.(?:config|source)\s*,\s*([A-Za-z_$][\w$]*)\s*:/g)) {
-      assert(carried(m[1]), `${rel}: direct config writer key ${m[1]} is neither carried in backup (PLAIN/SEALED/CORE) nor explicitly excluded with a reason`);
+    for (const m of text.matchAll(/\{\s*\.\.\.(?:config|source)\b/g)) {
+      for (const name of literalKeys(text, m.index, rel)) {
+        if (name === '...config' || name === '...source') continue;
+        // The one known internal spread: saveLibrarySettings itself, whose
+        // patch keys are checked above.
+        if (name === '...patch' && rel.endsWith('app.js')) continue;
+        assert(!name.startsWith('...'), `${rel}: config spread ${name} cannot be completeness-checked; write keys literally`);
+        assert(carried(name), `${rel}: direct config writer key ${name} is neither carried in backup (PLAIN/SEALED/CORE) nor explicitly excluded with a reason`);
+      }
     }
   }
   assert(patchKeys.size >= 6, 'saveLibrarySettings scan found the plain keys');
