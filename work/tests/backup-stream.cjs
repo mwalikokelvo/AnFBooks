@@ -111,25 +111,32 @@ async function main() {
   // listed in backup.js SEALED, so a future sealed record cannot be
   // silently dropped by backup/restore.
   const fs = require('node:fs');
-  const appText = fs.readFileSync(path.join(root, 'outputs/ThingsBook/app.js'), 'utf8');
+  const vendorDir = path.join(root, 'outputs/ThingsBook/vendor');
+  const appText = [fs.readFileSync(path.join(root, 'outputs/ThingsBook/app.js'), 'utf8'),
+    ...fs.readdirSync(vendorDir).filter(f => f.endsWith('.js')).map(f => fs.readFileSync(path.join(vendorDir, f), 'utf8'))].join('\n');
   const backupText = fs.readFileSync(path.join(root, 'outputs/ThingsBook/vendor/backup.js'), 'utf8');
   const sealedList = backupText.match(/const SEALED = \[([^\]]+)\]/)[1];
   const listed = new Set([...sealedList.matchAll(/'([A-Za-z]+)'/g)].map(m => m[1]));
-  for (const name of new Set(appText.match(/[A-Za-z]+Sealed/g))) {
-    assert(listed.has(name), `${name} is written by app.js but missing from backup SEALED`);
+  // readingSources is sealed too but its name does not end in Sealed.
+  for (const name of new Set([...appText.match(/[A-Za-z]+Sealed/g), 'readingSources'])) {
+    assert(listed.has(name), `${name} is written by the app but missing from backup SEALED`);
   }
   const withSync = await library(key, [17]);
   withSync.config.studyPlanSealed = await ThingsVault.sealJSON({goal:'read daily'}, key);
   withSync.config.accountSyncStateSealed = await ThingsVault.sealJSON({deleted:{}, deletedFingerprints:['fp1']}, key);
   withSync.config.accountSyncDeletedSealed = await ThingsVault.sealJSON(['book-1'], key);
+  withSync.config.orbitScopesSealed = await ThingsVault.sealJSON([{id:'scope-1'}], key);
+  withSync.config.readingSources = await ThingsVault.sealJSON({sources:[{id:'src-1'}]}, key);
   for (const restored of [await ThingsBackup.read(ThingsBackup.legacy(withSync.records, withSync.config, created)),
                           await ThingsBackup.read(await streamOf(withSync, created))]) {
-    for (const name of ['studyPlanSealed', 'accountSyncStateSealed', 'accountSyncDeletedSealed']) {
+    for (const name of ['studyPlanSealed', 'accountSyncStateSealed', 'accountSyncDeletedSealed', 'orbitScopesSealed', 'readingSources']) {
       assert(same(restored.config[name].data, withSync.config[name].data), `sealed ${name} preserved`);
     }
     assert.equal((await ThingsVault.readJSON(restored.config.studyPlanSealed, key)).goal, 'read daily');
     assert.deepEqual((await ThingsVault.readJSON(restored.config.accountSyncStateSealed, key)).deletedFingerprints, ['fp1']);
     assert.deepEqual(await ThingsVault.readJSON(restored.config.accountSyncDeletedSealed, key), ['book-1']);
+    assert.deepEqual(await ThingsVault.readJSON(restored.config.orbitScopesSealed, key), [{id:'scope-1'}]);
+    assert.deepEqual((await ThingsVault.readJSON(restored.config.readingSources, key)).sources[0].id, 'src-1');
   }
   assert.equal(fromV1.config.studyPlanSealed, undefined, 'old backups have no study plan field');
 
