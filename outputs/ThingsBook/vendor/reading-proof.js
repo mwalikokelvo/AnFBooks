@@ -26,17 +26,27 @@
     const exportButton=element('button','Request local proof file');exportButton.className='primary';
     const close=element('button','Close');close.className='secondary';close.onclick=reset;
     node.addEventListener('close',()=>{if(dialog===node)reset();});
-    exportButton.onclick=()=>{
+    exportButton.onclick=async()=>{
       if(!valid()){reset();return;}
       let url;
       try{
         const meta={version:doc.querySelector('meta[name="app-version"]')?.content,platform:root.ThingsBookAndroid?'android':root.ThingsBookDesktop?'desktop':'web'};
         const data=receipt(meta,{reading:reading.value,ears:ears.value},evidence());
         if(!valid()){reset();return;}
-        url=root.URL.createObjectURL(new root.Blob([JSON.stringify(data,null,2)+'\n'],{type:'application/json'}));
-        const a=doc.createElement('a');a.href=url;a.download='anfbooks-reading-proof.json';
+        const blob=new root.Blob([JSON.stringify(data,null,2)+'\n'],{type:'application/json'});
         if(!valid()){reset();return;}
-        doc.body.append(a);try{if(valid()){a.click();if(valid())status.textContent='Local download requested; file saving is up to this device.';}}finally{a.remove();}
+        // App save path: Android routes through the native SAF transfer
+        // (blob-anchor downloads have no WebView handler there); the
+        // valid() fence cancels staging if lock/close intervenes.
+        if(typeof root.downloadBlob==='function'){
+          await root.downloadBlob(blob,'anfbooks-reading-proof.json',valid);
+        }else{
+          url=root.URL.createObjectURL(blob);
+          const a=doc.createElement('a');a.href=url;a.download='anfbooks-reading-proof.json';
+          if(!valid()){reset();return;}
+          doc.body.append(a);try{if(valid())a.click();}finally{a.remove();}
+        }
+        if(valid())status.textContent='Local download requested; file saving is up to this device.';
       }catch{if(valid())status.textContent='Could not request a local file.';}
       finally{if(url)root.setTimeout(()=>root.URL.revokeObjectURL(url),1000);}
     };

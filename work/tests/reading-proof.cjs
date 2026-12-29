@@ -1,11 +1,12 @@
 'use strict';
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
+(async()=>{
 const root=path.resolve(__dirname,'../../outputs/ThingsBook');
 const source=fs.readFileSync(path.join(root,'vendor/reading-proof.js'),'utf8');
-let clicks=0,blobs=[],revokes=[],nodes=[],onBlob=()=>{};
+let clicks=0,blobs=[],revokes=[],nodes=[],downloads=[],onBlob=()=>{};
 class Node{constructor(tag){this.tag=tag;this.children=[];this.listeners={};}append(n){this.children.push(n);nodes.push(n)}setAttribute(){}addEventListener(n,f){this.listeners[n]=f}showModal(){this.open=true}close(){this.open=false;this.listeners.close?.()}remove(){this.removed=true}click(){clicks++}}
 const body=new Node('body'),doc={body,createElement:t=>new Node(t),querySelector:()=>({content:'1.20.0'})};
-const ctx={window:{document:doc,ThingsBookAndroid:{},Blob:class{constructor(a){blobs.push(JSON.parse(a[0]));onBlob();}},URL:{createObjectURL:()=> 'blob:synthetic',revokeObjectURL:v=>revokes.push(v)},setTimeout:f=>f()},module:{exports:{}}};
+const ctx={window:{document:doc,ThingsBookAndroid:{},downloadBlob:async(blob,name,current)=>{downloads.push([name,typeof current,current()]);},Blob:class{constructor(a){blobs.push(JSON.parse(a[0]));onBlob();}},URL:{createObjectURL:()=> 'blob:synthetic',revokeObjectURL:v=>revokes.push(v)},setTimeout:f=>f()},module:{exports:{}}};
 vm.runInNewContext(source,ctx);const {receipt}=ctx.module.exports;
 let r=receipt({version:'SECRET',platform:'ID'},{reading:'Book secret',ears:'my name'},'pack:private');
 assert.equal(r.version,'UNVERIFIED');assert.equal(r.platform,'UNVERIFIED');assert.equal(r.narration.pack_played,'UNVERIFIED');assert.equal(r.narration.engine,'UNVERIFIED');
@@ -23,11 +24,11 @@ const api=ctx.window.ReadingProof;
 api.open(()=>allowed,()=>{read++;return 'piper-narrator-fallback'});
 assert.equal(read,0);assert.equal(clicks,0);assert.equal(blobs.length,0);
 const btn=()=>nodes.filter(n=>n.textContent==='Request local proof file').at(-1);
-btn().onclick();assert.equal(read,1);assert.equal(clicks,1);assert.equal(blobs[0].platform,'android');assert.equal(blobs[0].narration.engine,'piper-narrator-fallback');
-allowed=false;btn().onclick();assert.equal(read,1);assert.equal(clicks,1);
+await btn().onclick();assert.equal(read,1);assert.deepEqual(downloads,[['anfbooks-reading-proof.json','function',true]],'export routes through app downloadBlob with fence');assert.equal(clicks,0,'no blob-anchor bypass');assert.equal(blobs[0].platform,'android');assert.equal(blobs[0].narration.engine,'piper-narrator-fallback');
+allowed=false;await btn().onclick();assert.equal(read,1);assert.equal(downloads.length,1);
 allowed=true;api.open(()=>allowed,()=>{read++;return 'windows'});
-onBlob=()=>{allowed=false;api.reset()};btn().onclick();assert.equal(clicks,1);assert.equal(revokes.length,2);
-api.open(()=>false,()=>{throw Error('locked')});assert.equal(clicks,1);
+onBlob=()=>{allowed=false;api.reset()};await btn().onclick();assert.equal(downloads.length,1);assert.equal(revokes.length,0);
+api.open(()=>false,()=>{throw Error('locked')});assert.equal(downloads.length,1);
 const reader=fs.readFileSync(path.join(root,'reader.js'),'utf8'),app=fs.readFileSync(path.join(root,'app.js'),'utf8'),index=fs.readFileSync(path.join(root,'index.html'),'utf8');
 assert(reader.includes('await playAudio();if(myEpoch===speechEpoch&&playing){session.proof='));
 assert(reader.includes('session.proof="pack-unavailable"'));assert(reader.includes("session.proof='android'"));assert(reader.includes("fallback(index)?'piper-narrator-fallback'"));
@@ -45,7 +46,6 @@ vm.runInContext(unlockGate,gctx);assert.notEqual(gctx.window.readingProofGate(),
 const second=gctx.window.readingProofGate();vm.runInContext(unlockGate,gctx);assert.notEqual(gctx.window.readingProofGate(),second);
 gctx.busy=true;assert.equal(gctx.window.readingProofGate(),null);
 console.log('reading proof: explicit export, refusal/fallback, strict allowlist, stale owner/lock and no eager module PASS');
-
 // Execute the complete production refusal and lock entrypoints with inert
 // adapters. Never read a book, play audio, or reach a synthesis backend.
 (async()=>{
@@ -63,15 +63,16 @@ console.log('reading proof: explicit export, refusal/fallback, strict allowlist,
   }
  }
  const lockCode=slice(app,'let proofGate=0;','async function unlock(event)');
- let resolveClear;const events=[],lctx={key:{},busy:false,pauseImport:()=>events.push('pauseImport'),window:{
+ let resolveClear;const events=[],lctx={key:{},busy:false,clearBackupDialog:()=>events.push('clearBackupDialog'),cancelImport:()=>events.push('cancelImport'),window:{
   ThingsTriageOwner:{},ThingsPrerendered:{clear:()=>{events.push('await');return new Promise(resolve=>{resolveClear=resolve})}}
  }};
  vm.createContext(lctx);vm.runInContext(lockCode,lctx);vm.runInContext(unlockGate,lctx);
  const checkBoth=()=>{assert.equal(lctx.window.ThingsTriageOwner,null);assert.equal(lctx.window.readingProofGate(),null)};
  lctx.window.ReadingProof={reset:()=>{checkBoth();events.push('proof')}};
  lctx.window.ThingsLibraryTriage={reset:()=>{checkBoth();events.push('triage')}};
+ lctx.window.ThingsOrbitShelves={reset:()=>{checkBoth();events.push('orbit')}};
  void vm.runInContext('lock()',lctx);
- checkBoth();assert.deepEqual(events,['proof','triage','pauseImport','await']);assert.equal(typeof resolveClear,'function');
+ checkBoth();assert.deepEqual(events,['clearBackupDialog','proof','triage','orbit','cancelImport','await']);assert.equal(typeof resolveClear,'function');
  console.log('actual pack start/resume refusal and sync lock invalidation PASS');
 })().catch(e=>{console.error(e);process.exitCode=1});
 
@@ -91,4 +92,6 @@ console.log('reading proof: explicit export, refusal/fallback, strict allowlist,
  scheduler.cancel();scheduler.setChunks(chunks,'narrator');late(miss());
  assert.equal((await scheduler.get(0))[0],2);assert.equal(await prior,'Narration was stopped.');assert.equal(notice,1);assert.equal(scheduler.fallback(0),false);
  console.log('scheduler fallback evidence: retries and canceled-generation callback PASS');
+})().catch(e=>{console.error(e);process.exitCode=1});
+
 })().catch(e=>{console.error(e);process.exitCode=1});
