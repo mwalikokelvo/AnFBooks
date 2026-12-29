@@ -299,13 +299,26 @@ def chapter_rendered(out, package, chapter):
             and receipt.get("audio", {}).get("sha256") == sha256_file(out))
 
 
+def package_order(package, chapters, all_chapters=False):
+    """Choose validated app priority; old packages retain chapter order."""
+    plan = package.get("listenFirst")
+    if "listenFirst" not in package:
+        return list(range(len(chapters)))
+    order = plan.get("renderOrder") if isinstance(plan, dict) else None
+    if (not isinstance(order, list) or
+            any(type(index) is not int or not 0 <= index < len(chapters) for index in order) or
+            len(set(order)) != len(order)):
+        raise SystemExit("Invalid listen-first render order; re-export the job.")
+    return list(range(len(chapters))) if all_chapters else order
+
+
 def render_package(args):
     """Render an app narration job, chapter-first.
 
     The package (exported by AnF Books, "Narrate with…") carries the book's
     chapter text, the picked pack voice and checksums — never a voice
     sample or a model. You supply your local reference recording and engine
-    command here. Chapters render in order, each into its own .m4b with a
+    command here. Chapters render in the app priority (or old package order), each into its own .m4b with a
     receipt naming this job and chapter, so chapter one can go back to the
     phone while the rest still renders. A status file says plainly what is
     queued, rendering and rendered; the app never has to guess. Rerun the
@@ -325,6 +338,7 @@ def render_package(args):
     for chapter in chapters:
         if not isinstance(chapter.get("title"), str) or not isinstance(chapter.get("text"), str) or sha256_bytes(chapter["text"].encode()) != chapter.get("sha256"):
             raise SystemExit(f"Chapter {chapter.get('index', '?')} does not match its checksum; the package was changed or damaged. Export it again.")
+    order = package_order(package, chapters, args.all_chapters)
     narrator = package.get("narrator") or {}
     if not narrator.get("label") or not narrator.get("id"):
         raise SystemExit("The job package names no narrator; export it again from the app.")
@@ -344,20 +358,23 @@ def render_package(args):
         {k: v for k, v in identity.items() if k != "hash"}, sort_keys=True).encode())
     out_dir = Path(args.out_dir or ".")
     job = Path(args.job) if args.job else out_dir / f"checkpoints-{package['jobId'][:8]}"
-    wanted = chapters[:args.max_chapters] if args.max_chapters > 0 else chapters
-    words = sum(len(c["text"].split()) for c in chapters)
-    print(f"{book_title} — {args.narrator}: {len(chapters)} chapters, about {words} words; "
-          f"rendering {len(wanted)} this run, in order. At the measured VM pace (11.15s a word) "
-          f"the whole book is about {words * 11.15 / 3600:.1f} hours; this computer's pace is unverified.")
+    names = {c["index"]: out_dir / f"{c['index'] + 1:03d}-{slug(c['title'])}.m4b" for c in chapters}
+    states = {c["index"]: "rendered" if chapter_rendered(names[c["index"]], package, c) else "queued"
+              for c in chapters}
+    for index in order:
+        if states[index] == "rendered":
+            print(f"Chapter {index + 1} already rendered: {names[index].name}")
+    outstanding = [chapters[index] for index in order if states[index] != "rendered"]
+    wanted = outstanding[:args.max_chapters] if args.max_chapters > 0 else outstanding
+    numbers = ", ".join(str(c["index"] + 1) for c in wanted) or "none"
+    print(f"{book_title} — {args.narrator}: planned new rendering this run: chapters {numbers}. "
+          "At the measured VM pace (11.15s a word), this computer's actual pace is unverified.")
     if args.dry_run:
         if (job / "job.json").exists():
             open_job(job, identity)
         return 0
     open_job(job, identity)
     out_dir.mkdir(parents=True, exist_ok=True)
-    names = {c["index"]: out_dir / f"{c['index'] + 1:03d}-{slug(c['title'])}.m4b" for c in chapters}
-    states = {c["index"]: "rendered" if chapter_rendered(names[c["index"]], package, c) else "queued"
-              for c in chapters}
     status_path = out_dir / f"{slug(book_title, 'book')}-{slug(args.narrator, 'voice')}.anf-status.json"
 
     def write_status():
@@ -372,9 +389,6 @@ def render_package(args):
     write_status()
     for chapter in wanted:
         out = names[chapter["index"]]
-        if states[chapter["index"]] == "rendered":
-            print(f"Chapter {chapter['index'] + 1}/{len(chapters)} already rendered: {out.name}")
-            continue
         states[chapter["index"]] = "rendering"
         write_status()
         chunks = [(text, sha256_bytes((identity["hash"] + "\n" + text).encode()))
@@ -425,10 +439,13 @@ def main(argv=None):
     parser.add_argument("--dry-run", action="store_true", help="count chapters/chunks and what is already done; render nothing")
     parser.add_argument("--job-package", default="", help="an .anf-job.json exported by AnF Books (Narrate with…): renders its chapters in order, one .m4b + receipt each")
     parser.add_argument("--out-dir", default="", help="where job-package chapters and the status file go")
-    parser.add_argument("--max-chapters", type=int, default=0, help="job-package only: render only the first N chapters this run (1 = chapter one first)")
+    parser.add_argument("--max-chapters", type=int, default=0, help="job-package only: at most N not-yet-rendered chapters in exported order (0 = all planned)")
+    parser.add_argument("--all-chapters", action="store_true", help="job-package only: explicitly plan every missing chapter to recover lost local files; verified files are skipped")
     args = parser.parse_args(argv)
     if args.chunk_chars < 40:
         raise SystemExit("--chunk-chars is too small to read naturally.")
+    if args.max_chapters < 0:
+        raise SystemExit("--max-chapters must be zero or positive.")
     if args.job_package:
         return render_package(args)
     missing_args = [name for name, value in [("--input", args.input), ("--title", args.title),

@@ -148,7 +148,7 @@ async function allMetadata() { return new Promise((resolve,reject) => {
 }); }
 function storageError(e) { return e?.name === 'QuotaExceededError' ? 'Your browser storage is full. Export a backup, then free some space.' : 'Could not save this change. Your existing library is intact. Try again.'; }
 let settingsChain=Promise.resolve();const settingsWrite=fn=>{const r=settingsChain.then(fn,fn);settingsChain=r.catch(()=>{});return r;};
-function saveShelves(next){return settingsWrite(async()=>{const u={...config,library:await sealJSON(next)};await transaction(['settings'],x=>x.objectStore('settings').put(u,'vault'));config=u;shelves=next;});}
+function saveShelves(next,vaultKey=key){return settingsWrite(async()=>{if(!vaultKey||key!==vaultKey)throw new Error('The library changed.');const sealed=await ThingsVault.sealJSON(next,vaultKey);if(key!==vaultKey)throw new Error('The library changed.');const u={...config,library:sealed};await transaction(['settings'],x=>x.objectStore('settings').put(u,'vault'));if(key===vaultKey){config=u;shelves=next;}});}
 // Preferences persist in the vault settings record; nothing written while locked.
 function saveLibrarySettings(patch){return settingsWrite(async()=>{
   if(typeof config==='undefined'||!config||(typeof key!=='undefined'&&!key))return;
@@ -185,8 +185,7 @@ window.ThingsSyllabusStore={
   async save(plan){ await writeSyllabusPlan(plan); },
   async clear(){ await writeSyllabusPlan(null); },
 };
-// Offline share packet: only the fields a packet may carry, only
-// while unlocked. The panel queues packets locally; it never sends.
+// Offline share packet: unlocked only; panel queues, never sends.
 window.ThingsShareQueueStore={owner:()=>key,
 async load(o){const k=key;if(!k||o!==k)throw new Error('Locked');if(!config?.shareQueueSealed)return[];const q=await readJSON(config.shareQueueSealed,k);if(key!==k)throw new Error('Changed');return q;},
 save(q,o){return settingsWrite(async()=>{const k=key;if(!k||o!==k||!config)throw new Error('Locked');const s=await ThingsVault.sealJSON(q,k);if(key!==k)throw new Error('Changed');const u={...config,shareQueueSealed:s};await transaction(['settings'],x=>x.objectStore('settings').put(u,'vault'));if(key!==k)throw new Error('Changed');config=u;});}};
@@ -203,7 +202,24 @@ save(v,o){return settingsWrite(async()=>{const k=key;if(!k||o!==k||!config)throw
 window.ThingsLinkAudioStore={owner:()=>key,
 async load(o){const k=key;if(!k||o!==k)throw new Error('Locked');if(!config?.linkAudioSealed)return[];const e=await readJSON(config.linkAudioSealed,k);if(key!==k)throw new Error('Changed');return e;},
 save(entries,o){return settingsWrite(async()=>{const k=key;if(!k||o!==k||!config)throw new Error('Locked');const s=await ThingsVault.sealJSON(entries,k);if(key!==k)throw new Error('Changed');const u={...config,linkAudioSealed:s};await transaction(['settings'],x=>x.objectStore('settings').put(u,'vault'));if(key!==k)throw new Error('Changed');config=u;});}};
+window.ThingsWritingCourseStore={owner:()=>key,
+async load(o){const k=key;if(!k||o!==k)throw new Error('Locked');if(!config?.writingCourseSealed)return null;const s=await readJSON(config.writingCourseSealed,k);if(key!==k)throw new Error('Changed');return s;},
+save(s,o){return settingsWrite(async()=>{const k=key;if(!k||o!==k||!config)throw new Error('Locked');const sealed=await ThingsVault.sealJSON(s,k);if(key!==k)throw new Error('Changed');const u={...config,writingCourseSealed:sealed};await transaction(['settings'],x=>x.objectStore('settings').put(u,'vault'));if(key!==k)throw new Error('Changed');config=u;});}};
 window.ThingsShareSource={snapshot(){return key?books.map(b=>({id:b.id,title:b.title,author:b.author||'',percent:b.progress?.percent||0})):null;},queueStore:window.ThingsShareQueueStore};
+// Account sync host (lazy panel does the rest); Gone = deleted-fingerprint markers.
+let accountSyncDeleted=new Map(),accountSyncAliases={},accountSyncKnownShelves=[],accountSyncDuplicates=[],accountSyncGone={};
+const persistAccountSyncState=(vaultKey=key)=>settingsWrite(async()=>{if(!vaultKey||key!==vaultKey||!config)return;const sealed=await ThingsVault.sealJSON({deleted:Object.fromEntries(accountSyncDeleted),aliases:accountSyncAliases,knownShelfIds:accountSyncKnownShelves,duplicateRecordIds:accountSyncDuplicates,deletedFingerprints:accountSyncGone},vaultKey);if(key!==vaultKey)return;const u={...config,accountSyncStateSealed:sealed};await transaction(['settings'],x=>x.objectStore('settings').put(u,'vault'));if(key===vaultKey)config=u;});
+const persistAccountSyncDeleted=persistAccountSyncState;
+async function loadAccountSyncDeleted(vaultKey){accountSyncDeleted=new Map();accountSyncAliases={};accountSyncKnownShelves=[];accountSyncDuplicates=[];accountSyncGone={};try{
+ if(config?.accountSyncStateSealed){const st=await readJSON(config.accountSyncStateSealed,vaultKey);if(key!==vaultKey||!st)return;
+  accountSyncDeleted=new Map(Object.entries(st.deleted||{}));accountSyncAliases=st.aliases||{};accountSyncKnownShelves=Array.isArray(st.knownShelfIds)?st.knownShelfIds:[];accountSyncDuplicates=Array.isArray(st.duplicateRecordIds)?st.duplicateRecordIds:[];accountSyncGone=st.deletedFingerprints||{};return;}
+ if(config?.accountSyncDeletedSealed){const ids=await readJSON(config.accountSyncDeletedSealed,vaultKey);
+  if(key===vaultKey&&Array.isArray(ids))accountSyncDeleted=new Map(ids.map(id=>[id,null]));}
+}catch{toast('Saved account-sync state could not be read; deletions re-check by record id only.');}}
+window.ThingsAccountHost={key:()=>key,config:()=>config,books:()=>books,setBooks:v=>{books=v;},shelves:()=>shelves,saveShelves,updateBook,render,toast,
+ deleteBooks:ids=>transaction(['books','chunks','ocr'],tx=>deleteBooks(tx,ids)),
+ state:()=>({deleted:accountSyncDeleted,aliases:accountSyncAliases,knownShelfIds:accountSyncKnownShelves,duplicateRecordIds:accountSyncDuplicates,deletedFingerprints:accountSyncGone}),
+ setState:st=>{accountSyncAliases=st.aliases;accountSyncKnownShelves=st.knownShelfIds;accountSyncDuplicates=st.duplicateRecordIds||[];if(st.deletedFingerprints)accountSyncGone=st.deletedFingerprints;},persistState:persistAccountSyncState};
 // Shelf lifecycle: renaming changes only the name, deleting moves the shelf's books to another shelf
 // and never deletes a book. Removing the last shelf creates the default shelf a new library starts with.
 const DEFAULT_SHELF_NAME = 'My collection';
@@ -251,12 +267,13 @@ function gateState() {
 }
 function resetIdle() { if (!key) return; clearTimeout(idleTimer); idleTimer = setTimeout(() => { if (busy || (typeof ThingsReader !== 'undefined' && ThingsReader.isSpeaking()) || window.ThingsPrerendered?.isPlaying()) resetIdle(); else { lock(); toast('Library closed after 15 minutes of inactivity. Open it to continue.'); } },15 * 60 * 1000); }
 async function closeReader() { if (typeof ThingsReader !== 'undefined') await ThingsReader.close(); window.ThingsKosync?.closed(); $('reader-content').replaceChildren(); if (readerUrl) URL.revokeObjectURL(readerUrl); readerUrl = null; }
+let proofGate=0;window.readingProofGate=()=>key&&!busy&&proofGate%2?proofGate:null;
 async function lock() {
-  window.ThingsTriageOwner=null;window.ThingsLibraryTriage?.reset();
+  window.ThingsTriageOwner=null;clearBackupDialog();if(proofGate%2)proofGate++;window.ReadingProof?.reset();window.ThingsLibraryTriage?.reset();window.ThingsOrbitShelves?.reset();
   window.ThingsNoteIntegrityLocked=true;window.ThingsNoteIntegrity?.clear();
-  window.ThingsOfflineShare?.reset?.();pauseImport();window.ThingsLinkAudiobook?.reset?.();window.ThingsLinkAudio?.reset?.();try{await window.ThingsPrerendered?.clear();}catch{}window.ThingsBackground?.clear();window.ThingsProviders?.clear();window.ThingsDiscovery?.clear();window.ThingsReadingSources?.clear();window.ThingsReaderGestures?.reset();window.ThingsPrivacy?.show();window.ThingsNativeSearch?.clear();if(typeof ThingsReader!=='undefined')ThingsReader.stop();window.ThingsBookDesktop?.stopSpeech?.();window.ThingsBookAndroid?.stopSpeech?.();
+  window.ThingsOfflineShare?.reset?.();cancelImport();window.ThingsLinkAudiobook?.reset?.();window.ThingsLinkAudio?.reset?.();window.ThingsWritingCourse?.reset?.();try{await window.ThingsPrerendered?.clear();}catch{}window.ThingsBackground?.clear();window.ThingsProviders?.clear();window.ThingsDiscovery?.clear();window.ThingsReadingSources?.clear();window.ThingsReaderGestures?.reset();window.ThingsPrivacy?.show();window.ThingsNativeSearch?.clear();if(typeof ThingsReader!=='undefined')ThingsReader.stop();window.ThingsBookDesktop?.stopSpeech?.();window.ThingsBookAndroid?.stopSpeech?.();
   if(busy){if(!pendingLock)pendingLock=new Promise(resolve=>{const retry=()=>{if(busy){setTimeout(retry,100);return;}pendingLock=null;lock().then(resolve);};setTimeout(retry,100);});return pendingLock;}
-  busy = true; try { await closeReader(); window.ThingsKosync?.clear(); await metadataQueue; document.querySelectorAll('dialog[open]').forEach(d => d.close()); key = null; $('offline-ready-result').textContent=''; clearTimeout(searchTimer);searchTimer=null;libraryNeedsRender=false;storagePreview++; $('upload-storage').textContent=''; $('backup-storage').textContent=''; $('import-status').textContent=''; $('upload-error').textContent=''; $('import-progress').hidden=true; books = []; shelves = []; activeBook = null;window.ThingsSanctuary?.locked(); $('backup-recovery').value = ''; $('book-detail').replaceChildren(); $('shelves').replaceChildren(); $('shelf-nav').replaceChildren(); $('continue-reading').replaceChildren(); $('upload-form').reset(); $('search').value = ''; clearTimeout(idleTimer); $('app').hidden = true; $('gate').hidden = false; gateState();window.ThingsPrivacy?.hide();window.ThingsSyllabusPlanner?.reset?.();window.ThingsOfflineShare?.reset?.();window.StudyPlan?.reset?.(); (hasDeviceAccess && !pendingBackup ? $('unlock-button') : $('password')).focus(); } catch {window.ThingsPrivacy?.failed(); toast('Could not save your reading position. Retry locking after checking free space.'); } finally { busy = false; } }
+  busy = true; try { await closeReader(); window.ThingsKosync?.clear(); await Promise.all([metadataQueue,settingsChain.catch(()=>{})]);accountSyncDeleted=new Map();accountSyncAliases={};accountSyncKnownShelves=[];accountSyncDuplicates=[];accountSyncGone={};window.ThingsAccountSync?.lockPanel?.();window.StudyPlan?.reset?.(); document.querySelectorAll('dialog[open]').forEach(d => d.close()); key = null; $('offline-ready-result').textContent=''; clearTimeout(searchTimer);searchTimer=null;libraryNeedsRender=false;storagePreview++; $('upload-storage').textContent=''; $('backup-storage').textContent=''; $('import-status').textContent=''; $('upload-error').textContent=''; $('import-progress').hidden=true; books = []; shelves = []; activeBook = null;window.ThingsSanctuary?.locked(); $('backup-recovery').value = ''; $('book-detail').replaceChildren(); $('shelves').replaceChildren(); $('shelf-nav').replaceChildren(); $('continue-reading').replaceChildren(); $('upload-form').reset(); $('search').value = ''; clearTimeout(idleTimer); $('app').hidden = true; $('gate').hidden = false; gateState();window.ThingsPrivacy?.hide();window.ThingsSyllabusPlanner?.reset?.();window.ThingsOfflineShare?.reset?.();window.ThingsVoiceStudio?.reset?.(); (hasDeviceAccess && !pendingBackup ? $('unlock-button') : $('password')).focus(); } catch {window.ThingsPrivacy?.failed(); toast('Could not save your reading position. Retry locking after checking free space.'); } finally { busy = false; } }
 async function unlock(event) {
   event.preventDefault(); if (busy) return; busy = true; $('unlock-button').disabled = true; $('gate-error').textContent = '';
   try {
@@ -295,7 +312,7 @@ async function unlock(event) {
       // Reopening an already remembered library is read-only: low disk space
       // must not prevent access merely because another key write would fail.
       if (saveAccess || pendingBackup) await transaction(pendingBackup ? ['settings','books','chunks','staging','ocr','audiobooks','audiochunks'] : ['settings'], tx => {
-        if (pendingBackup) { swapStaged(tx,pendingBackup); tx.objectStore('audiobooks').clear(); tx.objectStore('audiochunks').clear(); tx.objectStore('settings').delete('narration-jobs'); }
+        if (pendingBackup) { swapStaged(tx,pendingBackup); tx.objectStore('audiobooks').clear(); tx.objectStore('audiochunks').clear(); tx.objectStore('settings').delete('narration-jobs'); tx.objectStore('settings').delete('backup-handoff'); }
         tx.objectStore('settings').put(updated,'vault'); tx.objectStore('settings').put(remembered,'device-access');
       });
       pendingBackup = null; config = updated; key = candidateKey; shelves = decodedShelves; books = decodedBooks;
@@ -306,10 +323,11 @@ async function unlock(event) {
       remembered = await ThingsDeviceAccess.remember(password,candidateKey,Array.from(created.check.iv).join(','));
       await transaction(['settings'], tx => { tx.objectStore('settings').put(created,'vault'); tx.objectStore('settings').put(remembered,'device-access'); }); config = created; shelves = initial; books = [];
     }
+    await loadAccountSyncDeleted(key);
     hasDeviceAccess = true;
     window.ThingsTriageOwner={};
     window.ThingsNoteIntegrityLocked=false;
-    restoreVoiceSettings();
+    restoreVoiceSettings();proofGate+=proofGate%2?2:1;
     $('password').value = ''; $('confirm-password').value = ''; filter = 'all'; tagFilter = ''; $('gate').hidden = true; $('app').hidden = false; render(); resetIdle();
     if (navigator.storage?.persist) navigator.storage.persist().catch(() => {});
   } catch (e) { key = null; $('gate-error').textContent = e?.name==='QuotaExceededError'?'Not enough app storage to finish saving. Your existing library is unchanged. Free space, then retry or cancel this restore.':e?.message || storageError(e); }
@@ -1010,6 +1028,7 @@ async function offlineReadyCheck() {
 }
 window.offlineReadyCheck = offlineReadyCheck;
 
+async function openWritingCourse(){if(!window.ThingsWritingCourse)await new Promise((res,rej)=>{const sc=document.createElement('script');sc.src='vendor/writing-course.js';sc.onload=res;sc.onerror=rej;document.head.append(sc)});window.ThingsWritingCourse.open(document)}
 async function openSurvivalLibrary(){if(!window.SurvivalLibrary)await new Promise((res,rej)=>{const sc=document.createElement('script');sc.src='vendor/survival-library.js';sc.onload=res;sc.onerror=rej;document.head.append(sc)});window.SurvivalLibrary.renderPanel($('survival-panel'),books,localStorage);$('survival-dialog').showModal()}
 window.openSurvivalLibrary = openSurvivalLibrary;
 
@@ -3288,10 +3307,14 @@ function render() {
   if (window.ThingsSyllabusPlanner) window.ThingsSyllabusPlanner.refresh?.();
   else if (!window.__syllabusPlannerLoading) { window.__syllabusPlannerLoading = true; const sc = document.createElement('script'); sc.src = 'vendor/syllabus-planner.js'; sc.onload = () => window.ThingsSyllabusPlanner?.refresh?.(); document.head.append(sc); }
   if(window.ThingsTriageOwner)import('./vendor/library-triage.js').then(()=>window.ThingsLibraryTriage?.refresh()).catch(()=>{});
+  if(window.ThingsOrbitShelves)window.ThingsOrbitShelves.refresh();
+  else if(!window.__orbitLoading){window.__orbitLoading=true;const sc=document.createElement('script');sc.src='vendor/orbit-shelves.js';sc.onload=()=>window.ThingsOrbitShelves?.refresh();document.head.append(sc);}
   const linkLazy=(g,f)=>{if(window[g])window[g].refresh?.();else if(!window['__'+g]){window['__'+g]=1;if(!document.querySelector('link[href="vendor/link.css"]')){const l=document.createElement('link');l.rel='stylesheet';l.href='vendor/link.css';document.head.append(l);}const sc=document.createElement('script');sc.src=f;sc.onload=()=>window[g]?.refresh?.();sc.onerror=()=>{window['__'+g]=0;};document.head.append(sc);}};
   linkLazy('ThingsLinkAudiobook','vendor/link-audiobook.js');linkLazy('ThingsLinkAudio','vendor/link-player.js');
+  if(!window.__rq){window.__rq=1;const sc=document.createElement('script');sc.src='vendor/reading-queue.js';sc.onerror=()=>window.__rq=0;document.head.append(sc);}
   if (window.ThingsOfflineShare) window.ThingsOfflineShare.refresh?.();
   else if (!window.__offlineShareLoading) { window.__offlineShareLoading = true; const sc = document.createElement('script'); sc.src = 'vendor/offline-share.js'; sc.onload = () => window.ThingsOfflineShare?.refresh?.(); document.head.append(sc); }
+  window.ThingsVoiceStudio?.refresh?.();
   const current = shelves.find(s => s.id === filter), statusView = STATUS_VIEWS[filter]; $('location').textContent = current?.name || statusView?.name || 'All books'; $('library-heading').textContent = current?.name || statusView?.name || 'Your bookshelf'; $('result-count').textContent = books.length ? `${found.length} ${found.length === 1 ? 'book' : 'books'}${tagName ? ` tagged ${tagName}` : ''} · a little world of your own` : 'A collection that grows with you';
   renderTagRow(tags);
   $('all-books').classList.toggle('active',filter === 'all'); for (const status of Object.keys(STATUS_VIEWS)) $(`${status}-filter`).classList.toggle('active',filter === status);
@@ -3355,20 +3378,30 @@ function storageDescription(report){return report.available===null?'App storage 
 async function confirmStorage(bytes,action){const report=await ThingsStorage.inspect(bytes);if(!report.low)return true;return confirm(`Storage looks low for this ${action}: ${size(report.available)} estimated app storage available; about ${size(report.needed)} recommended including a safety margin. Estimates can differ from actual space. Free space or use a smaller import/backup. Continue anyway? Existing saved books are preserved if writing fails.`);}
 async function refreshUploadStorage(files){const stamp=++storagePreview,owner=key;$('upload-storage').textContent=files.length?'Checking app storage…':'';if(!files.length)return;const report=await ThingsStorage.inspect(files.reduce((n,file)=>n+file.size,0));if(stamp!==storagePreview||owner!==key||!key)return;$('upload-storage').textContent=storageDescription(report)+` About ${size(report.needed)} recommended for this import including a safety margin.`+(report.low?' Space looks low; you will be asked before importing.':'');}
 function fileSummary() { const files = [...$('book-files').files]; $('file-summary').textContent = files.length ? `${files.length} selected · ${size(files.reduce((n,f) => n + f.size,0))} · Embedded PDF/EPUB details are detected automatically.` : 'Choose one book to customize its details, or several to import together.'; $('book-title').disabled = files.length > 1; void refreshUploadStorage(files); }
-function openUpload(files) { if (!key || busy) return; $('upload-form').reset(); $('import-status').textContent=''; $('import-progress').hidden=true; $('save-book').textContent='Add to my library →'; storagePreview++; $('upload-storage').textContent=''; $('book-title').disabled = false; $('upload-error').textContent = ''; fillShelves($('shelf-select')); $('file-summary').textContent = 'Choose one book to customize its details, or several to import together.'; if (files) { const transfer = new DataTransfer(); for (const file of files) transfer.items.add(file); $('book-files').files = transfer.files; fileSummary(); } $('upload-dialog').showModal(); }
+function openUpload(files) { if (!key || busy) return; $('upload-form').reset(); $('import-status').textContent=''; $('import-progress').hidden=true; $('save-book').textContent='Add to my library →'; storagePreview++; $('upload-storage').textContent=''; $('book-title').disabled = false; $('upload-error').textContent = ''; fillShelves($('shelf-select')); $('file-summary').textContent = 'Choose one book to customize its details, or several to import together.'; if (files) { const transfer = new DataTransfer(); for (const file of files) transfer.items.add(file); $('book-files').files = transfer.files; fileSummary(); } if (!$('upload-dialog').open) $('upload-dialog').showModal(); }
 function pauseImport(){if(!importRun)return;importRun.paused=true;$('pause-import').disabled=true;$('pause-import').textContent='Finishing current book…';}
+// Import-only converters load on first use, not at startup (eager-JS budget).
+const converterLoads={};
+function loadConverter(format){const src={DOCX:'vendor/docx.js',ODT:'vendor/odt.js',RTF:'vendor/rtf.js',CBZ:'vendor/cbz.js',DJVU:'vendor/more-formats.js',IMAGE:'vendor/more-formats.js',ZIP:'vendor/more-formats.js'}[format];if(!src)return Promise.resolve();converterLoads[src]??=new Promise((resolve,reject)=>{const sc=document.createElement('script');sc.src=src;sc.onload=()=>resolve();sc.onerror=()=>{delete converterLoads[src];sc.remove();reject(new Error('That format converter could not load. Install the latest AnF Books update.'));};document.head.append(sc);});return converterLoads[src];}
+function cancelImport(){if(!importRun)return;importRun.cancelled=true;$('cancel-import').disabled=true;$('cancel-import').textContent='Cancelling…';}
 function retainImportFiles(files){try{const transfer=new DataTransfer();for(const file of files)transfer.items.add(file);$('book-files').files=transfer.files;return true;}catch{$('book-files').value='';return false;}}
 async function upload(event) {
   event.preventDefault();const none={saved:0,skipped:0,failed:0,remaining:0,started:false};if(busy)return none;const files=[...$('book-files').files];if(!files.length)return none;$('upload-error').textContent='';
-  for(const file of files){const limit=file.size>MAX_FILE&&file.size<=MAX_PDF&&await isPdfFile(file)?MAX_PDF:MAX_FILE;if(!file.size||file.size>limit){$('upload-error').textContent=file.size>MAX_FILE&&await isPdfFile(file)?`${file.name}: choose a PDF under 500 MB.`:`${file.name}: choose a nonempty file under 100 MB (PDFs up to 500 MB).`;return none;}}
+  for(const file of files){const big=/\.(pdf|m4b|m4a|mp3|ogg|opus|wav|flac|zip|djvu?)$/i.test(file.name);const limit=big?MAX_PDF:MAX_FILE;if(!file.size||file.size>limit){$('upload-error').textContent=`${file.name}: choose a nonempty ${/\.pdf$/i.test(file.name)?'PDF':big?'audiobook or archive':'file'} under ${big?'500':'100'} MB.`;return;}}
   const details={title:$('book-title').value.trim(),author:$('book-author').value.trim(),rating:Number($('book-rating').value),color:$('book-color').value,shelfId:$('shelf-select').value};
-  const run={paused:false};importRun=run;busy=true;$('save-book').disabled=true;$('book-files').disabled=true;let saved=0,count=0,fallbackCount=0,remaining=[],failed=[],skipped=[],started=false,threw=false;const allowCopies=!!$('import-duplicates')?.checked;
+  const run={paused:false,cancelled:false,owner:key};importRun=run;busy=true;$('save-book').disabled=true;$('book-files').disabled=true;let saved=0,count=0,fallbackCount=0,remaining=[],failed=[],skipped=[],receipts=[],started=false,threw=false;const queue=files.map(file=>({file,depth:0}));const allowCopies=!!$('import-duplicates')?.checked;
+  // Run-level archive budget: per-archive caps alone let nested archives
+  // multiply (many inner archives each expanding to the per-archive cap,
+  // all queued in memory). Across the whole run, archives may expand to
+  // at most 300 MB / 1,000 queued books; beyond that, entries are named
+  // in the receipt as skipped and never queued.
+  let expandedBytes=0,expandedItems=0;
   try{
+    started=true;$('import-progress').hidden=false;$('import-progress').max=files.length;$('import-progress').value=0;$('pause-import').hidden=false;$('pause-import').disabled=false;$('pause-import').textContent='Pause after current book';$('cancel-import').hidden=false;$('cancel-import').disabled=false;$('cancel-import').textContent='Cancel remaining books';
     if(!await confirmStorage(files.reduce((n,file)=>n+file.size,0),'import'))return none;
-    started=true;$('import-progress').hidden=false;$('import-progress').max=files.length;$('import-progress').value=0;$('pause-import').hidden=false;$('pause-import').disabled=false;$('pause-import').textContent='Pause after current book';
-    for(let index=0;index<files.length;index++){
-      if(run.paused){remaining.push(...files.slice(index));break;}
-      const file=files[index];let data,stage='read';count=index+1;$('save-book').textContent=`Encrypting book ${count} of ${files.length}…`;$('import-status').textContent=`${saved} saved · Reading ${file.name} (${count} of ${files.length})`;
+    for(let index=0;index<queue.length;index++){
+      if(run.paused||run.cancelled||key!==run.owner){if(run.paused&&!run.cancelled&&key===run.owner)remaining.push(...queue.slice(index).map(item=>item.file));break;}
+      const {file,depth}=queue[index];let data,stage='read';count=index+1;$('import-progress').max=queue.length;$('save-book').textContent=`Encrypting book ${count} of ${queue.length}…`;$('import-status').textContent=`${saved} saved · Reading ${file.name} (${count} of ${queue.length})`;
       try{
         // PDFs are recognized from their first kilobyte and streamed: details are read by byte range and
         // pieces are encrypted straight from the file, so a large PDF is never held in memory whole.
@@ -3378,9 +3411,33 @@ async function upload(event) {
         if(twin){skipped.push({file,title:twin.title});continue;}
         const streamed=decoder.decode(new Uint8Array(await file.slice(0,1024).arrayBuffer())).includes('%PDF-');
         data=streamed?null:await file.arrayBuffer();let format=streamed?'PDF':window.ThingsImport?.format?window.ThingsImport.format(file.name,data):file.name.split('.').pop().toUpperCase();
+        if(format==='ZIP'){
+          if(depth>=2)throw new Error('This archive is nested too deeply inside other archives; import its books directly.');
+          await loadConverter(format);
+          const expanded=ThingsMoreFormats.zipBooks(data,{name:file.name});
+          for(const item of expanded.skipped)receipts.push(`${file.name} → ${item.name}: ${item.reason}`);
+          const queued=[];
+          for(const item of expanded.items){
+            if(expandedItems>=1000||expandedBytes+item.data.length>300*1024*1024){
+              receipts.push(`${file.name} → ${item.name}: skipped, this import run's archive limit (300 MB / 1,000 books from archives) was reached; import it directly`);
+              continue;
+            }
+            expandedItems++;expandedBytes+=item.data.length;
+            queued.push({file:new File([item.data],item.name),depth:depth+1});
+          }
+          queue.splice(index+1,0,...queued);
+          $('import-status').textContent=`${saved} saved · ${file.name} holds ${queued.length} ${queued.length===1?'book':'books'}${expanded.skipped.length?`, ${expanded.skipped.length} skipped`:''}`;
+          continue;
+        }
+        if(format==='AUDIO'){
+          $('save-book').textContent=`Adding audiobook ${count} of ${queue.length}…`;
+          const added=await window.ThingsPrerendered.importFiles([file],null,fingerprint);
+          if(added.duplicate)skipped.push({file,title:added.title});else saved++;
+          continue;
+        }
         // Kindle books and Word documents are converted to EPUB once, here; the stored book is that EPUB.
         let storedName=file.name,sourceFormat=null;
-        if(['MOBI','DOCX','ODT','RTF','FB2','CBZ','MD','HTML'].includes(format)){$('save-book').textContent=`Converting ${{MOBI:'Kindle book',DOCX:'Word document',ODT:'OpenDocument file',RTF:'RTF document',FB2:'FictionBook',CBZ:'comic',MD:'Markdown file',HTML:'web page'}[format]} ${count} of ${files.length}…`;const converted=format==='MOBI'?await ThingsKindle.toEPUB(data):format==='DOCX'?await ThingsDocx.toEPUB(data,{name:file.name}):format==='ODT'?await ThingsOdt.toEPUB(data,{name:file.name}):format==='RTF'?await ThingsRtf.toEPUB(data,{name:file.name}):format==='CBZ'?ThingsComic.toEPUB(data,{name:file.name}):format==='MD'||format==='HTML'?await ThingsWebDoc.toEPUB(data,{name:file.name,kind:format}):await ThingsFB2.toEPUB(data);new Uint8Array(data).fill(0);data=converted.epub.buffer.slice(converted.epub.byteOffset,converted.epub.byteOffset+converted.epub.byteLength);format='EPUB';sourceFormat=converted.kind;storedName=file.name.replace(/\.fb2\.zip$/i,'').replace(/\.[^.]*$/,'')+'.epub';}
+        if(['MOBI','DOCX','ODT','RTF','FB2','CBZ','MD','HTML','DJVU','IMAGE'].includes(format)){$('save-book').textContent=`Converting ${{MOBI:'Kindle book',DOCX:'Word document',ODT:'OpenDocument file',RTF:'RTF document',FB2:'FictionBook',CBZ:'comic',MD:'Markdown file',HTML:'web page',DJVU:'DjVu book',IMAGE:'image page'}[format]} ${count} of ${queue.length}…`;await loadConverter(format);const converted=format==='MOBI'?await ThingsKindle.toEPUB(data):format==='DOCX'?await ThingsDocx.toEPUB(data,{name:file.name}):format==='ODT'?await ThingsOdt.toEPUB(data,{name:file.name}):format==='RTF'?await ThingsRtf.toEPUB(data,{name:file.name}):format==='CBZ'?ThingsComic.toEPUB(data,{name:file.name}):format==='DJVU'?ThingsMoreFormats.djvuToEPUB(data,{name:file.name}):format==='IMAGE'?await ThingsMoreFormats.imageToEPUB(data,{name:file.name,recognize:window.ThingsOCR?canvas=>window.ThingsOCR.recognize(canvas):null}):format==='MD'||format==='HTML'?await ThingsWebDoc.toEPUB(data,{name:file.name,kind:format}):await ThingsFB2.toEPUB(data);new Uint8Array(data).fill(0);data=converted.epub.buffer.slice(converted.epub.byteOffset,converted.epub.byteOffset+converted.epub.byteLength);format='EPUB';sourceFormat=converted.kind;storedName=file.name.replace(/\.fb2\.zip$/i,'').replace(/\.[^.]*$/,'')+'.epub';}
         if(format==='PDF'&&!streamed)throw new Error('This file does not appear to be a valid PDF.');
         if(format==='EPUB'&&new Uint8Array(data)[0]!==80)throw new Error('This file does not appear to be an EPUB archive.');
         stage='save';
@@ -3390,9 +3447,10 @@ async function upload(event) {
           catch {fallbackCount++;}
         }
         if(format==='PDF'&&window.ThingsImport){$('save-book').textContent=`Reading PDF details ${count} of ${files.length}…`;embedded=await window.ThingsImport.pdf(null,{source:{size:file.size,read:async(begin,end)=>new Uint8Array(await file.slice(begin,end).arrayBuffer())}});if(embedded.warnings.length)fallbackCount++;}
-        const meta = {id:crypto.randomUUID(),title:files.length === 1 && details.title ? details.title : embedded.title || window.SanctuaryCore?.title(file.name)||file.name.replace(/\.[^.]+$/,'').replace(/[_-]/g,' '),author:details.author || embedded.author || 'Unknown author',rating:details.rating,color:files.length > 1 ? palette[(books.length + count) % palette.length] : details.color,shelfId:details.shelfId,format,size:data ? data.byteLength : file.size,filename:storedName,...(sourceFormat?{sourceFormat,sourceFilename:file.name}:{}),...(fingerprint?{fingerprint}:{}),added:Date.now(),status:'unread',notes:'',series:embedded.series||'',seriesNumber:embedded.seriesNumber||'',year:embedded.year||null,language:embedded.language||'',publisher:embedded.publisher||'',isbn:embedded.isbn||'',tags:[...new Set((embedded.subjects||[]).map(v=>String(v).normalize('NFD').replace(/[\u0300-\u036f]/g,'').normalize('NFC').toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu,'-').replace(/^-+|-+$/g,'')).filter(Boolean))].slice(0,12),cover:embedded.cover||null,pages:embedded.pages||null};
+        if(format==='TXT'&&window.ThingsImport?.txt)embedded=window.ThingsImport.txt(data);
+        const meta = {id:crypto.randomUUID(),title:queue.length === 1 && details.title ? details.title : embedded.title || window.SanctuaryCore?.title(file.name)||file.name.replace(/\.[^.]+$/,'').replace(/[_-]/g,' '),author:details.author || embedded.author || 'Unknown author',rating:details.rating,color:queue.length > 1 ? palette[(books.length + count) % palette.length] : details.color,shelfId:details.shelfId,format,size:data ? data.byteLength : file.size,filename:storedName,...(sourceFormat?{sourceFormat,sourceFilename:file.name}:{}),...(fingerprint?{fingerprint}:{}),added:Date.now(),status:'unread',notes:'',series:embedded.series||'',seriesNumber:embedded.seriesNumber||'',year:embedded.year||null,language:embedded.language||'',publisher:embedded.publisher||'',isbn:embedded.isbn||'',tags:[...new Set((embedded.subjects||[]).map(v=>String(v).normalize('NFD').replace(/[\u0300-\u036f]/g,'').normalize('NFC').toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu,'-').replace(/^-+|-+$/g,'')).filter(Boolean))].slice(0,12),cover:embedded.cover||null,pages:embedded.pages||null};
         // Download-site names such as "Title (Author)Publisher Year" become a clean title and author.
-        if(window.ThingsMetadata&&!(files.length===1&&details.title)){const tidy=ThingsMetadata.tidy({title:meta.title,author:meta.author});meta.title=tidy.title;meta.author=details.author||tidy.author;meta.detailsTidied=1;}
+        if(window.ThingsMetadata&&!(queue.length===1&&details.title)){const tidy=ThingsMetadata.tidy({title:meta.title,author:meta.author});meta.title=tidy.title;meta.author=details.author||tidy.author;meta.detailsTidied=1;}
         if(!shelves.some(s=>s.id===meta.shelfId)){if(!shelves.length)await saveShelves([{id:crypto.randomUUID(),name:'Imported Books'}]);meta.shelfId=shelves[0].id;}
         // Pieces first, one transaction each; the book record is written last, so a book only
         // appears once every piece is stored. A failure removes the pieces already written.
@@ -3405,16 +3463,17 @@ async function upload(event) {
         finally { importingBooks.delete(meta.id); }
         books.push(meta);
         saved++;
-      }catch(error){failed.push({file,message:stage==='read'?(error?.name==='Error'?error.message:'Could not read this source file. Check access and try again.'):storageError(error)});if(stage==='save'){remaining.push(...files.slice(index+1));break;}}
+      }catch(error){failed.push({file,message:stage==='read'?(error?.name==='Error'?error.message:'Could not read this source file. Check access and try again.'):storageError(error)});if(stage==='save'){remaining.push(...queue.slice(index+1).map(item=>item.file));break;}}
       finally{if(data)new Uint8Array(data).fill(0);$('import-progress').value=count;}
     }
-    remaining=[...failed.map(item=>item.file),...remaining];
+    remaining=run.cancelled||key!==run.owner?[]:[...failed.map(item=>item.file),...remaining];
     $('import-status').textContent=`${saved} saved · ${skipped.length?`${skipped.length} already in your library · `:''}${failed.length} failed · ${remaining.length-failed.length} waiting`;
     const skippedNote=skipped.length?`Already in your library, not added again: ${skipped.slice(0,5).map(item=>`${item.file.name} (${item.title})`).join(', ')}${skipped.length>5?` and ${skipped.length-5} more`:''}. To keep a second copy, tick “Also import books already in my library”.`:'';
-    if(remaining.length){const retained=retainImportFiles(remaining);if(files.length>1)$('book-title').value='';fileSummary();$('upload-error').textContent=failed.length?failed.slice(0,10).map(item=>`${item.file.name}: ${item.message}`).join('\n')+(failed.length>10?`\nAnd ${failed.length-10} more failed files.`:'')+(skippedNote?`\n${skippedNote}`:'')+(retained?'\nOnly failed or waiting books remain selected. Saved books will not be imported again by Retry/Continue.':'\nChoose the failed or waiting files again; the file picker could not retain them.'):(retained?'':'Choose the waiting files again; the file picker could not retain them.');}
-    else{$('book-files').value='';$('upload-dialog').close();toast(`${saved||!skipped.length?`${saved} ${saved===1?'book has':'books have'} found a home. `:''}${skippedNote}${fallbackCount?` Embedded details or covers were unavailable for ${fallbackCount}; you can edit their details.`:''}`.trim());}
+    const receiptNote=receipts.length?`Skipped inside archives: ${receipts.slice(0,5).join('; ')}${receipts.length>5?`; and ${receipts.length-5} more`:''}.`:'';
+    if(remaining.length){const retained=retainImportFiles(remaining);if(queue.length>1)$('book-title').value='';fileSummary();$('upload-error').textContent=failed.length?failed.slice(0,10).map(item=>`${item.file.name}: ${item.message}`).join('\n')+(failed.length>10?`\nAnd ${failed.length-10} more failed files.`:'')+(skippedNote?`\n${skippedNote}`:'')+(receiptNote?`\n${receiptNote}`:'')+(retained?'\nOnly failed or waiting books remain selected. Saved books will not be imported again by Retry/Continue.':'\nChoose the failed or waiting files again; the file picker could not retain them.'):(retained?'':'Choose the waiting files again; the file picker could not retain them.');}
+    else{$('book-files').value='';$('upload-dialog').close();toast(run.cancelled?`Import cancelled. ${saved} saved; the rest were not added.`:(key!==run.owner?'The library locked during import; remaining books were not added.':`${saved||!skipped.length?`${saved} ${saved===1?'book has':'books have'} found a home. `:''}${skippedNote}${receiptNote?` ${receiptNote}`:''}${fallbackCount?` Embedded details or covers were unavailable for ${fallbackCount}; you can edit their details.`:''}`.trim()));}
   }catch(error){threw=true;$('upload-error').textContent=storageError(error)+' Earlier books in this batch remain saved.';}
-  finally{importRun=null;busy=false;$('save-book').disabled=false;$('book-files').disabled=false;$('pause-import').hidden=true;$('save-book').textContent=remaining.length?(run.paused?'Continue remaining books →':'Retry remaining books →'):'Add to my library →';if(!started)$('import-status').textContent='';render();resetIdle();}
+  finally{importRun=null;busy=false;$('save-book').disabled=false;$('book-files').disabled=false;$('pause-import').hidden=true;$('cancel-import').hidden=true;$('save-book').textContent=remaining.length?(run.paused?'Continue remaining books →':'Retry remaining books →'):'Add to my library →';if(!started)$('import-status').textContent='';render();resetIdle();}
   return {saved,skipped:skipped.length,failed:failed.length,remaining:remaining.length,started,error:threw};
 }
 // A cover's declared type is not proof: JPEG/PNG/WebP magic bytes are checked before any decoder sees it (an SVG renamed .png is refused), then it is re-encoded, which strips EXIF.
@@ -3423,7 +3482,7 @@ async function makeCover(file){if(!['image/jpeg','image/png','image/webp'].inclu
 // Guard on the old status: a book that is already finished and only gets edited or
 // moved later must not be re-stamped with today's date (that would falsely count it
 // as finished this week / this month).
-async function updateBook(id, changes) { const vaultKey = key; const task = metadataQueue.catch(() => {}).then(async () => { if (!vaultKey || key !== vaultKey) throw new Error('The library is locked'); const book = books.find(b => b.id === id), record = await getRecord(id); if (!book || !record) throw new Error('Book not found'); const patch=typeof changes==='function'?changes(book):changes;const next = {...book,...patch};if(patch.progress?.percent===100)next.status="finished";if(next.status==="finished"&&book.status!=="finished"&&!next.finishedAt)next.finishedAt=Date.now(); record.meta = await seal(encoder.encode(JSON.stringify(next)),vaultKey); await transaction(['books'], tx => tx.objectStore('books').put(record)); if (key === vaultKey) { books = books.map(b => b.id === id ? next : b); refreshLibrary(); } return next; }); metadataQueue = task.catch(() => {}); return task; }
+async function updateBook(id, changes, guard) { const vaultKey = key; const task = metadataQueue.catch(() => {}).then(async () => { if (!vaultKey || key !== vaultKey) throw new Error('The library is locked'); const book = books.find(b => b.id === id), record = await getRecord(id); if (!book || !record) throw new Error('Book not found'); if(guard&&!guard())throw new Error('Reading visit changed');const patch=typeof changes==='function'?changes(book):changes;const next = {...book,...patch};if(patch.progress?.percent===100)next.status="finished";if(next.status==="finished"&&book.status!=="finished"&&!next.finishedAt)next.finishedAt=Date.now(); record.meta = await seal(encoder.encode(JSON.stringify(next)),vaultKey); await transaction(['books'], tx => {if(guard&&!guard())throw new Error('Reading visit changed');tx.objectStore('books').put(record);}); if (key === vaultKey) { books = books.map(b => b.id === id ? next : b); refreshLibrary(); } return next; }); metadataQueue = task.catch(() => {}); return task; }
 // Re-scan metadata: reads a stored book's embedded details again with the current import code
 // (ThingsImport.epub / ThingsImport.pdf, as upload() does) and saves what ThingsMetadata.rescan says
 // changed. The stored file itself is not rewritten. Returns 'updated', 'same', 'skipped' (TXT and
@@ -3506,19 +3565,21 @@ function showDetail(id, fromReader = false) {
   }
   const save = el('button','primary wide','Save details'); form.append(save);
   form.onsubmit = async e => { e.preventDefault(); if (busy||!owner||key!==owner||!form.isConnected||!$('detail-dialog').open||$('app').inert) return; busy = true; save.disabled = true; try { if (!title.value.trim()) throw new Error('Enter a title.'); let customCover=importedCover===undefined?book.cover||null:importedCover;if(clearCover.checked)customCover=null;if(coverInput.files[0])customCover=await makeCover(coverInput.files[0]);await updateBook(id,{cover:customCover,title:title.value.trim(),author:author.value.trim() || 'Unknown author',publisher:publisher.value.trim(),shelfId:shelfSelect.value,status:status.value,dueDate:dueDate.value.length===10?dueDate.value:null,rating:Number(rating.value),notes:notes.value,series:series.value.trim(),seriesNumber:seriesNumber.value.trim(),year:year.value?Number(year.value):null,detailsTidied:1,tags:window.SanctuaryCore?.tags(tags.value)||[]}); $('detail-dialog').close(); toast('Book details saved.'); } catch(e) { toast(e.message === 'Enter a title.' ? e.message : storageError(e)); } finally { busy = false; save.disabled = false; } };
-  content.append(form); const remove = el('button','text-button danger','Remove this book'); remove.onclick = async () => { if (busy || !confirm(`Remove “${book.title}” and its stored file from this library?`)) return; busy = true; try { await transaction(['books','chunks','ocr'],tx => deleteBooks(tx,[id])); books = books.filter(b => b.id !== id); $('detail-dialog').close(); render(); toast('Book removed.'); } catch(e) { toast(storageError(e)); } finally { busy = false; } }; if (!fromReader) content.append(remove);
+  content.append(form); const remove = el('button','text-button danger','Remove this book'); remove.onclick = async () => { if (busy || !confirm(`Remove “${book.title}” and its stored file from this library?`)) return; busy = true; try { await transaction(['books','chunks','ocr'],tx => deleteBooks(tx,[id])); const canonical=accountSyncAliases[id]||id;books = books.filter(b => b.id !== id); accountSyncDeleted.set(canonical,book.fingerprint||null);delete accountSyncAliases[id]; await persistAccountSyncDeleted().catch(()=>toast('The book was removed here, but its deletion could not be saved for account sync; it may reappear from another device.')); $('detail-dialog').close(); render(); toast('Book removed.'); } catch(e) { toast(storageError(e)); } finally { busy = false; } }; if (!fromReader) content.append(remove);
   if (!$('detail-dialog').open) $('detail-dialog').showModal();
 }
-async function nativeTransfer(blob, filename, mode) {
+async function nativeTransfer(blob, filename, mode, current=()=>true) {
+  if(!current())throw new Error('File save cancelled.');
   const bridge = window.ThingsBookAndroid;
   if (!bridge.beginTransfer(filename,blob.type,mode)) throw new Error('Finish the current file save first.');
   try { for (let offset = 0; offset < blob.size; offset += 96 * 1024) {
     const chunk = await blob.slice(offset,offset + 96 * 1024).arrayBuffer();
+    if(!current())throw new Error('File save cancelled.');
     if (!bridge.writeChunk(b64(chunk))) throw new Error('Could not stage this file. Check free space.');
-  } if (!bridge.finishTransfer()) throw new Error('Could not finish staging this file.'); }
+  } if(!current())throw new Error('File save cancelled.'); if (!bridge.finishTransfer()) throw new Error('Could not finish staging this file.'); }
   catch(e) { bridge.cancelTransfer(); throw e; }
 }
-async function downloadBlob(blob, filename) { if (window.ThingsBookAndroid) return nativeTransfer(blob,filename,'export'); const url = URL.createObjectURL(blob), a = el('a'); a.href = url; a.download = filename; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url),60000); }
+async function downloadBlob(blob, filename, current=()=>true) { if(!current())throw new Error('File save cancelled.'); if (window.ThingsBookAndroid) return nativeTransfer(blob,filename,'export',current); const url = URL.createObjectURL(blob), a = el('a'); a.href = url; a.download = filename; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url),60000); }
 // Restore, bounded in memory: each piece (or whole-file book) of a backup is read from the file, verified
 // with the backup's key and written to the "staging" store, one at a time; swapStaged() then replaces the
 // library in one transaction. Until that transaction commits, the existing library is untouched.
@@ -3593,30 +3654,45 @@ async function bookSource(id) {
 async function downloadBook(id) { if (busy) return; busy = true; try { const book = books.find(b => b.id === id); await downloadBlob(await bookBlob(id),book.filename); toast(book.sourceFormat ? (window.ThingsBookAndroid ? 'Choose where to save the converted EPUB. This copy is unencrypted.' : 'Converted EPUB downloaded. Keep this unencrypted copy somewhere private.') : window.ThingsBookAndroid ? 'Choose where to save your original. This copy is unencrypted.' : 'Original downloaded. Keep this unencrypted copy somewhere private.'); } catch { toast('Could not decrypt or save this book. Check free space and try again.'); } finally { busy = false; resetIdle(); } }
 let recentBooks = [];
 async function readBook(id) { if (busy) return; busy = true; try { const book = books.find(b => b.id === id); const blob = (book?.format === 'PDF' && await bookSource(id)) || await bookBlob(id); if (book.status === 'unread') await updateBook(id,{status:'reading'}); await closeReader(); $('detail-dialog').close(); if (!$('reader-dialog').open) $('reader-dialog').showModal(); await ThingsReader.open(book,blob,changes => updateBook(id,changes).then(next => { window.ThingsKosync?.saved(id,next); return next; })); startSessionForBook(book); if(recentBooks[0] !== id){recentBooks = [id, recentBooks[0]].filter(Boolean).slice(0,2);} wireSwitchBook(); if (!book.sourceFormat) window.ThingsKosync?.opened(book,blob); } catch(e) { const message=e.message || 'Could not open this book. Check its format or download the original.'; $('reader-message').textContent=message;const notice=el('p','reading-error',message);$('reader-content').replaceChildren(notice);$('reader-save-status').textContent='Book could not be opened';toast(message); } finally { busy = false; resetIdle(); } }
+let backupLoad, backupVisit=0;
+function clearBackupDialog(){++backupVisit;$('backup-history').textContent='';$('backup-summary').textContent='';$('backup-storage').textContent='';$('backup-recovery').value='';$('backup-ack').checked=false;$('backup-export').disabled=true;$('recovery-details').open=false;}
+
+function backupEngine(){return typeof ThingsBackup!=='undefined'?Promise.resolve():backupLoad ||= new Promise((resolve,reject)=>{const script=el('script');script.src='vendor/backup.js';const failed=()=>{backupLoad=null;script.remove();reject(new Error('Backup tools unavailable.'));};script.onload=()=>typeof ThingsBackup==='undefined'?failed():resolve();script.onerror=failed;document.head.append(script);});}
 async function prepareBackup() {
-  if (busy || !key) return;
+  if (busy || !key || !window.ThingsTriageOwner || $('backup-dialog').open) return;
   busy = true;
+  const owner=window.ThingsTriageOwner, vaultKey=key, visit=++backupVisit;
+  const current=()=>key===vaultKey&&window.ThingsTriageOwner===owner&&backupVisit===visit;
   try {
-    await closeReader(); await metadataQueue;
+    await backupEngine(); await closeReader(); await metadataQueue;
+    if(!current())return;
     // close() precedes showModal() so the summary can never be hidden by a reader.
     $('reader-dialog').close();
     const recovery = config.recovery ? decoder.decode(await unseal(config.recovery)) : '';
-    $('backup-summary').textContent = `${books.length} books · ${shelves.length} shelves · ${size(books.reduce((total,book)=>total+book.size,0))} of original files. Includes reading positions, notes, highlights and imported covers/fonts. Books and metadata stay encrypted.`;
-    $('backup-storage').textContent=storageDescription(await ThingsStorage.inspect(0))+' Backup files are larger than the originals because of encryption and encoding. Check space in your chosen save folder; its free space is not reported here.';
-    $('backup-recovery').value = recovery; $('recovery-details').hidden = !recovery;
+    const summary = `${books.length} books · ${shelves.length} shelves · ${size(books.reduce((total,book)=>total+book.size,0))} of original files. Includes reading positions, notes, highlights and imported covers/fonts. Books and metadata stay encrypted.`;
+    const storage=storageDescription(await ThingsStorage.inspect(0))+' Backup files are larger than the originals because of encryption and encoding. Check space in your chosen save folder; its free space is not reported here.';
+    let receipt;
+    try { const record=await request(db.transaction('settings').objectStore('settings').get('backup-handoff')); receipt=record===undefined?null:await ThingsVault.readJSON(record,vaultKey); } catch { receipt=undefined; }
+    const history=ThingsBackup.handoffLabel(receipt,Date.now(),!!window.ThingsBookAndroid);
+    if (!current() || $('backup-dialog').open) return;
+    $('backup-summary').textContent=summary;
+    $('backup-storage').textContent=storage;
+    $('backup-recovery').value=recovery; $('recovery-details').hidden=!recovery;
+    $('backup-history').textContent=history;
     $('backup-ack').checked = false; $('backup-export').disabled = true;
     $('backup-dialog').showModal();
-  } catch { toast('Could not prepare your backup. Check free space and try again.'); }
+  } catch { if(current())toast('Could not prepare your backup. Check free space and try again.'); }
   finally { busy = false; resetIdle(); }
 }
 async function downloadRecovery() {
-  if (busy || !key || !$('backup-recovery').value) return;
+  if (busy || !key || !window.ThingsTriageOwner || !$('backup-dialog').open || !$('backup-recovery').value) return;
   busy = true;
+  const owner=window.ThingsTriageOwner,vaultKey=key,visit=backupVisit,current=()=>key===vaultKey&&window.ThingsTriageOwner===owner&&backupVisit===visit&&$('backup-dialog').open;
   try {
     const text = 'AnF Books recovery code\n\n'+$('backup-recovery').value+'\n\nKeep this separately from your encrypted .thingsbook backup. Anyone with both can read that backup. Use the exact code, including hyphens, when restoring on another device. Clearing app data or uninstalling can remove device access.\n';
-    await downloadBlob(new Blob([text],{type:'text/plain'}),'AnF-Books-recovery-code.txt');
-    toast('Save the recovery code somewhere safe, separately from the backup.');
-  } catch { toast('Recovery code was not saved. Try again before moving your library.'); }
+    await downloadBlob(new Blob([text],{type:'text/plain'}),'AnF-Books-recovery-code.txt',current);
+    if(current())toast('Save the recovery code somewhere safe, separately from the backup.');
+  } catch { if(current())toast('Recovery code was not saved. Try again before moving your library.'); }
   finally { busy = false; resetIdle(); }
 }
 // Ciphertext sizes of every stored book, reading one record at a time.
@@ -3627,10 +3703,10 @@ async function recordSizes() { return new Promise((resolve,reject) => {
 }); }
 // Small libraries of whole-file books keep backup version 1 so older releases can restore them.
 // Larger libraries, and any library with chunked books (which version 1 cannot hold), stream as version 2.
-async function backupBlob(created) { const sizes = await recordSizes(), recognizedText = await request(db.transaction('ocr').objectStore('ocr').count()) > 0; if (!recognizedText && !sizes.some(s => s.chunked) && ThingsBackup.fitsLegacy(sizes,config)) return ThingsBackup.legacy(await allRecords(),config,created); return ThingsBackup.stream(config,sizes.map(s => s.id),async id => { const record = await getRecord(id); if (record) record.ocr = (await request(db.transaction('ocr').objectStore('ocr').getAll(chunkRange(id)))).map(r => ({page:r.page,iv:r.iv,data:r.data})); if (record?.chunks) { /* two passes: piece details first, then one piece's bytes at a time */ record.partInfo = []; for (let index = 0; index < record.chunks.count; index++) { const part = await getChunk(id,index); if (!part) throw new Error('A book file is incomplete. Restore it from a backup before backing up.'); record.partInfo.push({book:part.book,index:part.index,iv:part.iv,size:part.data.byteLength}); } record.partData = index => getChunk(id,index); } return record; },created); }
-async function backup() { if (busy || !key) return; busy = true; try { await closeReader(); await metadataQueue; const created = new Date().toISOString(); await downloadBlob(await backupBlob(created),`AnF-Books-backup-${created.slice(0,10)}.thingsbook`); $('backup-dialog').close(); $('backup-recovery').value = ''; toast(window.ThingsBookAndroid ? 'Choose where to save your encrypted backup. Keep its recovery code separately.' : 'Encrypted backup exported. Keep the recovery code separately for another device.'); } catch { toast('Could not export the backup. Check free space, close other apps and try again.'); } finally { busy = false; resetIdle(); } }
+async function backupBlob(created) { await backupEngine(); const sizes = await recordSizes(), recognizedText = await request(db.transaction('ocr').objectStore('ocr').count()) > 0; if (!recognizedText && !sizes.some(s => s.chunked) && ThingsBackup.fitsLegacy(sizes,config)) return ThingsBackup.legacy(await allRecords(),config,created); return ThingsBackup.stream(config,sizes.map(s => s.id),async id => { const record = await getRecord(id); if (record) record.ocr = (await request(db.transaction('ocr').objectStore('ocr').getAll(chunkRange(id)))).map(r => ({page:r.page,iv:r.iv,data:r.data})); if (record?.chunks) { /* two passes: piece details first, then one piece's bytes at a time */ record.partInfo = []; for (let index = 0; index < record.chunks.count; index++) { const part = await getChunk(id,index); if (!part) throw new Error('A book file is incomplete. Restore it from a backup before backing up.'); record.partInfo.push({book:part.book,index:part.index,iv:part.iv,size:part.data.byteLength}); } record.partData = index => getChunk(id,index); } return record; },created); }
+async function backup() { if (busy || !key || !window.ThingsTriageOwner || !$('backup-dialog').open || !$('backup-ack').checked) return; busy = true; const owner=window.ThingsTriageOwner,vaultKey=key,visit=backupVisit,current=()=>key===vaultKey&&window.ThingsTriageOwner===owner&&backupVisit===visit&&$('backup-dialog').open&&$('backup-ack').checked; try { await backupEngine(); await closeReader(); await metadataQueue; const created=new Date().toISOString(),blob=await backupBlob(created);if(!current())return;await downloadBlob(blob,`AnF-Books-backup-${created.slice(0,10)}.thingsbook`,current);if(!current())return;let recorded=true;if(!window.ThingsBookAndroid){try{const sealed=await ThingsVault.sealJSON({handoff:Date.now()},vaultKey);if(!current())return;await transaction(['settings'],tx=>tx.objectStore('settings').put(sealed,'backup-handoff'));}catch{recorded=false;}}if(!current())return;$('backup-dialog').close();clearBackupDialog();toast(window.ThingsBookAndroid?'Choose where to save your encrypted backup. Keep its recovery code separately.':recorded?'Backup download requested. Verify the saved file and keep the recovery code separately.':'Backup download requested; date could not be recorded. Verify the saved file.');}catch{if(current())toast('Could not export the backup. Check free space, close other apps and try again.');}finally{busy=false;resetIdle();} }
 async function restoreFile(file) { if (!file || busy) return; busy = true; try {
-  const restored = await ThingsBackup.read(file,{lazy:true}); // version 1 or 2, fully validated; version 2 books are indexed, not loaded
+  await backupEngine(); const restored = await ThingsBackup.read(file,{lazy:true}); // version 1 or 2, fully validated; version 2 books are indexed, not loaded
   restored.file = file;
   if (config && !confirm(`Restore ${restored.books.length} books? This replaces the library on this device only after every book is verified. Export a current backup first to keep both collections. Continue?`)) return;
   pendingBackup = restored; busy = false; await lock(); gateState(); toast('Enter the recovery code or original backup password. Your existing library stays intact until verification succeeds.');
@@ -3645,7 +3721,7 @@ async function init() {
   $('backup-ack').onchange = () => { $('backup-export').disabled = !$('backup-ack').checked; };
   $('backup-export').onclick = () => { if ($('backup-ack').checked) backup(); };
   $('recovery-download').onclick = downloadRecovery;
-  $('backup-dialog').addEventListener('close',() => { if (!$('backup-dialog').open) { $('backup-recovery').value = ''; $('backup-ack').checked = false; $('recovery-details').open = false; } });
+  $('backup-dialog').addEventListener('close',() => { if (!$('backup-dialog').open) clearBackupDialog(); });
   $('all-books').onclick = () => { filter = 'all'; render(); }; for (const status of Object.keys(STATUS_VIEWS)) $(`${status}-filter`).onclick = () => { filter = status; render(); };
   $('offline-ready-check').onclick = async () => {
     if (!key || busy) return;
@@ -3660,7 +3736,7 @@ async function init() {
   new MutationObserver(()=>{if(!key){libraryNeedsRender=false;return;}if(libraryNeedsRender&&!$('reader-dialog').open)render();}).observe($('reader-dialog'),{attributes:true,attributeFilter:['open']}); $('sort').onchange = render;
   function switchView(next) { view = next; for (const v of ['shelf','grid']) { $(`${v}-view`).classList.toggle('selected',view === v); $(`${v}-view`).setAttribute('aria-pressed',String(view === v)); } render(); }
   $('shelf-view').onclick = () => switchView('shelf'); $('grid-view').onclick = () => switchView('grid');
-  $('add-book').onclick = () => openUpload(); $('upload-form').onsubmit = upload; $('pause-import').onclick=pauseImport; $('book-files').onchange = fileSummary;
+  $('add-book').onclick = () => openUpload(); $('upload-form').onsubmit = upload; $('pause-import').onclick=pauseImport; $('cancel-import').onclick=cancelImport; $('book-files').onchange = fileSummary;
   $('new-shelf').onclick = () => { $('shelf-form').reset(); $('shelf-error').textContent = ''; $('shelf-dialog').showModal(); };
   $('edit-shelves').onclick = openShelvesDialog; $('mobile-shelves').onclick = openShelvesDialog;
   // Mobile users can create shelves from the upload form as well.
@@ -3669,9 +3745,22 @@ async function init() {
   document.querySelectorAll('[data-close]').forEach(btn => btn.onclick = () => { if (busy) { toast('Please wait for the current save to finish.'); return; } btn.closest('dialog').close(); });
   document.querySelectorAll('dialog').forEach(d => d.addEventListener('cancel',e => { if (busy) e.preventDefault(); })); $('reader-dialog').addEventListener('close',() => {if(!$('reader-dialog').open){pauseReadingSession();closeReader().catch(() => toast('Reading position could not be saved.'));}}); ThingsReader.init();
   const zone = $('drop-zone'); zone.onclick = () => openUpload(); zone.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openUpload(); } };
-  for (const type of ['dragenter','dragover']) zone.addEventListener(type,e => { e.preventDefault(); zone.classList.add('dragover'); }); zone.ondragleave = () => zone.classList.remove('dragover'); zone.ondrop = e => { e.preventDefault(); zone.classList.remove('dragover'); openUpload(e.dataTransfer.files); };
-  window.addEventListener('dragover',e => e.preventDefault()); window.addEventListener('drop',e => e.preventDefault());
-  $('rescan-metadata').onclick = rescanLibraryMetadata; $('what-was-i-reading').onclick = () => toast(whatWasIReading()); $('survival-library').onclick = () => openSurvivalLibrary().catch(() => toast('Could not load.')); $('study-plan-nav').onclick = () => { if (window.StudyPlan) StudyPlan.open(); else { const sc = document.createElement('script'); sc.src = 'vendor/study-plan.js'; sc.onload = () => StudyPlan.open(); sc.onerror = () => toast('Could not load.'); document.head.append(sc); } }; $('mobile-rescan').onclick = rescanLibraryMetadata; $('backup').onclick = prepareBackup; for (const id of ['restore','gate-restore']) $(id).onclick = () => { if (!busy) $('backup-file').click(); }; $('backup-file').onchange = () => restoreFile($('backup-file').files[0]);
+  let dragDepth = 0; const fileDrag = e => [...(e.dataTransfer?.types || [])].includes('Files');
+  const showDrop = on => { const o = $('drop-overlay');
+    // Top layer via popover, so the overlay shows over whichever dialog
+    // is actually on top (DOM order is not stacking order); reparenting
+    // into the last open dialog is the fallback where popover is absent.
+    if (on) { o.hidden = false; try { o.showPopover(); } catch { ($('upload-dialog').open ? $('upload-dialog') : [...document.querySelectorAll('dialog[open]')].at(-1) || document.body).append(o); } }
+    else { try { o.hidePopover(); } catch {} o.hidden = true; }
+    zone.classList.toggle('dragover', on); };
+  window.addEventListener('dragenter', e => { if (!fileDrag(e)) return; e.preventDefault(); dragDepth++; showDrop(true); });
+  window.addEventListener('dragover', e => { e.preventDefault(); if (fileDrag(e)) e.dataTransfer.dropEffect = key && !busy ? 'copy' : 'none'; });
+  window.addEventListener('dragleave', e => { if (fileDrag(e) && --dragDepth <= 0) { dragDepth = 0; showDrop(false); } });
+  window.addEventListener('drop', e => { e.preventDefault(); dragDepth = 0; showDrop(false); const files = e.dataTransfer?.files; if (!files?.length) return;
+    if (!key) toast('Unlock first, then drop the books again — nothing was added.');
+    else if (busy) toast('Wait for the current save, then drop again — nothing was added.');
+    else openUpload(files); });
+  $('rescan-metadata').onclick = rescanLibraryMetadata; $('what-was-i-reading').onclick = () => toast(whatWasIReading()); $('writing-course').onclick = () => openWritingCourse().catch(() => toast('Could not load.')); $('survival-library').onclick = () => openSurvivalLibrary().catch(() => toast('Could not load.')); $('account-sync-open').onclick = () => { const show = () => document.querySelector('.account-sync-panel')?.scrollIntoView({behavior:'smooth'}); if (document.querySelector('.account-sync-panel')) show(); else { const sc = document.createElement('script'); sc.src = 'vendor/account-sync.js'; sc.onload = show; sc.onerror = () => toast('Could not load.'); document.head.append(sc); } }; $('mobile-rescan').onclick = rescanLibraryMetadata; $('backup').onclick = prepareBackup; for (const id of ['restore','gate-restore']) $(id).onclick = () => { if (!busy) $('backup-file').click(); }; $('study-plan-nav').onclick = () => { if (window.StudyPlan) StudyPlan.open(); else { const sc = document.createElement('script'); sc.src = 'vendor/study-plan.js'; sc.onload = () => StudyPlan.open(); sc.onerror = () => toast('Could not load.'); document.head.append(sc); } }; $('mobile-rescan').onclick = rescanLibraryMetadata; $('backup').onclick = prepareBackup; for (const id of ['restore','gate-restore']) $(id).onclick = () => { if (!busy) $('backup-file').click(); }; $('backup-file').onchange = () => restoreFile($('backup-file').files[0]);
   $('mobile-shelf').onclick = () => $('new-shelf').click(); $('mobile-backup').onclick = prepareBackup; $('mobile-restore').onclick = () => $('restore').click(); $('mobile-lock').onclick = lock;
   for (const type of ['pointerdown','keydown','scroll']) window.addEventListener(type,resetIdle,{passive:true});
   window.addEventListener('beforeunload',e => { if (busy) { e.preventDefault(); e.returnValue = ''; } });

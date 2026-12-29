@@ -356,6 +356,17 @@
     close.id = 'sp-close';
     close.addEventListener('click', function(){ if (current()) { ++visit; dlg.close(); } });
     dlg.addEventListener('close', function(){ if (current()) ++visit; });
+    // Internal refresh waits for every already accepted edit in this visit.
+    // The existing current-visit check is unchanged for manual close/reopen.
+    function refreshAfterPending() {
+      var pending = saveChain;
+      pending.then(function(){
+        if (!current()) return;
+        if (pending !== saveChain) { refreshAfterPending(); return; }
+        dlg.close();
+        openPlan();
+      });
+    }
     var startInput = mk('input');
     startInput.type = 'date'; startInput.id = 'sp-start'; startInput.value = state.start || plan[0].date;
     startInput.disabled = !editable;
@@ -363,7 +374,7 @@
       var wanted = startInput.value;
       persist(function(s){ var n = cleanState(s); n.start = wanted; return n; }).then(function(ok){
         if (!current()) return;
-        if (ok) { dlg.close(); openPlan(); } else startInput.value = state.start || plan[0].date;
+        if (ok) refreshAfterPending(); else startInput.value = state.start || plan[0].date;
       });
     });
     var extInput = mk('input');
@@ -373,7 +384,7 @@
       var wanted = extInput.checked;
       persist(function(s){ var n = cleanState(s); n.extension15 = wanted; return n; }).then(function(ok){
         if (!current()) return;
-        if (ok) { dlg.close(); openPlan(); } else extInput.checked = !!state.extension15;
+        if (ok) refreshAfterPending(); else extInput.checked = !!state.extension15;
       });
     });
     dlg.append(

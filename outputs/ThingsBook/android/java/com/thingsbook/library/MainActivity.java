@@ -35,25 +35,30 @@ public class MainActivity extends Activity {
   private final String origin=ReleaseMetadata.PAGE;
   // The only external pages the app may open in the system browser: the
   // voluntary Ko-fi tip jar, the GitHub issue links from the library footer,
-  // this app's own release page for one exact version (the update prompt's
-  // "Get the update" link), and Open Library work pages for borrowable
-  // catalog titles.
+  // LibriVox recording pages, and Open Library work pages for borrowable
+  // catalog titles. Updates download in-app; no release page is opened.
   // Everything else outside the app origin stays blocked, exactly as before.
   private static final String[] EXTERNAL_LINKS={
     "https://ko-fi.com/alwaysnforever1",
     "https://github.com/mwalikokelvo/AnFBooks/issues/new",
     "mailto:alwaysnforeverapps@gmail.com"};
+  // Writing-course official pages, pinned EXACTLY (no suffix variants).
+  private static final String[] EXACT_EXTERNAL_LINKS={
+    "https://www.youtube.com/playlist?list=PLSH_xM-KC3ZvzkfVo_Dls0B5GiE2oMcLY",
+    "https://www.youtube.com/playlist?list=PLSH_xM-KC3Zv-79sVZTTj-YA6IAqh8qeQ",
+    "https://www.brandonsanderson.com/blogs/blog/brandon-sandersons-writing-class-2025-week-1",
+    "https://www.brandonsanderson.com/pages/byu-class-information",
+    "https://podcasts.apple.com/au/podcast/on-writing-with-brandon-sanderson-full-writing/id1798308121"};
   private static boolean isExternalLink(String url){
     if(url==null)return false;
     // Same rule as the desktop allowlist: a dot segment ("..", ".", %2e spellings)
     // or a backslash lets the browser climb out of the allowed page, so block it.
     if(url.indexOf('\\')>=0)return false;
+    for(String exact:EXACT_EXTERNAL_LINKS)if(url.equals(exact))return true;
     // LibriVox recording-page shape only.
     if(url.matches("https://librivox\\.org/[a-z0-9][a-z0-9-]{0,180}-by-[a-z0-9][a-z0-9-]{0,100}/?"))return true;
     // Borrow deep-link: exactly a work page, nothing beyond it.
     if(url.matches("https://openlibrary\\.org/works/OL[1-9][0-9]{0,12}W"))return true;
-    // Update deep-link: exactly this app's release page for one stable tag.
-    if(url.matches("https://github\\.com/mwalikokelvo/AnFBooks/releases/tag/v(0|[1-9][0-9]{0,5})\\.(0|[1-9][0-9]{0,5})\\.(0|[1-9][0-9]{0,5})"))return true;
     String path=url.split("[?#]",2)[0];
     for(String seg:path.split("/",-1)){String d=seg.replace("%2e",".").replace("%2E",".");if(d.equals(".")||d.equals(".."))return false;}
     for(String allowed:EXTERNAL_LINKS){
@@ -68,26 +73,95 @@ public class MainActivity extends Activity {
   private static boolean launchReleaseChecked;
   private static long lastReleaseCheckMs;
   private final java.util.concurrent.ExecutorService releaseWorker=java.util.concurrent.Executors.newSingleThreadExecutor();
+  // One-tap in-app update (Dec 28): asset pinned from release metadata, APK
+  // downloaded and SHA-256-verified in the app, then Android's own installer
+  // screen confirms. Never a browser or release page.
+  private volatile JSONObject pendingUpdate;
+  private volatile UpdateDownload updateDownload;
+  private void sendUpdateProgress(String state,long received,long total,String error){
+    runOnUiThread(()->{if(closing||web==null)return;try{
+      JSONObject value=new JSONObject().put("state",state).put("received",received).put("total",total)
+        .put("percent",total>0?Math.min(100,received*100/total):0);
+      if(error!=null)value.put("error",error);
+      web.evaluateJavascript("window.ThingsUpdateProgress && window.ThingsUpdateProgress("+JSONObject.quote(value.toString())+")",null);
+    }catch(Exception ignored){}});
+  }
+  private void updateAction(String action){
+    if(action==null)return;
+    if("pause".equals(action)){if(updateDownload!=null)updateDownload.pause();return;}
+    if("cancel".equals(action)){if(updateDownload!=null)updateDownload.cancel();return;}
+    if("install".equals(action)){
+      runOnUiThread(()->{
+        if(updateDownload==null||!"done".equals(updateDownload.state())){
+          sendUpdateProgress("error",0,0,"Download the update in the app first; nothing is ready to install.");return;}
+        try{
+          Intent install=new Intent(Intent.ACTION_VIEW);
+          install.setDataAndType(UpdateFileProvider.uriFor(updateDownload.dest()),
+            "application/vnd.android.package-archive");
+          install.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_ACTIVITY_NEW_TASK);
+          startActivity(install);
+          sendUpdateProgress("installer-opened",updateDownload.dest().length(),updateDownload.dest().length(),null);
+        }catch(Exception e){
+          sendUpdateProgress("error",0,0,"Android could not open its installer for the verified update. Allow installs from AnF Books in system settings, then tap Install again.");
+        }
+      });
+      return;
+    }
+    if(!"start".equals(action)&&!"resume".equals(action))return;
+    JSONObject asset=pendingUpdate;
+    if(asset==null){sendUpdateProgress("error",0,0,"Check for an update first; nothing was downloaded.");return;}
+    try{
+      if(updateDownload==null||"error".equals(updateDownload.state())||"cancelled".equals(updateDownload.state())||!updateDownload.dest().getName().equals(asset.getString("name"))){
+        File dest=new File(new File(getFilesDir(),"updates"),asset.getString("name"));
+        updateDownload=new UpdateDownload(asset.getString("url"),dest,asset.getString("sha256"),
+          asset.getLong("size"),this::sendUpdateProgress);
+      }
+      updateDownload.start();
+    }catch(Exception e){
+      sendUpdateProgress("error",0,0,"No verified Android installer was listed for the latest release. Nothing was downloaded; retry later.");
+    }
+  }
   private void checkRelease() { checkRelease(false); }
   private void checkRelease(boolean launch) {
     if (closing) return;
     if (checkingRelease) { if (!launch) manualReleaseWanted=true; return; }
     checkingRelease=true; lastReleaseCheckMs=System.currentTimeMillis();
     releaseWorker.execute(() -> {
-      String version=null;
+      JSONObject info=null;
       try {
+        pendingUpdate=null; // a fresh check replaces any earlier pin; never download a stale asset
         String response=ReleaseMetadata.fetch();
         if (response!=null) {
           JSONObject release=new JSONObject(response);
-          version=ReleaseMetadata.stableVersion(release.opt("draft"),release.opt("prerelease"),release.opt("tag_name"));
+          String version=ReleaseMetadata.stableVersion(release.opt("draft"),release.opt("prerelease"),release.opt("tag_name"));
+          if (version!=null) {
+            info=new JSONObject().put("version",version);
+            // Pin the exact Android asset: name, size, SHA-256 digest and
+            // address must all match this app's own release shape.
+            String name="AnF-Books-Android-"+version+".apk";
+            String url="https://github.com/mwalikokelvo/AnFBooks/releases/download/v"+version+"/"+name;
+            JSONArray assets=release.optJSONArray("assets");
+            if (assets!=null) for (int i=0;i<assets.length();i++) {
+              JSONObject asset=assets.optJSONObject(i);
+              if (asset==null||!name.equals(asset.optString("name"))) continue;
+              String digest=asset.optString("digest","");
+              long size=asset.optLong("size",0);
+              if (digest.matches("sha256:[0-9a-f]{64}")&&url.equals(asset.optString("browser_download_url"))
+                  &&size>0&&size<=512L*1024*1024) {
+                pendingUpdate=new JSONObject().put("name",name).put("url",url)
+                  .put("sha256",digest.substring(7)).put("size",size);
+                info.put("size",size).put("name",name);
+              }
+            }
+          }
         }
       } catch (Exception ignored) {}
-      final String result=version;
+      final JSONObject result=info;
       runOnUiThread(() -> {
         checkingRelease=false;
         boolean manual=manualReleaseWanted; manualReleaseWanted=false;
         if (!closing && web!=null && ReleaseMetadata.isLibrary(web.getUrl())) {
-          String arg=result==null ? "null" : JSONObject.quote(result);
+          String arg=result==null ? "null" : result.toString();
           if (launch) web.evaluateJavascript("window.ThingsUpdateAndroidAuto && window.ThingsUpdateAndroidAuto("+arg+")",null);
           if (manual || !launch) web.evaluateJavascript("window.ThingsUpdateAndroid && window.ThingsUpdateAndroid("+arg+")",null);
         }
@@ -122,7 +196,8 @@ public class MainActivity extends Activity {
     web.addJavascriptInterface(localFiles,"ThingsBookAndroid");
     web.setWebViewClient(new WebViewClient(){
       // One launch notice check per process, started by native code only:
-      // fixed GitHub metadata endpoint, no polling, no download/installer.
+      // fixed GitHub metadata endpoint, no polling; the download starts only
+      // on the user's tap and stays in the app.
       @Override public void onPageFinished(WebView w,String url){
         if(w==web && !launchReleaseChecked && ReleaseMetadata.isLibrary(url)){
           launchReleaseChecked=true; checkRelease(true);
@@ -231,6 +306,7 @@ public class MainActivity extends Activity {
     @JavascriptInterface public void backgroundListening(boolean enabled,boolean reading,boolean playing){runOnUiThread(()->{backgroundPlaying=playing;if(enabled&&reading&&(playing||backgroundRunning)){try{if(!backgroundRunning&&android.os.Build.VERSION.SDK_INT>=33&&checkSelfPermission("android.permission.POST_NOTIFICATIONS")!=android.content.pm.PackageManager.PERMISSION_GRANTED)requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"},98);Intent service=new Intent(MainActivity.this,ListeningService.class);if(!backgroundRunning)startForegroundService(service);else startService(service);backgroundRunning=true;web.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT,false);}catch(Exception e){backgroundRunning=false;stopService(new Intent(MainActivity.this,ListeningService.class));web.evaluateJavascript("window.ThingsBackground && window.ThingsBackground.disabled()",null);notice("Android did not allow background listening. Keep the app open and try again.");}}else{backgroundRunning=false;stopService(new Intent(MainActivity.this,ListeningService.class));if(web!=null)web.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT,true);}});}
 
     @JavascriptInterface public String personalStatus(){return personal.status();}
+    @JavascriptInterface public void updateDownload(String action){updateAction(action);}
     @JavascriptInterface public void personalRequest(String id,String payload){if(id==null||!id.matches("[a-zA-Z0-9-]{1,80}")||payload==null||payload.length()>4000)return;try{personal.request(id,new JSONObject(payload));}catch(Exception ignored){}}
     @JavascriptInterface public void cancelPersonal(boolean release){personal.stop(release);}
     @JavascriptInterface public void releasePersonal(String ticket){personal.release(ticket);}
@@ -251,6 +327,13 @@ public class MainActivity extends Activity {
     @JavascriptInterface public void kosyncRequest(String id,String json){
       if(id==null||!id.matches("[a-zA-Z0-9-]{1,80}")||json==null||json.length()>4000)return;
       syncWorker.execute(()->{String answer;try{answer=KoreaderSync.request(new JSONObject(json));}catch(Exception e){answer="{\"error\":\"Invalid sync request.\"}";}final String result=answer;runOnUiThread(()->{if(!closing)web.evaluateJavascript("window.ThingsKosync && window.ThingsKosync.receive("+JSONObject.quote(id)+","+JSONObject.quote(result)+")",null);});});
+    }
+    @JavascriptInterface public void accountSyncRequest(String id,String json){
+      if(id==null||!id.matches("[a-zA-Z0-9-]{1,80}")||json==null||json.length()>16*1024*1024+8192)return;
+      syncWorker.execute(()->{String answer;try{answer=AccountSync.request(MainActivity.this,new JSONObject(json));}catch(Exception e){answer="{\"error\":\"Invalid account-sync request.\"}";}final String result=answer;runOnUiThread(()->{if(!closing)web.evaluateJavascript("window.ThingsAccountSyncNative && window.ThingsAccountSyncNative.receive("+JSONObject.quote(id)+","+JSONObject.quote(result)+")",null);});});
+    }
+    @JavascriptInterface public void accountSyncForgetOrigin(String origin){
+      if(origin!=null&&origin.length()<=500)AccountSync.forgetOrigin(MainActivity.this,origin);
     }
     @JavascriptInterface public String protectAccess(String secret) { return DeviceAccess.protect(secret); }
     @JavascriptInterface public String revealAccess(String wrapped) { return DeviceAccess.reveal(wrapped); }

@@ -52,7 +52,7 @@ const payload={books:[{id:'1',title:'Fixture story',language:'English',authors:[
   await search.click();
   await dialog.getByText('Showing 1 audiobook title with supported recording links (first 20 matches).',{exact:false}).waitFor();
   assert.deepEqual(catalog,[remote]);
-  assert.equal(await dialog.getByRole('link',{name:'Open recording on LibriVox'}).getAttribute('href'),pageLink);
+  assert.equal(await dialog.getByRole('link',{name:'Open on LibriVox (browser, listen there)'}).getAttribute('href'),pageLink);
   assert.equal(await dialog.getByText('Unsupported collection',{exact:true}).count(),0);
   assert.equal(await dialog.getByRole('button',{name:'Download to library'}).count(),0);
   assert.equal(await page.evaluate(()=>books.length),0);

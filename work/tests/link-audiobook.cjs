@@ -91,7 +91,7 @@ const ui = fs.readFileSync(path.join(root, 'outputs/ThingsBook/vendor/link-audio
 assert.match(app, /ThingsLinkJobsStore/);
 assert.match(app, /ThingsVault\.sealJSON\(j,k\)/, 'jobs sealed under the captured library key');
 assert.match(app, /key!==k/, 'a lock/owner switch fences the sealed write');
-assert.match(app, /ThingsOfflineShare\?\.reset\?\.\(\);pauseImport\(\);window\.ThingsLinkAudiobook\?\.reset\?\.\(\);window\.ThingsLinkAudio\?\.reset\?\.\(\);/, 'both link panels invalidated at lock initiation, offline-share order kept');
+assert.match(app, /ThingsOfflineShare\?\.reset\?\.\(\);cancelImport\(\);window\.ThingsLinkAudiobook\?\.reset\?\.\(\);window\.ThingsLinkAudio\?\.reset\?\.\(\);/, 'both link panels invalidated at lock initiation, offline-share order kept');
 assert.match(app, /vendor\/link-audiobook\.js/);
 assert.match(app, /vendor\/link-player\.js/, 'combined slice lazy-loads the player beside the shelf');
 assert.match(app, /vendor\/link\.css/, 'link styles lazy-load with the modules, not at startup');

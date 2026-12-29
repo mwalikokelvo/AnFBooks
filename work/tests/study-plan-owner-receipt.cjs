@@ -75,3 +75,20 @@ test('merge preserves the current sealed ticks and earlier queued tick, not only
  assert.deepEqual(Object.keys(saved.done).sort(),['1','2','3','4']);
  assert.equal(f.raw(),null);assert.equal(f.removes(),1);
 });
+
+for (const [id,change] of [
+ ['sp-ext',e=>{e.checked=true;}],
+ ['sp-start',e=>{e.value='2026-02-01';}]
+]) {
+ test('same dialog queued ticks survive '+id+' refresh',async()=>{
+  const f=fixture();let saved={start:'2026-01-01',done:{}},writes=0;const late=deferred(),second=deferred();
+  f.root.ThingsStudyPlanStore={owner:()=> 'A',load:async()=>saved,save:async v=>{const n=++writes;if(n===1)await late.promise;if(n===2)await second.promise;saved=v;}};
+  await f.root.StudyPlan.open();
+  const control=f.dialog().all().find(e=>e.id===id);assert.ok(control);change(control);control.emit('change');await flush();
+  const first=f.tick(1);first.checked=true;first.emit('change');late.resolve();await flush();
+  const next=f.tick(2);next.checked=true;next.emit('change');second.resolve();await flush();await flush();await flush();
+  assert.equal(writes,3);assert.equal(saved.done[1],true);assert.equal(saved.done[2],true);
+  assert.equal(f.tick(1).checked,true);assert.equal(f.tick(2).checked,true);
+  if(id==='sp-ext')assert.equal(saved.extension15,true);else assert.equal(saved.start,'2026-02-01');
+ });
+}

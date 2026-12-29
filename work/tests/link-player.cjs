@@ -388,7 +388,7 @@ assert.equal(L.pickLocalVoice(null, 'en-US'), null);
   assert.match(app, /vendor\/link-player\.js/, 'app lazy-loads the player');
   assert.match(app, /ThingsLinkAudioStore/, 'sealed store bridge wired in app.js');
   assert.match(app, /linkAudioSealed/, 'entries sealed with the library key');
-  assert.match(app, /ThingsOfflineShare\?\.reset\?\.\(\);pauseImport\(\);window\.ThingsLinkAudiobook\?\.reset\?\.\(\);window\.ThingsLinkAudio\?\.reset\?\.\(\);/,
+  assert.match(app, /ThingsOfflineShare\?\.reset\?\.\(\);cancelImport\(\);window\.ThingsLinkAudiobook\?\.reset\?\.\(\);window\.ThingsLinkAudio\?\.reset\?\.\(\);/,
     'lock stops and blanks both link panels, pinned union order kept');
   assert.doesNotMatch(mod, /\.innerHTML\s*=/, 'DOM construction only, no markup assignment');
   assert.doesNotMatch(mod, /outerHTML|insertAdjacentHTML|document\.write/,

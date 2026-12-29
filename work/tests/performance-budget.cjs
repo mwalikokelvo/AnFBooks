@@ -32,7 +32,9 @@ for (const script of scripts) {
 
 // Engines that are only needed for one format or one tool load on first use.
 const lazyOnly = ['vendor/reader-libs.js', 'vendor/pdf-main-thread.js', 'pdf.worker.mjs',
-  'vendor/mammoth.browser.min.js', 'vendor/marked.umd.js', 'vendor/legal-catalogs.js'];
+  'vendor/mammoth.browser.min.js', 'vendor/marked.umd.js', 'vendor/legal-catalogs.js',
+  // Import-only converters: loaded by app.js loadConverter() on first use.
+  'vendor/docx.js', 'vendor/odt.js', 'vendor/rtf.js', 'vendor/cbz.js', 'vendor/more-formats.js'];
 for (const name of lazyOnly) {
   assert.ok(!scripts.some(script => script.name === name),
     `${name} is back in index.html: it must load on first use, not on every start`);

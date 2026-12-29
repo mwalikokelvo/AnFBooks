@@ -71,9 +71,9 @@ async function main() {
 
   const legacy = await importFile(page, 'old.doc', Buffer.concat([Buffer.from([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]), Buffer.alloc(600)]));
   assert.equal(legacy.added, 0); assert.match(legacy.error, /Older Word \(\.doc\)/);
-  const otherZip = await page.evaluate(() => Array.from(ThingsArchiveLib.zipSync({'notes.txt':new TextEncoder().encode('hello')})));
+  const otherZip = await page.evaluate(() => Array.from(ThingsArchiveLib.zipSync({'notes.xyz':new TextEncoder().encode('hello')})));
   const notBook = await importFile(page, 'archive.docx', Buffer.from(otherZip));
-  assert.equal(notBook.added, 0); assert.match(notBook.error, /EPUB archive/);
+  assert.equal(notBook.added, 0); assert.match(notBook.error, /ZIP archive of supported books/);
   report.push('legacy .doc / password-protected files explain how to fix them; an unrelated zip is rejected; nothing stored');
   assert.deepEqual(problems, [], 'no page errors or Content Security Policy violations');
   report.push('no Content Security Policy violations or page errors while converting');
