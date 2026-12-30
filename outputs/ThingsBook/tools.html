@@ -12,6 +12,7 @@
  figure{margin:0;background:#0c1d16;border-radius:10px;padding:8px} figure img{width:100%;height:120px;object-fit:cover;border-radius:7px}
  figcaption{font-size:.82em;word-break:break-all}
  .wd button,.wd input,.wd select{min-height:44px} .wd textarea{min-height:130px}
+ .wd input,.wd select,.wd textarea{width:100%;box-sizing:border-box}
  .wd .banner{border:2px solid #e8c877;border-radius:10px;padding:12px;background:#0c1d16}
  .wd .bar-row{display:flex;align-items:center;gap:8px;margin:2px 0}
  .wd .bar{height:14px;background:#e8c877;border-radius:4px;min-width:2px}
@@ -98,11 +99,13 @@ anywhere, the desk lists stock phrases with a plainer replacement for each,
 measures sentence rhythm and readability, checks that a rewrite kept every
 number, date, name, quote and link, and shows a word-by-word diff. Seven
 rewrite prompts are yours to copy. The mechanical cleanup button only fixes
-spacing, doubled words and sentence capitals — it does not reword anything
-and cannot make writing sound human by itself. A model rewrite happens only
+spacing and sentence capitals — it leaves repeated words alone ("had had"
+and "very very" can be right), does not reword anything, and cannot make
+writing sound human by itself. Drafts that look like coursework are blocked
+from prompt copy, sending and applying replacements. A model rewrite happens only
 when you tap send below.</p>
 <label for="wd-in">Your draft</label>
-<textarea id="wd-in" placeholder="Paste your own draft here."></textarea>
+<textarea id="wd-in" maxlength="20000" placeholder="Paste your own draft here (up to 20,000 characters)."></textarea>
 <button id="wd-analyse">Analyse on this device</button>
 <button id="wd-apply">Apply phrase replacements</button>
 <button id="wd-clean">Mechanical cleanup only (spacing/capitals, no rewording)</button>
@@ -113,13 +116,13 @@ when you tap send below.</p>
 <label for="wd-mode">Mode</label>
 <select id="wd-mode"></select>
 <label for="wd-detail">A true detail from your own life (optional; only you can supply this — it is never invented for you)</label>
-<input id="wd-detail" size="60" placeholder="e.g. I read this on the bus home">
+<input id="wd-detail" size="60" maxlength="20000" placeholder="e.g. I read this on the bus home">
 <label for="wd-audience">Who will read this (optional)</label>
-<input id="wd-audience" size="60" placeholder="e.g. a friend from school">
+<input id="wd-audience" size="60" maxlength="20000" placeholder="e.g. a friend from school">
 <button id="wd-prompt-make">Build prompt</button>
 <button id="wd-prompt-copy">Copy prompt</button>
 <label for="wd-prompt">Prompt</label>
-<textarea id="wd-prompt" readonly></textarea>
+<textarea id="wd-prompt" maxlength="20000" readonly></textarea>
 
 <h3>Optional model rewrite — only on your tap</h3>
 <p class="fine">Two routes. <b>OpenRouter with your own key:</b> tapping send
@@ -142,7 +145,7 @@ with the model pulled, and its browser access may need allowing.</p>
 
 <h3>Rewrite</h3>
 <label for="wd-out">Rewritten text (filled by the buttons above, or paste a rewrite here)</label>
-<textarea id="wd-out" placeholder="The rewrite lands here. Check it before you use it."></textarea>
+<textarea id="wd-out" maxlength="20000" placeholder="The rewrite lands here. Check it before you use it."></textarea>
 <button id="wd-facts">Check facts kept</button>
 <button id="wd-diff">Show word diff</button>
 <p id="wd-fact-out" class="receipt" role="status"></p>
@@ -381,11 +384,15 @@ refresh().catch(e => fail('photo-out', e));
     report.append(el('p', 'Rhythm: ' + r.sentences + ' sentence(s), mean ' + r.mean.toFixed(1) +
       ' words, standard deviation ' + r.stdev.toFixed(1) + ' (variance ' + r.variance.toFixed(1) +
       '), variation (CV) ' + r.cv.toFixed(2) + (r.monotony ? ' — MONOTONOUS' : '') + '. ' + r.verdict));
-    report.append(el('p', 'Readability: Flesch reading ease ' + read.flesch.toFixed(0) +
-      ', Flesch-Kincaid grade ' + read.grade.toFixed(1) + ' (' + read.words + ' words, ' +
-      read.sentences + ' sentences). A guide, not a verdict.'));
-    const max = Math.max(1, ...r.lengths);
-    r.lengths.forEach((len, i) => {
+    report.append(el('p', read.flesch === null || read.grade === null
+      ? 'Readability: not enough words to score yet.'
+      : 'Readability: Flesch reading ease ' + read.flesch.toFixed(0) +
+        ', Flesch-Kincaid grade ' + read.grade.toFixed(1) + ' (' + read.words + ' words, ' +
+        read.sentences + ' sentences). A guide, not a verdict.'));
+    const flag = W.courseworkFlag(text, $('wd-detail').value, $('wd-audience').value);
+    if (flag.flagged) report.append(el('p', flag.warning));
+    const max = r.lengths.reduce((a, b) => Math.max(a, b), 1);
+    r.lengths.slice(0, 200).forEach((len, i) => {
       const row = document.createElement('div'); row.className = 'bar-row';
       const bar = document.createElement('div'); bar.className = 'bar';
       bar.style.width = Math.round((len / max) * 70) + '%';
@@ -393,6 +400,9 @@ refresh().catch(e => fail('photo-out', e));
       row.lastChild.className = 'bar-num';
       bars.append(row);
     });
+    if (r.lengths.length > 200) bars.append(el('p',
+      'Showing the first 200 of ' + r.lengths.length +
+      ' sentence bars; the rhythm figures above cover every sentence.'));
   }
   function checkFacts() {
     const check = W.factCheck(draft(), $('wd-out').value);
@@ -425,8 +435,15 @@ refresh().catch(e => fail('photo-out', e));
     box.append(p);
   }
   const afterRewrite = () => { checkFacts(); showDiff(); };
+  const courseworkBlock = () => {
+    const flag = W.courseworkFlag(draft(), $('wd-detail').value, $('wd-audience').value);
+    if (!flag.flagged) return false;
+    $('wd-fact-out').textContent = flag.warning;
+    return true;
+  };
   $('wd-analyse').onclick = analyse;
   $('wd-apply').onclick = () => {
+    if (courseworkBlock()) return;
     const r = W.applyReplacements(draft());
     $('wd-out').value = r.text;
     analyse(); afterRewrite();
@@ -435,6 +452,7 @@ refresh().catch(e => fail('photo-out', e));
       '\n' + $('wd-fact-out').textContent;
   };
   $('wd-clean').onclick = () => {
+    if (courseworkBlock()) return;
     const r = W.mechanicalCleanup(draft());
     $('wd-out').value = r.text;
     afterRewrite();
@@ -443,6 +461,7 @@ refresh().catch(e => fail('photo-out', e));
       '\n' + $('wd-fact-out').textContent;
   };
   function buildPrompt() {
+    if (courseworkBlock()) { $('wd-prompt').value = ''; return null; }
     const built = W.buildPrompt($('wd-mode').value, draft(), {
       ownDetail: $('wd-detail').value, audience: $('wd-audience').value });
     $('wd-prompt').value = built.prompt;
@@ -450,7 +469,7 @@ refresh().catch(e => fail('photo-out', e));
   }
   $('wd-prompt-make').onclick = buildPrompt;
   $('wd-prompt-copy').onclick = async () => {
-    if (!$('wd-prompt').value) buildPrompt();
+    if (!buildPrompt()) return; // always fresh from the current draft/mode/details
     try { await navigator.clipboard.writeText($('wd-prompt').value);
       $('wd-fact-out').textContent = 'Prompt copied. Paste it wherever you choose; nothing was sent from here.';
     } catch { $('wd-prompt').select();
@@ -458,7 +477,7 @@ refresh().catch(e => fail('photo-out', e));
   };
   $('wd-send').onclick = async () => {
     const route = $('wd-route').value;
-    if (!$('wd-prompt').value) buildPrompt();
+    if (!buildPrompt()) return; // always fresh from the current draft/mode/details
     $('wd-fact-out').textContent = route === 'ollama'
       ? 'Sending to local Ollama on this machine only...'
       : 'Sending your prompt and draft to OpenRouter under your key...';
