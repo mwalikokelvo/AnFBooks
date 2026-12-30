@@ -1,0 +1,10 @@
+2026-12-30 UTC. Exact original candidate a375fc957d85fc5ca2abe4f0c64c4288a9f45d3, fixture 7ddfea717c636c9589acd890e632c014b86dbdb2. Synthetic controls/date only. node --check outputs/ThingsBook/vendor/study-plan.js passed; node --test work/tests/study-plan-calendar.cjs output:
+✔ local-calendar default anchors on successful progress edit; variant label is not searched (33.975446ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 1
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 291.142706

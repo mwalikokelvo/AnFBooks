@@ -5,7 +5,7 @@ const LIMIT = 128 * 1024;
 const TIMEOUT = 5000;
 const TAG = /^v?((?:0|[1-9]\d{0,5})\.(?:0|[1-9]\d{0,5})\.(?:0|[1-9]\d{0,5}))(?![\s\S])/;
 
-function readRelease(request = https.request, timeout = TIMEOUT) {
+function fetchRelease(request = https.request, timeout = TIMEOUT) {
   return new Promise(resolve => {
     let req, finished = false;
     const finish = version => {
@@ -36,9 +36,7 @@ function readRelease(request = https.request, timeout = TIMEOUT) {
         res.on('close', () => finish(null));
         res.on('end', () => {
           try {
-            const value = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks)));
-            const tag = typeof value?.tag_name === 'string' && TAG.exec(value.tag_name);
-            finish(value?.draft === false && value?.prerelease === false && tag ? tag[1] : null);
+            finish(JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks))));
           } catch { finish(null); }
         });
       });
@@ -58,4 +56,30 @@ function metadataHandler(isTrusted, check = readRelease) {
     try { return await check(); } finally { pending = false; }
   };
 }
-module.exports = { readRelease, metadataHandler };
+async function readRelease(request, timeout) {
+  const value = await fetchRelease(request, timeout);
+  const tag = typeof value?.tag_name === 'string' && TAG.exec(value.tag_name);
+  return value?.draft === false && value?.prerelease === false && tag ? tag[1] : null;
+}
+// The exact installer asset for this platform from the same latest-release
+// metadata: name, size and SHA-256 digest are pinned from the response only
+// after every field matches this app's own release shape. Anything else is
+// no download at all, never a guessed address.
+function updateAsset(value, platform) {
+  const tag = typeof value?.tag_name === 'string' && TAG.exec(value.tag_name);
+  if (value?.draft !== false || value?.prerelease !== false || !tag || !Array.isArray(value.assets)) return null;
+  const version = tag[1];
+  const name = platform === 'win32' ? `AnF-Books-Independent-${version}.exe`
+    : platform === 'linux' ? `AnF-Books-Linux-${version}.tar.gz` : null;
+  if (!name) return null;
+  const asset = value.assets.find(item => item?.name === name);
+  const digest = typeof asset?.digest === 'string' && /^sha256:([0-9a-f]{64})$/.exec(asset.digest);
+  const url = `https://github.com/mwalikokelvo/AnFBooks/releases/download/v${version}/${name}`;
+  if (!asset || !digest || asset.browser_download_url !== url ||
+      !Number.isSafeInteger(asset.size) || asset.size <= 0 || asset.size > 512 * 1024 * 1024) return null;
+  return { version, name, size: asset.size, sha256: digest[1], url };
+}
+async function readUpdateAsset(platform, request, timeout) {
+  return updateAsset(await fetchRelease(request, timeout), platform);
+}
+module.exports = { readRelease, readUpdateAsset, updateAsset, metadataHandler };

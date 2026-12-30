@@ -388,7 +388,7 @@ assert.equal(L.pickLocalVoice(null, 'en-US'), null);
   assert.match(app, /vendor\/link-player\.js/, 'app lazy-loads the player');
   assert.match(app, /ThingsLinkAudioStore/, 'sealed store bridge wired in app.js');
   assert.match(app, /linkAudioSealed/, 'entries sealed with the library key');
-  assert.match(app, /ThingsOfflineShare\?\.reset\?\.\(\);pauseImport\(\);window\.ThingsLinkAudiobook\?\.reset\?\.\(\);window\.ThingsLinkAudio\?\.reset\?\.\(\);/,
+  assert.match(app, /ThingsOfflineShare\?\.reset\?\.\(\);cancelImport\(\);window\.ThingsLinkAudiobook\?\.reset\?\.\(\);window\.ThingsLinkAudio\?\.reset\?\.\(\);/,
     'lock stops and blanks both link panels, pinned union order kept');
   assert.doesNotMatch(mod, /\.innerHTML\s*=/, 'DOM construction only, no markup assignment');
   assert.doesNotMatch(mod, /outerHTML|insertAdjacentHTML|document\.write/,
@@ -410,7 +410,7 @@ assert.equal(L.pickLocalVoice(null, 'en-US'), null);
   assert.match(androidCatalog, /new CappedInputStream\(c\.getInputStream\(\)\)/,
     'Android media stream goes through the cap');
   const backup = read('outputs/ThingsBook/vendor/backup.js');
-  assert.match(backup, /'linkAudioSealed', 'linkJobsSealed'\]/,
+  assert.match(backup, /'linkAudioSealed', 'linkJobsSealed',/,
     'encrypted backup carries both sealed link stores (round-trip in backup-stream.cjs)');
   assert.match(app, /vendor\/link-audiobook\.js/, 'combined slice lazy-loads the re-voice shelf beside the player');
   assert.match(app, /vendor\/link\.css/, 'link styles lazy-load with the modules, not at startup');

@@ -1,0 +1,8 @@
+# CORRECTION->CHECK gate: ban-config/checker changes need independent review.
+# Signal only while PRs share one account; the workflow label gate
+# (c2c-independent-review) is the mechanical part. See
+# work/correction-to-check/README.md for the honest limits.
+/work/correction-to-check/ @mwalikokelvo
+/work/proof-pack/ @mwalikokelvo
+/.github/workflows/correction-to-check.yml @mwalikokelvo
+/.github/CODEOWNERS @mwalikokelvo

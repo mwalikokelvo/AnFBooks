@@ -33,11 +33,14 @@
 *.apk
 *.aab
 *.msi
+*.dmg
 *.zip
 *.7z
 
 # Build output and dependency caches
 node_modules/
+work/macos-package/
+work/linux-package/
 target/
 dist/
 build/
