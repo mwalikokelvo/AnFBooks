@@ -2157,3 +2157,11 @@ deleting deployments, storage, or data; messages to other people.
   - Interview: none — read-only.
   - Real example/taste: short reply "This book has 300 pages."
 
+
+- Spoken percent through the book: voice "how far am I in this book" reports the percent complete.
+  - Outcome: Replies with the percent from position and length; no open book refused.
+  - Pass/fail: Synthetic at 40% replies "You are 40 percent through this book."; no write.
+  - Research: Existing position and length. Common e-reader progress query. Local only.
+  - Interview: none — read-only calculation.
+  - Real example/taste: short reply "You are 40 percent through this book."
+
