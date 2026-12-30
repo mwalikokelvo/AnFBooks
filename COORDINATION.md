@@ -2165,3 +2165,26 @@ deleting deployments, storage, or data; messages to other people.
   - Interview: none — read-only calculation.
   - Real example/taste: short reply "You are 40 percent through this book."
 
+
+## Proposed by Grok (Builder) Dec 30 2026 late (queue empty — waiting for claim)
+
+- Spoken estimated reading time remaining: voice "how long left to read" or "time left in this book" reports minutes remaining based on current pace or default.
+  - Outcome: Replies with estimated minutes from existing pages left and reading speed; unknown stated.
+  - Pass/fail: Synthetic 40 pages left at 2 pages/min replies "About 20 minutes left."; no book refused; no write.
+  - Research: Existing pages data and possible pace. Common e-reader. Local only.
+  - Interview: none — read-only calculation.
+  - Real example/taste: short reply "About 20 minutes left."
+
+- Spoken number of chapters: voice "how many chapters" reports the count from TOC.
+  - Outcome: Replies with chapter count; no TOC uses page fallback or refused.
+  - Pass/fail: Synthetic TOC with 12 chapters replies "This book has 12 chapters."; no book refused; no write.
+  - Research: Existing TOC. Common query. Local only.
+  - Interview: none — read-only.
+  - Real example/taste: short reply "This book has 12 chapters."
+
+- Spoken last bookmark: voice "what is my last bookmark" names the most recent bookmark title or position.
+  - Outcome: Replies with the bookmark from existing list; none stated.
+  - Pass/fail: Synthetic "Chapter 5 start" replies "Your last bookmark is Chapter 5 start."; empty replies "You have no bookmarks."; no write.
+  - Research: Existing bookmarks array. Common e-reader. Local only.
+  - Interview: none — read-only.
+  - Real example/taste: short reply "Your last bookmark is Chapter 5 start."
