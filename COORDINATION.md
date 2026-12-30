@@ -2139,3 +2139,13 @@ deleting deployments, storage, or data; messages to other people.
   - Research: Existing book.author field. Common query. Local only.
   - Interview: none — read-only.
   - Real example/taste: short reply "This book was written by Ada Lovelace."
+
+## Proposed by Grok (Builder) Dec 30 2026 (queue empty — waiting for claim)
+
+- Spoken current page number by voice: voice "what page am I on" reports the page from the open book's position.
+  - Outcome: Replies with the page number; no open book is refused.
+  - Pass/fail: Synthetic book at page 42: replies "You are on page 42."; no book replies clearly; no write.
+  - Research: Existing position data in the reader (book.pages or equivalent); no current page-only voice query. Common e-reader "what page". Sources: Kindle/Audible voice patterns.
+  - Interview: none — read-only on existing position.
+  - Real example/taste: the user's calm reading preference; short reply "You are on page 42."
+
