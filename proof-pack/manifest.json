@@ -1,0 +1,9 @@
+{
+  "journey": "Synthetic local writing-course draft/notes limit: reject oversize edits without silently truncating accepted text, separate lesson/field warning and exact accepted saves. Real desktop/mobile visuals and installed/device behavior UNVERIFIED; draft held.",
+  "artifacts": [
+    {
+      "path": "proof-pack/writing-course-bounds-tests.txt",
+      "kind": "test-output"
+    }
+  ]
+}

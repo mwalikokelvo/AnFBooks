@@ -1,0 +1,6 @@
+Run 2026-12-30, isolated ordinary writing-course editor limits; no real private drafts, remote Writing Desk model or coursework. Exact candidate source de010703ae66735e2203a0a4a65f0acb069b1ef2 and test a94db9013b016e2f5de858c5ed24f4a1d3969134; current main source/test equal previous base. Fake controls/store only. Isolated fixtures c8b3a1a4730c4b6034d15c1073001fe7cbf9451e and a6ab3cf539c7276a7f06e679717d601d8322afa0.
+$ node isolated.cjs ./candidate/writing-course.js && node lesson-isolation.cjs ./candidate/writing-course.js
+bounded editor synthetic handler checks PASS
+PASS separate lesson and field warnings, status roles, exact two accepted writes
+
+Rejected oversize edit preserves accepted words, autosave/export; lesson/field warning isolation and status roles checked, exactly two accepted writes. Actual desktop/mobile screenshot and installed/device behavior remain UNVERIFIED; draft held. This synthetic test output is not visual proof.
