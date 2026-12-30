@@ -2149,3 +2149,11 @@ deleting deployments, storage, or data; messages to other people.
   - Interview: none — read-only on existing position.
   - Real example/taste: the user's calm reading preference; short reply "You are on page 42."
 
+
+- Spoken total pages in the current book: voice "how many pages in this book" reports the length.
+  - Outcome: Replies with the page count; no open book refused.
+  - Pass/fail: Synthetic 300-page book replies "This book has 300 pages."; no write.
+  - Research: Existing book.pages. Common query. Local only.
+  - Interview: none — read-only.
+  - Real example/taste: short reply "This book has 300 pages."
+
