@@ -92,3 +92,30 @@ for (const [id,change] of [
   if(id==='sp-ext')assert.equal(saved.extension15,true);else assert.equal(saved.start,'2026-02-01');
  });
 }
+
+test('ordinary queued ticks survive a verified explicit merge refresh',async()=>{
+ const f=fixture();let saved={done:{2:true}},writes=0;const merge=deferred(),tickSave=deferred();f.setRaw(plain);
+ f.root.ThingsStudyPlanStore={owner:()=> 'A',load:async()=>saved,save:async v=>{if(++writes===1)await merge.promise;if(writes===2)await tickSave.promise;saved=v;}};
+ await f.root.StudyPlan.open();f.button(/Merge plain copy/).emit('click');await flush();
+ const third=f.tick(3);third.checked=true;third.emit('change');
+ merge.resolve();await flush();
+ assert.equal(writes,2);
+ const fourth=f.tick(4);fourth.checked=true;fourth.emit('change');
+ tickSave.resolve();await flush();await flush();await flush();
+ assert.equal(writes,3);
+ assert.deepEqual(Object.keys(saved.done).sort(),['1','2','3','4']);
+ assert.equal(f.tick(1).checked,true);assert.equal(f.tick(3).checked,true);assert.equal(f.tick(4).checked,true);
+ assert.match(f.dialog().all().find(e=>e.id==='sp-status').textContent,/merged into sealed storage/);
+});
+
+test('failed explicit merge leaves the plain copy and still drains an ordinary accepted tick',async()=>{
+ const f=fixture();let saved={done:{2:true}},writes=0;const merge=deferred();f.setRaw(plain);
+ f.root.ThingsStudyPlanStore={owner:()=> 'A',load:async()=>saved,save:async v=>{if(++writes===1)await merge.promise;saved=v;}};
+ await f.root.StudyPlan.open();const dialog=f.dialog();
+ f.button(/Merge plain copy/).emit('click');await flush();
+ const third=f.tick(3);third.checked=true;third.emit('change');
+ merge.reject(new Error('synthetic save failure'));await flush();await flush();
+ assert.equal(writes,2);assert.equal(f.dialog(),dialog);
+ assert.deepEqual(Object.keys(saved.done).sort(),['2','3']);
+ assert.equal(f.raw(),plain);assert.equal(f.removes(),0);
+});

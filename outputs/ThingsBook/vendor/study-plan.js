@@ -327,8 +327,8 @@
             (!next.start || clean.start === next.start) && clean.extension15 === next.extension15;
           if (!ok) throw new Error('verify');
           var removed = removeCapturedLegacy();
-          dlg.close();
-          openPlan(removed ? doneText : 'Progress saved and verified in sealed storage, but the plain copy changed or could not be removed. It was left untouched.');
+          state = clean;
+          refreshAfterPending(removed ? doneText : 'Progress saved and verified in sealed storage, but the plain copy changed or could not be removed. It was left untouched.');
           return true;
         }).catch(function(){
           if (!current()) return false;
@@ -358,13 +358,13 @@
     dlg.addEventListener('close', function(){ if (current()) ++visit; });
     // Internal refresh waits for every already accepted edit in this visit.
     // The existing current-visit check is unchanged for manual close/reopen.
-    function refreshAfterPending() {
+    function refreshAfterPending(note) {
       var pending = saveChain;
       pending.then(function(){
         if (!current()) return;
-        if (pending !== saveChain) { refreshAfterPending(); return; }
+        if (pending !== saveChain) { refreshAfterPending(note); return; }
         dlg.close();
-        openPlan();
+        openPlan(note);
       });
     }
     var startInput = mk('input');

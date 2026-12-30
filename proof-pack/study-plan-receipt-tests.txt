@@ -1,23 +1,25 @@
-Run 2026-12-30: isolated synthetic study-plan receipt tests. No real user/library records or actual app/device.
-Exact source blob 45d4501e5de170518ca49c0cb952730470ef9167; test blob 3be8a13512e38c0b78afe53df91c9cfdf776e038. Current main source and common browser fixture unchanged from previous base. Fake DOM and storage only.
-$ node --test work/tests/study-plan-owner-receipt.cjs
-✔ locked view never reads or shows the plain progress (8.64264ms)
-✔ a delayed open from a prior owner/visit cannot replace current view (6.492263ms)
-✔ verified legacy receipt cannot erase a replacement copy (12.777043ms)
-✔ owner/visit switch during verification preserves plain copy and current dialog (2.044858ms)
-✔ explicit current verified move removes only captured copy (1.481728ms)
-✔ same-owner reopen waits for started save and stale callback cannot replace it (5.256007ms)
-✔ closed dialog refuses a retained control before its close event (4.316978ms)
-✔ merge preserves the current sealed ticks and earlier queued tick, not only the opened snapshot (10.665005ms)
-✔ same dialog queued ticks survive sp-ext refresh (10.930261ms)
-✔ same dialog queued ticks survive sp-start refresh (11.420285ms)
-ℹ tests 10
+Run 2026-12-30: isolated synthetic study-plan receipt tests. No real user/library records or actual app/device. Exact source blob d5f6861b3ff00a2a697aa3dfea466371fb96b1d3; test blob b3ef10e07d79e0e11a38224e440db727af73febd. Fake DOM/store only.
+Previous exact source with new regression: 11/12 passing, successful merge-refresh regression failed (1 write instead of 2); failed-merge case passed. New candidate:
+$ node --check outputs/ThingsBook/vendor/study-plan.js && node --test work/tests/study-plan-owner-receipt.cjs
+✔ locked view never reads or shows the plain progress (13.15052ms)
+✔ a delayed open from a prior owner/visit cannot replace current view (8.592015ms)
+✔ verified legacy receipt cannot erase a replacement copy (12.811137ms)
+✔ owner/visit switch during verification preserves plain copy and current dialog (3.669481ms)
+✔ explicit current verified move removes only captured copy (3.217408ms)
+✔ same-owner reopen waits for started save and stale callback cannot replace it (5.221125ms)
+✔ closed dialog refuses a retained control before its close event (5.008254ms)
+✔ merge preserves the current sealed ticks and earlier queued tick, not only the opened snapshot (16.14386ms)
+✔ same dialog queued ticks survive sp-ext refresh (15.683944ms)
+✔ same dialog queued ticks survive sp-start refresh (8.365323ms)
+✔ ordinary queued ticks survive a verified explicit merge refresh (4.395579ms)
+✔ failed explicit merge leaves the plain copy and still drains an ordinary accepted tick (2.4897ms)
+ℹ tests 12
 ℹ suites 0
-ℹ pass 10
+ℹ pass 12
 ℹ fail 0
 ℹ cancelled 0
 ℹ skipped 0
 ℹ todo 0
-ℹ duration_ms 329.096302
+ℹ duration_ms 360.942329
 
-Desktop/mobile visuals, installed app, actual persistence remain UNVERIFIED. Draft held for visual proof.
+Actual desktop/mobile screenshots, installed app, actual persistence remain UNVERIFIED. Draft held for visuals.
