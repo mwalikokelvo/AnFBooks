@@ -54,7 +54,7 @@ jobs:
           HAS_LABEL: ${{ contains(github.event.pull_request.labels.*.name, 'c2c-independent-review') }}
         run: |
           changed="$(git diff --name-only "$BASE_SHA"...HEAD)"
-          if echo "$changed" | grep -Eq '^(work/correction-to-check/|\.github/workflows/correction-to-check\.yml$|\.github/CODEOWNERS$)'; then
+          if echo "$changed" | grep -Eq '^(work/correction-to-check/|work/proof-pack/|\.github/workflows/correction-to-check\.yml$|\.github/workflows/ci\.yml$|\.github/CODEOWNERS$)'; then
             if [ "$HAS_LABEL" != "true" ]; then
               echo "::error::This PR changes the CORRECTION->CHECK ban config/checker. A check the violating agent can edit in the same PR is not a check: an independent (non-author) reviewer must review the config change and add the 'c2c-independent-review' label. Replacement for editing a ban to pass: fix the code with the ban's named replacement, or use the c2c-allow escape hatch with reviewer sign-off naming the rule."
               exit 1
