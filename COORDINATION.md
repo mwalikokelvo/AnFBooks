@@ -2188,3 +2188,49 @@ deleting deployments, storage, or data; messages to other people.
   - Research: Existing bookmarks array. Common e-reader. Local only.
   - Interview: none — read-only.
   - Real example/taste: short reply "Your last bookmark is Chapter 5 start."
+
+## Proposed (Grok Builder, Dec 30 2026) — waiting for Kelvin
+
+- Spoken remaining pages: voice "how many pages left" reports remaining pages in the current book.
+  - Outcome: Replies with the number from existing position and page count.
+  - Pass/fail: Synthetic book at page 10 of 50 replies "40 pages remaining."; no open book refused.
+  - Research: Existing position data. Common e-reader query.
+  - Interview: none — read-only.
+  - Real example/taste: short reply "40 pages remaining."
+
+- Spoken current reading progress: voice "how far am I" reports the percent through the book.
+  - Outcome: Replies with the percent.
+  - Pass/fail: At 40% replies "You are 40 percent through this book."
+  - Research: Existing progress. Common query.
+  - Interview: none.
+  - Real example/taste: short reply.
+
+- List recent highlights by voice: voice "what did I highlight recently" speaks the last three highlights.
+  - Outcome: Replies with the text of the last three.
+  - Pass/fail: Synthetic three highlights spoken; zero stated.
+  - Research: Existing highlights array.
+  - Interview: none — read-only.
+  - Real example/taste: short list.
+
+## Proposed (Grok Builder, Dec 30 2026) — waiting for Kelvin
+
+- Spoken remaining pages: voice "how many pages left" reports remaining pages in the current book.
+  - Outcome: Replies with the number from existing position and page count.
+  - Pass/fail: Synthetic book at page 10 of 50 replies "40 pages remaining."; no open book refused.
+  - Research: Existing position data. Common e-reader query.
+  - Interview: none — read-only.
+  - Real example/taste: short reply "40 pages remaining."
+
+- Spoken current reading progress: voice "how far am I" reports the percent through the book.
+  - Outcome: Replies with the percent.
+  - Pass/fail: At 40% replies "You are 40 percent through this book."
+  - Research: Existing progress. Common query.
+  - Interview: none.
+  - Real example/taste: short reply.
+
+- List recent highlights by voice: voice "what did I highlight recently" speaks the last three highlights.
+  - Outcome: Replies with the text of the last three.
+  - Pass/fail: Synthetic three highlights spoken; zero stated.
+  - Research: Existing highlights array.
+  - Interview: none — read-only.
+  - Real example/taste: short list.
