@@ -218,7 +218,8 @@
   const KEY = 'anfbooks.writingCourse.v1'; // legacy plain-text key (migration only)
   let mountSeq = 0;
   let activeReset = null;
-  function reset() { mountSeq++; if (activeReset) activeReset(); }
+  let activePendingReopen = null;
+  function reset() { mountSeq++; activePendingReopen = null; if (activeReset) activeReset(); }
   function mount(doc, deps) {
     const panel = doc.getElementById('writing-course-panel');
     const dialog = doc.getElementById('writing-course-dialog');
@@ -240,6 +241,14 @@
     // Serialized, coalescing saves: typing seals the latest snapshot
     // once, never a queue of stale ones. Failure is a visible receipt.
     let saving = false, dirty = false, saveWaiters = [];
+    let reopenAfterFlush = null;
+    const sameOpenOwner = d => d === doc && owner && bridge &&
+      bridge === globalThis.ThingsWritingCourseStore && bridge.owner() === owner;
+    activePendingReopen = (d, resume) => {
+      if (!saving || !alive() || !sameOpenOwner(d)) return false;
+      reopenAfterFlush = resume;
+      return true;
+    };
     function save() {
       if (!store || !state) { say('Could NOT save — open your library first. Your writing is only in this panel; export the journal before closing.'); return Promise.reject(new Error('locked')); }
       dirty = true;
@@ -249,15 +258,18 @@
     }
     async function flush() {
       saving = true;
+      let lastSaveOK = false;
       while (dirty && alive()) {
         dirty = false;
         const snapshot = normalizeState(JSON.parse(JSON.stringify(state)));
         const waiters = saveWaiters; saveWaiters = [];
         try {
           await store.save(snapshot);
+          lastSaveOK = true;
           if (!dirty) say('Saved, sealed with your library key.');
           waiters.forEach(w => w.res());
         } catch (e) {
+          lastSaveOK = false;
           say('Could NOT save — storage failed or the library locked. Keep this panel open and export the journal; the latest writing is not saved yet.');
           waiters.forEach(w => w.rej(e));
           if (dirty) { /* one more try with the newest snapshot */ }
@@ -266,6 +278,8 @@
       saving = false;
       const rest = saveWaiters; saveWaiters = [];
       rest.forEach(w => w.res());
+      const reopen = reopenAfterFlush; reopenAfterFlush = null;
+      if (reopen && alive() && sameOpenOwner(doc)) reopen(lastSaveOK);
     }
     const persist = () => { save().catch(() => {}); };
 
@@ -507,13 +521,23 @@
   }
   function open(doc) {
     const d = doc || document;
+    // Keep an ordinary reopen from invalidating the pending save loop.
+    // After it completes, a successful save takes the normal sealed load
+    // path. A failed save keeps the current owner's unsaved editor visible.
+    if (activePendingReopen && activePendingReopen(d, ok => {
+      if (ok) open(d);
+      else showDialog(d);
+    })) return true;
     const render = mount(d);
     if (!render) return false;
+    showDialog(d);
+    return true;
+  }
+  function showDialog(d) {
     const dialog = d.getElementById('writing-course-dialog');
     // app.js owns the sidebar button; this is the single opener, and
     // reopening an already-open dialog must not throw.
     if (dialog && !dialog.open) { if (dialog.showModal) dialog.showModal(); else dialog.setAttribute('open', ''); }
-    return true;
   }
   return { LINKS, LECTURES, PACES, PUBLISHING, CRITIQUE, countWords, normalizeState, progress, schedule, finishDate, logWords, logSprint, parseLegacy, mergeLegacy, exportMarkdown, mount, open, reset, KEY };
 });

@@ -1,0 +1,11 @@
+2026-12-30 UTC, ordinary writing course same-library close/reopen. Fake controls/store only; no actual manuscript, model, account, storage/bridge or security changes. Baseline exact main and prior #258 both: no reopen 2 writes latest, reopen 1 write old. Candidate exact source ef49a378a0e791ea42c284324516c6e51443914c and fixture 59b4ac609845ba941acf0211fb6495371806094b. Syntax checks PASS, root reran delayed first, delayed second/third, storage refusal, reset, owner change, unchanged fresh reopen, and existing bounds and lesson checks. Output:
+{"reopen":false,"writes":2,"stored":"Synthetic latest","visible":"Synthetic latest"}
+{"reopen":true,"writes":2,"stored":"Synthetic latest","visible":"Synthetic latest"}
+writing-course: ok
+bounded editor synthetic handler checks PASS
+PASS separate lesson and field warnings, status roles, exact two accepted writes
+ef49a378a0e791ea42c284324516c6e51443914c
+59b4ac609845ba941acf0211fb6495371806094b
+4841c1d245cd6f378e4d2c2c7a7cb5d7b575ec4d
+
+Actual installed UI/device UNVERIFIED.

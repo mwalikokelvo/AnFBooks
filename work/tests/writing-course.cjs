@@ -317,5 +317,68 @@ const fakeLegacy = raw => ({ raw, getItem() { return this.raw; }, removeItem() {
     assert.equal(doc.dialog.shown, 1);
     m.reset();
   }
+  // Ordinary reopen waits for accepted edits to finish sealing. A reset
+  // or different owner still invalidates the pending mount as before.
+  for (const scenario of ['control', 'reopen', 'second', 'failure', 'reset', 'owner-change', 'owner-change-no-open']) {
+    const doc = fakeDoc(); let owner = 'synthetic-a', release, releaseSecond, loads = 0;
+    const saved = { 'synthetic-a': {}, 'synthetic-b': { drafts: { l01: 'Other synthetic library' } } };
+    let outstanding = Promise.resolve(); const writes = [];
+    const clone = s => JSON.parse(JSON.stringify(s));
+    const store = { owner: () => owner,
+      load: async o => { loads++; await outstanding.catch(() => {}); return clone(saved[o]); },
+      save: (s,o) => {
+        const snapshot = clone(s); writes.push({snapshot,owner:o});
+        const wait = writes.length === 1 ? new Promise(r => { release = r; }) :
+          scenario === 'second' && writes.length === 2 ? new Promise(r => { releaseSecond = r; }) : Promise.resolve();
+        outstanding = wait.then(() => {
+          if (o !== owner || (scenario === 'failure' && writes.length === 2)) throw new Error('synthetic refusal');
+          saved[o] = snapshot;
+        });
+        return outstanding;
+      }
+    };
+    globalThis.ThingsWritingCourseStore = store;
+    try {
+      assert.equal(m.open(doc),true); await tick();
+      const field = () => findAll(doc.panel,n => n.dataset?.draft === 'l01')[0];
+      field().value='Synthetic first'; field().dispatch('input');
+      field().value='Synthetic latest'; field().dispatch('input');
+      assert.equal(writes.length,1);
+      if (scenario === 'second') {
+        release(); await tick(); assert.equal(writes.length,2);
+        field().value='Synthetic newest'; field().dispatch('input');
+      }
+      if (scenario !== 'control') { doc.dialog.close(); assert.equal(m.open(doc),true); }
+      if (scenario === 'reset') { owner=null; m.reset(); }
+      if (scenario === 'owner-change') { owner='synthetic-b'; assert.equal(m.open(doc),true); }
+      if (scenario === 'owner-change-no-open') owner='synthetic-b';
+      if (scenario === 'second') releaseSecond(); else release(); await tick();
+      if (scenario === 'reset') {
+        assert.equal(doc.dialog.open,false); assert.equal(doc.panel.children.length,0);
+        assert.equal(writes.length,1);
+      } else if (scenario === 'owner-change') {
+        assert.equal(field().value,'Other synthetic library'); assert.equal(writes.length,1);
+      } else if (scenario === 'owner-change-no-open') {
+        assert.equal(doc.dialog.open,false);
+        assert.equal(m.open(doc),true); await tick();
+        assert.equal(field().value,'Other synthetic library');
+      } else {
+        const latest = scenario === 'second' ? 'Synthetic newest' : 'Synthetic latest';
+        assert.equal(writes.length,scenario === 'second' ? 3 : 2);
+        assert.equal(field().value,latest);
+        assert.equal(doc.dialog.open,true);
+        if (scenario === 'failure') {
+          assert.equal(saved[owner].drafts.l01,'Synthetic first');
+          assert.match(doc.panel.textContent,/Could NOT save/);
+        } else {
+          assert.equal(saved[owner].drafts.l01,latest);
+          assert.ok(m.exportMarkdown(saved[owner]).includes(latest));
+          assert.equal(loads,scenario === 'control' ? 1 : 2);
+          doc.dialog.close(); assert.equal(m.open(doc),true); await tick();
+          assert.equal(loads,scenario === 'control' ? 2 : 3);
+        }
+      }
+    } finally { m.reset(); delete globalThis.ThingsWritingCourseStore; }
+  }
   console.log('writing-course: ok');
 })().catch(e => { console.error(e); process.exit(1); });
