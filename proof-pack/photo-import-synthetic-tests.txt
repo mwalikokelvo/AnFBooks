@@ -1,0 +1,17 @@
+Run 2026-12-30, isolated feature fixture (no live app or real photos/storage).
+Vendor blob: c7b8e71f64b681009f1ca5b4ebaf43f337fe1fe6
+Test blob: ea8949e814431101043024115b88bbfe9e1df874
+Current tools blob: 5d9a4e1edb18409e6eedd85d4c1dfc4819ff8cfe; exact photo-handler excerpt matched local fixture before test. The fixture extracts only that handler, not unrelated tools code.
+$ node --test work/tests/photo-import-receipt.cjs
+✔ import writes only new rows and preserves newer prior metadata (39.934058ms)
+✔ failed later insert rolls back all new rows and retry is truthful (4.193812ms)
+✔ import screen retains selections and committed receipt even if refresh fails (4.562489ms)
+ℹ tests 3
+ℹ suites 0
+ℹ pass 3
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 296.633095
+Desktop/mobile screenshots, packaged app and actual device/data remain UNVERIFIED. This is test output, not visual proof. Draft remains held.
