@@ -2116,3 +2116,26 @@ deleting deployments, storage, or data; messages to other people.
   - Research: Existing bookmarks data. Local only.
   - Interview: none — read-only.
   - Real example/taste: short reply "Yes, this page is bookmarked."
+
+## Proposed by Grok (Builder) Dec 29 2026 evening (queue empty — waiting for claim)
+
+- Spoken reading time estimate for the current book: voice "how long will this take to read" estimates minutes based on page count and average speed.
+  - Outcome: Replies with an estimate; no open book refused.
+  - Pass/fail: Synthetic 200-page book at 2 min/page replies about 400 minutes; no write.
+  - Research: Existing book.pages length. Common reader query. Local only, fixed average.
+  - Interview: none — simple calculation on existing data.
+  - Real example/taste: short reply "At a calm pace this book would take about six and a half hours."
+
+- Spoken number of books in the library: voice "how many books do I have" reports the library size.
+  - Outcome: Replies with the count from the books store; zero stated.
+  - Pass/fail: Synthetic library of 12 books replies 12; empty replies none; no write.
+  - Research: Existing books array. Local only.
+  - Interview: none — read-only.
+  - Real example/taste: short reply "You have 12 books in your library."
+
+- Spoken current book author by voice: voice "who wrote this" reports the author of the open book.
+  - Outcome: Replies with the author name; unknown stated; no open book refused.
+  - Pass/fail: Synthetic book by "Ada Lovelace" reports it; missing author reports unknown; no write.
+  - Research: Existing book.author field. Common query. Local only.
+  - Interview: none — read-only.
+  - Real example/taste: short reply "This book was written by Ada Lovelace."
