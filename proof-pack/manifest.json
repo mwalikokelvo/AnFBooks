@@ -1,0 +1,9 @@
+{
+  "journey": "Synthetic local TXT import metadata preserves accented title and author when the bounded UTF-8 sample ends mid-character; complete input and legacy encodings remain supported. No layout change; installed device/library UNVERIFIED.",
+  "artifacts": [
+    {
+      "path": "proof-pack/txt-prefix-tests.txt",
+      "kind": "test-output"
+    }
+  ]
+}

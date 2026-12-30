@@ -48,7 +48,13 @@ const ThingsBackup = (() => {
   }
   const b64Length = n => 4 * Math.ceil(n / 3);
 
-  const SEALED = ['recovery', 'syllabusPlanSealed', 'shareQueueSealed', 'writingCourseSealed', 'linkAudioSealed', 'linkJobsSealed'];
+  // Plain (unsealed) vault-config preferences/data. They never travel as
+  // plaintext inside an encrypted backup: app.js seals them with the library
+  // key into plainSettingsSealed before backup and unseals on restore.
+  // None of these holds a secret/token (audited Dec 29, 2026): user
+  // pronunciation entries, reading goal/session/time, style and theme.
+  const PLAIN = ['pronunciationDictionary', 'readingGoal', 'readingSession', 'readingTimeByDay', 'readAloudStyle', 'readingTheme'];
+  const SEALED = ['recovery', 'syllabusPlanSealed', 'shareQueueSealed', 'writingCourseSealed', 'linkAudioSealed', 'linkJobsSealed', 'studyPlanSealed', 'accountSyncStateSealed', 'accountSyncDeletedSealed', 'orbitScopesSealed', 'readingSources', 'plainSettingsSealed'];
   function packConfig(config) {
     const p = {version:1, salt:b64(config.salt), check:pack(config.check), library:pack(config.library)};
     for (const f of SEALED) if (config[f]) p[f] = pack(config[f]);
@@ -221,6 +227,6 @@ const ThingsBackup = (() => {
     const age=days===0?'today':days===1?'1 day ago':days+' days ago';
     return 'Last backup download requested '+age+' ('+new Date(receipt.handoff).toISOString().slice(0,10)+' UTC). File unverified.'+(days>=30?' Consider exporting a current copy now.':days>=7?' Consider making a fresh copy.':'');
   }
-  return Object.freeze({fitsLegacy, legacy, stream, read, load, MAGIC,handoffLabel});
+  return Object.freeze({fitsLegacy, legacy, stream, read, load, MAGIC,handoffLabel,PLAIN});
 })();
 if (typeof module !== 'undefined') module.exports = ThingsBackup;

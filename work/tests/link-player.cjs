@@ -410,7 +410,7 @@ assert.equal(L.pickLocalVoice(null, 'en-US'), null);
   assert.match(androidCatalog, /new CappedInputStream\(c\.getInputStream\(\)\)/,
     'Android media stream goes through the cap');
   const backup = read('outputs/ThingsBook/vendor/backup.js');
-  assert.match(backup, /'linkAudioSealed', 'linkJobsSealed'\]/,
+  assert.match(backup, /'linkAudioSealed', 'linkJobsSealed',/,
     'encrypted backup carries both sealed link stores (round-trip in backup-stream.cjs)');
   assert.match(app, /vendor\/link-audiobook\.js/, 'combined slice lazy-loads the re-voice shelf beside the player');
   assert.match(app, /vendor\/link\.css/, 'link styles lazy-load with the modules, not at startup');
