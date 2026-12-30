@@ -1,0 +1,45 @@
+{
+  "version": 1,
+  "scope": "Added lines only in a PR/push diff (ratchet: banned patterns cannot return in new code; pre-existing lines are fixed when their file is next honestly touched, never silently grandfathered as correct). Product-code extensions only.",
+  "extensions": [".js", ".cjs", ".mjs", ".ts", ".tsx", ".html", ".css", ".py", ".rs", ".java", ".kt"],
+  "excludePaths": ["work/correction-to-check/", ".github/workflows/correction-to-check.yml"],
+  "escapeHatch": "Append `c2c-allow: <RULE-ID> <reason>` on the same line AND get independent (non-author) reviewer sign-off naming the rule in the PR. The checker honours the marker; the sign-off is the human gate. Ban-config or checker changes additionally require the `c2c-independent-review` label, enforced by the workflow.",
+  "bans": [
+    {
+      "id": "C2C-001",
+      "name": "external-download-reroute",
+      "pattern": "(window\\.open|location\\.(href|assign)|<a[^>]+href)[^\\n]*(huggingface\\.co|https?://[^\\s'\\\")]+(\\.(onnx|gguf|safetensors|bin|zip|apk|exe|dmg|msi|tar\\.gz|tgz|mp3|wav|pt)(?=['\\\")?#\\s]|$)|/releases/download/|/download(/|\\?|['\\\")])))|<a[^>]+href\\s*=\\s*['\\\"]https?://[^>]*\\sdownload(?=[\\s>=])|<a[^>]*\\sdownload(?=[\\s>=])[^>]*href\\s*=\\s*['\\\"]https?://",
+      "flags": "i",
+      "why": "One click must start the download in-app; rerouting the user to Hugging Face or any other site to fetch a model/voice/pack/update file is banned (download-shaped external URL: model/archive/installer/audio extension, a /download or /releases/download/ path, or a download-attribute anchor). Links to official/source pages are not banned. Indirect URLs built in variables are not visible to this line check and remain a reviewer responsibility.",
+      "replacement": "In-app download with progress/resume/SHA-256 verification/install (source CDN may sit under the hood; the user never leaves the app).",
+      "source": "Dec 28, 2026 permanent download-UX order (AGENTS.md); Spanish fix #228 merged same day."
+    },
+    {
+      "id": "C2C-002",
+      "name": "pack-voice-live-narration",
+      "pattern": "(pack|clone)[^\\n]{0,60}(speechSynthesis|System\\.Speech|live narrat)|(speechSynthesis|System\\.Speech)[^\\n]{0,60}(pack|clone)",
+      "flags": "i",
+      "why": "Pack/clone voices are preview-only samples; wiring a live system-TTS engine under a pack/clone name substitutes a different voice under the pack's name. Narration may only use pre-rendered audio with a receipt.",
+      "replacement": "Label live speech honestly as the system voice, or play pre-rendered narration audio carrying its render receipt; pack samples stay byte-identical previews.",
+      "source": "Ears FAILED Dec 23, 2026 (substitutes shipped under pack names); voice truth gate PR #170 merged Dec 23, 2026."
+    },
+    {
+      "id": "C2C-003",
+      "name": "show-only-feature",
+      "pattern": "coming soon|not yet implemented|placeholder feature|feature placeholder",
+      "flags": "i",
+      "why": "A surface that does not do the work it claims is lying to the user; checklist/panel/placeholder dressed as a feature is banned in product code.",
+      "replacement": "Ship the functioning detect/apply/execute path with a receipt, or label the surface honestly as manual/planner-only with the reason in the UI itself.",
+      "source": "Dec 27, 2026 functioning-honesty order (AGENTS.md), after a non-functioning checklist was caught as show."
+    },
+    {
+      "id": "C2C-004",
+      "name": "explaining-away-comment",
+      "pattern": "(//|#|/\\*|<!--)[^\\n]*(workaround for now|temporary hack|hack for now|fix (this )?later|just for now)",
+      "flags": "i",
+      "why": "Comments that justify a workaround instead of fixing the real problem let corrections decay into prose; the correction must become a check, type, or test.",
+      "replacement": "Fix the root cause now, or convert the correction into a lint rule/type/test and reference that check in a why-comment carrying the real constraint (licence/why-comments are not banned).",
+      "source": "Dec 29, 2026 CORRECTION->CHECK order (AGENTS.md; queue card shared-correction-to-check, reel 71152 mechanism only, numbers UNVERIFIED)."
+    }
+  ]
+}
