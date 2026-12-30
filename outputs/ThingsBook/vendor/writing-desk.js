@@ -158,17 +158,24 @@ const ThingsWritingDesk = (() => {
     ['essentially', 'at bottom'],
     ['seamlessly', 'smoothly'],
     ['utilize', 'use'],
-    ['leverage', 'use'],
+    // 'leverage' the noun (financial leverage) must not become 'use';
+    // only clear verb contexts are banned, each naming its replacement.
+    ['leverage the', 'use the'],
+    ['leverage a', 'use a'],
+    ['leverage our', 'use our'],
+    ['leverage your', 'use your'],
+    ['leverage it', 'use it'],
+    ['leverage this', 'use this'],
+    ['leveraging the', 'using the'],
+    ['leveraging a', 'using a'],
     ['facilitate', 'help'],
     ['numerous', 'many'],
     ['approximately', 'about'],
-    ['comprehensive', 'thorough'],
     ['pivotal', 'key'],
     ['robust', 'strong'],
     ['enhance', 'improve'],
     ['streamline', 'simplify'],
     ['optimize', 'improve'],
-    ['innovative', 'new'],
     ['holistic', 'whole'],
   ].map(([phrase, replacement]) => ({ phrase, replacement }));
 
@@ -177,8 +184,57 @@ const ThingsWritingDesk = (() => {
     '(?<![A-Za-z0-9])' + escapeRe(phrase).replace(/'/g, "['\\u2019]") + '(?![A-Za-z0-9])', 'gi');
   const byLength = [...PHRASES].sort((a, b) => b.phrase.length - a.phrase.length);
 
+  // Spans that must never be rewritten or re-spaced: links (full URLs,
+  // www. hosts, bare domains like example.com, emails) and, on request,
+  // quoted text. A bare domain needs a known ending so a missing space
+  // after a full stop ("sat.then") is still treated as two sentences.
+  const TLD = 'com|org|net|edu|gov|mil|int|io|co|ke|info|biz|me|app|dev|ai|uk|us|ca|au|de|fr|es|it|nl|za|ng|gh|tz|ug|rw|et|in|jp|cn|br|mx|tv|cc|xyz|online|site|blog|news|fm|am|gg|ly|to|sh|is';
+  const LINK_SOURCE = 'https?:\/\/[^\\s<>"\')\\]]+|www\\.[^\\s<>"\')\\]]+' +
+    '|[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\\.[A-Za-z0-9-]+)+' +
+    '|(?:[A-Za-z0-9-]+\\.)+(?:' + TLD + ')\\b(?:\/[^\\s<>"\')\\]]*)?';
+  function protectSpans(text, options) {
+    const spans = [];
+    const source = (options && options.quotes)
+      ? '"[^"\\n]{2,}"|\u201c[^\u201d\\n]{2,}\u201d|\u2018[^\u2019\\n]{2,}\u2019|' + LINK_SOURCE
+      : LINK_SOURCE;
+    const masked = String(text || '').replace(new RegExp(source, 'gi'), match => {
+      let core = match, trail = '';
+      if (!/^["\u201c\u2018]/.test(match)) {
+        const t = match.match(/[.,;:!?]+$/);
+        if (t) { trail = t[0]; core = match.slice(0, -trail.length); }
+      }
+      spans.push(core);
+      return '\uE000' + (spans.length - 1) + '\uE001' + trail;
+    });
+    return {
+      masked,
+      restore: out => String(out).replace(/\uE000(\d+)\uE001/g,
+        (m, i) => spans[Number(i)] !== undefined ? spans[Number(i)] : m),
+    };
+  }
+
+  // Coursework guard: wording that marks the draft as coursework blocks
+  // copy/send/apply in the UI and any remote rewrite here. Analysis of
+  // the user's own words (rhythm, facts, diff) stays available.
+  const COURSEWORK_RE = /\b(?:patristics?|church fathers?|coursework|course work|schoolwork|assignments?|homework|thesis|dissertation|essays?|term paper|research paper|course paper|class paper|homily for (?:class|school|the course|a grade)|class homily|for my (?:class|course)|my (?:class|course) (?:paper|essay|assignment|homily))\b/i;
+  function courseworkFlag() {
+    const joined = [...arguments].filter(Boolean).join('\n');
+    const matches = [...new Set((joined.match(new RegExp(COURSEWORK_RE.source, 'gi')) || [])
+      .map(x => x.toLowerCase()))];
+    return {
+      flagged: matches.length > 0, matches,
+      warning: matches.length
+        ? 'Blocked: this mentions ' + matches.join(', ') + ', which looks like coursework. ' +
+          'This desk must not write or rewrite coursework or any writing where AI help is ' +
+          'barred (including Patristics), so prompt copy, sending and applying replacements ' +
+          'are blocked. Checking your own words (analyse, fact check, diff) still works; ' +
+          'write the coursework yourself and use only what its rules allow.'
+        : '',
+    };
+  }
+
   function detectGeneric(text) {
-    let masked = String(text || '');
+    let masked = protectSpans(text, { quotes: true }).masked;
     const hits = [];
     for (const { phrase, replacement } of byLength) {
       const found = masked.match(phraseRe(phrase));
@@ -191,7 +247,8 @@ const ThingsWritingDesk = (() => {
   }
 
   function applyReplacements(text) {
-    let out = String(text || '');
+    const guard = protectSpans(text, { quotes: true });
+    let out = guard.masked;
     const applied = [];
     for (const { phrase, replacement } of byLength) {
       let count = 0;
@@ -204,19 +261,29 @@ const ThingsWritingDesk = (() => {
       });
       if (count) applied.push({ phrase, replacement, count });
     }
-    out = out.replace(/[ \t]{2,}/g, ' ').replace(/ ([,.;:!?])/g, '$1');
+    out = guard.restore(out.replace(/[ \t]{2,}/g, ' ').replace(/ ([,.;:!?])/g, '$1'));
     return { text: out, applied, total: applied.reduce((n, a) => n + a.count, 0) };
   }
 
-  // Honest mechanical cleanup only: spacing, repeated words, sentence
-  // capitals. It does not reword anything and cannot make writing sound
-  // more human by itself; the label in the UI says exactly that.
+  // Honest mechanical cleanup only: spacing and sentence capitals. It
+  // deliberately never deletes a doubled word: "had had", "that that",
+  // "very very" and "ha ha" are legitimate, and a mechanical pass cannot
+  // tell them from a typo. It does not reword anything and cannot make
+  // writing sound human by itself; the label in the UI says exactly that.
+  // Links, bare domains and emails are protected spans, so example.com
+  // can never become "example. Com".
+  const NO_CAPITAL_AFTER = new Set(('e.g i.e etc dr mr mrs ms st vs approx fig vol pp ed al no u.s u.k a.m p.m ph.d m.d b.a m.a').split(' '));
   function mechanicalCleanup(text) {
     const changes = [];
-    let out = String(text || '');
+    const guard = protectSpans(text);
+    let out = guard.masked;
     const step = (label, re, fn) => {
       let n = 0;
-      out = out.replace(re, (...args) => { n++; return fn(...args); });
+      out = out.replace(re, (...args) => {
+        const next = fn(...args);
+        if (next !== args[0]) n++;
+        return next;
+      });
       if (n) changes.push({ label, count: n });
     };
     step('trimmed line-end spaces', /[ \t]+$/gm, () => '');
@@ -226,17 +293,39 @@ const ThingsWritingDesk = (() => {
     // name: "example.org/list" must survive untouched.
     step('added space after sentence punctuation', /(\w{2,})([.!?])([A-Za-z])(?![\w-]*[./])/g,
       (m, word, punct, ch) => word + punct + ' ' + ch);
-    step('removed a doubled word', /\b(\w+)( \1\b)+/gi, (m, w) => w);
     step('capitalised a sentence start', /(^|[.!?]\s+)([a-z])/g,
-      (m, lead, ch) => lead + ch.toUpperCase());
-    out = out.replace(/\n{3,}/g, '\n\n').trim();
+      (m, lead, ch, offset, whole) => {
+        if (lead.charAt(0) === '.') {
+          const before = whole.slice(0, offset);
+          const token = (before.match(/([A-Za-z]+(?:\.[A-Za-z]+)*)$/) || [])[1] || '';
+          if (token.length === 1 || NO_CAPITAL_AFTER.has(token.toLowerCase())) return m;
+        }
+        return lead + ch.toUpperCase();
+      });
+    out = guard.restore(out.replace(/\n{3,}/g, '\n\n').trim());
     return { text: out, changes };
   }
 
   const wordsOf = text => (String(text || '').match(/[A-Za-z0-9]+(?:['\u2019-][A-Za-z0-9]+)*/g) || []);
   function splitSentences(text) {
-    return (String(text || '').match(/[^.!?\n]+[.!?]+["'\u201d)]*|[^.!?\n]+$/g) || [])
-      .map(s => s.trim()).filter(s => wordsOf(s).length);
+    // Mask the full stops that do not end a sentence (Dr., e.g., 3.50,
+    // example.com, URLs, initials) before splitting, then restore them.
+    // "etc." before a capital still ends a sentence.
+    const guardRe = new RegExp(LINK_SOURCE +
+      '|\\b(?:Dr|Mr|Mrs|Ms|St|vs|approx|fig|vol|pp|ed|al|No|e\\.g|i\\.e|a\\.m|p\\.m|U\\.S\\.A|U\\.S|U\\.K|Ph\\.D|M\\.D)\\.' +
+      '|\\betc\\.(?!\\s+[A-Z])|\\b[A-Z]\\.|\\d+(?:\\.\\d+)+', 'gi');
+    const masked = String(text || '').replace(guardRe, match => {
+      const isLink = /:\/\//.test(match) || match.includes('@') || /^www\./i.test(match) ||
+        new RegExp('\\.(?:' + TLD + ')\\b', 'i').test(match);
+      let core = match, trail = '';
+      if (isLink) {
+        const t = match.match(/[.,;:!?]+$/);
+        if (t) { trail = t[0]; core = match.slice(0, -trail.length); }
+      }
+      return core.replace(/\./g, '\uE000') + trail;
+    });
+    return (masked.match(/[^.!?\n]+[.!?]+["'\u201d)]*|[^.!?\n]+$/g) || [])
+      .map(s => s.replace(/\uE000/g, '.').trim()).filter(s => wordsOf(s).length);
   }
 
   function rhythm(text) {
@@ -298,8 +387,46 @@ const ThingsWritingDesk = (() => {
       '\\b(?:' + MONTHS + ')\\s+\\d{1,2}(?:st|nd|rd|th)?,?\\s+\\d{4}\\b' +
       '|\\b\\d{1,2}(?:st|nd|rd|th)?\\s+(?:' + MONTHS + ')\\s+\\d{4}\\b' +
       '|\\b\\d{4}-\\d{2}-\\d{2}\\b|\\b\\d{1,2}/\\d{1,2}/\\d{2,4}\\b', 'gi'));
-    const numbers = take(/[$\u00a3\u20ac]?\d[\d,]*(?:\.\d+)?%?/g)
-      .map(n => n.replace(/,/g, ''));
+    // Signed numbers keep their sign (-5 is not 5; a range 3-5 stays two
+    // unsigned numbers because the minus there follows a digit).
+    const digitNumbers = take(/(?<![\w.])[-+\u2212][$\u00a3\u20ac]?\d[\d,]*(?:\.\d+)?%?|\b(?:minus|negative)\s+[$\u00a3\u20ac]?\d[\d,]*(?:\.\d+)?%?|[$\u00a3\u20ac]?\d[\d,]*(?:\.\d+)?%?/gi)
+      .map(n => n.replace(/,/g, '').replace(/^\u2212/, '-')
+        .replace(/^(?:minus|negative)\s+/i, '-').replace(/\s+/g, ''));
+    // Spelled-out numbers count as the same fact as their digits, so
+    // dropping "twelve" is caught and twelve -> 12 still passes. The
+    // pronoun "one" (sentence opener, "the one", "one of") is not a fact.
+    const NUMBER_WORDS = { zero: 0, one: 1, two: 2, three: 3, four: 4, five: 5,
+      six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12,
+      thirteen: 13, fourteen: 14, fifteen: 15, sixteen: 16, seventeen: 17,
+      eighteen: 18, nineteen: 19, twenty: 20, thirty: 30, forty: 40, fifty: 50,
+      sixty: 60, seventy: 70, eighty: 80, ninety: 90, hundred: 100,
+      thousand: 1000, million: 1000000, billion: 1000000000 };
+    const spelled = [];
+    const NUMWORD = Object.keys(NUMBER_WORDS).join('|');
+    rest = rest.replace(new RegExp(
+      '\\b(?:(minus|negative)\\s+)?(?:' + NUMWORD + ')' +
+      '(?:(?:\\s+and\\s+|\\s+|-)(?:' + NUMWORD + '))*\\b', 'gi'),
+      (match, neg, offset, whole) => {
+        const words = match.toLowerCase().replace(/^(?:minus|negative)\s+/, '')
+          .split(/[\s-]+/).filter(w => w && w !== 'and');
+        if (words.length === 1 && words[0] === 'one' && !neg) {
+          const before = whole.slice(0, offset).trimEnd();
+          const prev = (before.match(/([A-Za-z]+)$/) || [])[1] || '';
+          const sentenceStart = !before || /[.!?\n]$/.test(before);
+          if (sentenceStart || /^(?:the|this|that|each|every|another|which)$/i.test(prev) ||
+              /^\s+of\b/i.test(whole.slice(offset + match.length))) return match;
+        }
+        let total = 0, current = 0;
+        for (const w of words) {
+          const v = NUMBER_WORDS[w];
+          if (v === 100) current = (current || 1) * 100;
+          else if (v >= 1000) { total += (current || 1) * v; current = 0; }
+          else current += v;
+        }
+        spelled.push(String((neg ? -1 : 1) * (total + current)));
+        return ' '.repeat(match.length);
+      });
+    const numbers = [...digitNumbers, ...spelled];
     const names = [];
     const nameRe = /\b[A-Z][a-z]+(?:\s+[A-Z][a-z]+)*\b|\b[A-Z]{2,}\b/g;
     let m;
@@ -363,10 +490,13 @@ const ThingsWritingDesk = (() => {
       ...facts.quotes.map(x => 'exact quote: "' + x + '"'),
       ...facts.urls.map(x => 'link: ' + x),
     ];
+    // The draft sits between triple-quote delimiters; a draft containing
+    // its own triple quotes must not be able to break out of them.
+    const dequote = value => String(value).replace(/"{3,}/g, '"\u200b""');
     const supplied = [];
-    if (d.ownDetail && d.ownDetail.trim()) supplied.push('A true detail from my own life you may use: ' + d.ownDetail.trim());
-    if (d.audience && d.audience.trim()) supplied.push('Who will read this: ' + d.audience.trim());
-    if (d.toneNote && d.toneNote.trim()) supplied.push('Tone I want: ' + d.toneNote.trim());
+    if (d.ownDetail && d.ownDetail.trim()) supplied.push('A true detail from my own life you may use: ' + dequote(d.ownDetail.trim()));
+    if (d.audience && d.audience.trim()) supplied.push('Who will read this: ' + dequote(d.audience.trim()));
+    if (d.toneNote && d.toneNote.trim()) supplied.push('Tone I want: ' + dequote(d.toneNote.trim()));
     const prompt = [
       'Please rewrite the draft below.',
       '',
@@ -382,10 +512,11 @@ const ThingsWritingDesk = (() => {
       '',
       'Draft:',
       '"""',
-      String(text || ''),
+      dequote(text || ''),
       '"""',
     ].filter(x => x !== '').join('\n');
-    return { mode: mode.id, prompt, facts, courseworkWarning: COURSEWORK_WARNING };
+    return { mode: mode.id, prompt, facts, courseworkWarning: COURSEWORK_WARNING,
+      coursework: courseworkFlag(text, d.ownDetail, d.audience, d.toneNote) };
   }
 
   function diffWords(before, after) {
@@ -431,6 +562,8 @@ const ThingsWritingDesk = (() => {
     const fetchImpl = o.fetchImpl || (typeof fetch !== 'undefined' ? fetch : null);
     if (!fetchImpl) throw new Error('No network route is available in this browser.');
     if (!o.prompt || !String(o.prompt).trim()) throw new Error('Build a prompt first.');
+    const flag = courseworkFlag(o.prompt);
+    if (flag.flagged) throw new Error(flag.warning);
     if (!o.model || !String(o.model).trim()) throw new Error('Name a model first.');
     let res;
     if (o.route === 'ollama') {
@@ -464,7 +597,7 @@ const ThingsWritingDesk = (() => {
 
   return {
     COURSEWORK_WARNING, DIFF_WORD_CAP, PHRASES, MODES,
-    detectGeneric, applyReplacements, mechanicalCleanup,
+    detectGeneric, applyReplacements, mechanicalCleanup, courseworkFlag,
     splitSentences, rhythm, readability, syllables,
     extractFacts, factCheck, buildPrompt, diffWords, rewriteRemote,
   };
