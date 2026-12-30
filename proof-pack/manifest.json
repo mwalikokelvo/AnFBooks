@@ -1,0 +1,9 @@
+{
+  "journey": "Synthetic shelf form only: a pending add cannot clear a newer draft or overwrite its status, normal current save clears its own fields and failed save preserves them. Desktop/mobile visuals and installed behavior UNVERIFIED; draft held.",
+  "artifacts": [
+    {
+      "path": "proof-pack/revoice-shelf-form-tests.txt",
+      "kind": "test-output"
+    }
+  ]
+}
