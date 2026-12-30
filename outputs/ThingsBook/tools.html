@@ -11,6 +11,12 @@
  #grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
  figure{margin:0;background:#0c1d16;border-radius:10px;padding:8px} figure img{width:100%;height:120px;object-fit:cover;border-radius:7px}
  figcaption{font-size:.82em;word-break:break-all}
+ .wd button,.wd input,.wd select{min-height:44px} .wd textarea{min-height:130px}
+ .wd .banner{border:2px solid #e8c877;border-radius:10px;padding:12px;background:#0c1d16}
+ .wd .bar-row{display:flex;align-items:center;gap:8px;margin:2px 0}
+ .wd .bar{height:14px;background:#e8c877;border-radius:4px;min-width:2px}
+ .wd .bar-num{min-width:3em;text-align:right} .wd ins{background:#1e5c3a;text-decoration:none}
+ .wd del{background:#6b2a2a} .wd label{display:block;margin:8px 0 2px}
 </style></head><body>
 <p><a href="index.html">← Back to your library</a></p>
 <h1>PDF &amp; photo tools</h1>
@@ -82,6 +88,65 @@ exact-fingerprint only; similar-looking files are never guessed to be the same.<
 <button id="bv-copy-add">Add declared copy</button>
 <p id="bv-321" class="receipt" role="status"></p>
 <div id="bv-copies"></div>
+</section>
+
+
+<section class="wd" aria-labelledby="wd-h"><h2 id="wd-h">Writing desk — polish your own words</h2>
+<p class="banner" id="wd-banner" role="note"></p>
+<p class="fine">Paste a draft you wrote. On this device, with nothing sent
+anywhere, the desk lists stock phrases with a plainer replacement for each,
+measures sentence rhythm and readability, checks that a rewrite kept every
+number, date, name, quote and link, and shows a word-by-word diff. Seven
+rewrite prompts are yours to copy. The mechanical cleanup button only fixes
+spacing, doubled words and sentence capitals — it does not reword anything
+and cannot make writing sound human by itself. A model rewrite happens only
+when you tap send below.</p>
+<label for="wd-in">Your draft</label>
+<textarea id="wd-in" placeholder="Paste your own draft here."></textarea>
+<button id="wd-analyse">Analyse on this device</button>
+<button id="wd-apply">Apply phrase replacements</button>
+<button id="wd-clean">Mechanical cleanup only (spacing/capitals, no rewording)</button>
+<div id="wd-report" role="status"></div>
+<div id="wd-bars" aria-label="Sentence lengths"></div>
+
+<h3>Rewrite prompts (original, yours to copy)</h3>
+<label for="wd-mode">Mode</label>
+<select id="wd-mode"></select>
+<label for="wd-detail">A true detail from your own life (optional; only you can supply this — it is never invented for you)</label>
+<input id="wd-detail" size="60" placeholder="e.g. I read this on the bus home">
+<label for="wd-audience">Who will read this (optional)</label>
+<input id="wd-audience" size="60" placeholder="e.g. a friend from school">
+<button id="wd-prompt-make">Build prompt</button>
+<button id="wd-prompt-copy">Copy prompt</button>
+<label for="wd-prompt">Prompt</label>
+<textarea id="wd-prompt" readonly></textarea>
+
+<h3>Optional model rewrite — only on your tap</h3>
+<p class="fine">Two routes. <b>OpenRouter with your own key:</b> tapping send
+sends the prompt above, including your draft, off this device to OpenRouter
+under your key (data collection is denied in the request). Your key is held
+in this page's memory only, never stored, and is gone when you leave.
+<b>Local Ollama:</b> sends only to Ollama on this machine
+(127.0.0.1:11434); nothing leaves the device, but Ollama must be running
+with the model pulled, and its browser access may need allowing.</p>
+<label for="wd-route">Route</label>
+<select id="wd-route">
+<option value="ollama">Local Ollama (stays on this machine)</option>
+<option value="openrouter">OpenRouter (your key; text leaves this device)</option>
+</select>
+<label for="wd-model">Model name</label>
+<input id="wd-model" size="40" placeholder="model name for the chosen route">
+<label for="wd-key">OpenRouter key (memory only, never stored)</label>
+<input id="wd-key" type="password" size="40" autocomplete="off">
+<button id="wd-send">Send prompt to chosen route</button>
+
+<h3>Rewrite</h3>
+<label for="wd-out">Rewritten text (filled by the buttons above, or paste a rewrite here)</label>
+<textarea id="wd-out" placeholder="The rewrite lands here. Check it before you use it."></textarea>
+<button id="wd-facts">Check facts kept</button>
+<button id="wd-diff">Show word diff</button>
+<p id="wd-fact-out" class="receipt" role="status"></p>
+<div id="wd-diff-out" class="receipt" aria-label="Word diff"></div>
 </section>
 
 <script src="vendor/pdf-photo-tools.js"></script>
@@ -289,4 +354,123 @@ $('bv-copy-add').onclick = () => {
 };
 render321();
 refresh().catch(e => fail('photo-out', e));
-</script></body></html>
+</script>
+<script src="vendor/writing-desk.js"></script>
+<script>
+'use strict';
+(() => {
+  const W = ThingsWritingDesk, $ = id => document.getElementById(id);
+  const el = (tag, text) => { const n = document.createElement(tag); n.textContent = text; return n; };
+  $('wd-banner').textContent = W.COURSEWORK_WARNING;
+  for (const mode of W.MODES) {
+    const opt = el('option', mode.label); opt.value = mode.id; $('wd-mode').append(opt);
+  }
+  const draft = () => $('wd-in').value;
+  function analyse() {
+    const text = draft(), report = $('wd-report'), bars = $('wd-bars');
+    report.textContent = ''; bars.textContent = '';
+    if (!text.trim()) { report.append(el('p', 'Paste a draft first.')); return; }
+    const found = W.detectGeneric(text), r = W.rhythm(text), read = W.readability(text);
+    report.append(el('h3', 'Stock phrases: ' + found.total + ' hit(s)'));
+    if (!found.hits.length) report.append(el('p', 'None of the banned stock phrases found. Each ban names its replacement when it fires.'));
+    const list = document.createElement('ul');
+    for (const hit of found.hits) {
+      list.append(el('li', '"' + hit.phrase + '" x' + hit.count + ' -> say "' + hit.replacement + '"'));
+    }
+    report.append(list);
+    report.append(el('p', 'Rhythm: ' + r.sentences + ' sentence(s), mean ' + r.mean.toFixed(1) +
+      ' words, standard deviation ' + r.stdev.toFixed(1) + ' (variance ' + r.variance.toFixed(1) +
+      '), variation (CV) ' + r.cv.toFixed(2) + (r.monotony ? ' — MONOTONOUS' : '') + '. ' + r.verdict));
+    report.append(el('p', 'Readability: Flesch reading ease ' + read.flesch.toFixed(0) +
+      ', Flesch-Kincaid grade ' + read.grade.toFixed(1) + ' (' + read.words + ' words, ' +
+      read.sentences + ' sentences). A guide, not a verdict.'));
+    const max = Math.max(1, ...r.lengths);
+    r.lengths.forEach((len, i) => {
+      const row = document.createElement('div'); row.className = 'bar-row';
+      const bar = document.createElement('div'); bar.className = 'bar';
+      bar.style.width = Math.round((len / max) * 70) + '%';
+      row.append(el('span', 'S' + (i + 1)), bar, el('span', len + ' words'));
+      row.lastChild.className = 'bar-num';
+      bars.append(row);
+    });
+  }
+  function checkFacts() {
+    const check = W.factCheck(draft(), $('wd-out').value);
+    const lines = ['Fact check: ' + check.verdict +
+      (check.ok ? ' — every number, date, name, quote and link survived.'
+                : ' — read the lists below before using this rewrite.')];
+    for (const key of ['numbers', 'dates', 'names', 'quotes', 'urls']) {
+      const c = check.categories[key];
+      if (c.missing.length) lines.push('Missing ' + key + ': ' + c.missing.join('; '));
+      if (c.added.length) lines.push('Added ' + key + ' (not in your draft): ' + c.added.join('; '));
+    }
+    $('wd-fact-out').textContent = lines.join('\n');
+    return check;
+  }
+  function showDiff() {
+    const box = $('wd-diff-out'); box.textContent = '';
+    const diff = W.diffWords(draft(), $('wd-out').value);
+    if (diff.tooLarge) {
+      box.append(el('p', 'Too long to diff here: ' + diff.beforeWords + ' vs ' + diff.afterWords +
+        ' words (cap ' + diff.cap + ' each). Diff a section at a time.'));
+      return;
+    }
+    box.append(el('p', diff.added + ' word(s) added, ' + diff.removed + ' removed.'));
+    const p = document.createElement('p');
+    for (const op of diff.ops) {
+      const node = op.type === 'same' ? el('span', op.text)
+        : el(op.type === 'ins' ? 'ins' : 'del', op.text);
+      p.append(node, document.createTextNode(' '));
+    }
+    box.append(p);
+  }
+  const afterRewrite = () => { checkFacts(); showDiff(); };
+  $('wd-analyse').onclick = analyse;
+  $('wd-apply').onclick = () => {
+    const r = W.applyReplacements(draft());
+    $('wd-out').value = r.text;
+    analyse(); afterRewrite();
+    $('wd-fact-out').textContent = 'Applied ' + r.total + ' replacement(s): ' +
+      (r.applied.map(a => '"' + a.phrase + '" -> "' + a.replacement + '" x' + a.count).join('; ') || 'none') +
+      '\n' + $('wd-fact-out').textContent;
+  };
+  $('wd-clean').onclick = () => {
+    const r = W.mechanicalCleanup(draft());
+    $('wd-out').value = r.text;
+    afterRewrite();
+    $('wd-fact-out').textContent = 'Mechanical cleanup only (no rewording): ' +
+      (r.changes.map(c => c.label + ' x' + c.count).join('; ') || 'nothing to fix') +
+      '\n' + $('wd-fact-out').textContent;
+  };
+  function buildPrompt() {
+    const built = W.buildPrompt($('wd-mode').value, draft(), {
+      ownDetail: $('wd-detail').value, audience: $('wd-audience').value });
+    $('wd-prompt').value = built.prompt;
+    return built;
+  }
+  $('wd-prompt-make').onclick = buildPrompt;
+  $('wd-prompt-copy').onclick = async () => {
+    if (!$('wd-prompt').value) buildPrompt();
+    try { await navigator.clipboard.writeText($('wd-prompt').value);
+      $('wd-fact-out').textContent = 'Prompt copied. Paste it wherever you choose; nothing was sent from here.';
+    } catch { $('wd-prompt').select();
+      $('wd-fact-out').textContent = 'Copy was blocked; the prompt is selected, copy it by hand.'; }
+  };
+  $('wd-send').onclick = async () => {
+    const route = $('wd-route').value;
+    if (!$('wd-prompt').value) buildPrompt();
+    $('wd-fact-out').textContent = route === 'ollama'
+      ? 'Sending to local Ollama on this machine only...'
+      : 'Sending your prompt and draft to OpenRouter under your key...';
+    try {
+      const r = await W.rewriteRemote({ route, key: $('wd-key').value,
+        model: $('wd-model').value, prompt: $('wd-prompt').value });
+      $('wd-out').value = r.text;
+      afterRewrite();
+    } catch (e) { $('wd-fact-out').textContent = 'Not done: ' + (e && e.message || e); }
+  };
+  $('wd-facts').onclick = checkFacts;
+  $('wd-diff').onclick = showDiff;
+})();
+</script>
+</body></html>
