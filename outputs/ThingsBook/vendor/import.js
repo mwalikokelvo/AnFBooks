@@ -28,7 +28,18 @@ window.ThingsImport = (() => {
     // FictionBook (FB2): an XML book whose root element is <FictionBook>; converted to EPUB on import.
     {const start=bytes[0]===0xef&&bytes[1]===0xbb&&bytes[2]===0xbf?3:0;if(/^\s*(?:<\?xml[^?]*\?>\s*)?(?:<!--[\s\S]*?-->\s*)*<FictionBook[\s>]/.test(String.fromCharCode(...bytes.subarray(start,start+4096))))return 'FB2';}
     // Rich Text Format: "{\rtf" at the start; converted to EPUB on import.
-    if(typeof ThingsRtf!=='undefined'&&ThingsRtf.isRtf(bytes))return 'RTF';
+    // (Detection is inline: the converters themselves load on first use.)
+    if(bytes.length>5&&String.fromCharCode(...bytes.subarray(0,5))==='{\\rtf')return 'RTF';
+    // DjVu: AT&T IFF container; its text layer becomes a page-by-page EPUB.
+    if(bytes.length>16&&String.fromCharCode(...bytes.subarray(0,4))==='AT&T'&&String.fromCharCode(...bytes.subarray(4,8))==='FORM')return 'DJVU';
+    // Single image page (JPEG/PNG/WebP by magic, never SVG).
+    if((bytes[0]===0xff&&bytes[1]===0xd8&&bytes[2]===0xff)||(bytes[0]===0x89&&String.fromCharCode(...bytes.subarray(1,4))==='PNG')||(String.fromCharCode(...bytes.subarray(0,4))==='RIFF'&&String.fromCharCode(...bytes.subarray(8,12))==='WEBP'))return 'IMAGE';
+    // Audiobook files go to the audiobook player, not the book reader.
+    if(bytes.length>=12&&String.fromCharCode(...bytes.subarray(4,8))==='ftyp'&&['M4A ','M4B ','isom','iso2','mp41','mp42','dash'].includes(String.fromCharCode(...bytes.subarray(8,12))))return 'AUDIO';
+    if(String.fromCharCode(...bytes.subarray(4,8))==='ftyp'&&String.fromCharCode(...bytes.subarray(8,12))==='M4P ')throw new Error('This audiobook is DRM-protected (M4P). Only DRM-free audio can be imported.');
+    if(String.fromCharCode(...bytes.subarray(0,3))==='ID3'||(bytes[0]===0xff&&(bytes[1]&0xe0)===0xe0&&(bytes[1]&0x06)!==0))return 'AUDIO';
+    if(String.fromCharCode(...bytes.subarray(0,4))==='OggS'||String.fromCharCode(...bytes.subarray(0,4))==='fLaC')return 'AUDIO';
+    if(String.fromCharCode(...bytes.subarray(0,4))==='RIFF'&&String.fromCharCode(...bytes.subarray(8,12))==='WAVE')return 'AUDIO';
     if(bytes[0]===80&&bytes[1]===75&&bytes[2]===3&&bytes[3]===4){
       let container;
       try{container=member(data,'META-INF/container.xml',1024*1024);const doc=xml(container);if([...doc.getElementsByTagName('*')].some(n=>n.localName==='rootfile'&&n.getAttribute('full-path')))return 'EPUB';}
@@ -40,12 +51,21 @@ window.ThingsImport = (() => {
       catch{}
       finally{types?.fill(0);}
       // OpenDocument text (.odt): converted to EPUB on import.
-      if(typeof ThingsOdt!=='undefined'&&ThingsOdt.isOdt(bytes))return 'ODT';
-      // Zipped FictionBook (.fb2.zip, .fbz): exactly one .fb2 inside. Names are listed without extracting.
-      try{const names=[];ThingsArchiveLib.unzipSync(bytes,{filter:file=>{if(names.length>=10000||file.name.length>4096)throw new Error('Too many files in this archive.');names.push(file.name);return false;}});if(names.filter(n=>/\.fb2$/i.test(n)).length===1)return 'FB2';
+      try{const mime=member(data,'mimetype',256);if(new TextDecoder().decode(mime).trim()==='application/vnd.oasis.opendocument.text')return 'ODT';}catch{}
+      // Names are listed without extracting. Zipped FictionBook (.fb2.zip, .fbz)
+      // only when the .fb2 is the sole entry besides junk (__MACOSX, .DS_Store):
+      // with anything else inside, the archive route imports every book and
+      // names the rest in its receipt instead of silently dropping them.
+      try{const names=[];ThingsArchiveLib.unzipSync(bytes,{filter:file=>{if(names.length>=10000||file.name.length>4096)throw new Error('Too many files in this archive.');names.push(file.name);return false;}});
+      const files=names.filter(n=>!n.endsWith('/')&&!/(^|\/)(__MACOSX\/|\.DS_Store$|Thumbs\.db$)/i.test(n));
+      if(files.length===1&&/\.fb2$/i.test(files[0]))return 'FB2';
       // Comic book archive (.cbz): only page images, plus an optional ComicInfo.xml.
-      if(typeof ThingsComic!=='undefined'&&ThingsComic.pages(names))return 'CBZ';}catch{}
-      throw new Error('This file does not appear to be an EPUB archive.');
+      const isPage=n=>!/(^|\/)(__MACOSX|\.)/.test(n)&&['jpg','jpeg','png','gif','webp','avif'].includes(n.split('.').pop().toLowerCase());
+      if(files.some(isPage)&&files.every(n=>isPage(n)||/(^|\/)ComicInfo\.xml$/i.test(n)))return 'CBZ';
+      // A ZIP archive of supported books: each book inside is imported.
+      // Hidden books count here so the receipt can name them as skipped.
+      if(files.some(n=>['pdf','epub','txt','mobi','azw','azw3','prc','docx','odt','rtf','fb2','fbz','cbz','md','markdown','html','htm','xhtml','djvu','djv','zip','m4b','mp3','m4a','ogg','opus','wav','flac','jpg','jpeg','png','webp'].includes(n.split('.').pop().toLowerCase())||/\.fb2\.zip$/i.test(n)))return 'ZIP';}catch{}
+      throw new Error('This file does not appear to be an EPUB archive, a comic, or a ZIP archive of supported books.');
     }
     // Compound File (legacy .doc, or an encrypted .docx): not readable without Word.
     if(bytes.length>8&&[0xd0,0xcf,0x11,0xe0,0xa1,0xb1,0x1a,0xe1].every((b,i)=>bytes[i]===b))throw new Error('Older Word (.doc) files and password-protected Word documents are not supported. Save it as a .docx without a password, then import it.');
@@ -55,7 +75,17 @@ window.ThingsImport = (() => {
     if(extension==='pdf')throw new Error('This file does not appear to be a valid PDF.');
     if(extension==='epub')throw new Error('This file does not appear to be an EPUB archive.');
     if(extension==='txt')return 'TXT';
-    throw new Error('Choose PDF, EPUB or TXT books, or DRM-free Kindle (MOBI/AZW3) Word (.docx), OpenDocument (.odt), RTF, FictionBook (.fb2), comic (.cbz), Markdown (.md) and web page (.html) books; the file contents were not recognized.');
+    // Named honestly instead of a generic refusal: these are not read yet.
+    const parked={kfx:'Kindle KFX books are DRM-protected and cannot be opened here; use a DRM-free MOBI/AZW3 copy.',
+      cbr:'Comic archives in RAR form (.cbr) are not read yet; a .cbz (ZIP) comic will import.',
+      cb7:'Comic archives in 7z form (.cb7) are not read yet; a .cbz (ZIP) comic will import.',
+      chm:'Compiled HTML Help (.chm) files are not read yet.',
+      xps:'XPS documents are not read yet; a PDF of the same document will import.',
+      oxps:'OpenXPS documents are not read yet; a PDF of the same document will import.',
+      lit:'Microsoft Reader (.lit) books are not read yet.',
+      pdb:'Palm Database (.pdb) books are not read yet.'};
+    if(parked[extension])throw new Error(parked[extension]);
+    throw new Error('Choose PDF, EPUB or TXT books, or DRM-free Kindle (MOBI/AZW/AZW3/PRC), Word (.docx), OpenDocument (.odt), RTF, FictionBook (.fb2), comic (.cbz), DjVu, Markdown (.md), web page (.html), image, audiobook, or ZIP-archive-of-books files; the file contents were not recognized.');
   }
   function xml(bytes) {
     const text = ReaderCore.decodeText(bytes);
@@ -132,5 +162,10 @@ window.ThingsImport = (() => {
     finally{clearTimeout(timer);controller.abort();try{render?.cancel();}catch{}destroy();if(canvas){canvas.width=0;canvas.height=0;}}
     return {...result,warnings:[...result.warnings]};
   }
-  return {format,epub,pdf};
+  function txt(data){try{const lines=ReaderCore.decodeText(new Uint8Array(data).subarray(0,8192)).split(/\r?\n/).map(l=>l.trim()).filter(Boolean).slice(0,4);
+    const by=lines.slice(1).map(l=>l.match(/^by\s+(.{2,80})$/i)?.[1]).find(Boolean);
+    // A title needs following lines: a one-line file keeps its filename
+    // title, and a long opening sentence is not a title without a by-line.
+    return {title:lines.length>1&&lines[0].length<=120&&!/^chapter\s/i.test(lines[0])&&(by||(lines[0].length<=60&&!/[.!?…]$/.test(lines[0])))?clean(lines[0]):'',author:by?clean(by):'',warnings:[]};}catch{return {title:'',author:'',warnings:[]};}}
+  return {format,epub,pdf,txt};
 })();

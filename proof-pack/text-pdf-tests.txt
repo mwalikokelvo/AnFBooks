@@ -1,0 +1,9 @@
+Run 2026-12-30: isolated text PDF output. Candidate exact source f5261a893ad7b17c0f770002d17838e34f52eec6; exact fixture 730dd387cf35b923ab21e21b2040a2f5e027075d; actual main base unchanged.
+$ node work/tests/text-pdf-output.cjs
+text PDF: valid font resource and explicit wrapped-line limit
+Synthetic 100 lines: generated pages: 3
+Pages:           3
+Page size:       612 x 792 pts (letter)
+File size:       3673 bytes
+Poppler exact lines: 100/100
+PDF blob 25ea5cacdbc125cb0915f252eafeabf45fc2ed4e (SHA256 988613572511a0a01145f34ce344aa646540cc76f1c7dfef21f4888be6745bc4). Rendered all three pages with Poppler and inspected: consistent margins, readable and no clipping in this sample. Fontconfig emitted cache-directory warnings; rendering still succeeded. Exact fixture covers font resource/xref, wrapped-line refusal beyond 4000, explicit unsupported Unicode and accepted ASCII. This is synthetic output, not a screenshot of app UI; installed device and real documents UNVERIFIED. Draft held.

@@ -6,7 +6,7 @@
 // source (no JVM test harness in this repo).
 const fs = require('node:fs'), path = require('node:path');
 const assert = require('node:assert/strict');
-const { isExternalLink, EXTERNAL_LINKS } = require('../thingsbook-desktop/external-links.cjs');
+const { isExternalLink, EXTERNAL_LINKS, EXACT_EXTERNAL_LINKS } = require('../thingsbook-desktop/external-links.cjs');
 
 // The allowlist is exactly the two footer destinations.
 assert.deepEqual(EXTERNAL_LINKS, [
@@ -14,6 +14,30 @@ assert.deepEqual(EXTERNAL_LINKS, [
   'https://github.com/mwalikokelvo/AnFBooks/issues/new',
   'mailto:alwaysnforeverapps@gmail.com',
 ]);
+
+
+// Writing-course official pages: pinned EXACTLY, no suffix variants and
+// no general host widening (a lecture link must open; nothing else may).
+assert.deepEqual(EXACT_EXTERNAL_LINKS, [
+  'https://www.youtube.com/playlist?list=PLSH_xM-KC3ZvzkfVo_Dls0B5GiE2oMcLY',
+  'https://www.youtube.com/playlist?list=PLSH_xM-KC3Zv-79sVZTTj-YA6IAqh8qeQ',
+  'https://www.brandonsanderson.com/blogs/blog/brandon-sandersons-writing-class-2025-week-1',
+  'https://www.brandonsanderson.com/pages/byu-class-information',
+  'https://podcasts.apple.com/au/podcast/on-writing-with-brandon-sanderson-full-writing/id1798308121',
+]);
+for (const url of EXACT_EXTERNAL_LINKS) assert.equal(isExternalLink(url), true, `${url} opens externally`);
+for (const url of [
+  ...EXACT_EXTERNAL_LINKS.map(u => u + '/'),
+  ...EXACT_EXTERNAL_LINKS.map(u => u + (u.includes('?') ? '&x=1' : '?x=1')),
+  ...EXACT_EXTERNAL_LINKS.map(u => u + '#x'),
+  ...EXACT_EXTERNAL_LINKS.map(u => u.replace('https://', 'http://')),
+  'https://www.youtube.com/playlist?list=OTHER',
+  'https://www.youtube.com/watch?v=abc',
+  'https://www.brandonsanderson.com/',
+  'https://www.brandonsanderson.com/blogs/blog/other',
+  'https://podcasts.apple.com/au/podcast/other/id1',
+  'https://www.youtube.com.evil.example/playlist?list=PLSH_xM-KC3ZvzkfVo_Dls0B5GiE2oMcLY',
+]) assert.equal(isExternalLink(url), false, `${url} stays blocked`);
 
 // Opens: the two footer links on main, and the bug/suggestion template links
 // from staging PR #94 (same destination, ?template= query).
@@ -26,7 +50,6 @@ for (const url of [
   'mailto:alwaysnforeverapps@gmail.com',
   'mailto:alwaysnforeverapps@gmail.com?subject=AnF%20Books%20feedback',
   'https://openlibrary.org/works/OL123W', // borrow deep-link
-  'https://github.com/mwalikokelvo/AnFBooks/releases/tag/v1.20.1', // update prompt
 ]) assert.equal(isExternalLink(url), true, `${url} opens externally`);
 
 // Stays blocked: anything else, including lookalikes on the same hosts.
@@ -36,6 +59,7 @@ for (const url of [
   'https://github.com/mwalikokelvo/AnFBooks/issues/newcomer',
   'https://github.com/mwalikokelvo/AnFBooks/issues/123',
   'https://github.com/mwalikokelvo/AnFBooks',
+  'https://github.com/mwalikokelvo/AnFBooks/releases/tag/v1.20.1', // update downloads in-app, never a page
   'https://github.com/mwalikokelvo/AnFBooks/releases',
   'https://github.com/mwalikokelvo/AnFBooks/releases/tag/v1.20.1-beta.1',
   'https://github.com/mwalikokelvo/AnFBooks/releases/tag/v1.20.1/extra',
@@ -91,8 +115,10 @@ assert.match(main, /else if\(!ownUrl\(url\)\)event\.preventDefault\(\);\}\);/, '
 // target=_blank taps reach onCreateWindow at all.
 const java = fs.readFileSync(path.join(__dirname, '../../outputs/ThingsBook/android/java/com/thingsbook/library/MainActivity.java'), 'utf8');
 for (const url of EXTERNAL_LINKS) assert(java.includes(`"${url}"`), `MainActivity allowlists ${url}`);
+for (const url of EXACT_EXTERNAL_LINKS) assert(java.includes(`"${url}"`), `MainActivity pins exact writing-course link ${url}`);
+assert(java.includes('for(String exact:EXACT_EXTERNAL_LINKS)if(url.equals(exact))return true;'), 'Android exact links match by equality only, no suffix widening');
 assert(java.includes('url.matches("https://openlibrary\\\\.org/works/OL[1-9][0-9]{0,12}W")'), 'Android allowlists borrow work pages only');
-assert(java.includes('AnFBooks/releases/tag/v(0|[1-9][0-9]{0,5})'), 'Android allowlists this app release pages only');
+assert(!java.includes('releases/tag'), 'Android never opens a release page; updates download in-app');
 assert(java.includes('s.setSupportMultipleWindows(true);'), 'multiple windows enabled for target=_blank links');
 assert.match(java, /onCreateWindow\(WebView w,boolean dialog,boolean userGesture,android\.os\.Message resultMsg\)/, 'onCreateWindow handles new windows');
 // Android applies the same dot-segment / backslash block as the desktop allowlist.
