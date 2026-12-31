@@ -41,7 +41,7 @@ assert.equal(pack.narrationRefusal('android:x'), null, 'device voices are not re
 const html = fs.readFileSync(path.join(app, 'index.html'), 'utf8');
 assert.match(html, /<script src="vendor\/voice-pack\.js" defer><\/script>[\s\S]*<script src="reader\.js"/, 'loaded before the reader');
 assert.match(html, /id="narrator-sample"/, 'Hear this voice button');
-console.log('PASS AnF voice pack: 18 bundled original samples, preview-only labels, live narration refused');
+console.log('PASS AnF voice pack: 18 bundled original samples, preview-only labels, narration gate holds');
 
 // Picker order + default: pack first, book-language before other languages,
 // never the raw system order (Assamese-first) the user hit on Android.
