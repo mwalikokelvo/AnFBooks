@@ -216,6 +216,7 @@
      auto-deleted: the dialog offers a verified move, and an unreadable
      copy is surfaced and left untouched until the user discards it. */
   var LEGACY_KEY = 'anfbooks.studyPlan.v1';
+  var visit = 0; // every dialog visit owns its asynchronous receipts
   var generation = 0; // bumped on lock: pending loads/saves must not resurrect progress
   var saveChain = Promise.resolve(); // saves serialize: two quick ticks cannot revert each other
 
@@ -232,21 +233,33 @@
   }
 
   async function openPlan(initialStatus) {
-    var gen = generation;
+    var gen = generation, visitId = ++visit;
+    var previous = document.getElementById('study-plan-dialog');
+    if (previous) previous.remove();
     var bridge = root.ThingsStudyPlanStore;
     var owner = bridge && typeof bridge.owner === 'function' ? bridge.owner() : null;
-    var locked = !bridge || !owner;
+    var locked = !bridge || !owner, dialogMounted = false;
+    function current() {
+      return gen === generation && visitId === visit && bridge === root.ThingsStudyPlanStore
+        && (!bridge || typeof bridge.owner !== 'function' || bridge.owner() === owner)
+        && (!dialogMounted || (dlg.open && document.getElementById('study-plan-dialog') === dlg));
+    }
+    // Wait for an already-started write before loading a fresh same-owner view.
+    await saveChain;
+    if (!current()) return;
     var sealed = null, sealedError = false, legacy = null, legacyCorrupt = false;
     if (!locked) {
       try {
         var rawSealed = await bridge.load(owner);
-        if (gen !== generation) return;
+        if (!current()) return;
         sealed = rawSealed == null ? null : cleanState(rawSealed);
         if (rawSealed != null && !sealed) sealedError = true;
-      } catch (e) { if (gen !== generation) return; sealedError = true; }
+      } catch (e) { if (!current()) return; sealedError = true; }
     }
-    try {
-      var parsed = parseLegacy(localStorage.getItem(LEGACY_KEY));
+    var legacyRaw;
+    if (!locked) try {
+      legacyRaw = localStorage.getItem(LEGACY_KEY);
+      var parsed = parseLegacy(legacyRaw);
       if (parsed) { if (parsed.corrupt) legacyCorrupt = true; else legacy = parsed.state; }
     } catch (e) { legacyCorrupt = true; }
     var state = sealed || legacy || { extension15: false, done: {} };
@@ -264,7 +277,15 @@
     var statusNode = mk('p', '', 'font-weight:600');
     statusNode.id = 'sp-status';
     statusNode.setAttribute('aria-live', 'polite');
-    function setStatus(text) { statusNode.textContent = text; }
+    function setStatus(text) { if (current()) statusNode.textContent = text; }
+    function legacyMatches() {
+      try { return current() && typeof legacyRaw === 'string' && localStorage.getItem(LEGACY_KEY) === legacyRaw; }
+      catch (e) { return false; }
+    }
+    function removeCapturedLegacy() {
+      if (!legacyMatches()) return false;
+      try { localStorage.removeItem(LEGACY_KEY); return true; } catch (e) { return false; }
+    }
 
     /* Save through the sealed bridge, computing the next state inside
        the serialized job. Resolves true only on a real receipt; on
@@ -272,15 +293,15 @@
        is unchanged — a tick is never shown saved when it was not. */
     function persist(mutator) {
       var job = function() {
-        if (gen !== generation) return false;
+        if (!current()) return false;
         var next = mutator(state);
         return bridge.save(next, owner).then(function(){
-          if (gen !== generation) return false;
+          if (!current()) return false;
           state = next;
           setStatus('Progress saved — sealed with your library key.');
           return true;
         }, function(){
-          if (gen !== generation) return false;
+          if (!current()) return false;
           setStatus('Could not save — your saved progress is unchanged. Check free space and try again.');
           return false;
         });
@@ -292,23 +313,25 @@
     /* Move/merge the plain copy into sealed storage: save sealed first,
        read it back and require every tick present, and only then remove
        the plain copy. Any failure leaves the plain copy untouched. */
-    function moveLegacy(next, doneText) {
+    function moveLegacy(mutator, doneText) {
       var job = function() {
-        if (gen !== generation) return false;
-        return bridge.save(next, owner).then(function(){ return bridge.load(owner); }).then(function(back){
+        if (!legacyMatches()) { setStatus('The plain copy changed or cannot be read. Nothing was moved; reopen the plan.'); return false; }
+        var next = mutator(state);
+        return bridge.save(next, owner).then(function(){
+          if (!current()) return null;
+          return bridge.load(owner);
+        }).then(function(back){
+          if (!current()) return false;
           var clean = cleanState(back);
           var ok = clean && Object.keys(next.done).every(function(k){ return clean.done[k]; }) &&
             (!next.start || clean.start === next.start) && clean.extension15 === next.extension15;
           if (!ok) throw new Error('verify');
-          var removed = true;
-          try { localStorage.removeItem(LEGACY_KEY); } catch (e) { removed = false; }
-          if (gen !== generation) return false;
-          dlg.close();
-          openPlan(doneText + (removed ? '' :
-            ' The sealed copy is saved, but the plain copy could not be removed from this browser.'));
+          var removed = removeCapturedLegacy();
+          state = clean;
+          refreshAfterPending(removed ? doneText : 'Progress saved and verified in sealed storage, but the plain copy changed or could not be removed. It was left untouched.');
           return true;
-        }, function(){
-          if (gen !== generation) return false;
+        }).catch(function(){
+          if (!current()) return false;
           setStatus('Could not move your progress into sealed storage — the plain copy is untouched. Check free space and try again.');
           return false;
         });
@@ -331,15 +354,27 @@
 
     var close = mk('button', 'Close', 'float:right');
     close.id = 'sp-close';
-    close.addEventListener('click', function(){ dlg.close(); });
+    close.addEventListener('click', function(){ if (current()) { ++visit; dlg.close(); } });
+    dlg.addEventListener('close', function(){ if (current()) ++visit; });
+    // Internal refresh waits for every already accepted edit in this visit.
+    // The existing current-visit check is unchanged for manual close/reopen.
+    function refreshAfterPending(note) {
+      var pending = saveChain;
+      pending.then(function(){
+        if (!current()) return;
+        if (pending !== saveChain) { refreshAfterPending(note); return; }
+        dlg.close();
+        openPlan(note);
+      });
+    }
     var startInput = mk('input');
     startInput.type = 'date'; startInput.id = 'sp-start'; startInput.value = state.start || plan[0].date;
     startInput.disabled = !editable;
     startInput.addEventListener('change', function(){
       var wanted = startInput.value;
       persist(function(s){ var n = cleanState(s); n.start = wanted; return n; }).then(function(ok){
-        if (gen !== generation) return;
-        if (ok) { dlg.close(); openPlan(); } else startInput.value = state.start || plan[0].date;
+        if (!current()) return;
+        if (ok) refreshAfterPending(); else startInput.value = state.start || plan[0].date;
       });
     });
     var extInput = mk('input');
@@ -348,8 +383,8 @@
     extInput.addEventListener('change', function(){
       var wanted = extInput.checked;
       persist(function(s){ var n = cleanState(s); n.extension15 = wanted; return n; }).then(function(ok){
-        if (gen !== generation) return;
-        if (ok) { dlg.close(); openPlan(); } else extInput.checked = !!state.extension15;
+        if (!current()) return;
+        if (ok) refreshAfterPending(); else extInput.checked = !!state.extension15;
       });
     });
     dlg.append(
@@ -368,7 +403,7 @@
       dlg.append(banner('Your sealed study progress could not be read, so nothing was changed. ' +
         'An earlier plain-storage copy is still here and is shown below.',
         'Replace the unreadable sealed progress with this copy',
-        function(){ moveLegacy(legacy, 'Progress moved into sealed storage; the plain copy was removed after verification.'); }));
+        function(){ moveLegacy(function(){ return legacy; }, 'Progress moved into sealed storage; the plain copy was removed after verification.'); }));
     } else if (sealedError) {
       dlg.append(banner('Your sealed study progress could not be read, so nothing was changed and ' +
         'progress cannot be edited. Starting fresh replaces the unreadable copy' +
@@ -376,8 +411,8 @@
         'Start fresh — replace unreadable progress',
         function(){
           persist(function(){ return { extension15: false, done: {} }; }).then(function(ok){
-            if (!ok || gen !== generation) return;
-            if (legacyCorrupt) { try { localStorage.removeItem(LEGACY_KEY); } catch (e) {} }
+            if (!ok || !current()) return;
+            if (legacyCorrupt && !removeCapturedLegacy()) { setStatus('Saved sealed progress; the unreadable plain copy was left untouched.'); return; }
             dlg.close(); openPlan();
           });
         }));
@@ -386,8 +421,8 @@
         'progress below is intact and editable. The unreadable copy is left untouched unless you discard it.',
         'Discard the unreadable plain copy',
         function(){
-          try { localStorage.removeItem(LEGACY_KEY); dlg.close(); openPlan(); }
-          catch (e) { setStatus('Could not remove the unreadable plain copy. Your sealed progress is unchanged.'); }
+          if (!removeCapturedLegacy()) { setStatus('Could not remove the captured unreadable plain copy. Your sealed progress is unchanged.'); return; }
+          dlg.close(); openPlan();
         }));
     } else if (legacyCorrupt) {
       dlg.append(banner('Your earlier plain-storage progress is unreadable, so it was left untouched ' +
@@ -395,8 +430,8 @@
         'Discard unreadable progress and start fresh',
         function(){
           persist(function(){ return { extension15: false, done: {} }; }).then(function(ok){
-            if (!ok || gen !== generation) return;
-            try { localStorage.removeItem(LEGACY_KEY); } catch (e) {}
+            if (!ok || !current()) return;
+            if (!removeCapturedLegacy()) { setStatus('Saved sealed progress; the unreadable plain copy was left untouched.'); return; }
             dlg.close(); openPlan();
           });
         }));
@@ -405,18 +440,19 @@
         'readable while your library is locked. Move it into sealed library storage to keep editing it; ' +
         'the plain copy is removed only after the sealed copy is verified.',
         'Move progress into sealed storage',
-        function(){ moveLegacy(legacy, 'Progress moved into sealed storage; the plain copy was removed after verification.'); }));
+        function(){ moveLegacy(function(){ return legacy; }, 'Progress moved into sealed storage; the plain copy was removed after verification.'); }));
     } else if (legacy && sealed) {
       dlg.append(banner('An earlier plain-storage copy of your progress is also on this device. ' +
         'Merging keeps every tick from both copies in sealed storage, then removes the plain copy.',
         'Merge plain copy into sealed progress',
-        function(){ moveLegacy(mergeProgress(sealed, legacy), 'Progress merged into sealed storage; the plain copy was removed after verification.'); }));
+        function(){ moveLegacy(function(s){ return mergeProgress(s, legacy); }, 'Progress merged into sealed storage; the plain copy was removed after verification.'); }));
     }
     plan.forEach(function(d){
       var section = mk('section', undefined, 'border:1px solid #8884;border-radius:12px;padding:12px;margin:10px 0');
       var find = mk('button', 'Find books for this in my library');
       find.setAttribute('data-sp-find', d.title);
       find.addEventListener('click', function(){
+        if (!current()) return;
         var search = document.getElementById('search');
         dlg.close();
         if (search) {
@@ -436,7 +472,7 @@
           var n = cleanState(s);
           if (wanted) n.done[d.day] = true; else delete n.done[d.day];
           return n;
-        }).then(function(ok){ if (!ok && gen === generation) doneInput.checked = !wanted; });
+        }).then(function(ok){ if (!ok && current()) doneInput.checked = !wanted; });
       });
       section.append(
         mk('h3', 'Day ' + d.day + ' · ' + d.date + ' — ' + d.title, 'margin:0'),
@@ -461,6 +497,7 @@
     if (initialStatus) setStatus(initialStatus);
     document.body.appendChild(dlg);
     if (dlg.showModal) dlg.showModal(); else dlg.setAttribute('open','');
+    dialogMounted = true;
   }
 
   function mount() {
@@ -476,6 +513,7 @@
      library must never see, or save over, this progress. */
   root.StudyPlan.reset = function() {
     generation++;
+    visit++;
     saveChain = Promise.resolve();
     var dlg = document.getElementById('study-plan-dialog');
     if (dlg) dlg.remove();

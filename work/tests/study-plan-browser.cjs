@@ -64,12 +64,13 @@ async function main() {
       StudyPlan.reset();
       localStorage.removeItem('anfbooks.studyPlan.v1');
       window.__saved = undefined;
+      window.__studyOwner = {};
       eval(src); // eslint-disable-line no-eval -- synthetic test setup
       await StudyPlan.open();
     }, setup);
     // Sealed copy unreadable + plain copy present: replace, preserving ticks.
     await scenario(`localStorage.setItem('anfbooks.studyPlan.v1', JSON.stringify({done:{5:true}}));
-      window.ThingsStudyPlanStore = { owner: () => ({}),
+      window.ThingsStudyPlanStore = { owner: () => window.__studyOwner,
         load: async () => { if (window.__saved === undefined) throw new Error('corrupt'); return window.__saved; },
         save: async v => { window.__saved = v; } };`);
     await dlg.getByText(/sealed study progress could not be read/).waitFor({ state: 'visible' });
@@ -80,7 +81,7 @@ async function main() {
     assert.equal(await dlg.locator('[data-sp-done="5"]').isChecked(), true, 'tick preserved through replacement');
     assert.equal(await page.evaluate(k => localStorage.getItem(k), KEY), null, 'plain copy removed after verification');
     // Save failure: tick reverts and the failure is named, never swallowed.
-    await scenario(`window.ThingsStudyPlanStore = { owner: () => ({}),
+    await scenario(`window.ThingsStudyPlanStore = { owner: () => window.__studyOwner,
         load: async () => ({ extension15: false, done: {} }),
         save: async () => { throw new Error('quota'); } };`);
     await dlg.locator('[data-sp-done="1"]').click(); // click, not check: the tick must revert
@@ -88,7 +89,7 @@ async function main() {
     assert.equal(await dlg.locator('[data-sp-done="1"]').isChecked(), false, 'failed tick reverted');
     // Corrupt plain copy, no sealed copy: surfaced, raw left untouched.
     await scenario(`localStorage.setItem('anfbooks.studyPlan.v1', '{broken');
-      window.ThingsStudyPlanStore = { owner: () => ({}),
+      window.ThingsStudyPlanStore = { owner: () => window.__studyOwner,
         load: async () => window.__saved ?? null,
         save: async v => { window.__saved = v; } };`);
     await dlg.getByText(/plain-storage progress is unreadable/).waitFor({ state: 'visible' });
