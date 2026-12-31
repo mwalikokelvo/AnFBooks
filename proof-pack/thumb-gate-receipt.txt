@@ -197,3 +197,28 @@ thumb-gate self-test: 234/234 seeded cases behave -- gate can fail
 Thumb census: 3 stylesheets, 2 pages, 103 JS files; 539 size declarations scanned, 63 under 48px (0 at the 44px floor, 63 under it), 67 allowlisted with reasons (+4 reference, +50 computed-site/code-exec sites reported).
 thumb-gate: pass -- 0 failures. Census still 0; no feature deleted.
 Device UNVERIFIED.
+
+NINTH HARDENING (independent-review BLOCK on be49ab6, five
+generalized groups): (1) audio/video[controls] native media
+controls are tappable (CSS caps/shrink, inline/height
+attributes, markup and created-with-controls classes; bare
+audio/video passes); (2) min-size keyword floor removal
+through JS (setProperty('min-height','unset'/'initial'),
+direct minHeight='unset', style-object and cssText forms;
+height/max-height keywords pass); (3) style-object sources
+through array/object containers ([el.style][0],
+({s:el.style}).s), bound container aliases, destructuring
+and IIFE parameters, plus style-element innerHTML/innerText
+stylesheet text; (4) literal values Number.parseInt/
+parseFloat, '20'.concat('px'), ({v:'20px'}).v, bitwise
+(20|0)/(20&31)/shift/~-21, Array.of(2,0).join('') and
+Array.from, unescape/decodeURI, JSON.parse and
+Object.values/entries; (5) template-interpolation
+createElement/classList, className concat, setAttributeNS
+class, and getElementById/getElementsByClassName markup
+button classes (markup div passes). Ten seeded cases, two
+per group.
+thumb-gate self-test: 244/244 seeded cases behave -- gate can fail
+Thumb census: 3 stylesheets, 2 pages, 103 JS files; 539 size declarations scanned, 63 under 48px (0 at the 44px floor, 63 under it), 67 allowlisted with reasons (+4 reference, +50 computed-site/code-exec sites reported).
+thumb-gate: pass -- 0 failures. Census still 0; no feature deleted.
+Device UNVERIFIED.

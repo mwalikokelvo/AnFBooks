@@ -212,6 +212,33 @@ Rules:
   total) cover the four groups; census still 0 (539
   declarations, 63 under 48px all allowlisted, 121 reported
   lines).
+  A ninth hostile round (on be49ab6, five generalized groups)
+  closed native media controls (`audio[controls]`/
+  `video[controls]` caps, shrink, inline/height-attribute and
+  markup/created-with-controls classes; bare `audio`/`video`
+  still pass); min-size keyword floor removal through JS
+  (`setProperty('min-height','unset'/'initial')`, direct
+  `minHeight='unset'`, style-object and cssText forms; a
+  `height`/`max-height` keyword still passes); style-object
+  sources through an array/object container
+  (`[el.style][0]`, `({s:el.style}).s`), a bound container
+  alias, destructuring out of one, and an IIFE parameter, plus
+  a `<style>` element's `innerHTML`/`innerText` stylesheet
+  text; literal values `Number.parseInt`/`parseFloat`,
+  `'20'.concat('px')`, `({v:'20px'}).v`, bitwise
+  `(20|0)`/`(20&31)`/shift/`~-21`, `Array.of(2,0).join('')`
+  (with `Array.from`), `unescape`/`decodeURI`, `JSON.parse`
+  (member forms included) and `Object.values`/`entries`
+  (bound-object forms included); and control-class spellings
+  through template interpolation
+  (``createElement(`but${'ton'}`)``, ``classList.add(`ev${'il'}`)``),
+  `className='ev'+'il'`, `setAttributeNS(null,'class',...)`,
+  and a markup button found by `getElementById`/
+  `getElementsByClassName` (variable and direct-chain forms; a
+  markup `div` with the same id still passes). Ten seeded
+  cases (244 total), two per group; census still 0 (539
+  declarations, 63 under 48px all allowlisted, 121 reported
+  lines).
 - Editing the checker or its test needs independent review: both
   paths are in the correction-to-check label gate and CODEOWNERS.
 
@@ -236,7 +263,7 @@ dock categories 42px/38px, heading actions 38px, note textarea
 42px), and 9 missing floors (checkbox label rows: backup ack,
 catalog consent, import copies, free-shelf check, narrator bar,
 sanctuary tools, reader dock; plus primary/secondary buttons).
-Startup CSS stays inside the 70,000-byte budget (69,407 bytes). Full scan after the eighth hardening round: 3 stylesheets, 2 pages, 103 JS files, 539 size declarations, 63 under 48px all allowlisted, 0 failures (121 reported lines: 67 allowlisted declarations, 4 exact reference allowlist sites, 50 exact computed-site/code-exec allowlist sites).
+Startup CSS stays inside the 70,000-byte budget (69,407 bytes). Full scan after the ninth hardening round: 3 stylesheets, 2 pages, 103 JS files, 539 size declarations, 63 under 48px all allowlisted, 0 failures (121 reported lines: 67 allowlisted declarations, 4 exact reference allowlist sites, 50 exact computed-site/code-exec allowlist sites).
 
 ## Honest limits
 
