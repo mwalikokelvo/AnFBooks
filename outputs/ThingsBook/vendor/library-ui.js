@@ -42,13 +42,18 @@
  // panels collapse to one labelled line each until asked for. The
  // panels still render into the same section ids when their modules
  // load, whether the section is open or closed.
- collapse(document.getElementById('syllabus-planner'),'Study planner & syllabus');
- collapse(document.getElementById('link-audiobook'),'Add by link & listening shelf');
- collapse(document.getElementById('offline-share'),'Offline sharing');
- collapse(document.getElementById('orbit-shelves'),'Smart shelves & series');
- collapse(document.getElementById('library-triage'),'Library inbox');
+ // One labelled line for the whole secondary shelf, not six bars:
+ // each panel keeps its own heading inside, in its original order.
+ const homePanels=['syllabus-planner','link-audiobook','offline-share','orbit-shelves','library-triage']
+  .map(id=>document.getElementById(id)).filter(Boolean);
  const offlineCheck=document.getElementById('offline-ready-check');
- if(offlineCheck)collapse(offlineCheck.closest('section'),'Offline records');
+ if(offlineCheck&&offlineCheck.closest('section'))homePanels.push(offlineCheck.closest('section'));
+ if(homePanels.length){
+  const box=document.createElement('details');box.className='declutter declutter-home';
+  const head=document.createElement('summary');
+  head.textContent='More for your library — planner, links, sharing, smart shelves, inbox, offline';
+  homePanels[0].before(box);box.append(head,...homePanels);
+ }
 
  // Sidebar: the privacy note stays visible; the long tool list
  // (sources, study, writing, sync, backup, restore, close) collapses
