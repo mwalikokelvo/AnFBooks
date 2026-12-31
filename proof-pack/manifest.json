@@ -1,5 +1,5 @@
 {
-  "journey": "Synthetic study-plan current-visit progress receipt: queued ticks survive start-date and extension refresh; no stale callback changes another view. Actual desktop/mobile visuals and installed app remain UNVERIFIED; draft held.",
+  "journey": "Study plan current library visit and receipt correctness, including delayed fake saves and queued changes. Fresh synthetic receipt tests on current main 4b583424; no actual library or installed device. Visual proof UNVERIFIED.",
   "artifacts": [
     {
       "path": "proof-pack/study-plan-receipt-tests.txt",

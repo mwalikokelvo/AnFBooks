@@ -80,7 +80,7 @@ async function main() {
     assert.strictEqual(pack.schema, 'anf-narration-job/1');
     assert.strictEqual(pack.narrator.label, 'Burt');
     assert.deepStrictEqual(pack.chapters.map(c => c.title), ['The Harbour', 'The Crossing', 'Home']);
-    assert.match(pack.warning, /full text of the book, unencrypted/);
+    assert.match(pack.warning, /Full book text, unencrypted/);
     assert.match(pack.engine.command, /--job-package/);
 
     // The laptop: the real script, a fake engine, chapter one first.
