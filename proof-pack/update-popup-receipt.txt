@@ -1,0 +1,16 @@
+Update popup + name scrub receipt (Dec 31)
+Audit of main before change: 56 files / 212 lines matched personal/assistant
+name variants (including dictionary/temperature and substring false
+positives); 2 filenames matched. After change, work/tests/name-scrub.cjs
+asserts zero hits outside the functional exceptions (account username in
+URLs/API paths/CODEOWNERS, dictionary/temperature entries).
+Voice sample renamed with identical blob bytes; saved voice id unchanged.
+Update journey wiring asserted by name-scrub + update-check tests:
+automatic check on start and on close (desktop close handshake, Android
+back-to-background), manual Check for a newer release, popup Download now /
+Remind me later / Skip version with persisted choice, one-click in-app
+download with progress installing over the existing app.
+Screenshot/device/ears: UNVERIFIED. Local execution of repo code was blocked
+by an execution-risk check in this session, so no honest screenshot could be
+produced here; CI browser/portable tests are the proof on this PR.
+— AnF
