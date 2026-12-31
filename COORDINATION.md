@@ -2283,3 +2283,26 @@ deleting deployments, storage, or data; messages to other people.
   - Interview: none.
   - Real example/taste: short reply.
 
+
+## Proposed by Grok (Builder) Dec 30 2026 (queue empty — waiting for claim)
+
+- Spoken current book tags: voice "what tags does this book have" or "tags for this book" lists the tags.
+  - Outcome: Replies with the tags from book metadata; none replies "This book has no tags."; no write.
+  - Pass/fail: Synthetic book with tags "fiction, classic" replies "Tags: fiction, classic."; empty replies none; no open book refused.
+  - Research: Existing tag field in the book store. Common e-reader metadata query. Local only. Sources: Apple Books and Kindle tag/collection queries.
+  - Interview: none — read-only.
+  - Real example/taste: short reply "Tags: fiction, classic."
+
+- Spoken number of books by a named author: voice "how many books by A. Reader" reports the count from the library.
+  - Outcome: Replies with the count of matching books; zero stated clearly; no write.
+  - Pass/fail: Synthetic library with two books by "A. Reader": replies "You have 2 books by A. Reader."; none replies zero; case-insensitive match.
+  - Research: Existing library search and author field. Common library query. Local only.
+  - Interview: none — read-only.
+  - Real example/taste: short reply "You have 2 books by A. Reader."
+
+- Spoken last highlight text: voice "what was my last highlight" or "last highlight" speaks the most recent highlight from the open book or library.
+  - Outcome: Replies with the text of the last highlight; none replies "No highlights yet."; no write.
+  - Pass/fail: Synthetic three highlights: speaks the most recent one; empty replies clearly; no open book uses library if available.
+  - Research: Existing highlights array. Alexa-like recap of recent annotations. Local only.
+  - Interview: none — read-only.
+  - Real example/taste: short spoken highlight text.
