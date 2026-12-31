@@ -150,6 +150,10 @@ async function test(mode, size, color) {
     await attempt(pinned(newer),newer+' is available. Download it here in the app',true);
     assert.equal(await area.getByRole('button',{name:'Download update in app'}).isVisible(),true,
       'manual result offers the one-tap in-app download, not a link out');
+    assert.equal(await notice.getByRole('button',{name:'Download now'}).isVisible(),true,
+      'manual result pops the Download now / Remind me later / Skip version popup');
+    await notice.getByRole('button',{name:'Remind me later'}).click();
+    await notice.waitFor({state:'hidden'});
     assert.equal(await action.evaluate(n=>{
       const r=n.getBoundingClientRect(), p=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);
       return r.left>=0 && r.right<=innerWidth && r.height>=44 && n.contains(p);

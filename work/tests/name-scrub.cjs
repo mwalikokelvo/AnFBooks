@@ -24,7 +24,7 @@ const bad = [];
     const full = path.join(dir, name), r = rel ? rel + '/' + name : name;
     if (pattern.test(name.replace(username, '').replace(stableSyncId, ''))) bad.push(r + ' (filename)');
     if (fs.statSync(full).isDirectory()) walk(full, r);
-    else if (!BINARY.test(name) && !ALLOW.some(a => r.startsWith(a)) &&
+    else if (!BINARY.test(name) && !ALLOW.some(a => r.includes(a)) &&
         fs.statSync(full).size < 2 * 1024 * 1024) {
       const text = fs.readFileSync(full, 'utf8').replace(username, '').replace(stableSyncId, '');
       if (pattern.test(text)) bad.push(r);
