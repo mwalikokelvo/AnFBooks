@@ -327,3 +327,21 @@ thumb-gate self-test: 294/294 seeded cases behave -- gate can fail
 Thumb census: 3 stylesheets, 2 pages, 103 JS files; 539 size declarations scanned, 63 under 48px (0 at the 44px floor, 63 under it), 67 allowlisted with reasons (+4 reference, +50 computed-site/code-exec sites reported; 121 reported lines, identical to 3b02153).
 thumb-gate: pass -- 0 failures. Census still 0; no feature deleted.
 Device UNVERIFIED.
+
+FOURTEENTH HARDENING (independent-review BLOCK on 65246f3, three
+generalized groups): (1) WeakMap container alias -- dataset,
+classList and the element itself held in a WeakMap keyed by
+the element (m.set(b, b.dataset); m.get(b).evil, constructor
+pairs, a bound read and Object.assign on the read included;
+plain div and value mismatch pass); (2) Promise-delivered
+alias -- Promise.resolve(...).then(...), await and
+Promise.all([...]) destructuring across dataset, classList,
+style and the element itself (plain div and 48px style
+pass); (3) generator-yield alias -- g().next().value, an
+iterator variable and a direct chain across dataset,
+classList, style and the element (plain div and 48px pass).
+Six seeded cases, two per group.
+thumb-gate self-test: 300/300 seeded cases behave -- gate can fail
+Thumb census: 3 stylesheets, 2 pages, 103 JS files; 541 size declarations scanned, 63 under 48px (0 at the 44px floor, 63 under it), 67 allowlisted with reasons (+4 reference, +50 computed-site/code-exec sites reported; 121 reported lines). Two declarations more than 65246f3: pass-valued height:auto/width:auto writes on a style-object parameter in the PDF bundle, now counted through the new parameter binding; no new failure or reported line.
+thumb-gate: pass -- 0 failures. Census still 0; no feature deleted.
+Device UNVERIFIED.

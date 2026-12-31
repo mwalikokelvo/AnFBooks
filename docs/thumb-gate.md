@@ -361,6 +361,25 @@ Rules:
   Twelve seeded cases (294 total), two per group; census
   still 0 (539 declarations, 63 under 48px all allowlisted,
   121 reported lines, identical to 3b02153).
+  A fourteenth hostile round (on 65246f3, three generalized
+  groups) closed alias delivery through a WeakMap container
+  (dataset, classList and the element itself held keyed by
+  the element, constructor pairs, a bound read and
+  `Object.assign` on the read included; a plain `div` and a
+  value mismatch still pass), through Promise resolution
+  (`Promise.resolve(...).then(...)`, `await` and
+  `Promise.all([...])` destructuring, across dataset,
+  classList, style and the element itself; a plain `div`
+  and a 48px style still pass), and through a generator
+  yield (`g().next().value`, an iterator variable and a
+  direct chain, across dataset, classList, style and the
+  element; a plain `div` and 48px still pass). Six seeded
+  cases (300 total), two per group; census still 0 (541
+  declarations, 63 under 48px all allowlisted, 121 reported
+  lines; the two extra declarations are pass-valued
+  `height:auto`/`width:auto` writes on a style-object
+  parameter in the PDF bundle that the new parameter
+  binding now counts, with no new failure or report).
 - Editing the checker or its test needs independent review: both
   paths are in the correction-to-check label gate and CODEOWNERS.
 
@@ -385,7 +404,7 @@ dock categories 42px/38px, heading actions 38px, note textarea
 42px), and 9 missing floors (checkbox label rows: backup ack,
 catalog consent, import copies, free-shelf check, narrator bar,
 sanctuary tools, reader dock; plus primary/secondary buttons).
-Startup CSS stays inside the 70,000-byte budget (69,407 bytes). Full scan after the thirteenth hardening round: 3 stylesheets, 2 pages, 103 JS files, 539 size declarations, 63 under 48px all allowlisted, 0 failures (121 reported lines: 67 allowlisted declarations, 4 exact reference allowlist sites, 50 exact computed-site/code-exec allowlist sites).
+Startup CSS stays inside the 70,000-byte budget (69,407 bytes). Full scan after the fourteenth hardening round: 3 stylesheets, 2 pages, 103 JS files, 541 size declarations, 63 under 48px all allowlisted, 0 failures (121 reported lines: 67 allowlisted declarations, 4 exact reference allowlist sites, 50 exact computed-site/code-exec allowlist sites).
 
 ## Honest limits
 

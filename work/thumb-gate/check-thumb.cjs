@@ -917,8 +917,22 @@ function overflowPairsWith(overflowSel, capSel) {
 const REGEX_CACHE = new Map();
 function cachedRegExp(pattern, flags = '') {
   const key = `${flags}\u0000${pattern}`;
-  if (!REGEX_CACHE.has(key)) REGEX_CACHE.set(key, new RegExp(pattern, flags));
-  return REGEX_CACHE.get(key);
+  const hit = REGEX_CACHE.get(key);
+  if (hit) {
+    /* LRU refresh: generic patterns stay, one-off
+     * alias-specific patterns from a bundle age out
+     * instead of retaining thousands of compiled
+     * large patterns for the whole census. */
+    REGEX_CACHE.delete(key);
+    REGEX_CACHE.set(key, hit);
+    return hit;
+  }
+  const compiled = new RegExp(pattern, flags);
+  if (REGEX_CACHE.size >= 128) {
+    REGEX_CACHE.delete(REGEX_CACHE.keys().next().value);
+  }
+  REGEX_CACHE.set(key, compiled);
+  return compiled;
 }
 
 function splitTopLevel(s, sep) {
@@ -2365,6 +2379,684 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
   const decodeIdent = (name) => name
     .replace(/\\u\{([0-9a-fA-F]+)\}/g, (_, h) => String.fromCodePoint(parseInt(h, 16)))
     .replace(/\\u([0-9a-fA-F]{4})/g, (_, h) => String.fromCharCode(parseInt(h, 16)));
+  /* Delivered aliases: a dataset/classList/style/element can
+   * arrive through Promise resolution (Promise.resolve/all/
+   * race/any/allSettled, new Promise executor, a bound promise
+   * variable, a .then callback parameter or return, an async
+   * function return), through a generator yield
+   * (g().next().value, an iterator variable, destructuring
+   * {value: d}), through a named function return or parameter,
+   * or an IIFE return/parameter. Every delivery is the same
+   * object as the direct spelling, so the delivered expression
+   * is resolved exactly like the expression it delivers. A
+   * plain div delivered the same way still passes: only the
+   * delivered expression decides. */
+  const deliveryToolsCache = new Map();
+  const deliveryTools = (text) => {
+    if (deliveryToolsCache.has(text)) return deliveryToolsCache.get(text);
+    const stripParens = (expr) => {
+      let e = String(expr).trim();
+      while (e.startsWith('(') && e.endsWith(')')) {
+        let depth = 0; let wraps = true; let quote = null;
+        for (let i = 0; i < e.length; i++) {
+          const ch = e[i];
+          if (quote) { if (ch === quote && e[i - 1] !== '\\') quote = null; continue; }
+          if (ch === '"' || ch === "'" || ch === '`') { quote = ch; continue; }
+          if (ch === '(' || ch === '[' || ch === '{') depth++;
+          else if (ch === ')' || ch === ']' || ch === '}') depth--;
+          if (depth === 0 && i < e.length - 1) { wraps = false; break; }
+        }
+        if (!wraps) break;
+        e = e.slice(1, -1).trim();
+      }
+      return e;
+    };
+    const balancedInner = (source, openAt, cap = 6000) => {
+      let depth = 0; let quote = null;
+      for (let i = openAt; i < Math.min(source.length, openAt + cap); i++) {
+        const ch = source[i];
+        if (quote) { if (ch === quote && source[i - 1] !== '\\') quote = null; continue; }
+        if (ch === '"' || ch === "'" || ch === '`') { quote = ch; continue; }
+        if (ch === '(' || ch === '[' || ch === '{') depth++;
+        else if (ch === ')' || ch === ']' || ch === '}') {
+          depth--;
+          if (depth === 0) return { inner: source.slice(openAt + 1, i), end: i };
+        }
+      }
+      return null;
+    };
+    const parseCall = (expr) => {
+      const e = String(expr).trim();
+      if (!e.endsWith(')')) return null;
+      const stack = []; let quote = null; let openAt = -1;
+      for (let i = 0; i < e.length; i++) {
+        const ch = e[i];
+        if (quote) { if (ch === quote && e[i - 1] !== '\\') quote = null; continue; }
+        if (ch === '"' || ch === "'" || ch === '`') { quote = ch; continue; }
+        if (ch === '(') stack.push(i);
+        else if (ch === ')') { const at = stack.pop(); if (i === e.length - 1) openAt = at; }
+      }
+      if (openAt <= 0) return null;
+      const head = e.slice(0, openAt).replace(/\?\.\s*$/, '').trimEnd();
+      const argsText = e.slice(openAt + 1, -1);
+      return { head, argsText,
+        args: argsText.trim() ? splitTopLevel(argsText, ',').map((a) => a.trim()) : [] };
+    };
+    const trailingMember = (expr) => {
+      const e = String(expr).trim();
+      let m = e.match(/^([\s\S]*?)\s*(?:\?\.)?\.\s*([A-Za-z_$][\w$]*)$/);
+      if (m && m[1].trim()) return { base: m[1].trim(), key: m[2] };
+      m = e.match(/^([\s\S]*?)\s*(?:\?\.)?\s*\[\s*(?:([0-9]+)|['"`]([^'"`]+)['"`])\s*\]$/);
+      if (m && m[1].trim()) return { base: m[1].trim(), key: m[2] || m[3] };
+      return null;
+    };
+    const paramList = (paramsText) => splitTopLevel(String(paramsText), ',')
+      .map((p) => p.trim()).filter(Boolean);
+    const bareParam = (param) => {
+      const p = param.replace(/^\.\.\./, '').replace(/\s*=[^=][\s\S]*$/, '').trim();
+      return /^[A-Za-z_$][\w$]*$/.test(p) ? p : null;
+    };
+    /* Name -> expression bindings a parameter pattern makes
+     * against an argument expression: bare, array slots and
+     * object keys (dataset/classList/style keys included). */
+    const patternBindings = (param, arg, into = new Map()) => {
+      const p = String(param).trim().replace(/\s*=[^=][\s\S]*$/, '').trim();
+      const a = stripParens(arg);
+      const bare = bareParam(p);
+      if (bare) { into.set(bare, a); return into; }
+      if (p.startsWith('[') && p.endsWith(']')) {
+        const items = a.startsWith('[') && a.endsWith(']')
+          ? splitTopLevel(a.slice(1, -1), ',').map((x) => x.trim()) : null;
+        paramList(p.slice(1, -1)).forEach((name, i) => {
+          patternBindings(name, items && items[i] !== undefined ? items[i] : `${a}[${i}]`, into);
+        });
+        return into;
+      }
+      if (p.startsWith('{') && p.endsWith('}')) {
+        let entries = null;
+        if (a.startsWith('{') && a.endsWith('}')) {
+          entries = new Map();
+          for (const raw of splitTopLevel(a.slice(1, -1), ',')) {
+            const kv = raw.trim().match(
+              /^(?:([A-Za-z_$][\w$]*)|['"`]([^'"`]+)['"`])\s*:\s*([\s\S]*)$/);
+            if (kv) entries.set(kv[1] || kv[2], kv[3].trim());
+            else if (/^[A-Za-z_$][\w$]*$/.test(raw.trim())) {
+              entries.set(raw.trim(), raw.trim());
+            }
+          }
+        }
+        for (const raw of paramList(p.slice(1, -1))) {
+          const kv = raw.match(
+            /^(?:([A-Za-z_$][\w$]*)|['"`]([^'"`]+)['"`])\s*(?::\s*([\s\S]*))?$/);
+          if (!kv) continue;
+          const key = kv[1] || kv[2];
+          const target = (kv[3] || key).trim();
+          patternBindings(target,
+            entries && entries.has(key) ? entries.get(key) : `${a}.${key}`, into);
+        }
+      }
+      return into;
+    };
+    const substituteParams = (expr, paramsText, args) => {
+      const bindings = new Map();
+      paramList(paramsText).forEach((param, i) => {
+        if (args[i] !== undefined) patternBindings(param, args[i], bindings);
+      });
+      let out = String(expr);
+      for (const [name, value] of bindings) {
+        const esc = name.replace(/\$/g, '\\$');
+        const replacement =
+          /^[A-Za-z_$][\w$]*(?:\s*\.\s*[A-Za-z_$][\w$]*)*$/.test(value.trim())
+            ? value.trim() : `(${value})`;
+        out = out.replace(new RegExp(`(?<![\\w$.])${esc}(?![\\w$])`, 'g'),
+          replacement);
+      }
+      return out;
+    };
+    const bodyValues = (body, kind) => {
+      const values = [];
+      if (kind === 'generator') {
+        for (const m of body.matchAll(/\byield\s*\*?\s*([^;\n}]{1,240})/g)) {
+          const v = m[1].trim().replace(/,$/, '');
+          if (v) values.push(v);
+        }
+      }
+      for (const m of body.matchAll(/\breturn\s+([^;\n}]{1,240})/g)) {
+        const v = m[1].trim().replace(/,$/, '');
+        if (v) values.push(v);
+      }
+      return values;
+    };
+    /* A delivered value worth expanding: it spells the
+     * alias/element, is a bare variable or member read, a
+     * container literal, or a call into the registry. Other
+     * return values in a bundle (arithmetic, strings, fresh
+     * objects) cannot carry the alias and only multiply
+     * scope-blind one-letter registry entries. Expansion is
+     * capped: a name with hundreds of same-named functions
+     * is not a delivery route the gate can read, and the
+     * unexpanded owner is still noted exactly as before. */
+    const relevantValue = (entry, v) => {
+      const t = String(v).trim();
+      if (/dataset|classList|\.style\b|Promise|\byield\b|\.next\s*\(|querySelector|createElement|getElementById/.test(t)) return true;
+      if (/^[A-Za-z_$][\w$]*$/.test(t)) return true;
+      if (/^[A-Za-z_$][\w$]*(?:\s*(?:\?\.)?\.\s*[A-Za-z_$][\w$]*|\s*(?:\?\.)?\s*\[[^\]]+\])+$/.test(t)) return true;
+      if (/^[[{]/.test(t)) return true;
+      const params = paramList(entry.paramsText).map(bareParam).filter(Boolean);
+      if (params.some((p) => new RegExp(`(?<![\\w$.])${p.replace(/\$/g, '\\$')}(?![\\w$])`).test(t))) return true;
+      const call = parseCall(stripParens(t));
+      return Boolean(call && /^[A-Za-z_$][\w$]*$/.test(call.head) &&
+        registry.has(call.head));
+    };
+    const cappedValues = (entries, args) => {
+      const out = [];
+      for (const f of entries) {
+        for (const v of f.values) {
+          if (out.length >= 32) return out;
+          if (relevantValue(f, v)) {
+            out.push(substituteParams(v, f.paramsText, args));
+          }
+        }
+      }
+      return out;
+    };
+    const thenNames = new Set();
+    for (const m of text.matchAll(/\.\s*then\s*(?:\?\.)?\s*\(\s*([A-Za-z_$][\w$]*)\s*[,)]/g)) {
+      thenNames.add(m[1]);
+    }
+    const registry = new Map();
+    const addFunction = (name, paramsText, kind, values, body) => {
+      if (!name) return;
+      const params = paramList(paramsText).map(bareParam).filter(Boolean);
+      const relevant = kind !== 'plain' || thenNames.has(name) ||
+        values.some((v) => /dataset|classList|\.style\b|Promise|\byield\b|\.next\s*\(/.test(v) ||
+          /^[A-Za-z_$][\w$]*$/.test(v.trim()) ||
+          params.some((p) => new RegExp(`(?<![\\w$.])${p.replace(/\$/g, '\\$')}(?![\\w$])`).test(v))) ||
+        params.some((p) => body.includes(`${p}.`) || body.includes(`${p}[`));
+      if (!relevant) return;
+      if (!registry.has(name)) registry.set(name, []);
+      registry.get(name).push({ paramsText, kind, values });
+    };
+    for (const m of text.matchAll(
+        /(?:^|[^\w$])(async\s+)?function\s*(\*)?\s*([A-Za-z_$][\w$]*)?\s*\(([^()]*)\)\s*\{/g)) {
+      const body = balancedInner(text, m.index + m[0].length - 1, 8000);
+      if (!body) continue;
+      let name = m[3] || null;
+      if (!name) {
+        const before = text.slice(Math.max(0, m.index - 90), m.index + 1);
+        const assigned = before.match(/([A-Za-z_$][\w$]*)\s*=\s*(?:async\s*)?$/);
+        if (assigned) name = assigned[1];
+      }
+      const kind = m[2] ? 'generator' : m[1] ? 'async' : 'plain';
+      addFunction(name, m[4], kind, bodyValues(body.inner, kind), body.inner);
+    }
+    for (const m of text.matchAll(
+        /(?:^|[{,;])\s*(async\s*)?\*\s*([A-Za-z_$][\w$]*)\s*\(([^()]*)\)\s*\{/g)) {
+      const body = balancedInner(text, m.index + m[0].length - 1, 8000);
+      if (!body) continue;
+      addFunction(m[2], m[3], 'generator',
+        bodyValues(body.inner, 'generator'), body.inner);
+    }
+    for (const m of text.matchAll(
+        /(?<![\w$.])([A-Za-z_$][\w$]*)\s*=\s*(async\s*)?(?:\(([^()]*)\)|([A-Za-z_$][\w$]*))\s*=>\s*/g)) {
+      const paramsText = m[3] !== undefined ? m[3] : m[4];
+      const restAt = m.index + m[0].length;
+      let values = []; let body = '';
+      if (text[restAt] === '{') {
+        const balanced = balancedInner(text, restAt, 8000);
+        if (!balanced) continue;
+        body = balanced.inner;
+        values = bodyValues(body, m[2] ? 'async' : 'plain');
+      } else {
+        let depth = 0; let quote = null; let end = restAt;
+        for (; end < Math.min(text.length, restAt + 400); end++) {
+          const ch = text[end];
+          if (quote) { if (ch === quote && text[end - 1] !== '\\') quote = null; continue; }
+          if (ch === '"' || ch === "'" || ch === '`') { quote = ch; continue; }
+          if (ch === '(' || ch === '[' || ch === '{') depth++;
+          else if (ch === ')' || ch === ']' || ch === '}') {
+            if (depth === 0) break;
+            depth--;
+          } else if (depth === 0 && (ch === ';' || ch === ',' || ch === '\n')) break;
+        }
+        body = text.slice(restAt, end).trim();
+        if (body) values = [body];
+      }
+      addFunction(m[1], paramsText, m[2] ? 'async' : 'plain', values, body);
+    }
+    const parseFunctionExpr = (expr) => {
+      const e = stripParens(expr);
+      let m = e.match(/^(async\s*)?(?:\(([^()]*)\)|([A-Za-z_$][\w$]*))\s*=>\s*([\s\S]*)$/);
+      if (m) {
+        const body = m[4].trim();
+        const isBlock = body.startsWith('{') && body.endsWith('}');
+        return { paramsText: m[2] !== undefined ? m[2] : m[3],
+          kind: m[1] ? 'async' : 'plain',
+          values: isBlock ? bodyValues(body.slice(1, -1), m[1] ? 'async' : 'plain')
+            : body ? [body] : [],
+          body };
+      }
+      m = e.match(/^(async\s+)?function\s*(\*)?\s*(?:[A-Za-z_$][\w$]*)?\s*\(([^()]*)\)\s*\{([\s\S]*)\}$/);
+      if (m) {
+        const kind = m[2] ? 'generator' : m[1] ? 'async' : 'plain';
+        return { paramsText: m[3], kind, values: bodyValues(m[4], kind), body: m[4] };
+      }
+      return null;
+    };
+    const promiseVars = new Map();
+    const iteratorVars = new Map();
+    const noteVar = (map, name, source) => {
+      if (!map.has(name)) map.set(name, []);
+      if (!map.get(name).includes(source)) map.get(name).push(source);
+    };
+    const isPromiseExpr = (expr) => {
+      const e = stripParens(expr);
+      if (/^(?:(?:window|globalThis|self)\s*\.\s*)?Promise\s*(?:\?\.)?\s*(?:\.\s*(?:resolve|all|race|any|allSettled)|\[\s*['"`](?:resolve|all|race|any|allSettled)['"`]\s*\])\s*(?:\?\.)?\s*\(/.test(e)) return true;
+      if (/^new\s+(?:(?:window|globalThis|self)\s*\.\s*)?Promise\s*\(/.test(e)) return true;
+      const call = parseCall(e);
+      if (!call) return promiseVars.has(e);
+      const member = trailingMember(call.head);
+      if (member && member.key === 'then') return true;
+      if (/^[A-Za-z_$][\w$]*$/.test(call.head) &&
+          (registry.get(call.head) || []).some((f) => f.kind === 'async')) return true;
+      const fn = parseFunctionExpr(call.head);
+      return Boolean(fn && fn.kind === 'async');
+    };
+    for (const m of text.matchAll(
+        /(?<![\w$.])([A-Za-z_$][\w$]*)\s*=(?![=>])\s*([^\n;]{1,320})/g)) {
+      const rhs = splitTopLevel(m[2], ',')[0].trim();
+      if (/Promise|\.then\s*\(/.test(rhs) || isPromiseExpr(rhs)) {
+        if (isPromiseExpr(rhs)) noteVar(promiseVars, m[1], rhs);
+      }
+      const call = parseCall(stripParens(rhs));
+      if (call) {
+        const member = trailingMember(call.head);
+        const fnName = /^[A-Za-z_$][\w$]*$/.test(call.head) ? call.head
+          : member ? member.key : null;
+        if (fnName && (registry.get(fnName) || []).some((f) => f.kind === 'generator')) {
+          noteVar(iteratorVars, m[1], rhs);
+        }
+      }
+      if (/^[A-Za-z_$][\w$]*$/.test(rhs)) {
+        if (promiseVars.has(rhs)) {
+          promiseVars.get(rhs).forEach((s) => noteVar(promiseVars, m[1], s));
+        }
+        if (iteratorVars.has(rhs)) {
+          iteratorVars.get(rhs).forEach((s) => noteVar(iteratorVars, m[1], s));
+        }
+      }
+    }
+    const callbackValues = (cb, inputExprs, depth) => {
+      const e = stripParens(cb);
+      let entries = [];
+      if (/^[A-Za-z_$][\w$]*$/.test(e)) {
+        entries = (registry.get(e) || []).filter((f) => f.kind !== 'generator');
+      } else {
+        const fn = parseFunctionExpr(e);
+        if (fn && fn.kind !== 'generator') entries = [fn];
+      }
+      const out = [];
+      for (const entry of entries) {
+        for (const input of inputExprs.slice(0, 8)) {
+          for (const value of entry.values) {
+            if (out.length >= 32) return out;
+            if (relevantValue(entry, value)) {
+              out.push(substituteParams(value, entry.paramsText, [input]));
+            }
+          }
+        }
+      }
+      return out;
+    };
+    const generatorYieldsOf = (baseExpr, depth = 0) => {
+      if (depth > 4) return [];
+      const base = stripParens(baseExpr);
+      /* A receiver capture can carry the preceding generator
+       * declaration (function* g() { yield b.style; }g()):
+       * the call after the block close is the generator. */
+      if (/function\s*\*/.test(base) && base.includes('}')) {
+        const tail = base.slice(base.lastIndexOf('}') + 1).trim();
+        if (tail && tail !== base) {
+          const yields = generatorYieldsOf(tail, depth + 1);
+          if (yields.length) return yields;
+        }
+      }
+      if (/^[A-Za-z_$][\w$]*$/.test(base) && iteratorVars.has(base)) {
+        return iteratorVars.get(base)
+          .flatMap((s) => generatorYieldsOf(s, depth + 1));
+      }
+      const call = parseCall(base);
+      if (!call) return [];
+      const fn = parseFunctionExpr(call.head);
+      if (fn && fn.kind === 'generator') {
+        return fn.values.map((v) => substituteParams(v, fn.paramsText, call.args));
+      }
+      const member = trailingMember(call.head);
+      const fnName = /^[A-Za-z_$][\w$]*$/.test(call.head) ? call.head
+        : member ? member.key : null;
+      if (!fnName) return [];
+      return (registry.get(fnName) || [])
+        .filter((f) => f.kind === 'generator').slice(0, 8)
+        .flatMap((f) => f.values.filter((v) => relevantValue(f, v)).slice(0, 8).flatMap((v) => {
+          const value = substituteParams(v, f.paramsText, call.args);
+          /* yield* h() / yield* [b.dataset] yield the inner
+           * iterable's values, not the iterable itself. */
+          const inner = generatorYieldsOf(value, depth + 1);
+          if (inner.length) return inner;
+          const bare = stripParens(value);
+          if (bare.startsWith('[') && bare.endsWith(']')) {
+            return splitTopLevel(bare.slice(1, -1), ',')
+              .map((x) => x.trim()).filter(Boolean);
+          }
+          return [value];
+        }));
+    };
+    const promiseValueExprs = (expr, depth = 0) => {
+      if (depth > 5) return null;
+      const e = stripParens(expr);
+      if (/^[A-Za-z_$][\w$]*$/.test(e) && promiseVars.has(e)) {
+        const out = promiseVars.get(e)
+          .flatMap((s) => promiseValueExprs(s, depth + 1) || []);
+        return out.length ? out : null;
+      }
+      const call = parseCall(e);
+      if (!call) return null;
+      const promiseMethod = call.head.match(
+        /^(?:(?:window|globalThis|self)\s*\.\s*)?Promise\s*(?:\?\.)?\s*(?:\.\s*(resolve|all|race|any|allSettled)|\[\s*['"`](resolve|all|race|any|allSettled)['"`]\s*\])$/);
+      if (promiseMethod) {
+        const method = promiseMethod[1] || promiseMethod[2];
+        const arg = call.args[0] || '';
+        if (method === 'resolve') {
+          return promiseValueExprs(arg, depth + 1) || [arg];
+        }
+        if (method === 'all') return [arg];
+        if (method === 'allSettled') {
+          const a = stripParens(arg);
+          if (a.startsWith('[') && a.endsWith(']')) {
+            const items = splitTopLevel(a.slice(1, -1), ',').map((x) => x.trim());
+            return [`[${items.map((item) => `{value:${item}}`).join(',')}]`];
+          }
+          return [arg];
+        }
+        const a = stripParens(arg);
+        if (a.startsWith('[') && a.endsWith(']')) {
+          return splitTopLevel(a.slice(1, -1), ',').map((x) => x.trim())
+            .flatMap((item) => promiseValueExprs(item, depth + 1) || [item]);
+        }
+        return [arg];
+      }
+      if (/^new\s+(?:(?:window|globalThis|self)\s*\.\s*)?Promise$/.test(call.head)) {
+        const executor = parseFunctionExpr(call.args[0] || '');
+        if (!executor) return null;
+        const resolveName = bareParam(paramList(executor.paramsText)[0] || '');
+        if (!resolveName) return null;
+        const out = [];
+        const esc = resolveName.replace(/\$/g, '\\$');
+        for (const m of executor.body.matchAll(
+            new RegExp(`(?<![\\w$.])${esc}\\s*(?:\\?\\.)?\\s*\\(`, 'g'))) {
+          const args = balancedInner(executor.body, m.index + m[0].length - 1, 800);
+          if (!args) continue;
+          const arg = splitTopLevel(args.inner, ',')[0].trim();
+          if (arg) out.push(...(promiseValueExprs(arg, depth + 1) || [arg]));
+        }
+        return out.length ? out : null;
+      }
+      const member = trailingMember(call.head);
+      if (member && member.key === 'then') {
+        const baseValues = promiseValueExprs(member.base, depth + 1);
+        if (!baseValues || !call.args.length) return null;
+        const out = callbackValues(call.args[0], baseValues, depth + 1);
+        return out.length ? out : null;
+      }
+      if (/^[A-Za-z_$][\w$]*$/.test(call.head)) {
+        const entries = (registry.get(call.head) || [])
+          .filter((f) => f.kind === 'async');
+        if (entries.length) return cappedValues(entries, call.args);
+      }
+      const fn = parseFunctionExpr(call.head);
+      if (fn && fn.kind === 'async') {
+        return fn.values.map((v) => substituteParams(v, fn.paramsText, call.args));
+      }
+      return null;
+    };
+    const containerSlot = (containerExpr, key) => {
+      const c = stripParens(containerExpr);
+      if (c.startsWith('[') && c.endsWith(']')) {
+        const items = splitTopLevel(c.slice(1, -1), ',').map((x) => x.trim());
+        const index = key === '-1' ? items.length - 1 : Number(key);
+        return items[index] !== undefined ? items[index] : null;
+      }
+      if (c.startsWith('{') && c.endsWith('}')) {
+        for (const raw of splitTopLevel(c.slice(1, -1), ',')) {
+          const kv = raw.trim().match(
+            /^(?:([A-Za-z_$][\w$]*)|['"`]([^'"`]+)['"`])\s*:\s*([\s\S]*)$/);
+          if (kv && (kv[1] || kv[2]) === key) return kv[3].trim();
+          if (/^[A-Za-z_$][\w$]*$/.test(raw.trim()) && raw.trim() === key) {
+            return raw.trim();
+          }
+        }
+      }
+      return null;
+    };
+    const deliveredExprs = (expr, depth = 0) => {
+      if (depth > 5) return [];
+      const e = stripParens(expr);
+      if (!e) return [];
+      if (/^await\s+/.test(e)) {
+        const inner = e.replace(/^await\s+/, '').trim();
+        const promised = promiseValueExprs(inner, depth + 1);
+        if (promised) return promised;
+        const innerDelivered = deliveredExprs(inner, depth + 1);
+        return innerDelivered.length ? innerDelivered : [inner];
+      }
+      const nextValue = e.match(
+        /^([\s\S]*?)\s*(?:\?\.)?\.\s*next\s*(?:\?\.)?\s*\(\s*\)\s*(?:(?:\?\.)?\.\s*value|(?:\?\.)?\s*\[\s*['"`]value['"`]\s*\])$/);
+      if (nextValue) return generatorYieldsOf(nextValue[1], depth + 1);
+      const nextCall = e.match(
+        /^([\s\S]*?)\s*(?:\?\.)?\.\s*next\s*(?:\?\.)?\s*\(\s*\)$/);
+      if (nextCall) {
+        const yields = generatorYieldsOf(nextCall[1], depth + 1);
+        if (yields.length) return yields.map((y) => `{value:${y}}`);
+      }
+      if (e.startsWith('[') && e.endsWith(']')) {
+        const items = splitTopLevel(e.slice(1, -1), ',').map((x) => x.trim());
+        if (items.length === 1 && items[0].startsWith('...')) {
+          const yields = generatorYieldsOf(items[0].slice(3), depth + 1);
+          if (yields.length) return [`[${yields.join(',')}]`];
+        }
+      }
+      const call = parseCall(e);
+      if (call) {
+        if (isPromiseExpr(e)) return [];
+        if (/^(?:(?:window|globalThis|self)\s*\.\s*)?Array\s*\.\s*from$/.test(call.head)) {
+          const yields = generatorYieldsOf(call.args[0] || '', depth + 1);
+          if (yields.length) return [`[${yields.join(',')}]`];
+          const inner = deliveredExprs(call.args[0] || '', depth + 1);
+          if (inner.length) return inner;
+        }
+        const member = trailingMember(call.head);
+        if (member && ['at', 'pop', 'shift'].includes(member.key)) {
+          const bases = deliveredExprs(member.base, depth + 1);
+          const out = [];
+          for (const base of bases) {
+            if (member.key === 'at') {
+              const slot = containerSlot(base, (call.args[0] || '0').trim());
+              if (slot) out.push(slot);
+            } else {
+              const c = stripParens(base);
+              if (c.startsWith('[') && c.endsWith(']')) {
+                const items = splitTopLevel(c.slice(1, -1), ',')
+                  .map((x) => x.trim()).filter(Boolean);
+                out.push(...items);
+              }
+            }
+          }
+          if (out.length) return out;
+        }
+        if (/^[A-Za-z_$][\w$]*$/.test(call.head)) {
+          const entries = (registry.get(call.head) || [])
+            .filter((f) => f.kind === 'plain');
+          if (entries.length) return cappedValues(entries, call.args);
+        }
+        const fn = parseFunctionExpr(call.head);
+        if (fn && fn.kind === 'plain') {
+          return fn.values.map((v) =>
+            substituteParams(v, fn.paramsText, call.args));
+        }
+      }
+      const member = trailingMember(e);
+      if (member) {
+        const bases = deliveredExprs(member.base, depth + 1);
+        const out = [];
+        for (const base of bases) {
+          const slot = containerSlot(base, member.key);
+          if (slot) out.push(slot);
+          else if (/^[A-Za-z_$][\w$]*$/.test(stripParens(base))) {
+            out.push(`${stripParens(base)}.${member.key}`);
+          }
+        }
+        if (out.length) return out;
+      }
+      return [];
+    };
+    const receiverBefore = (index) => {
+      let pos = index;
+      for (let guard = 0; guard < 12; guard++) {
+        while (pos > 0 && /\s/.test(text[pos - 1])) pos--;
+        if (pos > 0 && (text[pos - 1] === ')' || text[pos - 1] === ']')) {
+          let depth = 0; let quote = null; let openAt = -1;
+          for (let k = pos - 1; k >= 0 && k >= index - 900; k--) {
+            const ch = text[k];
+            if (quote) {
+              if (ch === quote && text[k - 1] !== '\\') quote = null;
+              continue;
+            }
+            if (ch === '"' || ch === "'" || ch === '`') { quote = ch; continue; }
+            if (ch === ')' || ch === ']') depth++;
+            else if (ch === '(' || ch === '[') {
+              depth--;
+              if (depth === 0) { openAt = k; break; }
+            }
+          }
+          if (openAt === -1) break;
+          pos = openAt;
+        }
+        let extended = false;
+        while (pos > 0 && /[\w$.]/.test(text[pos - 1])) { pos--; extended = true; }
+        if (pos > 0 && text[pos - 1] === ']') {
+          let depth = 0; let quote = null; let openAt = -1;
+          for (let k = pos - 1; k >= 0 && k >= index - 900; k--) {
+            const ch = text[k];
+            if (quote) {
+              if (ch === quote && text[k - 1] !== '\\') quote = null;
+              continue;
+            }
+            if (ch === '"' || ch === "'" || ch === '`') { quote = ch; continue; }
+            if (ch === ']') depth++;
+            else if (ch === '[') {
+              depth--;
+              if (depth === 0) { openAt = k; break; }
+            }
+          }
+          if (openAt !== -1) {
+            pos = openAt;
+            while (pos > 0 && /[\w$.]/.test(text[pos - 1])) pos--;
+            extended = true;
+          }
+        }
+        if (pos >= 2 && text.slice(pos - 2, pos) === '?.') { pos -= 2; extended = true; }
+        if (text.slice(Math.max(0, pos - 4), pos) === 'new ') pos -= 4;
+        if (!extended) break;
+        while (pos > 0 && /\s/.test(text[pos - 1])) pos--;
+        if (!(pos > 0 && (text[pos - 1] === ')' || text[pos - 1] === ']'))) break;
+      }
+      return text.slice(pos, index).trim();
+    };
+    let thenBindingsCache = null;
+    const thenBindings = () => {
+      if (thenBindingsCache) return thenBindingsCache;
+      const out = [];
+      const seen = new Set();
+      const pushBinding = (paramsText, argExprs) => {
+        const key = `${paramsText}\0${argExprs.join('\0')}`;
+        if (seen.has(key)) return;
+        seen.add(key);
+        out.push({ paramsText, argExprs });
+      };
+      for (const m of text.matchAll(
+          /\s*(?:\?\.)?\.\s*then\s*(?:\?\.)?\s*\(|\s*(?:\?\.)?\s*\[\s*['"`]then['"`]\s*\]\s*(?:\?\.)?\s*\(/g)) {
+        const receiver = receiverBefore(m.index);
+        if (!receiver) continue;
+        const values = promiseValueExprs(receiver);
+        if (!values || !values.length) continue;
+        const args = balancedInner(text, m.index + m[0].length - 1, 1600);
+        if (!args) continue;
+        const cb = splitTopLevel(args.inner, ',')[0].trim();
+        if (/^[A-Za-z_$][\w$]*$/.test(cb)) {
+          for (const entry of registry.get(cb) || []) {
+            if (entry.kind !== 'generator') {
+              pushBinding(entry.paramsText, values);
+            }
+          }
+          continue;
+        }
+        const fn = parseFunctionExpr(cb);
+        if (fn && fn.kind !== 'generator') {
+          pushBinding(fn.paramsText, values);
+        }
+      }
+      thenBindingsCache = out;
+      return out;
+    };
+    let callBindingsCache = null;
+    const callBindings = () => {
+      if (callBindingsCache) return callBindingsCache;
+      const out = [];
+      /* Scope-blind one-letter names in a bundle have many
+       * same-shaped entries; identical param/arg bindings
+       * bind identically, so keep one. */
+      const seen = new Set();
+      for (const m of text.matchAll(/(?<![\w$.])([A-Za-z_$][\w$]*)\s*(?:\?\.)?\s*\(/g)) {
+        const entries = registry.get(m[1]);
+        if (!entries) continue;
+        const before = text.slice(Math.max(0, m.index - 24), m.index);
+        if (/\bfunction\s*\*?\s*$/.test(before) || /\basync\s+$/.test(before)) continue;
+        const args = balancedInner(text, m.index + m[0].length - 1, 700);
+        if (!args) continue;
+        const after = text.slice(args.end + 1, args.end + 24);
+        if (/^\s*\{/.test(after) && /[{,;]\s*$/.test(before)) continue;
+        for (const entry of entries) {
+          if (entry.kind !== 'generator') {
+            const key = `${entry.paramsText}\0${args.inner}`;
+            if (seen.has(key)) continue;
+            seen.add(key);
+            out.push({ paramsText: entry.paramsText, argsText: args.inner });
+          }
+        }
+      }
+      callBindingsCache = out;
+      return out;
+    };
+    const deliveredSignal = (expr) => {
+      const e = String(expr);
+      if (/Promise|\bawait\b|\.next\s*\(|^\[\s*\.\.\./.test(e)) return true;
+      const call = parseCall(stripParens(e));
+      return Boolean(call && /^[A-Za-z_$][\w$]*$/.test(call.head) &&
+        registry.has(call.head));
+    };
+    const result = { deliveredExprs, promiseValueExprs, thenBindings,
+      callBindings, deliveredSignal,
+      hasFunction: (name) => registry.has(name) };
+    /* Bounded hard: a bundle registry plus its call
+     * bindings is tens of MB, and a census collect/scan
+     * pair must not retain a shelf of them. Rebuilding a
+     * registry is cheaper than the heap it would hold. */
+    if (deliveryToolsCache.size >= 2) {
+      deliveryToolsCache.delete(deliveryToolsCache.keys().next().value);
+    }
+    deliveryToolsCache.set(text, result);
+    return result;
+  };
   /* Possible literal values of an expression, or null when any
    * part is not literal-provable. Ternary/logical branches each
    * contribute their values: any small branch fails. */
@@ -3448,6 +4140,7 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
 
   const scanJsText = (file, text, depth = 0) => {
     text = normalizeJsIdentifierEscapes(text);
+    const delivery = deliveryTools(text);
     const consts = new Map();   /* name -> {vals:Set, sites:Set} */
     const objects = new Map();  /* name -> Map key -> Set of values */
     const styleAliases = new Set();
@@ -3772,6 +4465,11 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
       if (styleAliases.has(e)) return true;
       const access = trailingAccess(e);
       if (access && access.name === 'style') return true;
+      /* A style object delivered by Promise resolution, a
+       * generator yield, a function return or an IIFE is the
+       * same CSSStyleDeclaration as the direct spelling. */
+      if (delivery.deliveredSignal(e) && delivery.deliveredExprs(e)
+          .some((d) => isStyleSourceExpr(d, depth + 1))) return true;
       const reflectGet = e.match(/^Reflect\s*(?:(?:\?\.)?\.\s*get|(?:\?\.)?\s*\[\s*['"`]get['"`]\s*\])\s*(?:\?\.)?\s*\(\s*([\s\S]*)\)$/);
       if (reflectGet) {
         const args = splitTopLevel(reflectGet[1], ',');
@@ -4297,6 +4995,71 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
         const args = balancedTextAt(argsAt);
         if (args) noteIifeParams(m[1], args.slice(1, -1), m.index);
       }
+      /* A .then callback parameter, a named handler parameter
+       * and a named function parameter receiving the style
+       * object bind exactly like an IIFE parameter:
+       * Promise.resolve(el.style).then(s => { s.minHeight =
+       * '20px' }), Promise.all([el.style]).then(([s]) => ...),
+       * function h(s) { s.minHeight = '20px' } h(el.style).
+       * Destructured parameters bind through their slots. */
+      const bindStyleParam = (param, arg, site) => {
+        const p = String(param).trim()
+          .replace(/\s*=[^=][\s\S]*$/, '').trim();
+        const a = String(arg || '').trim();
+        if (!p || !a) return;
+        if (/^[A-Za-z_$][\w$]*$/.test(p)) {
+          if (isStyleSourceExpr(a)) noteStyleAlias(p, site);
+          return;
+        }
+        if (p.startsWith('[') && p.endsWith(']')) {
+          const items = a.startsWith('[') && a.endsWith(']')
+            ? splitTopLevel(a.slice(1, -1), ',').map((x) => x.trim()) : null;
+          splitTopLevel(p.slice(1, -1), ',').forEach((name, index) => {
+            bindStyleParam(name,
+              items && items[index] !== undefined ? items[index] : `${a}[${index}]`,
+              site);
+          });
+          return;
+        }
+        if (p.startsWith('{') && p.endsWith('}')) {
+          for (const raw of splitTopLevel(p.slice(1, -1), ',')) {
+            const kv = raw.trim().match(
+              /^(?:([A-Za-z_$][\w$]*)|['"`]([^'"`]+)['"`])\s*(?::\s*([\s\S]*))?$/);
+            if (!kv) continue;
+            const key = kv[1] || kv[2];
+            const target = (kv[3] || key).trim();
+            if (key === 'style' && /^[A-Za-z_$][\w$]*$/.test(target)) {
+              noteStyleAlias(target, site);
+            } else {
+              bindStyleParam(target, `${a}.${key}`, site);
+            }
+          }
+        }
+      };
+      const bindStyleParams = (paramsText, argsText, site) => {
+        const params = splitTopLevel(paramsText, ',')
+          .map((x) => x.trim()).filter(Boolean);
+        const args = splitTopLevel(argsText, ',').map((x) => x.trim());
+        params.forEach((param, index) => {
+          if (args[index] !== undefined) bindStyleParam(param, args[index], site);
+        });
+      };
+      for (const binding of delivery.thenBindings()) {
+        for (const argExpr of binding.argExprs) {
+          /* One site per delivery kind, not per parameter
+           * list: a bundle reuses one-letter parameter names
+           * in hundreds of functions, and counting each
+           * parameter list as a rebinding would poison a
+           * genuine style alias bound in the same file. */
+          bindStyleParams(binding.paramsText, argExpr, 'then');
+        }
+      }
+      for (const binding of delivery.callBindings()) {
+        if (!/style|Promise|\byield\b|\.next\s*\(/.test(binding.argsText) &&
+            !splitTopLevel(binding.argsText, ',')
+              .some((a) => styleAliases.has(a.trim()))) continue;
+        bindStyleParams(binding.paramsText, binding.argsText, 'call');
+      }
     };
     collectBindings(); collectBindings();
     /* Balanced call-argument text from the opening paren. */
@@ -4503,10 +5266,16 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
         else computedStyleValue(m[10]);
       } else if (!owners) computedStyleValue(m[10]);
     }
-    for (const alias of styleAliases) {
+    if (styleAliases.size) {
+      /* One alternation scan for every alias: a bundle binds
+       * dozens of one-letter style aliases, and a full-text
+       * scan per alias is the census hot spot. */
+      const aliasNames = [...styleAliases]
+        .sort((a, b) => b.length - a.length)
+        .map((n) => n.replace(/[$]/g, '\\$')).join('|');
       const aliasRe = cachedRegExp(
-        String.raw`(?<![\w$.])${alias}${WS}(?:\?\.|\.)${WS}(${IDENT})${WS}${ASSIGN}${WS}(${VALUE_OR_ARITH})` +
-        String.raw`|(?<![\w$.])${alias}${WS}(?:\?\.|\.)?${WS}\[${WS}(${VALUE_EXPR})${WS}\]${WS}${ASSIGN}${WS}(${VALUE_OR_ARITH})`, 'g');
+        String.raw`(?<![\w$.])(?:${aliasNames})${WS}(?:\?\.|\.)${WS}(${IDENT})${WS}${ASSIGN}${WS}(${VALUE_OR_ARITH})` +
+        String.raw`|(?<![\w$.])(?:${aliasNames})${WS}(?:\?\.|\.)?${WS}\[${WS}(${VALUE_EXPR})${WS}\]${WS}${ASSIGN}${WS}(${VALUE_OR_ARITH})`, 'g');
       for (const m of text.matchAll(aliasRe)) {
         if (m[1]) { stylePropAssign(m[1], m[2]); continue; }
         const names = literalValues(m[3], consts, objects);
@@ -4625,9 +5394,12 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
         for (const n of propNames) stylePropAssign(n, rhs);
       }
     }
-    for (const alias of styleAliases) {
+    if (styleAliases.size) {
+      const aliasNames = [...styleAliases]
+        .sort((a, b) => b.length - a.length)
+        .map((n) => n.replace(/[$]/g, '\\$')).join('|');
       const aliasRawRe = cachedRegExp(
-        String.raw`(?<![\w$.])${alias}${WS}(?:(?:\?\.|\.)${WS}cssText|(?:\?\.)?${WS}\[(?:[^\[\]]*?)\])\s*=(?![=>])\s*`, 'g');
+        String.raw`(?<![\w$.])(?:${aliasNames})${WS}(?:(?:\?\.|\.)${WS}cssText|(?:\?\.)?${WS}\[(?:[^\[\]]*?)\])\s*=(?![=>])\s*`, 'g');
       for (const m of text.matchAll(aliasRawRe)) {
         if (m[0].includes('[')) {
           const bracket = m[0].match(/\[\s*([\s\S]*?)\s*\]\s*=/);
@@ -7648,16 +8420,22 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
      * attribute/class on the same owner. A classList method
      * alias (const add =
      * b.classList.add.bind(b.classList), const {add} = c) is the
-     * same add. Signals are promoted with tappability below, so
-     * a plain div alias still passes and a div JS makes tappable
-     * still gates. */
+     * same add. The alias or the element itself can also be
+     * held in a WeakMap (m.set(b, b.dataset); m.get(b).evil,
+     * constructor pairs and Object.assign on the read included),
+     * delivered by Promise resolution (then/await/all), yielded
+     * by a generator, or returned/passed by a named function:
+     * every delivery writes the same owner. Signals are
+     * promoted with tappability below, so a plain div alias
+     * still passes and a div JS makes tappable still gates. */
     const datasetAliases = new Map();
     const classListAliases = new Map();
     const classListMethodAliases = new Map();
     /* Resolvers exported for the Object.assign/Reflect.set
      * receiver check below, which sits outside this block. */
     let memberOwnersOf = null;
-    if (/dataset|classList|['"`](?:data|class|set|List)['"`]\s*\+|\+\s*['"`](?:set|List)['"`]/.test(text)) {
+    if (/dataset|classList|WeakMap|Promise|\byield\b|className|['"`](?:data|class|set|List)['"`]\s*\+|\+\s*['"`](?:set|List)['"`]/.test(text)) {
+      const delivery = deliveryTools(text);
       const elementAliases = new Map();
       const boundContainers = new Map();
       const addTo = (map, name, value) => {
@@ -7735,7 +8513,7 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
       for (const m of text.matchAll(
         /(?<![\w$.])([A-Za-z_$][\w$]*)\s*=(?![=>])\s*\(?\s*([{\[])/g)) {
         const near = text.slice(m.index, m.index + 900);
-        if (!near.includes('dataset') && !near.includes('classList')) continue;
+        if (!/dataset|classList|WeakMap|Promise|\byield\b|className/.test(near)) continue;
         const openAt = m.index + m[0].length - 1;
         const balanced = balancedInner(openAt, 1400);
         if (!balanced) continue;
@@ -7743,35 +8521,55 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
         if (!boundContainers.has(m[1])) boundContainers.set(m[1], new Map());
         for (const [key, value] of entries) boundContainers.get(m[1]).set(key, value);
       }
-      /* A container filled after creation holds the same alias:
-       * o.d = b.dataset, a[0] = b.classList, a.push(b.dataset),
-       * m.set('d', b.dataset), new Map([['d', b.dataset]]). */
+      /* A container filled after creation holds the same alias
+       * or element: o.d = b.dataset, a[0] = b.classList,
+       * a.push(b.dataset), m.set('d', b.dataset),
+       * m.set(b, b.dataset) in a WeakMap keyed by the element
+       * itself, new WeakMap([[b, b.classList]]), a Set holding
+       * the element. A non-literal key reads back through the
+       * '*' slot: m.get(b) is the value m.set(b, ...) stored. */
       const noteContainerSlot = (name, key, value) => {
         if (!boundContainers.has(name)) boundContainers.set(name, new Map());
         boundContainers.get(name).set(key, value.trim());
       };
+      const slotValueRelevant = (value) => {
+        const v = String(value).trim();
+        return /dataset|classList|Promise|\byield\b|\.next\s*\(|\.get\s*\(/.test(v) ||
+          (/^[A-Za-z_$][\w$]*$/.test(v) && controlVars.has(v));
+      };
       for (const m of text.matchAll(
-          /(?<![\w$.])([A-Za-z_$][\w$]*)\s*(?:\?\.)?\s*(?:\.\s*([A-Za-z_$][\w$]*)|\[\s*(?:([0-9]+)|['"`]([^'"`]+)['"`])\s*\])\s*=(?![=>])\s*([^\n;]{0,220}?(?:dataset|classList)[^\n;]{0,80})/g)) {
-        noteContainerSlot(m[1], m[2] || m[3] || m[4], splitTopLevel(m[5], ',')[0]);
+          /(?<![\w$.])([A-Za-z_$][\w$]*)\s*(?:\?\.)?\s*(?:\.\s*([A-Za-z_$][\w$]*)|\[\s*(?:([0-9]+)|['"`]([^'"`]+)['"`])\s*\])\s*=(?![=>])\s*([^\n;]{1,300})/g)) {
+        const value = splitTopLevel(m[5], ',')[0].trim();
+        if (slotValueRelevant(value)) {
+          noteContainerSlot(m[1], m[2] || m[3] || m[4], value);
+        }
       }
       for (const m of text.matchAll(
-          /(?<![\w$.])([A-Za-z_$][\w$]*)\s*(?:\?\.)?\.\s*(push|set|add)\s*(?:\?\.)?\s*\(\s*([^)]{0,260}?(?:dataset|classList)[^)]{0,80})\)/g)) {
-        const args = splitTopLevel(m[3], ',').map((a) => a.trim());
+          /(?<![\w$.])([A-Za-z_$][\w$]*)\s*(?:\?\.)?\.\s*(push|set|add)\s*(?:\?\.)?\s*\(/g)) {
+        const balanced = balancedInner(m.index + m[0].length - 1, 700);
+        if (!balanced) continue;
+        const args = splitTopLevel(balanced.inner, ',').map((a) => a.trim());
         if (m[2] === 'set' && args.length >= 2) {
+          if (!slotValueRelevant(args[1])) continue;
           const key = evalStrExpr(args[0]);
           noteContainerSlot(m[1], key !== null ? key : '*', args[1]);
-        } else if (args.length) {
+        } else if (args.length && slotValueRelevant(args[0])) {
           noteContainerSlot(m[1], '*', args[0]);
         }
       }
       for (const m of text.matchAll(
-          /(?<![\w$.])([A-Za-z_$][\w$]*)\s*=(?![=>])\s*new\s+Map\s*\(\s*\[([\s\S]{0,600}?)\]\s*\)/g)) {
-        if (!/dataset|classList/.test(m[2])) continue;
-        for (const pair of splitTopLevel(m[2], ',')) {
+          /(?<![\w$.])([A-Za-z_$][\w$]*)\s*=(?![=>])\s*new\s+(?:(?:window|globalThis|self)\s*\.\s*)?(Map|WeakMap|Set)\s*\(\s*\[([\s\S]{0,900}?)\]\s*\)/g)) {
+        if (m[2] === 'Set') {
+          for (const item of splitTopLevel(m[3], ',')) {
+            if (slotValueRelevant(item)) noteContainerSlot(m[1], '*', item);
+          }
+          continue;
+        }
+        for (const pair of splitTopLevel(m[3], ',')) {
           const kv = pair.trim().match(/^\[\s*([\s\S]*?)\s*\]$/);
           if (!kv) continue;
           const parts = splitTopLevel(kv[1], ',').map((a) => a.trim());
-          if (parts.length < 2) continue;
+          if (parts.length < 2 || !slotValueRelevant(parts[1])) continue;
           const key = evalStrExpr(parts[0]);
           noteContainerSlot(m[1], key !== null ? key : '*', parts[1]);
         }
@@ -7819,7 +8617,13 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
         if (c.startsWith('[') && c.endsWith(']')) {
           const entries = containerEntries(c.slice(1, -1), true);
           const wanted = key === '-1' ? String(entries.size - 1) : key;
-          if (entries.has(wanted)) return entries.get(wanted);
+          if (entries.has(wanted)) {
+            const hit = entries.get(wanted);
+            if (hit.startsWith('...')) {
+              return lookupContainer(hit.slice(3).trim(), key, depth + 1);
+            }
+            return hit;
+          }
           for (const raw of splitTopLevel(c.slice(1, -1), ',')) {
             const spread = raw.trim().match(/^\.\.\.([\s\S]*)$/);
             if (spread) {
@@ -7829,17 +8633,25 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
           }
           return null;
         }
-        const mapLiteral = c.match(/^new\s+Map\s*\(\s*\[([\s\S]*)\]\s*\)$/);
+        const mapLiteral = c.match(
+          /^new\s+(?:(?:window|globalThis|self)\s*\.\s*)?(?:Map|WeakMap)\s*\(\s*\[([\s\S]*)\]\s*\)$/);
         if (mapLiteral) {
+          let star = null;
           for (const pair of splitTopLevel(mapLiteral[1], ',')) {
             const kv = pair.trim().match(/^\[\s*([\s\S]*?)\s*\]$/);
             if (!kv) continue;
             const parts = splitTopLevel(kv[1], ',').map((a) => a.trim());
-            if (parts.length >= 2 && evalStrExpr(parts[0]) === key) {
-              return parts[1];
-            }
+            if (parts.length < 2) continue;
+            if (evalStrExpr(parts[0]) === key) return parts[1];
+            if (evalStrExpr(parts[0]) === null) star = parts[1];
           }
-          return null;
+          return star;
+        }
+        if (delivery.deliveredSignal(c)) {
+          for (const delivered of delivery.deliveredExprs(c)) {
+            const hit = lookupContainer(delivered, key, depth + 1);
+            if (hit) return hit;
+          }
         }
         const held = containerHeld(c, depth + 1);
         return held ? lookupContainer(held, key, depth + 1) : null;
@@ -7847,11 +8659,29 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
       const containerHeld = (expr, depth = 0) => {
         if (depth > 4) return null;
         const e = stripParens(expr);
-        let m = e.match(/^([\s\S]*?)\s*(?:\?\.)?\.\s*(?:at|get)\s*(?:\?\.)?\s*\(\s*(?:(-?[0-9]+)|(['"`][^'"`]*['"`](?:\s*\+\s*['"`][^'"`]*['"`])*))\s*\)$/);
+        /* m.values().next().value / [...m.values()][0] read the
+         * same slot m.get(key) reads. */
+        let m = e.match(
+          /^([\s\S]*?)\s*(?:\?\.)?\.\s*values\s*(?:\?\.)?\s*\(\s*\)\s*(?:\?\.)?\.\s*next\s*(?:\?\.)?\s*\(\s*\)\s*(?:(?:\?\.)?\.\s*value|(?:\?\.)?\s*\[\s*['"`]value['"`]\s*\])$/);
+        if (m) return lookupContainer(m[1], '*', depth + 1);
+        m = e.match(/^([\s\S]*?)\s*(?:\?\.)?\.\s*(?:at|get)\s*(?:\?\.)?\s*\(\s*(?:(-?[0-9]+)|(['"`][^'"`]*['"`](?:\s*\+\s*['"`][^'"`]*['"`])*))\s*\)$/);
         if (m) {
           const key = m[2] !== undefined ? m[2] : evalStrExpr(m[3]);
           return key !== null && key !== undefined
             ? lookupContainer(m[1], key, depth + 1) : null;
+        }
+        /* A WeakMap/Map read with a non-literal key (m.get(b),
+         * keyed by the element itself) reads the '*' slot the
+         * matching set stored. Bracket spellings read the
+         * same slot: m['get'](b), m['g'+'et']('d'). */
+        m = e.match(/^([\s\S]*?)\s*(?:\?\.)?\.\s*(?:at|get)\s*(?:\?\.)?\s*\([\s\S]*\)$/);
+        if (m) return lookupContainer(m[1], '*', depth + 1);
+        m = e.match(/^([\s\S]*?)\s*(?:\?\.)?\s*\[\s*(['"`][^'"`]*['"`](?:\s*\+\s*['"`][^'"`]*['"`])*)\s*\]\s*(?:\?\.)?\s*\(\s*([\s\S]*)\)$/);
+        if (m && ['at', 'get'].includes(evalStrExpr(m[2]))) {
+          const arg = splitTopLevel(m[3], ',')[0].trim();
+          const key = evalStrExpr(arg);
+          return lookupContainer(m[1],
+            key !== null ? key : /^[0-9]+$/.test(arg) ? arg : '*', depth + 1);
         }
         m = e.match(/^([\s\S]*?)\s*(?:\?\.)?\s*\[\s*(?:([0-9]+)|(['"`][^'"`]*['"`](?:\s*\+\s*['"`][^'"`]*['"`])*))\s*\]$/);
         if (m) {
@@ -7881,6 +8711,18 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
               .forEach((o) => owners.add(o));
             continue;
           }
+          /* Promise/generator/function delivery of the alias:
+           * await Promise.resolve(b.dataset), g().next().value
+           * yielding it, a named function returning it. */
+          const delivered = delivery.deliveredSignal(branch)
+            ? delivery.deliveredExprs(branch) : [];
+          if (delivered.length) {
+            for (const d of delivered) {
+              resolveMemberOwners(d, prop, depth + 1)
+                .forEach((o) => owners.add(o));
+            }
+            continue;
+          }
           const iife = branch.match(
             /=>\s*\{?\s*(?:return\s+)?([\s\S]*?);?\s*\}?\s*\)\s*\([\s\S]*\)$/) ||
             branch.match(/function[^{]*\{\s*return\s+([\s\S]*?);?\s*\}\s*\)\s*\([\s\S]*\)$/);
@@ -7891,6 +8733,41 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
         }
         return owners;
       };
+      /* The element expressions an expression may be: a bare
+       * variable and its element aliases, a container slot
+       * holding it (WeakMap/Map/Set/object/array), or a
+       * Promise/generator/function delivery of it. */
+      const elementOwnersOf = (expr, depth = 0) => {
+        const owners = new Set();
+        if (depth > 4) return owners;
+        for (const branch of branchesOf(expr)) {
+          const bare = stripParens(branch);
+          if (/^[A-Za-z_$][\w$]*$/.test(bare)) {
+            owners.add(bare);
+            if (elementAliases.has(bare)) {
+              elementAliases.get(bare).forEach((o) => owners.add(o));
+            }
+            continue;
+          }
+          if (memberOwner(branch, 'dataset') ||
+              memberOwner(branch, 'classList')) continue;
+          const held = containerHeld(branch);
+          if (held) {
+            elementOwnersOf(held, depth + 1).forEach((o) => owners.add(o));
+            continue;
+          }
+          if (delivery.deliveredSignal(branch)) {
+            for (const d of delivery.deliveredExprs(branch)) {
+              elementOwnersOf(d, depth + 1).forEach((o) => owners.add(o));
+            }
+          }
+        }
+        return owners;
+      };
+      const isControlElementExpr = (expr) =>
+        [...elementOwnersOf(expr)].some((owner) =>
+          controlVars.has(owner) || receiverIsControl(owner)) ||
+        receiverIsControl(stripParens(expr));
       const resolveMethodOwners = (expr, depth = 0) => {
         const owners = new Set();
         if (depth > 4) return owners;
@@ -7932,6 +8809,12 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
           const held = containerHeld(branch);
           if (held) {
             resolveMethodOwners(held, depth + 1).forEach((o) => owners.add(o));
+            continue;
+          }
+          if (delivery.deliveredSignal(branch)) {
+            for (const d of delivery.deliveredExprs(branch)) {
+              resolveMethodOwners(d, depth + 1).forEach((o) => owners.add(o));
+            }
           }
         }
         return owners;
@@ -7957,6 +8840,37 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
             }
             continue;
           }
+          if (target.startsWith('[') && target.endsWith(']')) {
+            const heldSource = `${stripParens(source)}.${key}`;
+            const delivered = delivery.deliveredSignal(heldSource)
+              ? delivery.deliveredExprs(heldSource) : [];
+            const lists = delivered.length ? delivered : [heldSource];
+            for (const list of lists) {
+              const listBare = stripParens(list);
+              const items = listBare.startsWith('[') && listBare.endsWith(']')
+                ? splitTopLevel(listBare.slice(1, -1), ',').map((n) => n.trim())
+                : null;
+              splitTopLevel(target.slice(1, -1), ',').forEach((name, i) => {
+                const held = items && items[i] !== undefined
+                  ? items[i] : `${listBare}[${i}]`;
+                const bareName = name.trim()
+                  .replace(/\s*=[^=][\s\S]*$/, '').trim();
+                if (bareName.startsWith('{') && bareName.endsWith('}')) {
+                  if (handlePattern(bareName.slice(1, -1), held)) changed = true;
+                  return;
+                }
+                if (!/^[A-Za-z_$][\w$]*$/.test(bareName)) return;
+                if (noteAliasOwners(datasetAliases, bareName,
+                  resolveMemberOwners(held, 'dataset'))) changed = true;
+                if (noteAliasOwners(classListAliases, bareName,
+                  resolveMemberOwners(held, 'classList'))) changed = true;
+                if (isControlElementExpr(held) && !controlVars.has(bareName)) {
+                  controlVars.add(bareName); changed = true;
+                }
+              });
+            }
+            continue;
+          }
           if (!/^[A-Za-z_$][\w$]*$/.test(target)) continue;
           if (key === 'dataset' || key === 'classList') {
             const map = key === 'dataset' ? datasetAliases : classListAliases;
@@ -7971,22 +8885,46 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
             continue;
           }
           /* const {d} = o where o = {d: b.dataset} (bound or
-           * literal container): the held expression decides. */
-          let held = null;
+           * literal container), const {value: d} = g().next()
+           * yielding it, const {d} = await Promise.resolve(o):
+           * the held expression decides. */
+          const heldList = [];
           const sourceBare = stripParens(source);
           if (/^[A-Za-z_$][\w$]*$/.test(sourceBare) &&
               boundContainers.has(sourceBare)) {
-            held = boundContainers.get(sourceBare).get(key) || null;
+            const held = boundContainers.get(sourceBare).get(key);
+            if (held) heldList.push(held);
           } else if (sourceBare.startsWith('{') && sourceBare.endsWith('}')) {
-            held = containerEntries(sourceBare.slice(1, -1), false).get(key) || null;
+            const held = containerEntries(sourceBare.slice(1, -1), false).get(key);
+            if (held) heldList.push(held);
           }
-          if (held) {
+          for (const delivered of delivery.deliveredSignal(source)
+              ? delivery.deliveredExprs(source) : []) {
+            const dBare = stripParens(delivered);
+            if (dBare.startsWith('{') && dBare.endsWith('}')) {
+              const held = containerEntries(dBare.slice(1, -1), false).get(key);
+              if (held) heldList.push(held);
+            } else if (/^[A-Za-z_$][\w$]*$/.test(dBare) &&
+                boundContainers.has(dBare)) {
+              const held = boundContainers.get(dBare).get(key);
+              if (held) heldList.push(held);
+            }
+          }
+          if (key === 'value') {
+            heldList.push(...delivery.deliveredExprs(`${sourceBare}.value`));
+          }
+          const containerHeldValue = containerHeld(`${sourceBare}.${key}`);
+          if (containerHeldValue) heldList.push(containerHeldValue);
+          for (const held of heldList) {
             if (noteAliasOwners(datasetAliases, target,
               resolveMemberOwners(held, 'dataset'))) changed = true;
             if (noteAliasOwners(classListAliases, target,
               resolveMemberOwners(held, 'classList'))) changed = true;
             if (noteAliasOwners(classListMethodAliases, target,
               resolveMethodOwners(held))) changed = true;
+            if (isControlElementExpr(held) && !controlVars.has(target)) {
+              controlVars.add(target); changed = true;
+            }
           }
         }
         return changed;
@@ -8017,26 +8955,57 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
               .map((n) => n.trim().replace(/\s*=[^=][\s\S]*$/, ''));
             const argBare = stripParens(arg);
             let heldList = null;
-            if (argBare.startsWith('[') && argBare.endsWith(']')) {
-              heldList = splitTopLevel(argBare.slice(1, -1), ',')
-                .map((n) => n.trim());
-            } else if (/^[A-Za-z_$][\w$]*$/.test(argBare) &&
-                boundContainers.has(argBare)) {
-              heldList = names.map((_, i) =>
-                boundContainers.get(argBare).get(String(i)) || null);
+            const deliveredArgs = delivery.deliveredSignal(arg)
+              ? delivery.deliveredExprs(arg) : [];
+            const argForms = deliveredArgs.length ? deliveredArgs : [argBare];
+            for (const form of argForms) {
+              const formBare = stripParens(form);
+              if (formBare.startsWith('[') && formBare.endsWith(']')) {
+                heldList = splitTopLevel(formBare.slice(1, -1), ',')
+                  .map((n) => n.trim());
+                break;
+              }
+              if (/^[A-Za-z_$][\w$]*$/.test(formBare) &&
+                  boundContainers.has(formBare)) {
+                heldList = names.map((_, i) =>
+                  boundContainers.get(formBare).get(String(i)) || null);
+                break;
+              }
             }
-            if (heldList) {
-              names.forEach((name, i) => {
-                const held = heldList[i];
-                if (!/^[A-Za-z_$][\w$]*$/.test(name) || !held) return;
-                noteAliasOwners(datasetAliases, name,
-                  resolveMemberOwners(held, 'dataset'));
-                noteAliasOwners(classListAliases, name,
-                  resolveMemberOwners(held, 'classList'));
-                noteAliasOwners(classListMethodAliases, name,
-                  resolveMethodOwners(held));
-              });
+            if (!heldList) {
+              heldList = names.map((_, i) => `${argBare}[${i}]`);
             }
+            names.forEach((name, i) => {
+              const held = heldList[i];
+              if (!held) return;
+              if (name.startsWith('{') && name.endsWith('}')) {
+                handlePattern(name.slice(1, -1), held);
+                return;
+              }
+              if (name.startsWith('[') && name.endsWith(']')) {
+                bindIifeParams(name, held);
+                return;
+              }
+              if (!/^[A-Za-z_$][\w$]*$/.test(name)) return;
+              const heldBare = stripParens(held);
+              if ((heldBare.startsWith('{') && heldBare.endsWith('}')) ||
+                  (heldBare.startsWith('[') && heldBare.endsWith(']'))) {
+                if (!boundContainers.has(name)) {
+                  boundContainers.set(name, new Map());
+                }
+                for (const [key, value] of containerEntries(
+                    heldBare.slice(1, -1), heldBare.startsWith('['))) {
+                  boundContainers.get(name).set(key, value);
+                }
+              }
+              noteAliasOwners(datasetAliases, name,
+                resolveMemberOwners(held, 'dataset'));
+              noteAliasOwners(classListAliases, name,
+                resolveMemberOwners(held, 'classList'));
+              noteAliasOwners(classListMethodAliases, name,
+                resolveMethodOwners(held));
+              if (isControlElementExpr(held)) controlVars.add(name);
+            });
             return;
           }
           if (!/^[A-Za-z_$][\w$]*$/.test(param)) return;
@@ -8059,8 +9028,13 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
                 boundContainers.get(param).set(key, value);
               }
             }
-          } else if (receiverIsControl(arg)) {
+          } else if (receiverIsControl(arg) || isControlElementExpr(arg)) {
             controlVars.add(param);
+            elementOwnersOf(arg).forEach((owner) => {
+              if (/^[A-Za-z_$][\w$]*$/.test(owner)) {
+                addTo(elementAliases, param, owner);
+              }
+            });
           } else if ((argBare.startsWith('{') && argBare.endsWith('}')) ||
               (argBare.startsWith('[') && argBare.endsWith(']'))) {
             const entries = containerEntries(argBare.slice(1, -1),
@@ -8090,8 +9064,8 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
         if (!body) continue;
         const argsText = iifeInvocation(body.end);
         if (argsText === null) continue;
-        if (!/dataset|classList/.test(body.inner) &&
-            !/dataset|classList/.test(argsText) &&
+        if (!/dataset|classList|WeakMap|Promise|\byield\b|className/.test(body.inner) &&
+            !/dataset|classList|WeakMap|Promise|\byield\b|className/.test(argsText) &&
             !/dataset|classList/.test(params)) continue;
         bindIifeParams(params, argsText);
       }
@@ -8099,6 +9073,27 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
           /\(\s*\(\s*([^()]{0,200}?)\)\s*=>\s*([^\n;{}]{1,280}?(?:dataset|classList)[^\n;{}]{0,160}?)\)\s*\(\s*([^()]{0,300}?)\)|\(\s*\(\s*([^()]{0,200}?)\)\s*=>\s*([^\n;{}]{1,280}?)\)\s*\(\s*([^()]{0,300}?(?:dataset|classList)[^()]{0,160}?)\)/g)) {
         bindIifeParams(m[1] ?? m[4], m[3] ?? m[6]);
       }
+      /* A .then callback parameter and a named function
+       * parameter bind exactly like an IIFE parameter:
+       * Promise.resolve(b.dataset).then(d => { d.evil = '1' }),
+       * Promise.all([b.classList]).then(([c]) => c.add('evil')),
+       * function h(el) { el.className = 'evil' } h(b). */
+      const bindDeliveredParams = () => {
+        for (const binding of delivery.thenBindings()) {
+          for (const argExpr of binding.argExprs) {
+            bindIifeParams(binding.paramsText, argExpr);
+          }
+        }
+        for (const binding of delivery.callBindings()) {
+          const args = splitTopLevel(binding.argsText, ',')
+            .map((a) => a.trim());
+          if (!/dataset|classList|Promise|\byield\b|\.next\s*\(|\.get\s*\(/
+              .test(binding.argsText) &&
+              !args.some((a) => isControlElementExpr(a))) continue;
+          bindIifeParams(binding.paramsText, binding.argsText);
+        }
+      };
+      bindDeliveredParams();
       for (let pass = 0; pass < 4; pass++) {
         let changed = false;
         for (const m of text.matchAll(
@@ -8133,6 +9128,40 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
               resolveMemberOwners(rhs, 'classList'))) changed = true;
             if (noteAliasOwners(classListMethodAliases, name,
               resolveMethodOwners(rhs))) changed = true;
+            /* const r = g().next() / const arr = await
+             * Promise.all([b.dataset]): the delivered container
+             * slots read like a literal container's. */
+            for (const form of [rhs, ...(delivery.deliveredSignal(rhs)
+                ? delivery.deliveredExprs(rhs) : [])]) {
+              const formBare = stripParens(form);
+              if ((formBare.startsWith('{') && formBare.endsWith('}')) ||
+                  (formBare.startsWith('[') && formBare.endsWith(']'))) {
+                if (!boundContainers.has(name)) {
+                  boundContainers.set(name, new Map());
+                }
+                for (const [key, value] of containerEntries(
+                    formBare.slice(1, -1), formBare.startsWith('['))) {
+                  boundContainers.get(name).set(key, value);
+                }
+              }
+            }
+            /* const el = b / m.get(b) / await Promise.resolve(b)
+             * / g().next().value yielding b: el is the control. */
+            if (((/^[A-Za-z_$][\w$]*$/.test(rhs) && controlVars.has(rhs)) ||
+                (/\(|\[/.test(rhs) &&
+                  (delivery.deliveredSignal(rhs) ||
+                    /\.get\s*\(|querySelector|createElement|getElementById/.test(rhs) ||
+                    (() => { const b = rhs.match(/^\(?\s*([A-Za-z_$][\w$]*)/);
+                      return b && boundContainers.has(b[1]); })()))) &&
+                isControlElementExpr(rhs)) {
+              if (!controlVars.has(name)) {
+                controlVars.add(name); changed = true;
+              }
+              elementOwnersOf(rhs).forEach((owner) => {
+                if (/^[A-Za-z_$][\w$]*$/.test(owner) &&
+                    addTo(elementAliases, name, owner)) changed = true;
+              });
+            }
           }
         }
         for (const m of text.matchAll(/\{/g)) {
@@ -8147,32 +9176,49 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
         for (const m of text.matchAll(
           /\[([^\[\]]{1,200})\]\s*=(?![=>])\s*([^\n;]{1,300})/g)) {
           const names = splitTopLevel(m[1], ',').map((n) => n.trim());
-          if (!names.every((n) => /^[A-Za-z_$][\w$]*$/.test(n) || n === '')) continue;
           const source = splitTopLevel(m[2], ',')[0].trim();
           let heldList = null;
-          const sourceBare = stripParens(source);
-          if (sourceBare.startsWith('[') && sourceBare.endsWith(']')) {
-            heldList = splitTopLevel(sourceBare.slice(1, -1), ',')
-              .map((n) => n.trim());
-          } else if (/^[A-Za-z_$][\w$]*$/.test(sourceBare) &&
-              boundContainers.has(sourceBare)) {
-            heldList = names.map((_, index) =>
-              boundContainers.get(sourceBare).get(String(index)) || null);
+          const sourceForms = delivery.deliveredSignal(source)
+            ? delivery.deliveredExprs(source) : [];
+          const forms = sourceForms.length ? sourceForms : [source];
+          for (const form of forms) {
+            const formBare = stripParens(form);
+            if (formBare.startsWith('[') && formBare.endsWith(']')) {
+              heldList = splitTopLevel(formBare.slice(1, -1), ',')
+                .map((n) => n.trim());
+              break;
+            }
+            if (/^[A-Za-z_$][\w$]*$/.test(formBare) &&
+                boundContainers.has(formBare)) {
+              heldList = names.map((_, index) =>
+                boundContainers.get(formBare).get(String(index)) || null);
+              break;
+            }
           }
           if (!heldList) continue;
-          names.forEach((name, index) => {
+          names.forEach((rawName, index) => {
             const held = heldList[index];
+            const name = rawName.replace(/\s*=[^=][\s\S]*$/, '').trim();
             if (!name || !held) return;
+            if (name.startsWith('{') && name.endsWith('}')) {
+              if (handlePattern(name.slice(1, -1), held)) changed = true;
+              return;
+            }
+            if (!/^[A-Za-z_$][\w$]*$/.test(name)) return;
             if (noteAliasOwners(datasetAliases, name,
               resolveMemberOwners(held, 'dataset'))) changed = true;
             if (noteAliasOwners(classListAliases, name,
               resolveMemberOwners(held, 'classList'))) changed = true;
             if (noteAliasOwners(classListMethodAliases, name,
               resolveMethodOwners(held))) changed = true;
+            if (isControlElementExpr(held) && !controlVars.has(name)) {
+              controlVars.add(name); changed = true;
+            }
           });
         }
         if (!changed) break;
       }
+      bindDeliveredParams();
       /* Flatten owners through element aliases and containers
        * so Object.assign/Reflect writes on the alias (which read
        * the map directly) note the real owner too. */
@@ -8191,6 +9237,12 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
             if (held && !owners.has(held.trim())) {
               owners.add(held.trim()); queue.push(held.trim());
             }
+            if (delivery.deliveredSignal(owner)) {
+              for (const delivered of delivery.deliveredExprs(owner)) {
+                const d = delivered.trim();
+                if (!owners.has(d)) { owners.add(d); queue.push(d); }
+              }
+            }
           }
         }
       }
@@ -8207,7 +9259,9 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
       }
       const expandOwners = (owners) => {
         const out = new Set();
-        const visit = (owner, depth) => {
+        const visit = (rawOwner, depth) => {
+          const owner = stripParens(rawOwner);
+          if (out.has(owner) || out.size >= 200) return;
           out.add(owner);
           if (depth > 4) return;
           if (/^[A-Za-z_$][\w$]*$/.test(owner) && elementAliases.has(owner)) {
@@ -8218,6 +9272,11 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
            * held expression is the owner too. */
           const held = containerHeld(owner);
           if (held && held !== owner) visit(held.trim(), depth + 1);
+          if (delivery.deliveredSignal(owner)) {
+            for (const delivered of delivery.deliveredExprs(owner).slice(0, 32)) {
+              if (delivered.trim() !== owner) visit(delivered.trim(), depth + 1);
+            }
+          }
         };
         owners.forEach((owner) => visit(owner, 0));
         return out;
@@ -8372,7 +9431,83 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
               !/[<>=!+\-*/%&|^]/.test(candidate[i - 1] || '')) eqAt = i;
         }
         if (eqAt !== -1) candidate = candidate.slice(eqAt + 1).trim();
+        /* A preceding block/statement in the same capture
+         * (function* g() { yield b.dataset; } g().next()...)
+         * is not part of the receiver: keep the segment after
+         * the last top-level semicolon. */
+        if (candidate.includes(';')) {
+          let d = 0; let q = null; let semiAt = -1;
+          for (let i = 0; i < candidate.length; i++) {
+            const ch = candidate[i];
+            if (q) { if (ch === q && candidate[i - 1] !== '\\') q = null; continue; }
+            if (ch === '"' || ch === "'" || ch === '`') { q = ch; continue; }
+            if (ch === '(' || ch === '[' || ch === '{') d++;
+            else if (ch === ')' || ch === ']' || ch === '}') d--;
+            else if (d === 0 && ch === ';') semiAt = i;
+          }
+          if (semiAt !== -1) candidate = candidate.slice(semiAt + 1).trim();
+          /* function* g() { yield b.dataset; }g().next()...:
+           * the receiver follows the block close. */
+          let d2 = 0; let q2 = null; let blockAt = -1;
+          if (!candidate.includes('}')) blockAt = -2;
+          for (let i = 0; blockAt !== -2 && i < candidate.length; i++) {
+            const ch = candidate[i];
+            if (q2) { if (ch === q2 && candidate[i - 1] !== '\\') q2 = null; continue; }
+            if (ch === '"' || ch === "'" || ch === '`') { q2 = ch; continue; }
+            if (ch === '(' || ch === '[' || ch === '{') d2++;
+            else if (ch === ')' || ch === ']' || ch === '}') {
+              d2--;
+              if (ch === '}' && d2 === 0 &&
+                  /^\s*[A-Za-z_$([\[]/.test(candidate.slice(i + 1)) &&
+                  /function|=>|;/.test(candidate.slice(0, i))) blockAt = i;
+            }
+          }
+          if (blockAt !== -1) candidate = candidate.slice(blockAt + 1).trim();
+        }
         return candidate;
+      };
+      /* The held value a container-slot candidate names, when
+       * it is a bound container slot or a bound map read:
+       * o.el -> held, a[0] -> held, m.get(b) -> held '*'. */
+      const heldSlotValue = (candidate) => {
+        const c = stripParens(candidate);
+        const get = c.match(
+          /^([A-Za-z_$][\w$]*)\s*(?:(?:\?\.)?\.\s*get|(?:\?\.)?\s*\[\s*['"`]get['"`]\s*\])\s*(?:\?\.)?\s*\(/);
+        if (get && boundContainers.has(get[1])) {
+          const slots = boundContainers.get(get[1]);
+          return slots.get('*') || [...slots.values()][0] || null;
+        }
+        const base = c.match(/^([A-Za-z_$][\w$]*)\s*(?:\?\.)?\s*(?:\.\s*([A-Za-z_$][\w$]*)|\[\s*(?:['"`]([^'"`]+)['"`]|(\d+))\s*\])$/);
+        if (base && boundContainers.has(base[1])) {
+          const slots = boundContainers.get(base[1]);
+          const key = base[2] || base[3] || base[4] || '*';
+          return slots.get(key) || slots.get('*') || null;
+        }
+        return null;
+      };
+      const deliveredFormSignal = (candidate) =>
+        /\.next\s*\(\s*\)\s*(?:(?:\?\.)?\.\s*value|(?:\?\.)?\s*\[\s*['"`]value['"`]\s*\])/.test(candidate) ||
+        /Promise\s*(?:(?:\?\.)?\.\s*(?:resolve|all|race|any|allSettled)|(?:\?\.)?\s*\[\s*['"`](?:resolve|all|race|any|allSettled)['"`]\s*\])/.test(candidate);
+      /* A classList write receiver worth resolving: it spells
+       * classList, is a delivered form, is a named function
+       * call, or is a container slot actually holding a
+       * classList (or a classList alias). Ordinary Set/Map
+       * .add() receivers in a bundle skip resolution. */
+      const classListCandidate = (candidate) => {
+        if (!candidate || candidate.length > 400) return false;
+        if (/^[A-Za-z_$][\w$]*$/.test(candidate)) return false;
+        /* Receiver tail only: a classList mention earlier in
+         * the statement window is not this receiver. */
+        if (/(?:\.|\[\s*['"`])classList(?:['"`]\s*\])?\s*$/.test(candidate) ||
+            /['"`](?:class|List)['"`]\s*\]\s*$/.test(candidate)) return true;
+        if (/\.next\s*\(\s*\)\s*(?:(?:\?\.)?\.\s*value|(?:\?\.)?\s*\[\s*['"`]value['"`]\s*\])\s*$/.test(candidate)) return true;
+        if (/^\(?\s*(?:await\s+)?Promise\s*(?:(?:\?\.)?\.\s*(?:resolve|all|race|any|allSettled)|(?:\?\.)?\s*\[\s*['"`](?:resolve|all|race|any|allSettled)['"`]\s*\])/.test(candidate)) return true;
+        const base = candidate.match(/^\(?\s*(?:await\s+)?([A-Za-z_$][\w$]*)/);
+        if (base && delivery.hasFunction(base[1]) &&
+            /^\(?\s*(?:await\s+)?[A-Za-z_$][\w$]*\s*\([^()]*\)\s*\)?$/.test(candidate)) return true;
+        const held = heldSlotValue(candidate);
+        return Boolean(held && (/classList/.test(held) ||
+          classListAliases.has(held.trim()) || deliveredFormSignal(held)));
       };
       const containerCandidate = (candidate) => {
         if (!candidate || candidate.length > 400) return false;
@@ -8382,7 +9517,21 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
         if (/dataset|classList|['"`](?:data|class|set|List)['"`]/.test(candidate)) return true;
         const base = candidate.match(/^\(?\s*([A-Za-z_$][\w$]*)/);
         if (base && boundContainers.has(base[1])) return true;
-        return /^[([\{]/.test(candidate);
+        /* Delivered alias receivers only in their delivered
+         * spellings, so a bundle's ordinary .get()/Promise
+         * calls do not each pay a full resolution:
+         * g().next().value, (await Promise.resolve(...)),
+         * a bound WeakMap/Map read m.get(b), a named function
+         * returning the alias f(). */
+        if (/\.next\s*\(\s*\)\s*(?:(?:\?\.)?\.\s*value|(?:\?\.)?\s*\[\s*['"`]value['"`]\s*\])/.test(candidate)) return true;
+        if (/Promise\s*(?:(?:\?\.)?\.\s*(?:resolve|all|race|any|allSettled)|(?:\?\.)?\s*\[\s*['"`](?:resolve|all|race|any|allSettled)['"`]\s*\])/.test(candidate)) return true;
+        const getBase = candidate.match(
+          /([A-Za-z_$][\w$]*)\s*(?:(?:\?\.)?\.\s*get|(?:\?\.)?\s*\[\s*['"`]get['"`]\s*\])\s*(?:\?\.)?\s*\(/);
+        if (getBase && boundContainers.has(getBase[1])) return true;
+        if (/^new\s+(?:(?:window|globalThis|self)\s*\.\s*)?(?:Map|WeakMap)\s*\(/.test(candidate)) return true;
+        if (base && delivery.hasFunction(base[1]) &&
+            /^\(?\s*[A-Za-z_$][\w$]*\s*\([^()]*\)$/.test(candidate)) return true;
+        return /^[([{]/.test(candidate);
       };
       for (const m of text.matchAll(cachedRegExp(
           String.raw`\s*(?:\?\.)?\s*(?:\.\s*([A-Za-z_$][\w$]*)|\[\s*(${STR_EXPR})\s*\])\s*(\+?=)(?!=)\s*([^\n;]{1,160})`, 'g'))) {
@@ -8416,10 +9565,90 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
         if (m[2] !== undefined &&
             !['add', 'toggle', 'replace'].includes(evalStrExpr(m[2]))) continue;
         const candidate = statementCandidate(m.index);
-        if (!containerCandidate(candidate)) continue;
+        if (!classListCandidate(candidate)) continue;
         const owners = resolveMemberOwners(candidate, 'classList');
         if (!owners.size) continue;
         noteClassArgs(owners, callArgsText(m.index + m[0].length - 1));
+      }
+      /* Writes on an element reached through a container or a
+       * delivery, with no variable in between:
+       * m.get(b).className = 'evil' (WeakMap-held element),
+       * g().next().value.dataset.evil = '1',
+       * (await Promise.resolve(b)).classList.add('evil'),
+       * o.el.setAttribute('data-evil', '1'). The receiver is
+       * resolved to its element owners and noted exactly like
+       * the bare-variable write; a plain div still passes. */
+      const directElementCandidate = (index) => {
+        const candidate = statementCandidate(index);
+        if (!candidate || candidate.length > 400) return null;
+        if (/^[A-Za-z_$][\w$]*$/.test(candidate)) return null;
+        const base = candidate.match(/^\(?\s*([A-Za-z_$][\w$]*)/);
+        const held = heldSlotValue(candidate);
+        const signal = (held && (controlVars.has(held.trim()) ||
+            /createElement|querySelector|getElementById|Promise|\.next\s*\(|\.get\s*\(/.test(held))) ||
+          /Promise|await|\.next\s*\(|querySelector|createElement|getElementById|getElementsBy|\.links\b|^\[|^\(\s*\[/.test(candidate) ||
+          (base && delivery.hasFunction(base[1]) &&
+            /^\(?\s*[A-Za-z_$][\w$]*\s*\(/.test(candidate));
+        if (!signal) return null;
+        return isControlElementExpr(candidate) ? candidate : null;
+      };
+      for (const m of text.matchAll(cachedRegExp(
+          String.raw`\s*(?:\?\.)?\.\s*(className|id)\s*\+?=\s*(${STR_EXPR})`, 'g'))) {
+        if (!directElementCandidate(m.index)) continue;
+        const tokens = m[1] === 'className'
+          ? classNamesOf(m[2]).map((n) => `.${n}`)
+          : (() => { const v = evalStrExpr(m[2]);
+              return v && /^[\w-]+$/.test(v) ? [`#${v}`] : []; })();
+        tokens.forEach((t) => gateContext.htmlControlSelectors.add(t));
+      }
+      for (const m of text.matchAll(
+          /\s*(?:\?\.)?\.\s*classList\s*(?:\?\.)?\.\s*(add|toggle|replace)\s*(?:\?\.)?\s*\(/g)) {
+        if (!directElementCandidate(m.index)) continue;
+        const argsText = callArgsText(m.index + m[0].length - 1);
+        if (argsText === null) continue;
+        splitTopLevel(argsText, ',')
+          .flatMap((a) => classNamesOf(a.trim()))
+          .forEach((n) => gateContext.htmlControlSelectors.add(`.${n}`));
+      }
+      for (const m of text.matchAll(cachedRegExp(
+          String.raw`\s*(?:\?\.)?\.\s*classList\s*(?:\?\.)?\.\s*value\s*\+?=\s*(${STR_EXPR})`, 'g'))) {
+        if (!directElementCandidate(m.index)) continue;
+        classNamesOf(m[1])
+          .forEach((n) => gateContext.htmlControlSelectors.add(`.${n}`));
+      }
+      for (const m of text.matchAll(
+          /\s*(?:\?\.)?\.\s*dataset\s*(?:\?\.)?\s*(?:\.\s*([A-Za-z_$][\w$]*)|\[\s*([^\]]{1,80})\s*\])\s*(\+?=)(?!=)\s*([^\n;]{1,160})/g)) {
+        const prop = m[1] !== undefined ? m[1] : evalStrExpr(m[2].trim());
+        if (!prop || !directElementCandidate(m.index)) continue;
+        const entry = datasetEntry(prop, splitTopLevel(m[4], ',')[0], m[3] === '+=');
+        if (entry) gateContext.controlAttributes.add(entry);
+      }
+      for (const m of text.matchAll(
+          /\s*(?:\?\.)?\.\s*(setAttributeNS|setAttribute|toggleAttribute)\s*(?:\?\.)?\s*\(/g)) {
+        if (!directElementCandidate(m.index)) continue;
+        const argsText = callArgsText(m.index + m[0].length - 1);
+        if (argsText === null || argsText.length > 800) continue;
+        const args = splitTopLevel(argsText, ',').map((a) => a.trim());
+        const nameIdx = m[1] === 'setAttributeNS' && args.length > 2 ? 1 : 0;
+        const attr = args[nameIdx] !== undefined
+          ? evalStrExpr(args[nameIdx]) : null;
+        if (attr === null) continue;
+        const name = attr.trim().toLowerCase();
+        const valueExpr = args[nameIdx + 1];
+        if (name === 'class' && valueExpr !== undefined) {
+          classNamesOf(valueExpr)
+            .forEach((n) => gateContext.htmlControlSelectors.add(`.${n}`));
+        } else if (name === 'id' && valueExpr !== undefined) {
+          const v = evalStrExpr(valueExpr);
+          if (v && /^[\w-]+$/.test(v)) {
+            gateContext.htmlControlSelectors.add(`#${v}`);
+          }
+        } else if (name.startsWith('data-')) {
+          const entry = dataEntry(name,
+            m[1] === 'toggleAttribute' && valueExpr === undefined
+              ? "''" : valueExpr);
+          if (entry) gateContext.controlAttributes.add(entry);
+        }
       }
     }
     /* dataset.prop = value / dataset['prop'] = value. */
@@ -8650,6 +9879,18 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
       }
       if (selectorVars.has(name)) promoteSelectorReceiver(
         `querySelector(${JSON.stringify(selectorVars.get(name))})`);
+    }
+    /* An element alias bound after the token scans (WeakMap/
+     * Promise/generator/function delivery, a plain alias or a
+     * container slot) is a control, so the class/id/data
+     * tokens noted on it gate exactly like a created button's. */
+    for (const name of controlVars) {
+      if (varTokens.has(name)) {
+        varTokens.get(name).forEach((t) => gateContext.htmlControlSelectors.add(t));
+      }
+      if (varAttributes.has(name)) {
+        varAttributes.get(name).forEach((t) => gateContext.controlAttributes.add(t));
+      }
     }
     for (const m of text.matchAll(/\b(animation|animationName|animationFillMode|animationIterationCount)\s*[:=]\s*['"`]([^'"`]+)['"`]/g)) {
       const prop = { animation: 'animation', animationName: 'animation-name',
@@ -10095,6 +11336,52 @@ function selfTest() {
       failsMixed('.graph-canvas g{cursor:pointer}', null, '<div class="graph-canvas"><svg width="48" height="48"><g><circle r="10"/></g></svg></div>') &&
       passesMixed('.wrap{cursor:pointer}', null, '<div class="wrap"><svg width="48" height="48"><rect width="48" height="48"/></svg></div>') &&
       passesHtml('<div><svg width="48" height="48"><rect width="20" height="20"/></svg></div>')],
+    /* Fourteenth hostile round (on 65246f3, three generalized
+     * groups): WeakMap container alias (dataset, classList and
+     * the element itself), Promise-delivered alias (then,
+     * await and all, across dataset/classList/style/element),
+     * and generator-yield alias. Six seeded cases, two per
+     * group. */
+    ['JS WeakMap dataset alias gates attribute selector, div/mismatch passes',
+      failsMixed('[data-evil]{height:20px}', "const b=document.createElement('button');const m=new WeakMap();m.set(b,b.dataset);m.get(b).evil='1';") &&
+      failsMixed('[data-evil]{height:20px}', "const b=document.createElement('button');const m=new WeakMap([[b,b.dataset]]);Object.assign(m.get(b),{evil:'1'});") &&
+      failsMixed('[data-evil]{height:20px}', "const b=document.createElement('button');const m=new WeakMap();m.set(b,b.dataset);const d=m.get(b);d.evil='1';") &&
+      failsMixed('[data-evil]{height:20px}', "const b=document.createElement('button');const m=new Map();m.set(b,b.dataset);m.get(b).evil='1';") &&
+      passesMixed('[data-evil]{height:20px}', "const b=document.createElement('div');const m=new WeakMap();m.set(b,b.dataset);m.get(b).evil='1';") &&
+      passesMixed('[data-mode=off]{height:20px}', "const b=document.createElement('button');const m=new WeakMap();m.set(b,b.dataset);m.get(b).mode='on';")],
+    ['JS WeakMap classList/element alias gates CSS cap, div/48 passes',
+      failsMixed('.evil{height:20px}', "const b=document.createElement('button');const m=new WeakMap();m.set(b,b.classList);m.get(b).add('evil');") &&
+      failsMixed('.evil{height:20px}', "const b=document.createElement('button');const m=new WeakMap([[b,b.classList]]);m.get(b).add('evil');") &&
+      failsMixed('.evil{height:20px}', "const b=document.createElement('button');const m=new WeakMap();m.set(b,b);m.get(b).className='evil';") &&
+      failsMixed('.evil{height:20px}', "const b=document.createElement('button');const m=new WeakMap([[b,b]]);const el=m.get(b);el.className='evil';") &&
+      passesMixed('.evil{height:20px}', "const b=document.createElement('div');const m=new WeakMap();m.set(b,b);m.get(b).className='evil';") &&
+      passesMixed('.evil{height:48px}', "const b=document.createElement('button');const m=new WeakMap();m.set(b,b.classList);m.get(b).add('evil');")],
+    ['JS Promise then/await/all dataset/classList alias gates cap, div passes',
+      failsMixed('[data-evil]{height:20px}', "const b=document.createElement('button');Promise.resolve(b.dataset).then(d=>{d.evil='1'});") &&
+      failsMixed('.evil{height:20px}', "const b=document.createElement('button');Promise.resolve(b.classList).then(c=>c.add('evil'));") &&
+      failsMixed('[data-evil]{height:20px}', "const b=document.createElement('button');const d=await Promise.resolve(b.dataset);d.evil='1';") &&
+      failsMixed('[data-evil]{height:20px}', "const b=document.createElement('button');Promise.all([b.dataset]).then(([d])=>{d.evil='1'});") &&
+      failsMixed('.evil{height:20px}', "const b=document.createElement('button');const [c]=await Promise.all([b.classList]);c.add('evil');") &&
+      passesMixed('[data-evil]{height:20px}', "const b=document.createElement('div');Promise.resolve(b.dataset).then(d=>{d.evil='1'});")],
+    ['JS Promise then/await/all style/element alias fails, div/48 passes',
+      failsJs("const b=document.createElement('button');Promise.resolve(b.style).then(s=>{s.minHeight='20px'});") &&
+      failsMixed('.evil{height:20px}', "const b=document.createElement('button');Promise.resolve(b).then(el=>{el.className='evil'});") &&
+      failsJs("const b=document.createElement('button');const s=await Promise.resolve(b.style);s.minHeight='20px';") &&
+      failsMixed('.evil{height:20px}', "const b=document.createElement('button');const el=await Promise.resolve(b);el.className='evil';") &&
+      failsJs("const b=document.createElement('button');Promise.all([b.style]).then(([s])=>{s.minHeight='20px'});") &&
+      passesMixed('.evil{height:20px}', "const b=document.createElement('div');Promise.resolve(b).then(el=>{el.className='evil'});") &&
+      passesJs("const b=document.createElement('button');Promise.resolve(b.style).then(s=>{s.minHeight='48px'});")],
+    ['JS generator-yield dataset alias gates attribute selector, div passes',
+      failsMixed('[data-evil]{height:20px}', "const b=document.createElement('button');function* g(){yield b.dataset;}const d=g().next().value;d.evil='1';") &&
+      failsMixed('[data-evil]{height:20px}', "const b=document.createElement('button');function* g(){yield b.dataset;}g().next().value.evil='1';") &&
+      failsMixed('[data-evil]{height:20px}', "const b=document.createElement('button');function* g(){yield b.dataset;}const it=g();const d=it.next().value;d.evil='1';") &&
+      passesMixed('[data-evil]{height:20px}', "const b=document.createElement('div');function* g(){yield b.dataset;}const d=g().next().value;d.evil='1';")],
+    ['JS generator-yield classList/style/element alias fails, div/48 passes',
+      failsMixed('.evil{height:20px}', "const b=document.createElement('button');function* g(){yield b.classList;}const c=g().next().value;c.add('evil');") &&
+      failsJs("const b=document.createElement('button');function* g(){yield b.style;}const s=g().next().value;s.minHeight='20px';") &&
+      failsMixed('.evil{height:20px}', "const b=document.createElement('button');function* g(){yield b;}const el=g().next().value;el.className='evil';") &&
+      passesMixed('.evil{height:20px}', "const b=document.createElement('div');function* g(){yield b;}const el=g().next().value;el.className='evil';") &&
+      passesJs("const b=document.createElement('button');function* g(){yield b.style;}const s=g().next().value;s.minHeight='48px';")],
   ];
   const failed = cases.filter(([, ok]) => !ok).map(([name]) => name);
   console.log(`thumb-gate self-test: ${cases.length - failed.length}/${cases.length} seeded cases behave` +
