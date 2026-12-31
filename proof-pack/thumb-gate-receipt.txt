@@ -131,3 +131,22 @@ thumb-gate self-test: 213/213 seeded cases behave -- gate can fail
 Thumb census: 3 stylesheets, 2 pages, 103 JS files; 539 size declarations scanned, 63 under 48px (0 at the 44px floor, 63 under it), 67 allowlisted with reasons (+4 reference, +50 computed-site/code-exec sites reported).
 thumb-gate: pass -- 0 failures. Census still 0; no feature deleted.
 Device UNVERIFIED.
+
+SIXTH HARDENING (independent-review BLOCK on fb574bf, groups
+1/2/4/6/7 spelling variants): (1) :has() overflow pairing
+across overlapping selector spellings -- div:has(>button)
+overflow:hidden with a div:has(button) cap, whitespace inside
+the parens and element/pseudo case variants (sibling
+:has(+button) and non-control :has(>span) still pass); (2)
+Reflect?.get(el,'style') direct or bound and backtick/optional
+bind spellings of a bound setProperty alias; (4) createElement
+receiver spellings window.document / document?.createElement /
+document['createElement'] for JS-created control classes; (6)
+optional/bracket numeric toString values (20).toString?.()+'px'
+and (20)['toString']()+'px'; (7) cssText=void(0)/void 1/(null)
+clearing, bound names and setAttribute/Object.assign forms
+included. Every variant fails closed and is seeded.
+thumb-gate self-test: 218/218 seeded cases behave -- gate can fail
+Thumb census: 3 stylesheets, 2 pages, 103 JS files; 539 size declarations scanned, 63 under 48px (0 at the 44px floor, 63 under it), 67 allowlisted with reasons (+4 reference, +50 computed-site/code-exec sites reported).
+thumb-gate: pass -- 0 failures. Census still 0; no feature deleted.
+Device UNVERIFIED.

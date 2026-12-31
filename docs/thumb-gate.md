@@ -146,6 +146,22 @@ Rules:
   and a declaration-free string included). 213 seeded self-test
   cases cover each spelling; census still 0 (539 declarations,
   63 under 48px all allowlisted, 121 reported lines).
+  A sixth hostile round (on fb574bf, groups 1/2/4/6/7 spelling
+  variants) closed `:has()` overflow pairing across overlapping
+  selector spellings (`div:has(>button){overflow:hidden}` with a
+  `div:has(button){height:20px}` cap, whitespace and
+  element-case variants; a sibling `:has(+button)` and a
+  non-control `:has(>span)` still pass), `Reflect?.get` style
+  access and backtick/optional `bind` spellings of a bound
+  `setProperty` alias, `createElement` receiver spellings
+  (`window.document`, `document?.createElement`,
+  `document['createElement']`) for JS-created control classes,
+  optional/bracket numeric `toString` values
+  (`(20).toString?.()+'px'`, `(20)['toString']()+'px'`), and
+  `cssText=void(0)`/`void 1`/`(null)` clearing. 218 seeded
+  self-test cases cover each spelling; census still 0 (539
+  declarations, 63 under 48px all allowlisted, 121 reported
+  lines).
 - Editing the checker or its test needs independent review: both
   paths are in the correction-to-check label gate and CODEOWNERS.
 
@@ -170,7 +186,7 @@ dock categories 42px/38px, heading actions 38px, note textarea
 42px), and 9 missing floors (checkbox label rows: backup ack,
 catalog consent, import copies, free-shelf check, narrator bar,
 sanctuary tools, reader dock; plus primary/secondary buttons).
-Startup CSS stays inside the 70,000-byte budget (69,407 bytes). Full scan after the fifth hardening round: 3 stylesheets, 2 pages, 103 JS files, 539 size declarations, 63 under 48px all allowlisted, 0 failures (121 reported lines: 67 allowlisted declarations, 4 exact reference allowlist sites, 50 exact computed-site/code-exec allowlist sites).
+Startup CSS stays inside the 70,000-byte budget (69,407 bytes). Full scan after the sixth hardening round: 3 stylesheets, 2 pages, 103 JS files, 539 size declarations, 63 under 48px all allowlisted, 0 failures (121 reported lines: 67 allowlisted declarations, 4 exact reference allowlist sites, 50 exact computed-site/code-exec allowlist sites).
 
 ## Honest limits
 
