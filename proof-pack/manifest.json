@@ -1,9 +1,9 @@
 {
- "journey": "Unlock library, click Reading wiki folder in sidebar, reading-wiki.zip downloads in-app with notes/highlights pages",
- "artifacts": [
-  {
-   "path": "proof-pack/book-wiki-receipt.txt",
-   "kind": "receipt"
-  }
- ]
+  "journey": "Synthetic photo import preserves current records, rolls back failed writes, and reports committed receipt after refresh failure. Exact branch source on current main cedb386a; no real photo/library/storage; visual and installed device UNVERIFIED.",
+  "artifacts": [
+    {
+      "path": "proof-pack/photo-import-synthetic-tests.txt",
+      "kind": "test-output"
+    }
+  ]
 }

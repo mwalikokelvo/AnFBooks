@@ -1,0 +1,16 @@
+2026-12-31 08:00 UTC; current Books main cedb386a2220cec993f758f8f88525e07ea1cdd8; exact branch source and original synthetic tests; main handler/vendor base unchanged. Unreleased bullet inverse restores current base exactly. No actual photos/storage/library; screenshots/device UNVERIFIED.
+5d9a4e1edb18409e6eedd85d4c1dfc4819ff8cfe
+c7b8e71f64b681009f1ca5b4ebaf43f337fe1fe6
+ea8949e814431101043024115b88bbfe9e1df874
+v24.24.0
+✔ import writes only new rows and preserves newer prior metadata (17.610792ms)
+✔ failed later insert rolls back all new rows and retry is truthful (3.354147ms)
+✔ import screen retains selections and committed receipt even if refresh fails (4.170973ms)
+ℹ tests 3
+ℹ suites 0
+ℹ pass 3
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 293.297419

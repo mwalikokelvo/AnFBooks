@@ -264,9 +264,35 @@ const ThingsPdfPhoto = (() => {
       incoming.push({ hash: await sha256Hex(buf), name: file.name, type: file.type, size: file.size,
         takenAt: exifTakenAt(new Uint8Array(buf)) || file.lastModified || Date.now(), blob: file });
     }
-    const merged = addPhotos(await listPhotos(), incoming);
-    for (const p of merged.photos) await photoStore('readwrite', s => s.put(p));
-    return merged;
+    // Read and insert inside one transaction. Existing rows are never
+    // rewritten by an import; abort rolls back the whole new batch.
+    const db = await photoDb();
+    try {
+      return await new Promise((resolve, reject) => {
+        const tx = db.transaction('photos', 'readwrite'), store = tx.objectStore('photos');
+        let merged, failure;
+        tx.oncomplete = () => resolve(merged);
+        tx.onabort = () => reject(failure || tx.error || new Error('Photo import was not committed.'));
+        const req = store.getAll();
+        req.onsuccess = () => {
+          try {
+            const existing = req.result || [];
+            merged = addPhotos(existing, incoming);
+            const known = new Set(existing.map(p => p.hash));
+            for (const p of merged.photos) {
+              if (!known.has(p.hash)) store.add(p);
+            }
+          } catch (e) {
+            failure = e;
+            tx.abort();
+          }
+        };
+        // Request errors abort the transaction under IndexedDB's default
+        // behavior. Do not report success until the complete event.
+      });
+    } finally {
+      db.close();
+    }
   }
 
   return Object.freeze({ parsePageRange, inspectPdf, pdfFromJpegs, wrapText, addPhotos, searchPhotos,
