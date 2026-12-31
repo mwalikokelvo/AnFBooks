@@ -2234,3 +2234,28 @@ deleting deployments, storage, or data; messages to other people.
   - Research: Existing highlights array.
   - Interview: none — read-only.
   - Real example/taste: short list.
+
+
+## Proposed by Grok (Builder) Dec 30 2026 (queue empty — waiting for claim)
+
+- Spoken remaining pages in the current book: voice "how many pages left" reports the remaining pages from the existing position and total.
+  - Outcome: Replies with the remaining count; no open book is refused.
+  - Pass/fail: Synthetic book at page 10 of 100: replies "90 pages left."; no book refused; no write.
+  - Research: Existing position data; common e-reader query.
+  - Interview: none — read-only.
+  - Real example/taste: short reply "90 pages left in this book."
+
+- Spoken last highlight in the current book: voice "what was my last highlight" speaks the most recent highlight text.
+  - Outcome: Replies with the highlight text; none is stated.
+  - Pass/fail: Synthetic one highlight: speaks it; zero stated; no write.
+  - Research: Existing highlights array.
+  - Interview: none — read-only.
+  - Real example/taste: short "Your last highlight was: the lamp stayed lit."
+
+- Voice search of the library by title: voice "find the book called X" or "search library for X" opens or reports the matching book.
+  - Outcome: Replies with the match or "not found"; opens if unique.
+  - Pass/fail: Synthetic two books: finds the named one; no match refused; no write.
+  - Research: Existing library list.
+  - Interview: none — uses existing search.
+  - Real example/taste: short confirmation "Found The Lantern."
+
