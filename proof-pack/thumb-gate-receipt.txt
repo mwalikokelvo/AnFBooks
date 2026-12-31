@@ -171,3 +171,29 @@ thumb-gate self-test: 226/226 seeded cases behave -- gate can fail
 Thumb census: 3 stylesheets, 2 pages, 103 JS files; 539 size declarations scanned, 63 under 48px (0 at the 44px floor, 63 under it), 67 allowlisted with reasons (+4 reference, +50 computed-site/code-exec sites reported).
 thumb-gate: pass -- 0 failures. Census still 0; no feature deleted.
 Device UNVERIFIED.
+
+EIGHTH HARDENING (independent-review BLOCK on 1833f9e, four
+generalized groups): (1) Function.prototype apply/call chains
+of any length/spelling (apply.call, call.apply, apply.apply,
+call.call.call, bracket forms, bind result invoked
+immediately) and parenthesised method .call/.apply, simulated
+with real call/apply/bind semantics; (2) document sources for
+createElement control classes and loaders (el.ownerDocument,
+nested destructuring, object-property/array-slot document,
+IIFE returning/receiving the document, Reflect.get document/
+createElement) and querySelector/querySelectorAll/
+getElementsByTagName/closest control class assignment
+(variable, indexed, iterated, direct chain; div/span passes);
+(3) numeric literal values 20n/BigInt(20), (20).valueOf(),
+[20].toString(), hex/binary/octal/separator numerals,
+Math.floor/min/round (alias/destructured), slice/substring,
+unary +'20', new String(20), [[2,0]].flat().join('') and
+bound-array flat joins; (4) bare :not(span)/:is(:not(span))
+caps (non-control element and exclude-every-control :not()
+pass) and :has() overflow subset pairing either way
+(sibling/non-control subset passes). Eight seeded cases, two
+per group.
+thumb-gate self-test: 234/234 seeded cases behave -- gate can fail
+Thumb census: 3 stylesheets, 2 pages, 103 JS files; 539 size declarations scanned, 63 under 48px (0 at the 44px floor, 63 under it), 67 allowlisted with reasons (+4 reference, +50 computed-site/code-exec sites reported).
+thumb-gate: pass -- 0 failures. Census still 0; no feature deleted.
+Device UNVERIFIED.

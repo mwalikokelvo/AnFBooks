@@ -182,6 +182,36 @@ Rules:
   (226 total) cover the four groups; census still 0 (539
   declarations, 63 under 48px all allowlisted, 121 reported
   lines).
+  An eighth hostile round (on 1833f9e, four generalized
+  groups) closed `Function.prototype` apply/call chains of any
+  length/spelling (`apply.call`, `call.apply`, `apply.apply`,
+  `call.call.call`, bracket forms, a `bind` result invoked
+  immediately) and parenthesised method `.call`/`.apply`
+  (`(el.style.setProperty).call(...)`, a parenthesised alias);
+  document sources for `createElement` control classes and
+  loaders (`el.ownerDocument`, nested destructuring
+  `{x:{document:d}}`/`{document:{createElement:ce}}`, an
+  object-property or array-slot document, an IIFE returning or
+  receiving the document, `Reflect.get(window,'document')` and
+  `Reflect.get(document,'createElement')`) and control classes
+  assigned to a control found by
+  `querySelector`/`querySelectorAll`/`getElementsByTagName`/
+  `closest` (variable, indexed, iterated and direct-chain
+  forms; a `div`/`span` still passes); numeric literal values
+  `20n`/`BigInt(20)`, `(20).valueOf()`, `[20].toString()`,
+  hex/binary/octal/separator numerals, `Math.floor`/`min`/
+  `round` (alias and destructured included), `slice`/
+  `substring`, unary `+'20'`, `new String(20)`, and
+  `[[2,0]].flat().join('')` with bound-array flat joins; and
+  bare `:not(span)`/`:is(:not(span))` caps (a specific
+  non-control element and a `:not()` list excluding every
+  control tag still pass) with `:has()` overflow subset
+  pairing (`div:has(>button,>span){overflow:hidden}` against a
+  `div:has(>button)` cap and the reverse; a sibling and a
+  non-control subset still pass). Eight seeded cases (234
+  total) cover the four groups; census still 0 (539
+  declarations, 63 under 48px all allowlisted, 121 reported
+  lines).
 - Editing the checker or its test needs independent review: both
   paths are in the correction-to-check label gate and CODEOWNERS.
 
@@ -206,7 +236,7 @@ dock categories 42px/38px, heading actions 38px, note textarea
 42px), and 9 missing floors (checkbox label rows: backup ack,
 catalog consent, import copies, free-shelf check, narrator bar,
 sanctuary tools, reader dock; plus primary/secondary buttons).
-Startup CSS stays inside the 70,000-byte budget (69,407 bytes). Full scan after the seventh hardening round: 3 stylesheets, 2 pages, 103 JS files, 539 size declarations, 63 under 48px all allowlisted, 0 failures (121 reported lines: 67 allowlisted declarations, 4 exact reference allowlist sites, 50 exact computed-site/code-exec allowlist sites).
+Startup CSS stays inside the 70,000-byte budget (69,407 bytes). Full scan after the eighth hardening round: 3 stylesheets, 2 pages, 103 JS files, 539 size declarations, 63 under 48px all allowlisted, 0 failures (121 reported lines: 67 allowlisted declarations, 4 exact reference allowlist sites, 50 exact computed-site/code-exec allowlist sites).
 
 ## Honest limits
 
