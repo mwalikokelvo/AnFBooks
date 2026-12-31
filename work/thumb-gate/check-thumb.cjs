@@ -33,7 +33,10 @@
  * unprovable functions (var/env/attr/round/mod/hypot, min/max/
  * clamp compositions whose floor is not proven), quoted/spaced/
  * ~= role, type and class selectors, ::part, label/option/area
- * subjects, audio/video[controls] native media controls,
+ * subjects, audio/video[controls] native media controls
+ * (switched on by toggleAttribute/setAttribute in any case or
+ * namespace spelling), an <area> whose coords present a small
+ * hit area (rect/circle/poly, markup or JS-assigned),
  * a generic class/id shipped markup or JS-built markup
  * (innerHTML/createElement in any tag case/quote/receiver
  * spelling -- window.document, document?.createElement,
@@ -46,8 +49,10 @@
  * control found by querySelector/querySelectorAll/
  * getElementsByTagName/closest -- + className/classList) puts on a
  * control (template-interpolation/concat tag and class
- * spellings, setAttributeNS class, and a markup button found
- * by getElementById/getElementsByClassName included),
+ * spellings, setAttributeNS class, Object.assign/Reflect.set/
+ * defineProperty className, document.links, and a markup
+ * button found by getElementById/getElementsByClassName
+ * included),
  * cursor:pointer split into another rule or assigned
  * from JS, a cap on a variant of
  * a required-floor selector, CSS escapes (including escaped
@@ -64,9 +69,10 @@
  * in overlapping spellings: div:has(>button) overflow with a
  * div:has(button) cap, :has() argument subsets either way,
  * whitespace/case variants included),
- * all:unset and
- * min-size keyword floor resets (CSS or JS setProperty/
- * minHeight='unset'/'initial'), floor removal (removeProperty/
+ * all:unset/inherit and
+ * min-size keyword floor resets (CSS, cssText
+ * 'min-height:inherit'/'min-content', JS setProperty/
+ * minHeight='unset'/'initial'/'inherit'), floor removal (removeProperty/
  * cssText='' or null/undefined/void clearing in every spelling
  * (void(0), void 1, (null)), cssText=false or any non-string
  * value (true/{}/[]/NaN/Symbol(), bound names included)/
@@ -74,9 +80,11 @@
  * JS backtick/bracket style access (el['style']['setProperty'],
  * concat, optional chaining, attributes.style.value,
  * Reflect.get(el,'style')/Reflect?.get direct or bound,
- * a style object through an array/object container, a bound
- * container alias, destructuring or an IIFE parameter, and a
- * style element's innerHTML stylesheet text),
+ * a style object through a nested array/object container, a
+ * Map/Set/Array.from/at/pop/shift container, a bound container
+ * alias or mutation, destructuring, an IIFE return/parameter,
+ * or a ternary/logical/comma branch, and a style element's
+ * innerHTML/append/replaceChildren stylesheet text),
  * every style/DOM method (setProperty/removeProperty/
  * removeAttribute/setAttribute) in optional/bracket/concat/
  * backtick spellings, through bind/call/apply chains, bound
@@ -104,8 +112,9 @@
  * unary +'20', new String(20), [[2,0]].flat().join('') and
  * bound-array flat joins, Number.parseInt/parseFloat,
  * '20'.concat('px'), ({v:'20px'}).v, bitwise (20|0)/(20&31),
- * Array.of(2,0).join(''), unescape, JSON.parse and
- * Object.values/entries), are all
+ * Array.of(2,0).join(''), unescape, JSON.parse,
+ * Object.values/entries, structuredClone, spread object/array
+ * and Reflect.get of a literal), are all
  * classified the same as a plain
  * px declaration. A reference to unscanned code, styles or
  * embedded pages (@import, stylesheet link, script src, static
@@ -114,7 +123,9 @@
  * XMLHttpRequest/setAttribute src-href computed loaders,
  * script/link/iframe element loads, iframe/object/embed src,
  * modulepreload, importmap, .src/.href/workerSrc, <base href>,
- * external URL) fails closed, as does computed code
+ * a location/window.open/href navigation to a data:text/html
+ * payload (decoded and scanned as a page), external URL)
+ * fails closed, as does computed code
  * (eval/Function bracket/alias/indirect forms, setTimeout with
  * a computed code argument) and a computed module/worker
  * specifier; data: payloads are decoded and scanned. Viewport
@@ -1326,7 +1337,7 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
          * passes only when the same block redeclares a proven
          * min-height after it. */
         if (!gatedBox) return;
-        if (!/^(unset|initial|revert|revert-layer)$/i.test(value.trim())) return;
+        if (!/^(unset|initial|inherit|revert|revert-layer)$/i.test(value.trim())) return;
         const redeclared = decls.slice(index + 1).some(({ prop: p, value: val }) => {
           if (p !== 'min-height') return false;
           const c = classifyValue(p, val);
@@ -1417,14 +1428,14 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
   ]));
   const checkJsDecl = (file, prop, classified) => {
     /* A min-size reset to a keyword (unset/initial/auto/none/
-     * normal/revert) or '' through JS -- setProperty, direct
+     * normal/inherit/revert) or '' through JS -- setProperty, direct
      * minHeight assignment, a style object, cssText -- removes
      * the floor exactly like removeProperty; it is not the pass
      * the same keyword is on a height/max-* cap. */
     if ((prop === 'min-height' || prop === 'min-width') &&
         (classified.type === 'pass' || classified.type === 'ignore' ||
          classified.type === 'unresolved') &&
-        /^(|auto|none|normal|initial|unset|revert|revert-layer)$/.test(classified.raw || '')) {
+        /^(|auto|none|normal|initial|unset|inherit|revert|revert-layer)$/.test(classified.raw || '')) {
       counts.declarations++; counts.under48++; counts.under44++;
       failures.push(`${file}: inline/injected ${prop}: ${classified.raw || "''"} -- removes the ${TARGET_PX}px floor; declare a proven min-size instead of resetting it`);
       return;
@@ -1470,7 +1481,7 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
    * name is decoded and validated in literalAtom, so an unknown
    * bracket method still resolves to no literal value. */
   const NUMMETHOD = String.raw`(?:\s*(?:\?\.|\.)\s*(?:toString|toLocaleString|toFixed|toPrecision|toExponential|valueOf)|\s*(?:\?\.)?\s*\[\s*['"\x60][^'"\x60]{0,16}['"\x60](?:\s*\+\s*['"\x60][^'"\x60]{0,16}['"\x60]){0,2}\s*\])\s*(?:\?\.)?\s*\(\s*(?:[0-9]+|${QSTR})?\s*\)`;
-  const LIT1 = String.raw`(?:(?:window\.)?Number\s*(?:\.\s*(?:parseInt|parseFloat)|\[\s*['\x60](?:parseInt|parseFloat)['\x60]\s*\])\s*\(\s*${LIT0}(?:\s*,\s*[0-9]+)?\s*\)|(?:unescape|decodeURI)\s*\(\s*${QSTR}\s*\)|JSON\s*(?:\.\s*parse|\[\s*['\x60]parse['\x60]\s*\])\s*\(\s*${QSTR}\s*\)(?:\s*(?:\.\s*${IDENT}|\[\s*(?:${QSTR}|[0-9]+)\s*\])){0,2}|Object\s*(?:\.\s*(?:values|entries|keys)|\[\s*['\x60](?:values|entries|keys)['\x60]\s*\])\s*\(\s*(?:\{[^{}]{0,100}\}|${IDENT})\s*\)(?:\s*\[\s*[0-9]+\s*\]){0,2}|Array\s*(?:\.\s*(?:of|from)|\[\s*['\x60](?:of|from)['\x60]\s*\])\s*\(\s*(?:${QSTR}|[0-9][\w.]*|\[[^\]]{0,40}\])(?:\s*,\s*(?:${QSTR}|[0-9][\w.]*)){0,7}\s*\)(?:\s*\[\s*[0-9]+\s*\]|\s*\.\s*(?:join|at)\s*\([^)]{0,24}\))?|\(\s*\{(?:[^{}]|\{[^{}]*\}){0,120}\}\s*\)(?:\s*(?:\.\s*${IDENT}|\[\s*${QSTR}\s*\])){1,2}|(?:\(\s*){1,2}(?:null|undefined|void(?:\s*\(\s*[^()]*\s*\)|\s+[0-9]+))(?:\s*\)){1,2}|void(?:\s*\(\s*[^()]*\s*\)|\s+(?:[0-9]+|'(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*"|${IDENT}))|(?:(?:window|globalThis|self)\s*(?:(?:\?\.|\.)\s*|(?:\?\.)?\s*\[\s*['\x60]))?(?:String|Number|parseInt|parseFloat|BigInt)(?:['\x60]\s*\])?\s*(?:\?\.)?\s*\(\s*${LIT0}(?:\s*,\s*[0-9]+)?\s*\)|new\s+(?:(?:window|globalThis|self)\s*\.\s*)?(?:String|Number|BigInt|${IDENT})\s*\(\s*${LIT0}\s*\)|String\s*(?:\?\.|\.)\s*raw\s*\x60(?:[^\x60\\]|\\.)*\x60|String\s*(?:\?\.|\.)\s*raw\s*(?:\?\.)?\s*\(\s*\{[^{}]*\}\s*(?:,\s*${LIT0}\s*)*\)|(?:(?:window|globalThis|self)\s*\.\s*)?Math\s*(?:\?\.|\.)\s*(?:floor|ceil|round|trunc|min|max|abs|sign|pow|sqrt|cbrt|hypot)\s*(?:\?\.)?\s*\(\s*(?:${QSTR}|-?[0-9][\w.]*)(?:\s*,\s*(?:${QSTR}|-?[0-9][\w.]*)){0,3}\s*\)|atob\s*(?:\?\.)?\s*\(\s*${QSTR}\s*\)|decodeURIComponent\s*(?:\?\.)?\s*\(\s*${QSTR}\s*\)|String\s*(?:(?:\?\.|\.)\s*from(?:CharCode|CodePoint)|(?:\?\.)?\s*\[\s*['\x60]from(?:CharCode|CodePoint)['\x60]\s*\])\s*(?:\?\.)?\s*\(\s*[0-9]+(?:\s*,\s*[0-9]+)*\s*\)|\[[\w\s,'"\x60.\[\]]{0,60}\]\s*(?:\?\.|\.)\s*(?:flat|join|toString|valueOf|slice|concat)\s*(?:\?\.)?\s*\([^)]{0,24}\)(?:\s*(?:\?\.|\.)\s*(?:join|toString|valueOf|slice)\s*(?:\?\.)?\s*\([^)]{0,24}\))?|\[\s*(?:${QSTR}|[0-9]{1,6}(?:\.[0-9]{1,6})?)(?:\s*,\s*(?:${QSTR}|[0-9]{1,6}(?:\.[0-9]{1,6})?)){0,7}\s*\](?:\s*(?:(?:\?\.|\.)\s*(?:join|at|toString|valueOf|flat|slice)|(?:\?\.)?\s*\[\s*['\x60](?:join|at|toString|valueOf|flat|slice)['\x60]\s*\])\s*(?:\?\.)?\s*\(\s*(?:${QSTR}|\x60[^\x60]*\x60|-?[0-9]+)?(?:\s*,\s*-?[0-9]+)?\s*\)){1,2}|(?:${QSTR}|\x60(?:[^\x60\\]|\\.)*\x60)(?:\s*(?:(?:\?\.|\.)\s*(?:slice|substring|substr|toString|valueOf|trim|at|split|join|flat|concat)|(?:\?\.)?\s*\[\s*['\x60](?:slice|substring|toString|valueOf|split|join|concat)['\x60]\s*\])\s*(?:\?\.)?\s*\(\s*(?:${QSTR}|-?[0-9]+)?(?:\s*,\s*(?:${QSTR}|-?[0-9]+))?\s*\)){1,2}|${IDENT}(?:\s*(?:(?:\?\.|\.)\s*(?:join|flat|slice|substring|substr|toString|valueOf|trim|split|concat|floor|ceil|round|trunc|min|max|abs|pow|sqrt)|(?:\?\.)?\s*\[\s*['\x60](?:join|flat|slice|substring|toString|valueOf|floor|ceil|round|trunc|min|max)['\x60]\s*\])\s*(?:\?\.)?\s*\(\s*(?:${QSTR}|-?[0-9][\w.]*|${IDENT})?(?:\s*,\s*(?:${QSTR}|-?[0-9][\w.]*|${IDENT})){0,3}\s*\)){1,2}|${IDENT}\s*(?:\?\.)?\s*\(\s*(?:${QSTR}|[0-9]*\.?[0-9]+)(?:\s*,\s*[0-9]+)?\s*\)|\(\s*${LIT0}(?:\s*(?:<<|>>>|>>|[+\-*/%|&^])\s*${LIT0})*\s*\)${NUMMETHOD}|[0-9]+\.${NUMMETHOD}|\(\s*${LIT0}(?:\s*(?:<<|>>>|>>|[+\-*/%|&^])\s*${LIT0})*\s*\)|\[\s*${LIT0}\s*\]\s*\[\s*0\s*\]|${LIT0}(?:${NUMMETHOD})?)`;
+  const LIT1 = String.raw`(?:(?:(?:window|globalThis|self)\s*\.\s*)?structuredClone\s*(?:\?\.)?\s*\(\s*(?:\{(?:[^{}]|\{[^{}]*\}){0,100}\}|\[[^\]]{0,60}\]|${QSTR}|${NUM}|${IDENT})\s*\)(?:\s*(?:\.\s*(?:join|at|toString|valueOf)\s*(?:\?\.)?\s*\([^)]{0,24}\)|\.\s*${IDENT}|\[\s*(?:${QSTR}|[0-9]+)\s*\])){0,2}|Reflect\s*(?:(?:\?\.)?\.\s*get|(?:\?\.)?\s*\[\s*['\x60]get['\x60]\s*\])\s*(?:\?\.)?\s*\(\s*(?:\{(?:[^{}]|\{[^{}]*\}){0,100}\}|\[[^\]]{0,60}\]|${IDENT})\s*,\s*(?:${QSTR}|[0-9]+|${IDENT})\s*\)|(?:window\.)?Number\s*(?:\.\s*(?:parseInt|parseFloat)|\[\s*['\x60](?:parseInt|parseFloat)['\x60]\s*\])\s*\(\s*${LIT0}(?:\s*,\s*[0-9]+)?\s*\)|(?:unescape|decodeURI)\s*\(\s*${QSTR}\s*\)|JSON\s*(?:\.\s*parse|\[\s*['\x60]parse['\x60]\s*\])\s*\(\s*${QSTR}\s*\)(?:\s*(?:\.\s*${IDENT}|\[\s*(?:${QSTR}|[0-9]+)\s*\])){0,2}|Object\s*(?:\.\s*(?:values|entries|keys)|\[\s*['\x60](?:values|entries|keys)['\x60]\s*\])\s*\(\s*(?:\{[^{}]{0,100}\}|${IDENT})\s*\)(?:\s*\[\s*[0-9]+\s*\]){0,2}|Array\s*(?:\.\s*(?:of|from)|\[\s*['\x60](?:of|from)['\x60]\s*\])\s*\(\s*(?:${QSTR}|[0-9][\w.]*|\[[^\]]{0,40}\])(?:\s*,\s*(?:${QSTR}|[0-9][\w.]*)){0,7}\s*\)(?:\s*\[\s*[0-9]+\s*\]|\s*\.\s*(?:join|at)\s*\([^)]{0,24}\))?|\(\s*\{(?:[^{}]|\{[^{}]*\}){0,120}\}\s*\)(?:\s*(?:\.\s*${IDENT}|\[\s*${QSTR}\s*\])){1,2}|(?:\(\s*){1,2}(?:null|undefined|void(?:\s*\(\s*[^()]*\s*\)|\s+[0-9]+))(?:\s*\)){1,2}|void(?:\s*\(\s*[^()]*\s*\)|\s+(?:[0-9]+|'(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*"|${IDENT}))|(?:(?:window|globalThis|self)\s*(?:(?:\?\.|\.)\s*|(?:\?\.)?\s*\[\s*['\x60]))?(?:String|Number|parseInt|parseFloat|BigInt)(?:['\x60]\s*\])?\s*(?:\?\.)?\s*\(\s*${LIT0}(?:\s*,\s*[0-9]+)?\s*\)|new\s+(?:(?:window|globalThis|self)\s*\.\s*)?(?:String|Number|BigInt|${IDENT})\s*\(\s*${LIT0}\s*\)|String\s*(?:\?\.|\.)\s*raw\s*\x60(?:[^\x60\\]|\\.)*\x60|String\s*(?:\?\.|\.)\s*raw\s*(?:\?\.)?\s*\(\s*\{[^{}]*\}\s*(?:,\s*${LIT0}\s*)*\)|(?:(?:window|globalThis|self)\s*\.\s*)?Math\s*(?:\?\.|\.)\s*(?:floor|ceil|round|trunc|min|max|abs|sign|pow|sqrt|cbrt|hypot)\s*(?:\?\.)?\s*\(\s*(?:${QSTR}|-?[0-9][\w.]*)(?:\s*,\s*(?:${QSTR}|-?[0-9][\w.]*)){0,3}\s*\)|atob\s*(?:\?\.)?\s*\(\s*${QSTR}\s*\)|decodeURIComponent\s*(?:\?\.)?\s*\(\s*${QSTR}\s*\)|String\s*(?:(?:\?\.|\.)\s*from(?:CharCode|CodePoint)|(?:\?\.)?\s*\[\s*['\x60]from(?:CharCode|CodePoint)['\x60]\s*\])\s*(?:\?\.)?\s*\(\s*[0-9]+(?:\s*,\s*[0-9]+)*\s*\)|\[[\w\s,'"\x60.\[\]]{0,60}\]\s*(?:\?\.|\.)\s*(?:flat|join|toString|valueOf|slice|concat)\s*(?:\?\.)?\s*\([^)]{0,24}\)(?:\s*(?:\?\.|\.)\s*(?:join|toString|valueOf|slice)\s*(?:\?\.)?\s*\([^)]{0,24}\))?|\[\s*(?:${QSTR}|[0-9]{1,6}(?:\.[0-9]{1,6})?)(?:\s*,\s*(?:${QSTR}|[0-9]{1,6}(?:\.[0-9]{1,6})?)){0,7}\s*\](?:\s*(?:(?:\?\.|\.)\s*(?:join|at|toString|valueOf|flat|slice)|(?:\?\.)?\s*\[\s*['\x60](?:join|at|toString|valueOf|flat|slice)['\x60]\s*\])\s*(?:\?\.)?\s*\(\s*(?:${QSTR}|\x60[^\x60]*\x60|-?[0-9]+)?(?:\s*,\s*-?[0-9]+)?\s*\)){1,2}|(?:${QSTR}|\x60(?:[^\x60\\]|\\.)*\x60)(?:\s*(?:(?:\?\.|\.)\s*(?:slice|substring|substr|toString|valueOf|trim|at|split|join|flat|concat)|(?:\?\.)?\s*\[\s*['\x60](?:slice|substring|toString|valueOf|split|join|concat)['\x60]\s*\])\s*(?:\?\.)?\s*\(\s*(?:${QSTR}|-?[0-9]+)?(?:\s*,\s*(?:${QSTR}|-?[0-9]+))?\s*\)){1,2}|${IDENT}(?:\s*(?:(?:\?\.|\.)\s*(?:join|flat|slice|substring|substr|toString|valueOf|trim|split|concat|floor|ceil|round|trunc|min|max|abs|pow|sqrt)|(?:\?\.)?\s*\[\s*['\x60](?:join|flat|slice|substring|toString|valueOf|floor|ceil|round|trunc|min|max)['\x60]\s*\])\s*(?:\?\.)?\s*\(\s*(?:${QSTR}|-?[0-9][\w.]*|${IDENT})?(?:\s*,\s*(?:${QSTR}|-?[0-9][\w.]*|${IDENT})){0,3}\s*\)){1,2}|${IDENT}\s*(?:\?\.)?\s*\(\s*(?:${QSTR}|[0-9]*\.?[0-9]+)(?:\s*,\s*[0-9]+)?\s*\)|\(\s*${LIT0}(?:\s*(?:<<|>>>|>>|[+\-*/%|&^])\s*${LIT0})*\s*\)${NUMMETHOD}|[0-9]+\.${NUMMETHOD}|\(\s*${LIT0}(?:\s*(?:<<|>>>|>>|[+\-*/%|&^])\s*${LIT0})*\s*\)|\[\s*${LIT0}\s*\]\s*\[\s*0\s*\]|${LIT0}(?:${NUMMETHOD})?)`;
   const VALUE_EXPR = `${LIT1}(?:\\s*\\+\\s*${LIT1})*` +
     `(?:\\s*(?:\\?|\\|\\||&&|\\?\\?)\\s*${LIT1}(?:\\s*\\+\\s*${LIT1})*(?:\\s*:\\s*${LIT1}(?:\\s*\\+\\s*${LIT1})*)?)?`;
   /* Arithmetic value in a style context only (20*1+'px',
@@ -2040,11 +2051,26 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
       }
       return combos;
     };
+    const cloneInner = e.match(/^(?:(?:window|globalThis|self)\s*\.\s*)?structuredClone\s*(?:\?\.)?\s*\(\s*([\s\S]*)\s*\)$/);
+    if (cloneInner) return evalArrayExpr(cloneInner[1], consts, objects);
+    const setInner = e.match(/^new\s+(?:(?:window|globalThis|self)\s*\.\s*)?Set\s*\(\s*([\s\S]*)\s*\)$/);
+    if (setInner) {
+      const arrays = evalArrayExpr(setInner[1], consts, objects);
+      return arrays ? arrays.map((arr) => [...new Set(arr)]) : null;
+    }
     if (e.startsWith('[') && e.endsWith(']')) {
       const items = splitTopLevel(e.slice(1, -1), ',')
         .map((x) => x.trim()).filter(Boolean);
-      const lists = [];
+      const lists = []; const spreadFlags = [];
       for (const item of items) {
+        if (item.startsWith('...')) {
+          const src = item.slice(3).trim();
+          const sub = evalArrayExpr(src, consts, objects) ||
+            (literalValues(src, consts, objects) || []).map((v) => [...String(v)]);
+          if (!sub.length) return null;
+          lists.push(sub); spreadFlags.push(true); continue;
+        }
+        spreadFlags.push(false);
         const nested = (item.startsWith('[') && item.endsWith(']')) ||
           parseTrailingMethod(item, consts, objects)?.method === 'flat'
           ? evalArrayExpr(item, consts, objects) : null;
@@ -2053,7 +2079,9 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
         if (vals === null) return null;
         lists.push(vals);
       }
-      return cartesian(lists);
+      const combos = cartesian(lists);
+      return combos && combos.map((combo) =>
+        combo.flatMap((v, i) => spreadFlags[i] ? v : [v]));
     }
     if (/^[A-Za-z_$][\w$]*$/.test(e)) {
       const bound = objects.get(decodeIdent(e));
@@ -2161,12 +2189,27 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
       }
       return out.length ? out : null;
     }
+    const clone = e.match(/^(?:(?:window|globalThis|self)\s*\.\s*)?structuredClone\s*(?:\?\.)?\s*\(\s*([\s\S]*)\s*\)$/);
+    if (clone) return objectLiteralEntries(clone[1], consts, objects);
     if (!e.startsWith('{') || !e.endsWith('}')) return null;
     const out = [];
     for (const raw of splitTopLevel(e.slice(1, -1), ',')) {
       const entry = raw.trim();
       if (!entry) continue;
-      if (entry.startsWith('...')) return null;
+      if (entry.startsWith('...')) {
+        const sub = objectLiteralEntries(entry.slice(3).trim(), consts, objects);
+        if (!sub) return null;
+        out.push(...sub); continue;
+      }
+      const getter = entry.match(/^get\s+['"`]?([A-Za-z_$][\w$-]*)['"`]?\s*\(\s*\)\s*\{\s*return\s+([\s\S]*?);?\s*\}$/);
+      if (getter) {
+        out.push([decodeIdent(getter[1]), literalValues(getter[2].trim(), consts, objects)]);
+        continue;
+      }
+      if (/^[A-Za-z_$][\w$]*$/.test(entry)) {
+        out.push([decodeIdent(entry), literalValues(entry, consts, objects)]);
+        continue;
+      }
       let m = entry.match(/^['"`]?([A-Za-z_$][\w$-]*)['"`]?\s*:\s*([\s\S]*)$/);
       if (!m) {
         m = entry.match(/^\[\s*([\s\S]*?)\s*\]\s*:\s*([\s\S]*)$/);
@@ -2179,6 +2222,77 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
       out.push([decodeIdent(m[1]), literalValues(m[2].trim(), consts, objects)]);
     }
     return out;
+  };
+  /* Member read of a literal container, however wrapped:
+   * structuredClone({v:'20px'}).v, ({...{v:'20px'}}).v,
+   * Reflect.get({v:'20px'},'v'), Reflect.get(['20px'],0), a
+   * bound object/array. Keys are literal strings/numbers. */
+  const readLiteralMember = (expr, keys, consts, objects, depth = 0) => {
+    if (depth > 4 || !keys.length) return null;
+    let e = String(expr).trim();
+    while (/^\([\s\S]*\)$/.test(e)) {
+      let d = 0; let wraps = true;
+      for (let i = 0; i < e.length; i++) {
+        if (e[i] === '(') d++;
+        if (e[i] === ')') d--;
+        if (d === 0 && i < e.length - 1) { wraps = false; break; }
+      }
+      if (!wraps) break;
+      e = e.slice(1, -1).trim();
+    }
+    const clone = e.match(/^(?:(?:window|globalThis|self)\s*\.\s*)?structuredClone\s*(?:\?\.)?\s*\(\s*([\s\S]*)\s*\)$/);
+    if (clone) return readLiteralMember(clone[1], keys, consts, objects, depth + 1);
+    const reflect = e.match(/^Reflect\s*(?:(?:\?\.|\.)\s*get|(?:\?\.)?\s*\[\s*['"`]get['"`]\s*\])\s*(?:\?\.)?\s*\(\s*([\s\S]*)\)$/);
+    if (reflect) {
+      const args = splitTopLevel(reflect[1], ',').map((a) => a.trim());
+      if (args.length < 2) return null;
+      const ks = literalValues(args[1], consts, objects);
+      if (!ks || ks.length !== 1) return null;
+      return readLiteralMember(args[0], [ks[0], ...keys], consts, objects, depth + 1);
+    }
+    const [key, ...rest] = keys;
+    const entries = objectLiteralEntries(e, consts, objects);
+    if (entries) {
+      const hits = entries.filter(([k]) => k === String(key));
+      if (!hits.length) return null;
+      if (!rest.length) {
+        const vals = hits.flatMap(([, v]) => v || []);
+        return vals.length ? [...new Set(vals)] : null;
+      }
+      /* Nested container: re-read the raw entry expression. */
+      if (e.startsWith('{') && e.endsWith('}')) {
+        for (const raw of splitTopLevel(e.slice(1, -1), ',')) {
+          const entry = raw.trim();
+          if (entry.startsWith('...')) {
+            const sub = readLiteralMember(entry.slice(3).trim(), keys, consts, objects, depth + 1);
+            if (sub) return sub;
+            continue;
+          }
+          const kv = entry.match(/^['"`]?([A-Za-z_$][\w$-]*)['"`]?\s*:\s*([\s\S]*)$/);
+          if (kv && decodeIdent(kv[1]) === String(key)) {
+            return readLiteralMember(kv[2], rest, consts, objects, depth + 1);
+          }
+        }
+      }
+      return null;
+    }
+    const arrays = evalArrayExpr(e, consts, objects);
+    if (arrays && /^[0-9]+$/.test(String(key))) {
+      const out = [];
+      for (const arr of arrays) {
+        const cur = arr[Number(key)];
+        if (cur === undefined) return null;
+        if (!rest.length) out.push(Array.isArray(cur) ? cur.join(',') : String(cur));
+        else if (Array.isArray(cur)) {
+          let v = cur;
+          for (const k of rest) v = Array.isArray(v) ? v[Number(k)] : undefined;
+          if (v === undefined) return null;
+          out.push(Array.isArray(v) ? v.join(',') : String(v));
+        } else return null;
+      }
+      return [...new Set(out)];
+    }
+    return null;
   };
   const literalAtom = (part, consts, objects) => {
     let m;
@@ -2217,6 +2331,53 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
         return vals.map((v) => marker.slice(1) === 'String' ? String(v)
           : marker.slice(1) === 'Number' ? String(Number(v)) : BigInt(v).toString());
       } catch { return null; }
+    }
+    /* structuredClone('20px') is the literal it clones;
+     * structuredClone({v:'20px'}).v / (['20px'])[0] read the
+     * cloned member. Reflect.get({v:'20px'},'v') /
+     * Reflect.get(['20px'],0) / Reflect.get(bound,'v') likewise. */
+    if ((m = part.match(/^(?:(?:window|globalThis|self)\s*\.\s*)?structuredClone\s*(?:\?\.)?\s*\(/))) {
+      const openAt = m[0].length - 1;
+      let d = 0; let quote = null; let closeAt = -1;
+      for (let i = openAt; i < part.length; i++) {
+        const ch = part[i];
+        if (quote) { if (ch === '\\') i++; else if (ch === quote) quote = null; continue; }
+        if (ch === '"' || ch === "'" || ch === '`') { quote = ch; continue; }
+        if (ch === '(' || ch === '[' || ch === '{') d++;
+        if (ch === ')' || ch === ']' || ch === '}') { d--; if (d === 0) { closeAt = i; break; } }
+      }
+      if (closeAt === -1) return null;
+      const inner = part.slice(openAt + 1, closeAt);
+      const tail = part.slice(closeAt + 1).trim();
+      if (!tail) return literalValues(inner, consts, objects);
+      const steps = [...tail.matchAll(/\.\s*([A-Za-z_$][\w$]*)|\[\s*(?:'([^']*)'|"([^"]*)"|([0-9]+))\s*\]/g)];
+      if (steps.length && tail.replace(/\.\s*[A-Za-z_$][\w$]*|\[\s*(?:'[^']*'|"[^"]*"|[0-9]+)\s*\]/g, '').trim() === '') {
+        return readLiteralMember(inner,
+          steps.map((x) => x[1] ?? x[2] ?? x[3] ?? x[4]), consts, objects);
+      }
+      /* .join/.at chains fall through to trailing-method handling. */
+    }
+    if (/^Reflect\s*(?:(?:\?\.|\.)\s*get|(?:\?\.)?\s*\[\s*['"`]get['"`]\s*\])/.test(part)) {
+      const openAt = part.indexOf('(');
+      let d = 0; let quote = null; let closeAt = -1;
+      for (let i = openAt; i < part.length; i++) {
+        const ch = part[i];
+        if (quote) { if (ch === '\\') i++; else if (ch === quote) quote = null; continue; }
+        if (ch === '"' || ch === "'" || ch === '`') { quote = ch; continue; }
+        if (ch === '(' || ch === '[' || ch === '{') d++;
+        if (ch === ')' || ch === ']' || ch === '}') { d--; if (d === 0) { closeAt = i; break; } }
+      }
+      if (closeAt !== -1 && !part.slice(closeAt + 1).trim()) {
+        const args = splitTopLevel(part.slice(openAt + 1, closeAt), ',')
+          .map((a) => a.trim());
+        if (args.length >= 2) {
+          const ks = literalValues(args[1], consts, objects);
+          if (ks && ks.length === 1) {
+            return readLiteralMember(args[0], [ks[0]], consts, objects);
+          }
+        }
+        return null;
+      }
     }
     /* Number.parseInt('20') / Number['parseFloat']('20') /
      * window.Number.parseInt('20',10) parse like the globals. */
@@ -2697,11 +2858,52 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
     return entries;
   };
 
+  /* An <area> hit area is its coords box: rect/default takes
+   * x1,y1,x2,y2, circle takes cx,cy,r (diameter 2r), poly the
+   * bounding box of its points. A small box is a small target
+   * whatever the stylesheet declares; percentage coords prove
+   * no px floor and fail closed under 100%. */
+  const checkAreaCoords = (file, coordsText, shapeText) => {
+    const shape = String(shapeText || '').trim().toLowerCase();
+    const tokens = String(coordsText).split(/[\s,]+/).filter(Boolean);
+    const nums = tokens.map((t) => {
+      const m = t.match(/^([+-]?(?:[0-9]+\.?[0-9]*|\.[0-9]+))(%|px)?$/i);
+      return m ? { n: Number(m[1]), pct: m[2] === '%' } : null;
+    });
+    if (!nums.length || nums.some((x) => x === null)) return;
+    const dim = (a, b) => (a.pct || b.pct)
+      ? { type: 'unresolved', raw: `${Math.abs(a.n - b.n)}%`, important: false }
+      : { type: 'px', px: Math.abs(a.n - b.n), important: false };
+    const diam = (r) => r.pct
+      ? { type: 'unresolved', raw: `${r.n * 2}%`, important: false }
+      : { type: 'px', px: r.n * 2, important: false };
+    let width = null; let height = null;
+    if (shape === 'circle' || shape === 'circ' || (!shape && nums.length === 3)) {
+      if (nums.length < 3) return;
+      width = diam(nums[2]); height = diam(nums[2]);
+    } else if (shape === 'poly' || shape === 'polygon' || nums.length > 4) {
+      const xs = nums.filter((_, i) => i % 2 === 0);
+      const ys = nums.filter((_, i) => i % 2 === 1);
+      if (!xs.length || !ys.length) return;
+      const span = (list) => dim(
+        list.reduce((a, b) => (b.n < a.n ? b : a)),
+        list.reduce((a, b) => (b.n > a.n ? b : a)));
+      width = span(xs); height = span(ys);
+    } else {
+      if (nums.length < 4) return;
+      width = dim(nums[0], nums[2]); height = dim(nums[1], nums[3]);
+    }
+    checkDecl({ file, selector: null, body: '', prop: 'width', classified: width });
+    checkDecl({ file, selector: null, body: '', prop: 'height', classified: height });
+  };
+
   const scanJsText = (file, text, depth = 0) => {
     const consts = new Map();   /* name -> {vals:Set, sites:Set} */
     const objects = new Map();  /* name -> Map key -> Set of values */
     const styleAliases = new Set();
-    const styleContainers = new Map(); /* name -> Set of keys/indexes holding a style object */
+    const styleContainers = new Map(); /* name -> Set of dot paths holding a style object */
+    const styleMapVars = new Set(); /* bound Map/WeakMap holding a style object */
+    const styleSetVars = new Set(); /* bound Set holding a style object */
     const attrAliases = new Set();
     /* Names bound to null/undefined/void: assigning one to cssText
      * or a min-size clears the floor exactly like assigning ''. */
@@ -2850,60 +3052,316 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
       return null;
     };
     /* A style object can arrive through a container or a call:
-     * [el.style][0], ({s: el.style}).s, a bound array/object
-     * holding it, destructuring out of one, an IIFE returning it
-     * or receiving it as a parameter. Every source spelling is
-     * the same CSSStyleDeclaration. */
-    const isStyleSourceExpr = (expr, depth = 0) => {
-      if (depth > 4) return false;
+     * [el.style][0], ({s: el.style}).s, nested containers
+     * [[el.style]][0][0] / ({a:{s:el.style}}).a.s, a Map
+     * (new Map([['s',el.style]]).get('s'), a bound map, m.set),
+     * a Set ([...new Set([el.style])][0], values().next().value),
+     * Array.from([el.style])[0], [el.style].at(0)/.pop()/.shift(),
+     * a bound array/object holding it, destructuring out of one,
+     * an IIFE returning it or receiving it as a parameter, and a
+     * ternary/logical/comma branch that can select it. Every
+     * source spelling is the same CSSStyleDeclaration. */
+    const topLevelBranches = (e) => {
+      let depth = 0; let quote = null;
+      for (let i = 0; i < e.length; i++) {
+        const ch = e[i];
+        if (quote) { if (ch === '\\') i++; else if (ch === quote) quote = null; continue; }
+        if (ch === '"' || ch === "'" || ch === '`') { quote = ch; continue; }
+        if (ch === '(' || ch === '[' || ch === '{') depth++;
+        else if (ch === ')' || ch === ']' || ch === '}') depth--;
+        else if (depth === 0) {
+          if (ch === '?' && e[i + 1] !== '.' && e[i + 1] !== '?') {
+            const rest = e.slice(i + 1);
+            const colon = splitTopLevel(rest, ':');
+            return colon.length > 1 ? [colon[0], colon.slice(1).join(':')] : [rest];
+          }
+          if (e.startsWith('||', i) || e.startsWith('??', i) || e.startsWith('&&', i)) {
+            return [e.slice(0, i), e.slice(i + 2)];
+          }
+          if (ch === ',') return [e.slice(i + 1)];
+        }
+      }
+      return null;
+    };
+    const boundPathKeys = (expr) => {
+      const m = String(expr).trim().match(/^([A-Za-z_$][\w$]*)((?:\s*(?:\.\s*[A-Za-z_$][\w$]*|\[\s*(?:[0-9]+|['"`][^'"`]+['"`])\s*\]))*)$/);
+      if (!m) return null;
+      const keys = [...m[2].matchAll(/\.\s*([A-Za-z_$][\w$]*)|\[\s*(?:([0-9]+)|['"`]([^'"`]+)['"`])\s*\]/g)]
+        .map((x) => x[1] || x[2] || x[3]);
+      return { name: m[1], keys };
+    };
+    /* Entries of a container expression as Map key -> expr text,
+     * or null: array/object literals (spread merged), Map/Set/
+     * Array.from constructors, a bound container (synthetic
+     * member exprs), a ternary/logical union, an IIFE return. */
+    const containerEntries = (expr, depth = 0) => {
+      if (depth > 4) return null;
       const e = unwrapParens(String(expr).trim());
+      const branches = topLevelBranches(e);
+      if (branches) {
+        const out = new Map();
+        for (const b of branches) {
+          const sub = containerEntries(b, depth + 1);
+          if (sub) for (const [k, v] of sub) if (!out.has(k)) out.set(k, v);
+        }
+        return out.size ? out : null;
+      }
+      const bound = boundPathKeys(e);
+      if (bound && styleContainers.has(bound.name)) {
+        const prefix = bound.keys.join('.');
+        const out = new Map();
+        for (const path of styleContainers.get(bound.name)) {
+          if (prefix && !path.startsWith(`${prefix}.`)) continue;
+          const rest = prefix ? path.slice(prefix.length + 1) : path;
+          const seg = rest.split('.')[0];
+          if (seg && seg !== '*') out.set(seg, `${e}[${JSON.stringify(seg)}]`);
+          else if (seg === '*') out.set('*', `${e}[0]`);
+        }
+        return out.size ? out : null;
+      }
+      let m = e.match(/^new\s+(?:(?:window|globalThis|self)\s*\.\s*)?(Map|WeakMap|Set)\s*\(\s*([\s\S]*)\)$/);
+      if (m) {
+        const inner = unwrapParens(m[2].trim());
+        if (!inner) return new Map();
+        if (m[1] === 'Set') return containerEntries(inner, depth + 1);
+        if (!inner.startsWith('[') || !inner.endsWith(']')) return null;
+        const out = new Map();
+        for (const raw of splitTopLevel(inner.slice(1, -1), ',')) {
+          const pair = unwrapParens(raw.trim());
+          if (!pair.startsWith('[') || !pair.endsWith(']')) continue;
+          const parts = splitTopLevel(pair.slice(1, -1), ',').map((x) => x.trim());
+          if (parts.length < 2) continue;
+          const ks = literalValues(parts[0], consts, objects);
+          out.set(ks && ks.length === 1 ? ks[0] : parts[0], parts[1]);
+        }
+        return out;
+      }
+      m = e.match(/^(?:(?:window|globalThis|self)\s*\.\s*)?Array\s*(?:(?:\?\.)?\.\s*from|(?:\?\.)?\s*\[\s*['"`]from['"`]\s*\])\s*(?:\?\.)?\s*\(\s*([\s\S]*)\)$/);
+      if (m) {
+        const arg = splitTopLevel(m[1], ',')[0].trim();
+        const valuesCall = arg.match(/^([\s\S]*)\s*(?:\?\.)?\.\s*(?:values|keys)\s*\(\s*\)$/);
+        if (valuesCall) return containerEntries(valuesCall[1], depth + 1);
+        const entriesCall = arg.match(/^([\s\S]*)\s*(?:\?\.)?\.\s*entries\s*\(\s*\)$/);
+        if (entriesCall) {
+          const sub = containerEntries(entriesCall[1], depth + 1);
+          if (!sub) return null;
+          const out = new Map();
+          [...sub.entries()].forEach(([k, v], i) => out.set(String(i), `[${JSON.stringify(k)},${v}]`));
+          return out;
+        }
+        return containerEntries(arg, depth + 1);
+      }
+      /* Member of a container: [[el.style]][0] and
+       * ({a:{s:el.style}}).a are containers themselves. */
+      {
+        let d = 0; let quote = null; let accessAt = -1; let accessKey = null;
+        for (let i = 0; i < e.length; i++) {
+          const ch = e[i];
+          if (quote) { if (ch === '\\') i++; else if (ch === quote) quote = null; continue; }
+          if (ch === '"' || ch === "'" || ch === '`') { quote = ch; continue; }
+          if (ch === '(' || ch === '[' || ch === '{') {
+            if (d === 0 && ch === '[' && i > 0) {
+              const inner = e.slice(i + 1, -1).trim();
+              if (e.endsWith(']') && /^(?:[0-9]+|['"`][^'"`]+['"`])$/.test(inner)) {
+                accessAt = i;
+                accessKey = inner.replace(/^['"`]|['"`]$/g, '');
+              }
+            }
+            d++;
+          } else if (ch === ')' || ch === ']' || ch === '}') d--;
+          else if (d === 0 && ch === '.' && e[i + 1] !== '.') {
+            const km = e.slice(i + 1).match(/^\s*([A-Za-z_$][\w$]*)\s*$/);
+            if (km) { accessAt = i; accessKey = km[1]; }
+          }
+        }
+        if (accessAt > 0 && accessKey !== null) {
+          const sub = containerEntries(e.slice(0, accessAt), depth + 1);
+          const hit = sub && sub.get(accessKey);
+          if (hit) return containerEntries(hit, depth + 1);
+          return null;
+        }
+      }
+      if (e.startsWith('[') && e.endsWith(']')) {
+        const out = new Map(); let index = 0;
+        for (const raw of splitTopLevel(e.slice(1, -1), ',')) {
+          const item = raw.trim();
+          if (!item) continue;
+          if (item.startsWith('...')) {
+            const sub = containerEntries(item.slice(3), depth + 1);
+            if (!sub) return null;
+            for (const [, v] of [...sub.entries()].sort((a, b) =>
+              (Number(a[0]) || 0) - (Number(b[0]) || 0))) out.set(String(index++), v);
+            continue;
+          }
+          out.set(String(index++), item);
+        }
+        return out;
+      }
+      if (e.startsWith('{') && e.endsWith('}')) {
+        const out = new Map();
+        for (const raw of splitTopLevel(e.slice(1, -1), ',')) {
+          const entry = raw.trim();
+          if (!entry) continue;
+          if (entry.startsWith('...')) {
+            const sub = containerEntries(entry.slice(3), depth + 1);
+            if (sub) for (const [k, v] of sub) out.set(k, v);
+            continue;
+          }
+          const kv = entry.match(/^['"`]?([A-Za-z_$][\w$-]*)['"`]?\s*:\s*([\s\S]*)$/);
+          if (kv) { out.set(kv[1], kv[2].trim()); continue; }
+          if (/^[A-Za-z_$][\w$]*$/.test(entry)) out.set(entry, entry);
+        }
+        return out;
+      }
+      return null;
+    };
+    const isStyleSourceExpr = (expr, depth = 0) => {
+      if (depth > 5) return false;
+      const e = unwrapParens(String(expr).trim());
+      if (!e) return false;
       if (styleAliases.has(e)) return true;
       const access = trailingAccess(e);
       if (access && access.name === 'style') return true;
-      const reflectGet = e.match(/^Reflect\s*(?:(?:\?\.|\.)\s*get|(?:\?\.)?\s*\[\s*['"`]get['"`]\s*\])\s*(?:\?\.)?\s*\(([\s\S]*)\)$/);
+      const reflectGet = e.match(/^Reflect\s*(?:(?:\?\.)?\.\s*get|(?:\?\.)?\s*\[\s*['"`]get['"`]\s*\])\s*(?:\?\.)?\s*\(\s*([\s\S]*)\)$/);
       if (reflectGet) {
         const args = splitTopLevel(reflectGet[1], ',');
         const names = args.length >= 2 ? literalValues(args[1].trim(), consts, objects) : null;
         if (names && names.includes('style')) return true;
-      }
-      let m = e.match(/^([A-Za-z_$][\w$]*)\s*(?:\.\s*([A-Za-z_$][\w$]*)|\[\s*([0-9]+)\s*\]|\[\s*['"`]([^'"`]+)['"`]\s*\])$/);
-      if (m && styleContainers.has(m[1])) {
-        return styleContainers.get(m[1]).has(m[2] || m[3] || m[4]);
-      }
-      m = e.match(/^\(?\s*\[([\s\S]*)\]\s*\)?\s*\[\s*([0-9]+)\s*\]$/);
-      if (m) {
-        const items = splitTopLevel(m[1], ',').map((x) => x.trim());
-        return items[Number(m[2])] !== undefined &&
-          isStyleSourceExpr(items[Number(m[2])], depth + 1);
-      }
-      m = e.match(/^\(?\s*\{([\s\S]*)\}\s*\)?\s*(?:\.\s*([A-Za-z_$][\w$]*)|\[\s*['"`]([^'"`]+)['"`]\s*\])$/);
-      if (m) {
-        for (const raw of splitTopLevel(m[1], ',')) {
-          const kv = raw.trim().match(/^['"`]?([A-Za-z_$][\w$-]*)['"`]?\s*:\s*([\s\S]*)$/);
-          if (kv && kv[1] === (m[2] || m[3])) return isStyleSourceExpr(kv[2], depth + 1);
+        if (args.length >= 2 && names && names.length === 1) {
+          const entries = containerEntries(args[0], depth + 1);
+          const hit = entries && entries.get(names[0]);
+          if (hit && isStyleSourceExpr(hit, depth + 1)) return true;
         }
-        return false;
       }
-      m = e.match(/^\(\s*(?:\(\s*\)\s*=>\s*(?:\{\s*return\s+)?|function\s*\(\s*\)\s*\{\s*return\s+)([\s\S]+?)(?:;?\s*\})?\s*\)\s*\(\s*\)$/);
-      if (m) return isStyleSourceExpr(m[1], depth + 1);
+      const branches = topLevelBranches(e);
+      if (branches) return branches.some((b) => isStyleSourceExpr(b, depth + 1));
+      /* IIFE returning the style, or receiving it as a parameter
+       * and returning that parameter. */
+      let m = e.match(/^\(\s*(?:\(\s*([^)]*)\)|([A-Za-z_$][\w$]*))\s*=>\s*(?:\{\s*return\s+)?([\s\S]+?)(?:;?\s*\})?\s*\)\s*\(([\s\S]*)\)$/) ||
+        e.match(/^\(\s*function\s*(?:[A-Za-z_$][\w$]*)?\s*\(\s*([^)]*)\)\s*\{\s*return\s+([\s\S]+?);?\s*\}\s*\)\s*\(([\s\S]*)\)$/);
+      if (m) {
+        const params = (m[1] || m[2] || '').split(',').map((x) => x.trim()).filter(Boolean);
+        const body = (m[3] !== undefined && m[2] !== undefined || m[1] !== undefined && m[3] !== undefined)
+          ? (e.includes('function') ? m[2] : m[3]) : m[2];
+        const argsText = e.includes('function') ? m[3] : m[4];
+        const args = argsText !== undefined && argsText.trim()
+          ? splitTopLevel(argsText, ',').map((x) => x.trim()) : [];
+        const bodyTrim = String(body || '').trim().replace(/;$/, '');
+        const paramAt = params.indexOf(bodyTrim);
+        if (paramAt !== -1 && args[paramAt]) return isStyleSourceExpr(args[paramAt], depth + 1);
+        if (isStyleSourceExpr(bodyTrim, depth + 1)) return true;
+      }
+      /* Trailing call: container.at(i)/.pop()/.shift(), map.get(k),
+       * set.values().next() handled by the member route below. */
+      if (e.endsWith(')')) {
+        let d = 0; let quote = null; let openAt = -1;
+        for (let i = 0; i < e.length; i++) {
+          const ch = e[i];
+          if (quote) { if (ch === '\\') i++; else if (ch === quote) quote = null; continue; }
+          if (ch === '"' || ch === "'" || ch === '`') { quote = ch; continue; }
+          if (ch === '(') d++;
+          if (ch === ')') { d--; if (i === e.length - 1) openAt = e.lastIndexOf('(', i); }
+        }
+        /* Matching open paren for the final close. */
+        const stack = []; quote = null; openAt = -1;
+        for (let i = 0; i < e.length; i++) {
+          const ch = e[i];
+          if (quote) { if (ch === '\\') i++; else if (ch === quote) quote = null; continue; }
+          if (ch === '"' || ch === "'" || ch === '`') { quote = ch; continue; }
+          if (ch === '(') stack.push(i);
+          else if (ch === ')') { const at = stack.pop(); if (i === e.length - 1) openAt = at; }
+        }
+        if (openAt > 0) {
+          const head = e.slice(0, openAt).replace(/\?\.\s*$/, '').trimEnd();
+          const argsText = e.slice(openAt + 1, -1);
+          const callAccess = trailingAccess(head);
+          if (callAccess && ['at', 'pop', 'shift', 'get'].includes(callAccess.name)) {
+            const entries = containerEntries(callAccess.head, depth + 1);
+            if (entries) {
+              if (callAccess.name === 'get') {
+                const ks = literalValues(argsText.trim(), consts, objects);
+                const key = ks && ks.length === 1 ? ks[0] : argsText.trim();
+                const hit = entries.get(key);
+                return Boolean(hit && isStyleSourceExpr(hit, depth + 1));
+              }
+              if (callAccess.name === 'at') {
+                const idx = Number(argsText.trim());
+                const keys = [...entries.keys()].filter((k) => /^[0-9]+$/.test(k))
+                  .sort((a, b) => Number(a) - Number(b));
+                const key = idx < 0 ? keys[keys.length + idx] : String(idx);
+                const hit = key !== undefined ? entries.get(key) : null;
+                return Boolean(hit && isStyleSourceExpr(hit, depth + 1));
+              }
+              return [...entries.values()].some((v) => isStyleSourceExpr(v, depth + 1));
+            }
+            /* Bound map/set/array whose entries are paths only. */
+            const boundHead = boundPathKeys(callAccess.head);
+            if (boundHead && styleContainers.has(boundHead.name)) {
+              if (callAccess.name === 'get') {
+                const ks = literalValues(argsText.trim(), consts, objects);
+                const key = ks && ks.length === 1 ? ks[0] : argsText.trim();
+                return styleContainers.get(boundHead.name).has(key);
+              }
+              return [...styleContainers.get(boundHead.name)]
+                .some((path) => !path.includes('.'));
+            }
+          }
+        }
+      }
+      /* Trailing member: container.key / container[idx], nested
+       * containers, and iterator .value (set.values().next().value). */
+      if (access) {
+        const iter = access.head.match(/^([\s\S]*)\s*(?:\?\.)?\.\s*(?:values|keys|entries)\s*\(\s*\)\s*(?:\?\.)?\.\s*next\s*\(\s*\)$/);
+        if (iter && access.name === 'value') {
+          const entries = containerEntries(iter[1], depth + 1);
+          return Boolean(entries && [...entries.values()]
+            .some((v) => isStyleSourceExpr(v, depth + 1)));
+        }
+        const bound = boundPathKeys(e);
+        if (bound && styleContainers.has(bound.name) && bound.keys.length) {
+          if (styleContainers.get(bound.name).has(bound.keys.join('.'))) return true;
+        }
+        const entries = containerEntries(access.head, depth + 1);
+        if (entries) {
+          const hit = entries.get(access.name);
+          if (hit && isStyleSourceExpr(hit, depth + 1)) return true;
+        }
+      }
+      const bracket = e.match(/^([\s\S]*)\s*\[\s*(?:([0-9]+)|['"`]([^'"`]+)['"`])\s*\]$/);
+      if (bracket) {
+        const bound = boundPathKeys(e);
+        if (bound && styleContainers.has(bound.name) && bound.keys.length &&
+            styleContainers.get(bound.name).has(bound.keys.join('.'))) return true;
+        const entries = containerEntries(bracket[1], depth + 1);
+        if (entries) {
+          const hit = entries.get(bracket[2] || bracket[3]);
+          if (hit && isStyleSourceExpr(hit, depth + 1)) return true;
+        }
+      }
       return false;
     };
     const noteStyleContainer = (name, rhs) => {
-      const e = unwrapParens(String(rhs).trim());
-      const add = (key) => {
+      const add = (path) => {
         if (!styleContainers.has(name)) styleContainers.set(name, new Set());
-        styleContainers.get(name).add(String(key));
+        styleContainers.get(name).add(String(path));
       };
-      if (e.startsWith('[') && e.endsWith(']')) {
-        splitTopLevel(e.slice(1, -1), ',').forEach((item, index) => {
-          if (isStyleSourceExpr(item)) add(index);
-        });
-      } else if (e.startsWith('{') && e.endsWith('}')) {
-        for (const raw of splitTopLevel(e.slice(1, -1), ',')) {
-          const kv = raw.trim().match(/^['"`]?([A-Za-z_$][\w$-]*)['"`]?\s*:\s*([\s\S]*)$/);
-          if (kv && isStyleSourceExpr(kv[2])) add(kv[1]);
+      const walk = (expr, prefix, depth) => {
+        if (depth > 4) return;
+        const e = unwrapParens(String(expr).trim());
+        if (prefix && isStyleSourceExpr(e)) { add(prefix); return; }
+        const ctor = e.match(/^new\s+(?:(?:window|globalThis|self)\s*\.\s*)?(Map|WeakMap|Set)\b/);
+        if (ctor && !prefix) {
+          if (ctor[1] === 'Set') styleSetVars.add(name); else styleMapVars.add(name);
         }
-      }
+        const branches = topLevelBranches(e);
+        if (branches) { branches.forEach((b) => walk(b, prefix, depth + 1)); return; }
+        const entries = containerEntries(e, depth);
+        if (!entries) return;
+        for (const [key, value] of entries) {
+          walk(value, prefix ? `${prefix}.${key}` : key, depth + 1);
+        }
+      };
+      walk(rhs, '', 0);
     };
     const balancedTextAt = (start) => {
       let depth = 0; let quote = null;
@@ -2950,8 +3408,7 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
               if (kv) {
                 const alias = decodeIdent(kv[2] || kv[1]);
                 const source = unwrapParens((mm[2] || '').trim());
-                const fromLiteral = source.startsWith('{') &&
-                  isStyleSourceExpr(`${source}.${decodeIdent(kv[1])}`);
+                const fromLiteral = isStyleSourceExpr(`${source}.${decodeIdent(kv[1])}`);
                 const fromContainer = /^[A-Za-z_$][\w$]*$/.test(source) &&
                   styleContainers.has(source) &&
                   styleContainers.get(source).has(decodeIdent(kv[1]));
@@ -2990,8 +3447,7 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
             splitTopLevel(mm[1], ',').forEach((entry, index) => {
               const aliasMatch = entry.trim().match(/^([A-Za-z_$][\w$]*)/);
               if (!aliasMatch) return;
-              const fromLiteral = source.startsWith('[') &&
-                isStyleSourceExpr(`${source}[${index}]`);
+              const fromLiteral = isStyleSourceExpr(`${source}[${index}]`);
               const fromContainer = /^[A-Za-z_$][\w$]*$/.test(source) &&
                 styleContainers.has(source) &&
                 styleContainers.get(source).has(String(index));
@@ -3131,12 +3587,15 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
             if (elementVars.has(name) && elementVars.get(name) !== tag) elementVars.set(name, '');
             else elementVars.set(name, tag);
           }
-          if (rhs.startsWith('{') && rhs.endsWith('}') && (assignmentCounts.get(name) || 0) <= 3) {
+          const cloneRhs = rhs.match(/^(?:(?:window|globalThis|self)\s*\.\s*)?structuredClone\s*(?:\?\.)?\s*\(\s*([\s\S]*)\s*\)$/);
+          const containerRhs = cloneRhs ? cloneRhs[1].trim() : rhs;
+          if (containerRhs.startsWith('{') && containerRhs.endsWith('}') && (assignmentCounts.get(name) || 0) <= 3) {
             if (!objects.has(name)) objects.set(name, new Map());
-            for (const entry of parseObjectEntries(rhs.slice(1, -1))) {
+            for (const entry of parseObjectEntries(containerRhs.slice(1, -1))) {
               if (entry.spread) {
-                const src = objects.get(entry.spread);
-                if (src) for (const [k, vals] of src) {
+                const sub = objectLiteralEntries(entry.spread, consts, objects);
+                if (sub) for (const [k, vals] of sub) {
+                  if (!vals) continue;
                   if (!objects.get(name).has(k)) objects.get(name).set(k, new Set());
                   vals.forEach((v) => objects.get(name).get(k).add(v));
                 }
@@ -3155,9 +3614,9 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
             }
             continue;
           }
-          if (rhs.startsWith('[') && rhs.endsWith(']') && (assignmentCounts.get(name) || 0) <= 3) {
+          if (containerRhs.startsWith('[') && containerRhs.endsWith(']') && (assignmentCounts.get(name) || 0) <= 3) {
             if (!objects.has(name)) objects.set(name, new Map());
-            splitTopLevel(rhs.slice(1, -1), ',').forEach((item, index) => {
+            splitTopLevel(containerRhs.slice(1, -1), ',').forEach((item, index) => {
               const vals = literalValues(item.trim(), consts, objects);
               if (vals === null) return;
               if (!objects.get(name).has(String(index))) objects.get(name).set(String(index), new Set());
@@ -3165,7 +3624,7 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
             });
             /* Keep the nested item structure so a bound
              * a.flat().join('') reads like the literal form. */
-            const structure = evalArrayExpr(rhs, consts, objects);
+            const structure = evalArrayExpr(containerRhs, consts, objects);
             if (structure && structure.length === 1) {
               if (!objects.get(name).has('\u0002items')) {
                 objects.get(name).set('\u0002items', new Set());
@@ -3199,6 +3658,32 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
             !(head && styleContainers.has(head[1]))) continue;
         noteStyleContainer(m[1], rhs);
         if (isStyleSourceExpr(rhs)) noteStyleAlias(m[1], m.index);
+      }
+      /* Container mutations: m.set('s', el.style), a.push(el.style),
+       * o.s = el.style, a[0] = el.style put the style in the same
+       * container a literal would have. */
+      for (const m of text.matchAll(/(?<![\w$.])([A-Za-z_$][\w$]*)\s*(?:\?\.|\.)\s*(set|push|unshift)\s*\(/g)) {
+        if ((assignmentCounts.get(m[1]) || 0) > 3 && !styleContainers.has(m[1])) continue;
+        const openAt = m.index + m[0].length - 1;
+        const args = balancedTextAt(openAt);
+        if (!args || args.length > 300) continue;
+        const parts = splitTopLevel(args.slice(1, -1), ',').map((x) => x.trim());
+        if (m[2] === 'set' && parts.length >= 2 && isStyleSourceExpr(parts[1])) {
+          const ks = literalValues(parts[0], consts, objects);
+          styleMapVars.add(m[1]);
+          if (!styleContainers.has(m[1])) styleContainers.set(m[1], new Set());
+          styleContainers.get(m[1]).add(ks && ks.length === 1 ? ks[0] : parts[0]);
+        } else if (m[2] !== 'set' && parts.some((x) => isStyleSourceExpr(x))) {
+          if (!styleContainers.has(m[1])) styleContainers.set(m[1], new Set());
+          styleContainers.get(m[1]).add('0');
+          styleContainers.get(m[1]).add('*');
+        }
+      }
+      for (const m of text.matchAll(/(?<![\w$.])([A-Za-z_$][\w$]*)\s*(?:\.\s*([A-Za-z_$][\w$]*)|\[\s*(?:([0-9]+)|['"`]([^'"`]+)['"`])\s*\])\s*=(?![=>])\s*([^;\n]{1,120})/g)) {
+        if (!/style/.test(m[5]) && !styleAliases.has(m[5].trim())) continue;
+        if (!isStyleSourceExpr(splitTopLevel(m[5], ',')[0])) continue;
+        if (!styleContainers.has(m[1])) styleContainers.set(m[1], new Set());
+        styleContainers.get(m[1]).add(m[2] || m[3] || m[4]);
       }
       /* An IIFE receiving the style object as a parameter:
        * ((s) => { s.minHeight = '20px' })(el.style), the
@@ -3513,6 +3998,60 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
       String.raw`\(\s*\{([^{}]{0,120}?\.style[^{}]{0,60})\}\s*\)\s*(?:\.\s*(${IDENT})|\[\s*(['"\x60][^'"\x60]*['"\x60])\s*\])${WS}(?:\?\.|\.)${WS}(${IDENT})${WS}${ASSIGN}${WS}(${VALUE_OR_ARITH})`, 'g'))) {
       const key = m[2] ? decodeIdent(m[2]) : m[3].slice(1, -1);
       if (isStyleSourceExpr(`{${m[1]}}.${key}`)) stylePropAssign(m[4], m[5]);
+    }
+    /* Direct assignment on a style object reached through a
+     * container/call/branch receiver with no variable in between:
+     * new Map([['s',el.style]]).get('s').minHeight = '20px',
+     * [el.style].pop().cssText = ..., (() => el.style)().height,
+     * (cond ? el.style : el.style).minHeight, [[el.style]][0][0].
+     * The receiver expression is read backwards from the property
+     * access; receivers the routes above already handle (plain
+     * .style, a style alias, one container hop, Reflect.get) are
+     * skipped so nothing counts twice. */
+    const receiverBefore = (end) => {
+      let depth = 0; let quote = null;
+      for (let i = end - 1; i >= 0 && i >= end - 500; i--) {
+        const ch = text[i];
+        if (quote) {
+          if (ch === quote && text[i - 1] !== '\\') quote = null;
+          continue;
+        }
+        if (ch === '"' || ch === "'" || ch === '`') { quote = ch; continue; }
+        if (ch === ')' || ch === ']' || ch === '}') depth++;
+        else if (ch === '(' || ch === '[' || ch === '{') {
+          if (depth === 0) return text.slice(i + 1, end);
+          depth--;
+        } else if (depth === 0 && (ch === ';' || ch === '\n' || ch === '=' ||
+            ch === '?' || ch === ':' || ch === ',' || ch === '!' ||
+            ch === '&' || ch === '|')) {
+          return text.slice(i + 1, end);
+        }
+      }
+      return text.slice(Math.max(0, end - 500), end);
+    };
+    const handledReceiver = (receiver) => {
+      const r = receiver.trim();
+      return /(?:\.style|\[\s*['"`]style['"`]\s*\])$/.test(r) ||
+        styleAliases.has(r) ||
+        /^Reflect\s*(?:(?:\?\.)?\.\s*get|(?:\?\.)?\s*\[\s*['"`]get['"`]\s*\])/.test(r) ||
+        /^[A-Za-z_$][\w$]*(?:\s*\.\s*[A-Za-z_$][\w$]*|\s*\[\s*(?:[0-9]+|['"`][^'"`]+['"`])\s*\])$/.test(r) ||
+        /^\[(?!\.\.\.)[^\]]*\]\s*\[\s*[0-9]+\s*\]$/.test(r) ||
+        /^\(\s*\{[^{}]*\}\s*\)\s*(?:\.\s*[A-Za-z_$][\w$]*|\[\s*['"`][^'"`]+['"`]\s*\])$/.test(r);
+    };
+    const genericStyleAssign = (receiver, propName, rhs) => {
+      const r = receiver.trim()
+        .replace(/^(?:return|await|yield|typeof|void)\s+/, '').trim();
+      if (!r || handledReceiver(r)) return;
+      if (!isStyleSourceExpr(r)) return;
+      stylePropAssign(propName, rhs);
+    };
+    for (const m of text.matchAll(/\.(minHeight|minWidth|maxHeight|maxWidth|height|width|cssText|zoom|scale|transform|clipPath|flexBasis)\s*(?:\+=|\|\|=|&&=|\?\?=|=)(?![=>])\s*/g)) {
+      genericStyleAssign(receiverBefore(m.index), m[1],
+        rawRhsAt(m.index + m[0].length).trim());
+    }
+    for (const m of text.matchAll(/\[\s*(['"`])(minHeight|minWidth|maxHeight|maxWidth|height|width|cssText|min-height|min-width)\1\s*\]\s*(?:\+=|\|\|=|&&=|\?\?=|=)(?![=>])\s*/g)) {
+      genericStyleAssign(receiverBefore(m.index), m[2],
+        rawRhsAt(m.index + m[0].length).trim());
     }
     /* cssText assigned a non-string the value capture cannot
      * spell (cssText={}, =[], =Symbol(), =(()=>{}), =/x/, a
@@ -3829,7 +4368,10 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
      * (computed key first or later, getter, shorthand, spread,
      * bound object), numeric px for .css(). */
     const processStyleObject = (expr, numericPx, seen = new Set()) => {
-      const e = String(expr).trim();
+      let e = String(expr).trim();
+      const cloneObj = e.match(/^(?:(?:window|globalThis|self)\s*\.\s*)?structuredClone\s*(?:\?\.)?\s*\(\s*([\s\S]*)\s*\)$/);
+      if (cloneObj) e = cloneObj[1].trim();
+      if (/^\(\s*\{[\s\S]*\}\s*\)$/.test(e)) e = e.slice(1, -1).trim();
       if (e.startsWith('{') && e.endsWith('}')) {
         for (const entry of parseObjectEntries(e.slice(1, -1))) {
           if (entry.spread) { processStyleObject(entry.spread, numericPx, seen); continue; }
@@ -3858,7 +4400,8 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
       if (!args.length) continue;
       const target = args[0];
       const isStyleTarget = /\.style\s*$/.test(target) ||
-        /\[\s*['"]style['"]\s*\]\s*$/.test(target) || styleAliases.has(target);
+        /\[\s*['"]style['"]\s*\]\s*$/.test(target) || styleAliases.has(target) ||
+        isStyleSourceExpr(target);
       if (!isStyleTarget) continue;
       args.slice(1).forEach((arg) => processStyleObject(arg, false));
     }
@@ -3900,6 +4443,15 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
       const names = literalValues(m[1], consts, objects);
       if (names) names.forEach((n) => stylePropAssign(n, m[2]));
     }
+    for (const m of text.matchAll(/Reflect\s*(?:(?:\?\.|\.)\s*set|(?:\?\.)?\s*\[\s*['"`]set['"`]\s*\])\s*(?:\?\.)?\s*\(/g)) {
+      const argsText = callArgs(m.index + m[0].length - 1);
+      if (argsText === null) continue;
+      const args = splitTopLevel(argsText, ',').map((a) => a.trim());
+      if (args.length < 3 || /(?:\.style|\[\s*['"]style['"]\s*\])\s*$/.test(args[0])) continue;
+      if (!isStyleSourceExpr(args[0])) continue;
+      const names = literalValues(args[1], consts, objects);
+      if (names) names.forEach((n) => stylePropAssign(n, args[2]));
+    }
     const descriptorValueExpr = (descriptor) => {
       const e = String(descriptor).trim();
       if (!e.startsWith('{') || !e.endsWith('}')) return null;
@@ -3936,10 +4488,63 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
     /* Bare kebab min-size declarations anywhere in JS strings
      * (cssText, injected <style> text, style objects): any case,
      * sign, exponent, absolute/relative unit, or function form. */
-    const bareRe = /(?<![-\w])(min-height|min-width|min-block-size|min-inline-size)\s*:\s*([+-]?(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:e[+-]?[0-9]+)?[a-z%]+|(?:var|calc|clamp|min|max|round|mod|hypot|fit-content)\([^)]*\)|0(?![0-9a-z%])|(?:unset|initial|auto|none|normal|revert(?:-layer)?)(?![-\w]))/gi;
+    const bareRe = /(?<![-\w])(min-height|min-width|min-block-size|min-inline-size)\s*:\s*([+-]?(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:e[+-]?[0-9]+)?[a-z%]+|(?:var|calc|clamp|min|max|round|mod|hypot|fit-content)\([^)]*\)|0(?![0-9a-z%])|(?:unset|initial|auto|none|normal|inherit|revert(?:-layer)?|min-content|max-content|fit-content|content)(?![-\w]))/gi;
     for (const m of text.matchAll(bareRe)) {
       const prop = LOGICAL_PROPS[m[1].toLowerCase()] || m[1].toLowerCase();
       checkJsDecl(file, prop, classifyValue(prop, m[2]));
+    }
+    /* A JS-built <area> presents its coords box: a.coords = ...,
+     * setAttribute('coords', ...), Object.assign/Reflect.set/
+     * defineProperty forms, and a direct createElement chain.
+     * The shape assignment in the same file names the geometry;
+     * without one the coords count does (3 circle, 4 rect). */
+    {
+      const areaShapes = new Map();
+      for (const m of text.matchAll(/(?<![\w$.])([A-Za-z_$][\w$]*)\s*(?:\?\.)?\.\s*shape\s*=\s*['"`]([a-z]+)['"`]/gi)) {
+        if (elementVars.get(m[1]) === 'area') areaShapes.set(m[1], m[2]);
+      }
+      const areaCoords = (name, expr) => {
+        const vals = literalValues(expr, consts, objects);
+        if (vals) vals.forEach((v) => checkAreaCoords(file, v, areaShapes.get(name)));
+      };
+      for (const m of text.matchAll(/(?<![\w$.])([A-Za-z_$][\w$]*)\s*(?:\?\.)?\.\s*coords\s*=\s*([^\n;]{1,160})/g)) {
+        if (elementVars.get(m[1]) === 'area') {
+          areaCoords(m[1], splitTopLevel(m[2], ',')[0].trim());
+        }
+      }
+      for (const m of text.matchAll(/(?<![\w$.])([A-Za-z_$][\w$]*)\s*(?:\?\.)?\.\s*setAttribute(?:NS)?\s*\(/g)) {
+        if (elementVars.get(m[1]) !== 'area') continue;
+        const argsText = callArgs(m.index + m[0].length - 1);
+        if (argsText === null) continue;
+        const args = splitTopLevel(argsText, ',').map((a) => a.trim());
+        const nameIdx = /setAttributeNS/.test(m[0]) && args.length > 2 ? 1 : 0;
+        const names = args[nameIdx] !== undefined
+          ? literalValues(args[nameIdx], consts, objects) : null;
+        if (!names || args[nameIdx + 1] === undefined) continue;
+        if (names.some((n) => n.trim().toLowerCase() === 'coords')) {
+          areaCoords(m[1], args[nameIdx + 1]);
+        } else if (names.some((n) => n.trim().toLowerCase() === 'shape')) {
+          const vals = literalValues(args[nameIdx + 1], consts, objects);
+          if (vals && vals.length) areaShapes.set(m[1], vals[0]);
+        }
+      }
+      for (const m of text.matchAll(/createElement(?:NS)?\s*(?:\?\.)?\s*\(\s*(?:[^,()]+,\s*)?['"`]area['"`]\s*\)\s*(?:\?\.)?\.\s*coords\s*=\s*([^\n;]{1,160})/gi)) {
+        const vals = literalValues(splitTopLevel(m[1], ',')[0].trim(), consts, objects);
+        if (vals) vals.forEach((v) => checkAreaCoords(file, v, null));
+      }
+      for (const m of text.matchAll(/(?:Object\s*\.\s*assign|Reflect\s*\.\s*set|(?:Object|Reflect)\s*\.\s*defineProperty)\s*\(/g)) {
+        const argsText = callArgs(m.index + m[0].length - 1);
+        if (argsText === null || argsText.length > 600) continue;
+        const args = splitTopLevel(argsText, ',').map((a) => a.trim());
+        if (!args.length || elementVars.get(args[0]) !== 'area') continue;
+        const shapeHit = argsText.match(/\bshape\s*:\s*['"`]([a-z]+)['"`]/i) ||
+          argsText.match(/['"`]shape['"`]\s*,\s*['"`]([a-z]+)['"`]/i);
+        if (shapeHit) areaShapes.set(args[0], shapeHit[1]);
+        const coordsHit = argsText.match(/\bcoords\s*:\s*('(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*"|`(?:[^`\\]|\\.)*`)/) ||
+          argsText.match(/['"`]coords['"`]\s*,\s*('(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*"|`(?:[^`\\]|\\.)*`)/) ||
+          argsText.match(/\bvalue\s*:\s*('(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*"|`(?:[^`\\]|\\.)*`)/);
+        if (coordsHit && /\bcoords\b/.test(argsText)) areaCoords(args[0], coordsHit[1]);
+      }
     }
     /* Injected markup/stylesheet text: innerHTML/outerHTML/
      * insertAdjacentHTML/document.write carry inline styles and
@@ -3966,6 +4571,22 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
     for (const m of text.matchAll(injectCssRe)) {
       const vals = literalValues(m[1] || m[2] || m[3], consts, objects);
       if (vals) vals.forEach((v) => { if (v.includes('{')) scanCssText(file, v); });
+    }
+    /* A style element's children are its stylesheet text however
+     * they arrive: s.append('button{height:20px}'),
+     * s.prepend(...), s.replaceChildren(...), and
+     * s.insertAdjacentText('beforeend', ...) insert the same
+     * text innerHTML would. */
+    for (const m of text.matchAll(/\.(append|prepend|replaceChildren|insertAdjacentText)\s*(?:\?\.)?\s*\(/g)) {
+      const argsText = callArgs(m.index + m[0].length - 1);
+      if (argsText === null || argsText.length > 2000) continue;
+      let args = splitTopLevel(argsText, ',').map((a) => a.trim()).filter(Boolean);
+      if (m[1] === 'insertAdjacentText') args = args.slice(1);
+      for (const arg of args) {
+        if (/createTextNode\s*\(/.test(arg)) continue; /* read by injectCssRe */
+        const vals = literalValues(arg, consts, objects);
+        if (vals) vals.forEach((v) => { if (v.includes('{')) scanCssText(file, v); });
+      }
     }
     /* Indirect style writes: prototype call/apply, Reflect.apply,
      * descriptor objects, computed Object.assign keys, and style
@@ -4600,9 +5221,46 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
       const vals = literalValues(m[2], consts, objects);
       if (!vals) continue;
       for (const v of vals) {
-        if (/\.css(?:[?#]|$)/i.test(v)) checkReference(file, v, 'stylesheet', { documentBase: true });
+        const mime = String(v).trim().match(/^data:([^;,]*)/i);
+        if (mime) {
+          const kind = /text\/html/i.test(mime[1]) ? 'page'
+            : /text\/css/i.test(mime[1]) ? 'stylesheet'
+            : /(?:java|ecma)script/i.test(mime[1]) ? 'script' : null;
+          if (kind) checkReference(file, v, kind);
+        }
+        else if (/\.css(?:[?#]|$)/i.test(v)) checkReference(file, v, 'stylesheet', { documentBase: true });
         else if (/\.(?:js|mjs|cjs)(?:[?#]|$)/i.test(v)) checkReference(file, v, 'script', { documentBase: true });
         else if (/\.html?(?:[?#]|$)/i.test(v)) checkReference(file, v, 'page', { documentBase: true });
+      }
+    }
+    /* Navigation to a data: payload: location = 'data:text/html,
+     * ...', location.href, location.assign/replace, window.open
+     * and the bracket spellings carry a whole page/style/script
+     * the gate must decode and scan like any reference. A
+     * computed navigation target stays the static limit. */
+    const checkDataNavigation = (expr) => {
+      const vals = literalValues(expr, consts, objects);
+      if (!vals) return;
+      for (const v of vals) {
+        const mime = String(v).trim().match(/^data:([^;,]*)/i);
+        if (!mime) continue;
+        const kind = /text\/html/i.test(mime[1]) ? 'page'
+          : /text\/css/i.test(mime[1]) ? 'stylesheet'
+          : /(?:java|ecma)script/i.test(mime[1]) ? 'script' : null;
+        if (kind) checkReference(file, v, kind);
+      }
+    };
+    for (const m of text.matchAll(/(?<![\w$])(?:(?:window|globalThis|self|document|top|parent|frames)\s*(?:\?\.|\.)\s*)?location\s*(?:(?:\?\.|\.)\s*href|(?:\?\.)?\s*\[\s*['"`]href['"`]\s*\])?\s*=(?![=>])\s*([^\n]{1,4000})/g)) {
+      checkDataNavigation(splitTopLevel(splitTopLevel(m[1], ';')[0], ',')[0].trim());
+    }
+    for (const m of text.matchAll(/(?<![\w$])(?:(?:window|globalThis|self|document|top|parent)\s*(?:\?\.|\.)\s*)?location\s*(?:(?:\?\.|\.)\s*(?:assign|replace)|(?:\?\.)?\s*\[\s*['"`](?:assign|replace)['"`]\s*\])\s*(?:\?\.)?\s*\(/g)) {
+      const argsText = callArgs(m.index + m[0].length - 1);
+      if (argsText !== null) checkDataNavigation(splitTopLevel(argsText, ',')[0].trim());
+    }
+    for (const m of text.matchAll(/(?<![\w$.])(?:(?:window|globalThis|self)\s*(?:\?\.|\.)\s*)?open\s*(?:\?\.)?\s*\(/g)) {
+      const argsText = callArgs(m.index + m[0].length - 1);
+      if (argsText !== null && argsText.length <= 2000) {
+        checkDataNavigation(splitTopLevel(argsText, ',')[0].trim());
       }
     }
     /* setAttribute('src'/'href', ...) on a script/link/iframe (or
@@ -4633,7 +5291,12 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
         return;
       }
       for (const v of vals) {
-        const kind = /\.css(?:[?#]|$)/i.test(v) ? 'stylesheet'
+        const mime = String(v).trim().match(/^data:([^;,]*)/i);
+        const kind = mime
+          ? (/text\/html/i.test(mime[1]) ? 'page'
+            : /text\/css/i.test(mime[1]) ? 'stylesheet'
+            : /(?:java|ecma)script/i.test(mime[1]) ? 'script' : null)
+          : /\.css(?:[?#]|$)/i.test(v) ? 'stylesheet'
           : /\.(?:js|mjs|cjs)(?:[?#]|$)/i.test(v) ? 'script'
           : /\.html?(?:[?#]|$)/i.test(v) ? 'page' : null;
         if (kind) checkReference(file, v, kind, { documentBase: true });
@@ -4845,6 +5508,39 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
         checkDecl({ file, selector: null, body: '', prop: a[1].toLowerCase(), classified });
       }
     }
+    /* An <area href> hit area is its coords box (rect/circle/
+     * poly); a small box is a small target. An area with no href
+     * is not a link and presents no target. */
+    for (const m of text.matchAll(/<area\b([^>]*)>/gi)) {
+      if (!/\bhref\s*=/i.test(m[1])) continue;
+      const coords = m[1].match(/\bcoords\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i);
+      if (!coords) continue;
+      const shape = m[1].match(/\bshape\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i);
+      checkAreaCoords(file, decodeEntities(coords[1] || coords[2] || coords[3]),
+        shape ? decodeEntities(shape[1] || shape[2] || shape[3]) : null);
+    }
+    /* Navigation to a data: page/style/script payload is a
+     * reference like any other: <a href="data:text/html,...">,
+     * <form action="data:..."> and a meta refresh to one are
+     * decoded and scanned. */
+    for (const m of text.matchAll(/<(?:a|area|form)\b[^>]*?\b(?:href|action)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/gi)) {
+      const target = decodeEntities(m[1] || m[2] || m[3]).trim();
+      const mime = target.match(/^data:([^;,]*)/i);
+      if (!mime) continue;
+      const kind = /text\/html/i.test(mime[1]) ? 'page'
+        : /text\/css/i.test(mime[1]) ? 'stylesheet'
+        : /(?:java|ecma)script/i.test(mime[1]) ? 'script' : null;
+      if (kind) checkReference(file, target, kind);
+    }
+    for (const m of text.matchAll(/<meta\b[^>]*\bhttp-equiv\s*=\s*["']?refresh["']?[^>]*>/gi)) {
+      const content = m[0].match(/\bcontent\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i);
+      if (!content) continue;
+      const url = decodeEntities(content[1] || content[2] || content[3])
+        .match(/url\s*=\s*([\s\S]+)$/i);
+      if (url && /^data:text\/html/i.test(url[1].trim())) {
+        checkReference(file, url[1].trim(), 'page');
+      }
+    }
     /* height/width attributes on control elements. */
     for (const m of text.matchAll(/<(button|input|select|textarea|summary|a|iframe|frame|embed|object)\b[^>]*?\b(height|width)\s*=\s*["']?\s*([0-9]+(?:\.[0-9]+)?)(%|px)?/gi)) {
       const classified = m[4] === '%'
@@ -4950,6 +5646,7 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
         continue;
       }
       const control = ['button', 'input', 'select', 'textarea', 'summary', 'a', 'label'].includes(tag) ||
+        (tag === 'area' && /\bhref\s*=/i.test(attrs)) ||
         ((tag === 'audio' || tag === 'video') && /\bcontrols\b/i.test(attrs)) ||
         /\b(role\s*=\s*["']?(?:button|tab|switch|link|checkbox|radio|menuitem|option|slider)|onclick\s*=|tabindex\s*=|contenteditable)/i.test(attrs);
       const tokens = markupTokens(attrs);
@@ -5174,15 +5871,74 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
       }
       names.forEach((n) => gateContext.htmlControlSelectors.add(n));
     }
+    /* A created <area> becomes a link when href is set; until
+     * then it presents no target. document.links are the page's
+     * <a href> elements however they are reached: indexed,
+     * item(), iterated, forEach, or chained straight into a
+     * class assignment. */
+    const areaVars = new Set();
+    for (const m of text.matchAll(/(?<![\w$.])([A-Za-z_$][\w$]*)\s*=\s*[^;\n]{0,100}?createElement(?:NS)?\s*(?:\?\.)?\s*\(\s*(?:[^,()]+,\s*)?['"`]area['"`]/gi)) {
+      areaVars.add(m[1]);
+    }
+    const LINKS_RECEIVER = String.raw`(?:${DOC_RECEIVER}|document|window\s*\.\s*document)\s*(?:\?\.)?\.\s*links`;
+    for (const m of text.matchAll(cachedRegExp(
+      String.raw`(?<![\w$.])([A-Za-z_$][\w$]*)\s*=\s*(?:${LINKS_RECEIVER})\s*(?:\[\s*[0-9]+\s*\]|\.\s*item\s*\(\s*[0-9]+\s*\))`, 'g'))) {
+      controlVars.add(m[1]);
+    }
+    for (const m of text.matchAll(cachedRegExp(
+      String.raw`for\s*\(\s*(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s+of\s+(?:\[\s*\.\.\.\s*)?(?:${LINKS_RECEIVER})`, 'g'))) {
+      controlVars.add(m[1]);
+    }
+    for (const m of text.matchAll(cachedRegExp(
+      String.raw`(?:${LINKS_RECEIVER}|\[\s*\.\.\.\s*(?:${LINKS_RECEIVER})\s*\])\s*(?:\?\.)?\.\s*forEach\s*\(\s*(?:function\s*)?\(?\s*([A-Za-z_$][\w$]*)`, 'g'))) {
+      controlVars.add(m[1]);
+    }
     /* A created audio/video becomes tappable when controls are
      * switched on: const a = createElement('audio');
      * a.controls = true / a.setAttribute('controls','') then a
      * class on it is a control class. */
+    /* Controls switched on in any spelling: a.controls = true,
+     * setAttribute('CONTROLS','') in any case, setAttributeNS
+     * with a namespace argument, toggleAttribute('controls'),
+     * bracket method access, and Object.assign/Reflect.set/
+     * defineProperty carrying controls. An area's href likewise. */
+    const switchOn = (name, prop) => {
+      const esc = name.replace(/[$]/g, '\\$');
+      if (cachedRegExp(
+        String.raw`(?<![\w$.])${esc}\s*(?:\?\.)?\.\s*${prop}\s*=(?!=)\s*(?:true|1|['"\x60])`).test(text)) return true;
+      for (const m of text.matchAll(cachedRegExp(
+        String.raw`(?<![\w$.])${esc}\s*(?:(?:\?\.)?\.\s*(setAttributeNS|setAttribute|toggleAttribute)|(?:\?\.)?\s*\[\s*['"\x60](setAttributeNS|setAttribute|toggleAttribute)['"\x60]\s*\])\s*(?:\?\.)?\s*\(`, 'g'))) {
+        const method = m[1] || m[2];
+        let d = 0; let quote = null; let argsText = null;
+        const openAt = m.index + m[0].length - 1;
+        for (let i = openAt; i < text.length; i++) {
+          const ch = text[i];
+          if (quote) { if (ch === '\\') i++; else if (ch === quote) quote = null; continue; }
+          if (ch === '"' || ch === "'" || ch === '`') quote = ch;
+          else if (ch === '(' || ch === '[' || ch === '{') d++;
+          else if (ch === ')' || ch === ']' || ch === '}') {
+            d--; if (d === 0) { argsText = text.slice(openAt + 1, i); break; }
+          }
+        }
+        if (argsText === null) continue;
+        const args = splitTopLevel(argsText, ',').map((a) => a.trim());
+        const attrExpr = method === 'setAttributeNS' && args.length > 2 ? args[1] : args[0];
+        const attr = attrExpr !== undefined ? evalStrExpr(attrExpr) : null;
+        if (attr !== null && attr.trim().toLowerCase() === prop) return true;
+      }
+      if (cachedRegExp(
+        String.raw`Object\s*\.\s*assign\s*\(\s*${esc}\s*,\s*\{[^{}]*\b${prop}\s*:`).test(text)) return true;
+      if (cachedRegExp(
+        String.raw`Reflect\s*\.\s*set\s*\(\s*${esc}\s*,\s*['"\x60]${prop}['"\x60]`).test(text)) return true;
+      if (cachedRegExp(
+        String.raw`(?:Object|Reflect)\s*\.\s*defineProperty\s*\(\s*${esc}\s*,\s*['"\x60]${prop}['"\x60]`).test(text)) return true;
+      return false;
+    };
     for (const name of mediaVars) {
-      const on = cachedRegExp(
-        String.raw`(?<![\w$.])${name}\s*(?:\?\.|\.)\s*controls\s*=(?!=)\s*(?:true|1|['"\x60])` +
-        String.raw`|(?<![\w$.])${name}\s*(?:\?\.|\.)\s*setAttribute(?:NS)?\s*\(\s*(?:${STR_EXPR}\s*,\s*)?['"\x60]controls['"\x60]`);
-      if (on.test(text)) controlVars.add(name);
+      if (switchOn(name, 'controls')) controlVars.add(name);
+    }
+    for (const name of areaVars) {
+      if (switchOn(name, 'href')) controlVars.add(name);
     }
     const varTokens = new Map();
     const noteTokens = (name, tokens) => {
@@ -5211,6 +5967,114 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
     }
     for (const m of text.matchAll(/(?<![\w$.])([A-Za-z_$][\w$]*)\s*\.\s*id\s*=\s*['"`]([\w-]+)['"`]/g)) {
       noteTokens(m[1], [`#${m[2]}`]);
+    }
+    /* Class/id put on a control through Object.assign,
+     * Reflect.set, defineProperty/defineProperties, or straight
+     * onto document.links[i]: the class is a control class
+     * exactly like a className assignment. */
+    const callArgsText = (openAt) => {
+      let d = 0; let quote = null;
+      for (let i = openAt; i < text.length; i++) {
+        const ch = text[i];
+        if (quote) { if (ch === '\\') i++; else if (ch === quote) quote = null; continue; }
+        if (ch === '"' || ch === "'" || ch === '`') quote = ch;
+        else if (ch === '(' || ch === '[' || ch === '{') d++;
+        else if (ch === ')' || ch === ']' || ch === '}') {
+          d--; if (d === 0) return text.slice(openAt + 1, i);
+        }
+      }
+      return null;
+    };
+    const receiverIsControl = (receiver) => {
+      const r = String(receiver).trim();
+      if (/^[A-Za-z_$][\w$]*$/.test(r)) return controlVars.has(r);
+      if (cachedRegExp(String.raw`^(?:${LINKS_RECEIVER})\s*(?:\[\s*[0-9]+\s*\]|\.\s*item\s*\(\s*[0-9]+\s*\))$`).test(r)) return true;
+      const created = r.match(/createElement(?:NS)?\s*(?:\?\.)?\s*\(\s*(?:[^,()]+,\s*)?(['"`][^'"`]*['"`](?:\s*\+\s*['"`][^'"`]*['"`])*)\)\s*$/);
+      if (created && CONTROL_TAGS.has(createdTag(created[1]))) return true;
+      return false;
+    };
+    const noteReceiverTokens = (receiver, tokens) => {
+      const r = String(receiver).trim();
+      if (/^[A-Za-z_$][\w$]*$/.test(r)) { noteTokens(r, tokens); return; }
+      if (receiverIsControl(r)) {
+        tokens.forEach((t) => gateContext.htmlControlSelectors.add(t));
+      }
+    };
+    const classIdTokensOfObject = (objectText) => {
+      const tokens = [];
+      for (const m of objectText.matchAll(cachedRegExp(
+        String.raw`(?:\bclassName|['"\x60]className['"\x60])\s*:\s*(?:\{\s*value\s*:\s*)?(${STR_EXPR})`, 'g'))) {
+        tokens.push(...classNamesOf(m[1]).map((n) => `.${n}`));
+      }
+      for (const m of objectText.matchAll(cachedRegExp(
+        String.raw`(?:\bid|['"\x60]id['"\x60])\s*:\s*(?:\{\s*value\s*:\s*)?(${STR_EXPR})`, 'g'))) {
+        const v = evalStrExpr(m[1]);
+        if (v && /^[\w-]+$/.test(v)) tokens.push(`#${v}`);
+      }
+      return tokens;
+    };
+    for (const m of text.matchAll(/Object\s*\.\s*assign\s*\(/g)) {
+      const argsText = callArgsText(m.index + m[0].length - 1);
+      if (argsText === null || argsText.length > 800) continue;
+      const args = splitTopLevel(argsText, ',').map((a) => a.trim());
+      if (args.length < 2) continue;
+      const tokens = args.slice(1).flatMap((a) => classIdTokensOfObject(a));
+      if (tokens.length) noteReceiverTokens(args[0], tokens);
+    }
+    for (const m of text.matchAll(/Reflect\s*\.\s*set\s*\(/g)) {
+      const argsText = callArgsText(m.index + m[0].length - 1);
+      if (argsText === null || argsText.length > 800) continue;
+      const args = splitTopLevel(argsText, ',').map((a) => a.trim());
+      if (args.length < 3) continue;
+      const prop = evalStrExpr(args[1]);
+      if (prop === 'className') {
+        noteReceiverTokens(args[0], classNamesOf(args[2]).map((n) => `.${n}`));
+      } else if (prop === 'id') {
+        const v = evalStrExpr(args[2]);
+        if (v && /^[\w-]+$/.test(v)) noteReceiverTokens(args[0], [`#${v}`]);
+      }
+    }
+    for (const m of text.matchAll(/(?:Object|Reflect)\s*\.\s*(defineProperty|defineProperties)\s*\(/g)) {
+      const argsText = callArgsText(m.index + m[0].length - 1);
+      if (argsText === null || argsText.length > 800) continue;
+      const args = splitTopLevel(argsText, ',').map((a) => a.trim());
+      if (args.length < 2) continue;
+      if (m[1] === 'defineProperties') {
+        const tokens = classIdTokensOfObject(args[1]);
+        if (tokens.length) noteReceiverTokens(args[0], tokens);
+        continue;
+      }
+      if (args.length < 3) continue;
+      const prop = evalStrExpr(args[1]);
+      const valueHit = args[2].match(cachedRegExp(
+        String.raw`\bvalue\s*:\s*(${STR_EXPR})`));
+      if (!valueHit) continue;
+      if (prop === 'className') {
+        noteReceiverTokens(args[0], classNamesOf(valueHit[1]).map((n) => `.${n}`));
+      } else if (prop === 'id') {
+        const v = evalStrExpr(valueHit[1]);
+        if (v && /^[\w-]+$/.test(v)) noteReceiverTokens(args[0], [`#${v}`]);
+      }
+    }
+    for (const m of text.matchAll(cachedRegExp(
+      String.raw`(?:${LINKS_RECEIVER})\s*(?:\[\s*[0-9]+\s*\]|\.\s*item\s*\(\s*[0-9]+\s*\))\s*(?:\?\.)?\.\s*(?:className\s*\+?=\s*(${STR_EXPR})|classList\s*\.\s*(?:add|toggle|replace)\s*\(([^)]*)\)|id\s*=\s*(${STR_EXPR})|setAttribute(?:NS)?\s*\(\s*(?:(?:null|undefined|${STR_EXPR})\s*,\s*)?(${STR_EXPR})\s*,\s*(${STR_EXPR})\))`, 'g'))) {
+      let tokens = [];
+      if (m[1] !== undefined) tokens = classNamesOf(m[1]).map((n) => `.${n}`);
+      else if (m[2] !== undefined) {
+        tokens = splitTopLevel(m[2], ',')
+          .flatMap((a) => classNamesOf(a.trim())).map((n) => `.${n}`);
+      } else if (m[3] !== undefined) {
+        const v = evalStrExpr(m[3]);
+        if (v && /^[\w-]+$/.test(v)) tokens = [`#${v}`];
+      } else if (m[4] !== undefined) {
+        const attr = evalStrExpr(m[4]);
+        if (attr === 'class') tokens = classNamesOf(m[5]).map((n) => `.${n}`);
+        else if (attr === 'id') {
+          const v = evalStrExpr(m[5]);
+          if (v && /^[\w-]+$/.test(v)) tokens = [`#${v}`];
+        }
+      }
+      tokens.forEach((t) => gateContext.htmlControlSelectors.add(t));
     }
     const selectorVars = new Map();
     for (const m of text.matchAll(/(?<![\w$.])([A-Za-z_$][\w$]*)\s*=\s*(?:document\s*\.\s*)?(?:querySelector(?:All)?|closest|matches)\s*\(\s*['"`]([^'"`]+)['"`]/g)) {
@@ -6226,6 +7090,125 @@ function selfTest() {
       failsMixed('.evil{height:20px}', "const b=document.getElementById('go');b.classList.add('evil');", '<button id="go">x</button>') &&
       failsMixed('.evil{height:20px}', "const b=document.querySelector('#go');b.className='evil';", '<button id="go">x</button>') &&
       passesMixed('.evil{height:20px}', "document.getElementById('go').className='evil';", '<div id="go">x</div>')],
+    /* Tenth hostile round (review BLOCK on 7b1203d, six
+     * generalized groups): toggleAttribute/setAttribute CONTROLS
+     * case/setAttributeNS controls and area coords size; cssText
+     * min inherit; nested style containers (Map/Set/Array.from/
+     * at/pop/IIFE return/ternary/or/nullish/comma) and style
+     * append/replaceChildren; structuredClone/spread object/
+     * Reflect.get literal values; Object.assign/Reflect.set/
+     * defineProperty className and document.links; location
+     * data:text/html payload scan. Twelve seeded cases, two
+     * per group. */
+    ['media controls toggle/setAttribute case/NS gate CSS cap, bare passes',
+      failsMixed('.evil{height:20px}', "const a=document.createElement('audio');a.toggleAttribute('controls');a.className='evil';") &&
+      failsMixed('.evil{height:20px}', "const a=document.createElement('video');a.toggleAttribute('CONTROLS',true);a.className='evil';") &&
+      failsMixed('.evil{height:20px}', "const a=document.createElement('audio');a.setAttribute('CONTROLS','');a.className='evil';") &&
+      failsMixed('.evil{height:20px}', "const a=document.createElement('audio');a.setAttributeNS(null,'controls','');a.className='evil';") &&
+      failsMixed('.evil{height:20px}', "const a=document.createElement('video');a.setAttributeNS(null,'CONTROLS','');a.className='evil';") &&
+      failsMixed('.evil{height:20px}', "const a=document.createElement('audio');Object.assign(a,{controls:true});a.className='evil';") &&
+      passesMixed('.evil{height:20px}', "const a=document.createElement('audio');a.className='evil';")],
+    ['area coords rect/circle/poly size fails, 48/no-href passes',
+      failsHtml('<map name="m"><area shape="rect" coords="0,0,20,20" href="#x"></map>') &&
+      failsHtml('<area shape="circle" coords="10,10,10" href="#x">') &&
+      failsHtml('<area shape="poly" coords="0,0,20,0,20,20,0,20" href="#x">') &&
+      failsHtml('<area coords="0,0,20,60" href="#x">') &&
+      failsMixed('.evil{height:20px}', null, '<area coords="0,0,60,60" href="#x" class="evil">') &&
+      failsJs("const a=document.createElement('area');a.shape='rect';a.coords='0,0,20,20';a.href='#x';") &&
+      failsJs("const a=document.createElement('area');a.setAttribute('coords','0,0,20,20');") &&
+      failsJs("const a=document.createElement('area');Object.assign(a,{shape:'circle',coords:'24,24,10'});") &&
+      passesHtml('<area shape="rect" coords="0,0,48,48" href="#x">') &&
+      passesHtml('<area shape="circle" coords="24,24,24" href="#x">') &&
+      passesHtml('<area shape="rect" coords="0,0,20,20">')],
+    ['cssText min inherit/keyword floor removal fails, 48 passes',
+      failsJs("b.style.cssText='min-height:inherit'") &&
+      failsJs("b.style.cssText='min-width:inherit'") &&
+      failsJs("b.style.cssText='min-height:inherit !important'") &&
+      failsJs("b.setAttribute('style','min-height:inherit')") &&
+      failsJs("b.style.cssText='min-height:min-content'") &&
+      passesJs("b.style.cssText='min-height:48px'") &&
+      passesJs("b.style.cssText='height:unset'")],
+    ['cssText all inherit and direct min inherit fail, redeclared passes',
+      failsJs("b.style.cssText='all:inherit'") &&
+      failsCss('button{all:inherit}') &&
+      failsJs("b.style.minHeight='inherit'") &&
+      failsJs("b.style.setProperty('min-height','inherit')") &&
+      passesCss('button{all:inherit;min-height:48px}')],
+    ['JS style Map/Set/Array.from/at/pop containers fail, non-style passes',
+      failsJs("new Map([['s',b.style]]).get('s').minHeight='20px'") &&
+      failsJs("const m=new Map([['s',b.style]]);m.get('s').minHeight='20px'") &&
+      failsJs("const m=new Map();m.set('s',b.style);m.get('s').minHeight='20px'") &&
+      failsJs("[...new Set([b.style])][0].minHeight='20px'") &&
+      failsJs("const s=new Set([b.style]);[...s][0].minHeight='20px'") &&
+      failsJs("new Set([b.style]).values().next().value.minHeight='20px'") &&
+      failsJs("Array.from([b.style])[0].minHeight='20px'") &&
+      failsJs("Array.from(new Set([b.style]))[0].minHeight='20px'") &&
+      failsJs("[b.style].at(0).minHeight='20px'") &&
+      failsJs("[b.style].pop().minHeight='20px'") &&
+      failsJs("[b.style].shift().cssText='height:20px'") &&
+      failsJs("const a=[b.style];a.pop().minHeight='20px'") &&
+      failsJs("const a=[b.style];a.at(-1).minHeight='20px'") &&
+      passesJs("const a=[x];a.pop().minHeight='20px'") &&
+      passesJs("[b.style].pop().minHeight='48px'")],
+    ['JS style IIFE-return/ternary/or/nullish/comma/nested and append fail',
+      failsJs("(()=>b.style)().minHeight='20px'") &&
+      failsJs("(()=>{return b.style})().minHeight='20px'") &&
+      failsJs("((s)=>s)(b.style).minHeight='20px'") &&
+      failsJs("(true?b.style:b.style).minHeight='20px'") &&
+      failsJs("(b.style||b.style).minHeight='20px'") &&
+      failsJs("(b.style??b.style).minHeight='20px'") &&
+      failsJs("(0,b.style).minHeight='20px'") &&
+      failsJs("[[b.style]][0][0].minHeight='20px'") &&
+      failsJs("({a:{s:b.style}}).a.s.minHeight='20px'") &&
+      failsJs("const a=[[b.style]];a[0][0].minHeight='20px'") &&
+      failsJs("const s=document.createElement('style');s.append('button{height:20px}')") &&
+      failsJs("const s=document.createElement('style');s.replaceChildren('button{height:20px}')") &&
+      failsJs("const s=document.createElement('style');s.prepend('button{height:20px}')") &&
+      passesJs("(()=>b.style)().minHeight='48px'") &&
+      passesJs("const s=document.createElement('style');s.append('button{min-height:48px}')")],
+    ['JS structuredClone literal values fail, 48 passes',
+      failsJs("b.style.minHeight=structuredClone('20px')") &&
+      failsJs("b.style.minHeight=structuredClone({v:'20px'}).v") &&
+      failsJs("b.style.minHeight=structuredClone([2,0]).join('')+'px'") &&
+      failsJs("const o=structuredClone({v:'20px'});b.style.minHeight=o.v") &&
+      failsJs("b.style.cssText=structuredClone('min-height:20px')") &&
+      passesJs("b.style.minHeight=structuredClone('48px')")],
+    ['JS spread object/array and Reflect.get literal values fail, 48 passes',
+      failsJs("b.style.minHeight=({...{v:'20px'}}).v") &&
+      failsJs("Object.assign(b.style,{...{minHeight:'20px'}})") &&
+      failsJs("b.style.minHeight=[...'20'].join('')+'px'") &&
+      failsJs("const o={...{v:'20px'}};b.style.minHeight=o.v") &&
+      failsJs("b.style.minHeight=Reflect.get({v:'20px'},'v')") &&
+      failsJs("b.style.minHeight=Reflect.get(['20px'],0)") &&
+      failsJs("const o={v:'20px'};b.style.minHeight=Reflect.get(o,'v')") &&
+      passesJs("b.style.minHeight=Reflect.get({v:'48px'},'v')") &&
+      passesJs("b.style.minHeight=({...{v:'48px'}}).v")],
+    ['JS Object.assign/Reflect.set/defineProperty className gate CSS cap',
+      failsMixed('.evil{height:20px}', "const b=document.createElement('button');Object.assign(b,{className:'evil'});") &&
+      failsMixed('.evil{height:20px}', "const b=document.createElement('button');Reflect.set(b,'className','evil');") &&
+      failsMixed('.evil{height:20px}', "const b=document.createElement('button');Object.defineProperty(b,'className',{value:'evil'});") &&
+      failsMixed('.evil{height:20px}', "const b=document.createElement('button');Reflect.defineProperty(b,'className',{value:'evil'});") &&
+      failsMixed('.evil{height:20px}', "const b=document.createElement('button');Object.defineProperties(b,{className:{value:'evil'}});") &&
+      passesMixed('.evil{height:20px}', "const b=document.createElement('div');Object.assign(b,{className:'evil'});")],
+    ['JS document.links class assignment gates CSS cap',
+      failsMixed('.evil{height:20px}', "document.links[0].className='evil';") &&
+      failsMixed('.evil{height:20px}', "document.links.item(0).className='evil';") &&
+      failsMixed('.evil{height:20px}', "for(const l of document.links)l.className='evil';") &&
+      failsMixed('.evil{height:20px}', "const l=document.links[0];l.className='evil';") &&
+      failsMixed('.evil{height:20px}', "Object.assign(document.links[0],{className:'evil'});") &&
+      failsMixed('.evil{height:20px}', "document.links[0].classList.add('evil');")],
+    ['JS location data:text/html payload scan fails, 48 passes',
+      failsJs('location=\'data:text/html,<button style="height:20px">x</button>\'') &&
+      failsJs("location.href='data:text/html,<style>button{height:20px}</style>'") &&
+      failsJs('location.assign(\'data:text/html,<button style="height:20px">\')') &&
+      failsJs("window.location='data:text/html,<button style=\"height:20px\">'") &&
+      passesJs('location=\'data:text/html,<button style="min-height:48px">x</button>\'') &&
+      passesJs("location='https://example.com/'")],
+    ['JS location data payload encoded/base64/replace/open scan fails',
+      failsJs("location.replace('data:text/html,%3Cbutton%20style%3D%22height%3A20px%22%3E')") &&
+      failsJs("location='data:text/html;base64,PGJ1dHRvbiBzdHlsZT0iaGVpZ2h0OjIwcHgiPg=='") &&
+      failsJs('window.open(\'data:text/html,<button style="height:20px">\')') &&
+      failsHtml('<a href="data:text/html,%3Cbutton%20style%3D%22height%3A20px%22%3E">x</a>')],
   ];
   const failed = cases.filter(([, ok]) => !ok).map(([name]) => name);
   console.log(`thumb-gate self-test: ${cases.length - failed.length}/${cases.length} seeded cases behave` +

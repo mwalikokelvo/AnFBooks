@@ -238,7 +238,28 @@ Rules:
   markup `div` with the same id still passes). Ten seeded
   cases (244 total), two per group; census still 0 (539
   declarations, 63 under 48px all allowlisted, 121 reported
-  lines).
+  lines). A tenth hostile round (on 7b1203d, six generalized
+  groups) closed media controls switched on by
+  `toggleAttribute('controls')`, `setAttribute('CONTROLS','')`
+  in any case, and `setAttributeNS(null,'controls','')`, plus
+  an `<area href>` whose `coords` present a small hit area
+  (rect/circle/poly bounding box, markup or JS-assigned; a
+  48px box and a href-less area still pass); `cssText`
+  min-size `inherit` (and `min-content`, `all:inherit`)
+  floor removal; style objects through nested containers,
+  `Map`/`Set`/`Array.from`/`at`/`pop`/`shift`, IIFE return,
+  and ternary/or/nullish/comma branches, plus a `<style>`
+  element's `append`/`prepend`/`replaceChildren` stylesheet
+  text; literal values through `structuredClone`, spread
+  object/array, and `Reflect.get` of a literal; control
+  classes put on by `Object.assign`/`Reflect.set`/
+  `defineProperty` `className` and through `document.links`;
+  and `location`/`location.href`/`assign`/`replace` (plus
+  `window.open`, href/action and meta-refresh) navigation to
+  a `data:text/html` payload, decoded (percent/base64) and
+  scanned as a page. Twelve seeded cases (256 total), two per
+  group; census still 0 (539 declarations, 63 under 48px all
+  allowlisted, 121 reported lines, identical to 7b1203d).
 - Editing the checker or its test needs independent review: both
   paths are in the correction-to-check label gate and CODEOWNERS.
 
@@ -263,7 +284,7 @@ dock categories 42px/38px, heading actions 38px, note textarea
 42px), and 9 missing floors (checkbox label rows: backup ack,
 catalog consent, import copies, free-shelf check, narrator bar,
 sanctuary tools, reader dock; plus primary/secondary buttons).
-Startup CSS stays inside the 70,000-byte budget (69,407 bytes). Full scan after the ninth hardening round: 3 stylesheets, 2 pages, 103 JS files, 539 size declarations, 63 under 48px all allowlisted, 0 failures (121 reported lines: 67 allowlisted declarations, 4 exact reference allowlist sites, 50 exact computed-site/code-exec allowlist sites).
+Startup CSS stays inside the 70,000-byte budget (69,407 bytes). Full scan after the tenth hardening round: 3 stylesheets, 2 pages, 103 JS files, 539 size declarations, 63 under 48px all allowlisted, 0 failures (121 reported lines: 67 allowlisted declarations, 4 exact reference allowlist sites, 50 exact computed-site/code-exec allowlist sites).
 
 ## Honest limits
 
