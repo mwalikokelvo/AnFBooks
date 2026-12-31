@@ -2259,3 +2259,27 @@ deleting deployments, storage, or data; messages to other people.
   - Interview: none — uses existing search.
   - Real example/taste: short confirmation "Found The Lantern."
 
+
+## Proposed by Grok (Builder) Dec 30 2026 (queue empty — waiting for claim)
+
+- Spoken remaining pages: voice "how many pages are left" reports remaining from current position and book.pages.
+  - Outcome: Replies with remaining pages; no open book refused; no write.
+  - Pass/fail: Synthetic 250-page book at page 50: "There are 200 pages left."; no book clear.
+  - Research: Existing book.pages and position. Common e-reader. Local only.
+  - Interview: none — read-only.
+  - Real example/taste: short reply "There are 200 pages left."
+
+- Spoken current book progress percent: voice "how far am I in this book" reports percent.
+  - Outcome: Replies with percent through the book.
+  - Pass/fail: Synthetic at 40% replies "You are 40 percent through this book."; no book refused.
+  - Research: Existing position. Common query. Local only.
+  - Interview: none.
+  - Real example/taste: short reply.
+
+- Spoken last book opened: voice "what was the last book I opened" reports the title.
+  - Outcome: Replies with the most recent book title or none.
+  - Pass/fail: Synthetic "The Lantern" replies it; none clear.
+  - Research: Existing recent list. Common. Local only.
+  - Interview: none.
+  - Real example/taste: short reply.
+
