@@ -31,7 +31,8 @@ jobs:
         run: |
           git worktree add --detach "$RUNNER_TEMP/base" "${{ github.event.pull_request.base.sha }}"
           node work/tests/declutter-browser.cjs "$RUNNER_TEMP/base/outputs/ThingsBook" || true
-      - uses: actions/upload-artifact@v4
+      - if: always()
+        uses: actions/upload-artifact@v4
         with:
           name: declutter-shots
           path: shots/
