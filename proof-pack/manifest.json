@@ -1,5 +1,5 @@
 {
-  "journey": "Synthetic photo-import core: preserve prior metadata, commit new rows only, rollback and retry, honest receipt on refresh failure. Desktop/mobile screenshots and installed app remain UNVERIFIED; draft held.",
+  "journey": "Synthetic photo import preserves current records, rolls back failed writes, and reports committed receipt after refresh failure. Exact branch source on current main cedb386a; no real photo/library/storage; visual and installed device UNVERIFIED.",
   "artifacts": [
     {
       "path": "proof-pack/photo-import-synthetic-tests.txt",
