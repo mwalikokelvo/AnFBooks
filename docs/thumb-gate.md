@@ -322,6 +322,45 @@ Rules:
   total), two per group; census still 0 (539 declarations, 63
   under 48px all allowlisted, 121 reported lines, identical
   to a999c9d).
+  A thirteenth hostile round (on 3b02153, six generalized
+  groups) closed dataset/classList aliases held in containers
+  (object/array slots, a Map value, a mutated or pushed
+  container, nested slots), arriving as an IIFE parameter
+  (including a destructured `{dataset: d}` parameter and an
+  element parameter), or spelled with a bracket-concat member
+  (`b['data'+'set'].evil`, `b['class'+'List'].add('evil')`,
+  `c['val'+'ue']`, `Object.assign` on a container slot or a
+  bracket-concat receiver; a plain `div` and a value mismatch
+  still pass); class/id attribute selectors naming a control's
+  class/id with every operator and namespace spelling
+  (`[class~="evil"]`, `[class^="ev"]`, `[*|id="evil"]`,
+  `[|class="evil"]`, presence; a named namespace, a value
+  mismatch, a plain `div`, and `[class="evil"]` against a box
+  classed `evil other` still pass); `sheet.insertRule` /
+  `sheet.replace` / `sheet.replaceSync` stylesheet text
+  through `call`/`apply`/`bind` chains, bracket/concat
+  members, `Reflect.apply`, `Function.prototype` chains, and
+  bound/unbound/destructured/`Reflect.get` aliases (a 48px
+  rule, a non-control selector and a plain string `replace`
+  still pass); SVG CSS transform/geometry shrink — a
+  stylesheet `transform`/`scale`/`zoom` rule or a CSS geometry
+  property (`width`/`height`/`r`/`rx`/`ry`/`d`, `max-width`
+  caps) matching the shape, its `<svg>`/`<g>` or an ancestor
+  presents the small box the attributes deny (`.icon{transform:
+  scale(.4)}` on a 48-unit rect, `.evil{width:20px}` on a
+  `width="48"` rect; geometry grown to 48px in CSS passes);
+  SVG geometry attribute units — absolute units convert
+  exactly (`15pt`/`0.5cm` fail, `36pt`/`1.27cm` present 48px
+  and pass, a `36pt` viewport scales its viewBox) and
+  font-relative units (`1em`, `3em`) fail closed; and
+  `cursor:pointer` on a markup ancestor gating the capped box
+  inside it, and on an ancestor/`<svg>`/`<g>`/shape gating the
+  SVG shape inside it (`.wrap{cursor:pointer}` over a 20-unit
+  rect, `svg{cursor:pointer}`, an inline cursor ancestor; a
+  48-unit shape, a sibling, and a plain `div` still pass).
+  Twelve seeded cases (294 total), two per group; census
+  still 0 (539 declarations, 63 under 48px all allowlisted,
+  121 reported lines, identical to 3b02153).
 - Editing the checker or its test needs independent review: both
   paths are in the correction-to-check label gate and CODEOWNERS.
 
@@ -346,7 +385,7 @@ dock categories 42px/38px, heading actions 38px, note textarea
 42px), and 9 missing floors (checkbox label rows: backup ack,
 catalog consent, import copies, free-shelf check, narrator bar,
 sanctuary tools, reader dock; plus primary/secondary buttons).
-Startup CSS stays inside the 70,000-byte budget (69,407 bytes). Full scan after the twelfth hardening round: 3 stylesheets, 2 pages, 103 JS files, 539 size declarations, 63 under 48px all allowlisted, 0 failures (121 reported lines: 67 allowlisted declarations, 4 exact reference allowlist sites, 50 exact computed-site/code-exec allowlist sites).
+Startup CSS stays inside the 70,000-byte budget (69,407 bytes). Full scan after the thirteenth hardening round: 3 stylesheets, 2 pages, 103 JS files, 539 size declarations, 63 under 48px all allowlisted, 0 failures (121 reported lines: 67 allowlisted declarations, 4 exact reference allowlist sites, 50 exact computed-site/code-exec allowlist sites).
 
 ## Honest limits
 

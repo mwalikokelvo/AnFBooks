@@ -295,3 +295,35 @@ thumb-gate self-test: 282/282 seeded cases behave -- gate can fail
 Thumb census: 3 stylesheets, 2 pages, 103 JS files; 539 size declarations scanned, 63 under 48px (0 at the 44px floor, 63 under it), 67 allowlisted with reasons (+4 reference, +50 computed-site/code-exec sites reported; 121 reported lines, identical to a999c9d).
 thumb-gate: pass -- 0 failures. Census still 0; no feature deleted.
 Device UNVERIFIED.
+
+THIRTEENTH HARDENING (independent-review BLOCK on 3b02153, six
+generalized groups): (1) dataset/classList alias containers
+(object/array slot, Map value, mutated/pushed container,
+nested slot), IIFE parameters (destructured and element
+parameters included) and bracket-concat members
+(b['data'+'set'].evil, b['class'+'List'].add, c['val'+'ue'],
+Object.assign on a container/bracket receiver; plain div and
+value mismatch pass); (2) class/id attribute selectors with
+every operator and namespace spelling ([class~="evil"],
+[class^="ev"], [*|id="evil"], [|class="evil"], presence;
+named namespace, value mismatch, plain div and exact-match
+against a multi-class box pass); (3) sheet.insertRule/
+replace/replaceSync through call/apply/bind chains,
+bracket/concat members, Reflect.apply, Function.prototype
+chains and bound/unbound/destructured/Reflect.get aliases
+(48px, non-control and plain string replace pass); (4) SVG
+CSS transform/scale/zoom and geometry-property shrink
+matching the shape, its svg/g or an ancestor
+(.icon{transform:scale(.4)}, .evil{width:20px} on a 48-unit
+rect, .evil{r:10px}, max-width caps, d:path(); geometry
+grown to 48px in CSS passes); (5) SVG geometry attribute
+units (15pt/0.5cm fail, 36pt/1.27cm present 48px and pass,
+36pt viewport viewBox scaling passes, 1em/3em fail closed);
+(6) cursor:pointer on a markup ancestor gates the descendant
+cap, and on an ancestor/svg/g/shape gates the SVG shape
+(48-unit shape, sibling and plain div pass). Twelve seeded
+cases, two per group.
+thumb-gate self-test: 294/294 seeded cases behave -- gate can fail
+Thumb census: 3 stylesheets, 2 pages, 103 JS files; 539 size declarations scanned, 63 under 48px (0 at the 44px floor, 63 under it), 67 allowlisted with reasons (+4 reference, +50 computed-site/code-exec sites reported; 121 reported lines, identical to 3b02153).
+thumb-gate: pass -- 0 failures. Census still 0; no feature deleted.
+Device UNVERIFIED.

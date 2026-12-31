@@ -65,14 +65,24 @@
  * presence and =, ~=, |=, ^=, $=, *= value conditions matched
  * with their real semantics; a computed value matches any; a
  * named-namespace selector does not match a no-namespace
- * attribute), classList.value and a classList alias/
+ * attribute), a class/id attribute selector naming that
+ * class/id with any operator or namespace spelling
+ * ([class~="evil"], [*|id="evil"], [class^="ev"]; a named
+ * namespace, a value mismatch and a plain div still pass),
+ * classList.value and a classList alias/
  * destructured classList (value, add/toggle/replace, a bound
  * or destructured add method, Object.assign/Reflect.set on
- * the alias) putting the class on like className, and a
+ * the alias) putting the class on like className, a dataset/
+ * classList alias held in a container (object/array slot,
+ * Map value, mutated container), arriving as an IIFE
+ * parameter, or spelled with a bracket-concat member
+ * (b['data'+'set'].evil, b['class'+'List'].add, c['val'+'ue']),
+ * and a
  * unicode escape spelling any letter of a DOM/style identifier
  * (b.styl\u0065, create\u0045lement, class\u004cist),
- * cursor:pointer split into another rule or assigned
- * from JS, a cap on a variant of
+ * cursor:pointer split into another rule, assigned
+ * from JS, or declared on a markup ancestor the capped box
+ * sits inside (cursor is inherited), a cap on a variant of
  * a required-floor selector, CSS escapes (including escaped
  * at-rule names), comments (including inside an inline-style or
  * cssText property name), @media/@supports/@layer/@container
@@ -113,7 +123,8 @@
  * (spread and bound-alias forms included)/cssText/
  * object (computed key anywhere, getter, shorthand, spread)/
  * concat/template/ternary/let-var-bound/alias/animate/
- * attributeStyleMap/innerHTML/insertRule and the legacy
+ * attributeStyleMap/innerHTML, sheet.insertRule/replace/
+ * replaceSync stylesheet text and the legacy
  * sheet.addRule(selector, declarations) in dot/bracket/
  * call/apply/bind-chain, Reflect.apply, Function.prototype
  * chain and bound/unbound/destructured/Reflect.get alias
@@ -154,10 +165,17 @@
  * initial-scale below 1 and @viewport zoom shrink fail, as do
  * SVG shapes (rect/image/use, circle/ellipse diameters, the
  * bounding box a path/polygon/polyline/line presents) inside
- * a link/button or a role/onclick/tabindex/contenteditable
- * ancestor, read at presented size under transform
- * scale/matrix/<g> ancestors and viewBox-to-viewport scaling
- * (a viewBox with no provable viewport fails closed), and
+ * a link/button, a role/onclick/tabindex/contenteditable
+ * ancestor, or a cursor:pointer ancestor/<svg>/<g>/shape,
+ * read at presented size under transform
+ * scale/matrix/<g> ancestors, a stylesheet transform/scale/
+ * zoom rule or CSS geometry property matching the shape, its
+ * <svg>/<g> or an ancestor (.icon{transform:scale(.4)},
+ * .evil{width:20px} on a 48-unit rect, .evil{r:10px}), and
+ * viewBox-to-viewport scaling (a viewBox with no provable
+ * viewport fails closed); geometry attribute units convert
+ * exactly (36pt/1.27cm present 48px) and font-relative units
+ * (1em/3em) fail closed, and
  * iframe height/width attributes inside the hit area. Relative/var/function sizes that cannot be proven
  * >= 48px fail unless allowlisted by exact value or floored by
  * a proven min-size in the same block. Third-party worker/wasm
@@ -486,13 +504,15 @@ function compoundContains(subject, token) {
   return false;
 }
 
-/* A data-* attribute shipped markup or JS (dataset/setAttribute)
- * puts on a control makes an attribute selector naming it a
- * control selector: [data-evil]{height:20px} caps the button
- * carrying data-evil exactly like .evil caps its class, and
- * the namespace spellings [*|data-evil] (any namespace) and
- * [|data-evil] (no namespace) name the same attribute; a
- * named namespace [x|data-evil] does not match it. Entries
+/* A data-*, class or id attribute shipped markup or JS puts on
+ * a control makes an attribute selector naming it a control
+ * selector: [data-evil]{height:20px} caps the button carrying
+ * data-evil exactly like .evil caps its class, and
+ * [class~="evil"] / [id^="ev"] cap the button carrying that
+ * class/id exactly like .evil / #evil do. The namespace
+ * spellings [*|data-evil] (any namespace) and [|data-evil]
+ * (no namespace) name the same attribute; a named namespace
+ * [x|data-evil] does not match it. Entries
  * are "name=value" for a known value and bare "name" when the
  * value is computed at runtime (it can be any value the selector
  * names, so it matches every value condition -- fail closed).
@@ -501,6 +521,7 @@ function compoundContains(subject, token) {
  * control JS only ever puts data-mode="on" on. */
 function controlAttributeMatches(subject, controlAttributes) {
   if (!controlAttributes || !controlAttributes.size) return false;
+  if (!String(subject).includes('[')) return false;
   const stripped = stripRelationalPseudos(subject);
   for (const m of stripped.matchAll(/\[\s*(?:\*\s*\|\s*|\|\s*)?([a-zA-Z][\w-]*)\s*(?:([~|^$*]?=)\s*(?:"([^"]*)"|'([^']*)'|([^\s\]]+))\s*([isIS])?\s*)?\]/g)) {
     const name = decodeCssEscapes(m[1]).toLowerCase();
@@ -524,6 +545,154 @@ function controlAttributeMatches(subject, controlAttributes) {
     }
   }
   return false;
+}
+
+/* Does a subject compound name this token (.class / #id / tag),
+ * either as the token itself or through an attribute selector
+ * on class/id ([class~="evil"] names the .evil box, [id="evil"]
+ * the #evil box, namespace spellings included)? */
+function subjectNamesToken(subject, token) {
+  if (compoundContains(subject, token)) return true;
+  if (token[0] === '.') {
+    return controlAttributeMatches(subject,
+      new Set([`class=${token.slice(1)}`]));
+  }
+  if (token[0] === '#') {
+    return controlAttributeMatches(subject,
+      new Set([`id=${token.slice(1)}`]));
+  }
+  return false;
+}
+
+/* Split a selector into compounds with the combinator that
+ * precedes each (descendant space, child >, sibling +/~). */
+function selectorCompounds(selector) {
+  const parts = []; let depth = 0; let quote = null; let cur = '';
+  let combinator = ' ';
+  const push = () => {
+    if (cur.trim()) parts.push({ compound: cur.trim(), combinator });
+    cur = '';
+  };
+  for (let i = 0; i < selector.length; i++) {
+    const ch = selector[i];
+    if (quote) { cur += ch; if (ch === quote) quote = null; continue; }
+    if (ch === '"' || ch === "'") { quote = ch; cur += ch; continue; }
+    if (ch === '(' || ch === '[') depth++;
+    if (ch === ')' || ch === ']') depth--;
+    if (depth === 0 && (ch === '>' || ch === '+' || ch === '~')) {
+      push(); combinator = ch; continue;
+    }
+    if (depth === 0 && /\s/.test(ch)) {
+      if (cur.trim()) { push(); combinator = ' '; }
+      continue;
+    }
+    cur += ch;
+  }
+  push();
+  return parts;
+}
+
+/* One compound against one element ({tag, classes, id, attrs}):
+ * tag (namespace prefix ignored, a named namespace still names
+ * that element kind in an SVG tree), .class, #id and attribute
+ * conditions with their real operator semantics. State pseudos
+ * (:hover/:focus) can apply, so they do not unmatch; :not() and
+ * :is()/:where() are read; a pseudo-element styles a generated
+ * box, not this element. */
+function compoundMatchesElement(compound, element) {
+  let s = String(compound || '').trim();
+  if (!s || s.includes('::')) return false;
+  /* :has() describes a relative, not this element; drop it
+   * (balanced) but keep :not()/:is() for the checks below. */
+  for (;;) {
+    const at = s.search(/:has\(/i);
+    if (at === -1) break;
+    let depth = 0; let quote = null; let end = s.length;
+    for (let i = s.indexOf('(', at); i < s.length; i++) {
+      const ch = s[i];
+      if (quote) { if (ch === quote) quote = null; continue; }
+      if (ch === '"' || ch === "'") quote = ch;
+      else if (ch === '(') depth++;
+      else if (ch === ')') { depth--; if (depth === 0) { end = i + 1; break; } }
+    }
+    s = s.slice(0, at) + s.slice(end);
+  }
+  for (const pseudo of topLevelPseudos(s).pseudos) {
+    if (pseudo.name === 'not') {
+      if (splitTopLevel(pseudo.inner, ',')
+        .some((arg) => compoundMatchesElement(arg.trim(), element))) {
+        return false;
+      }
+    } else if (['is', 'where', 'matches'].includes(pseudo.name)) {
+      if (!splitTopLevel(pseudo.inner, ',')
+        .some((arg) => compoundMatchesElement(arg.trim(), element))) {
+        return false;
+      }
+    }
+  }
+  const outside = topLevelPseudos(s).rest;
+  const tagHit = outside.match(/^(?:[\w*]+\|)?(\*|[a-zA-Z][\w-]*)?/);
+  const tag = tagHit && tagHit[1] ? tagHit[1].toLowerCase() : null;
+  if (tag && tag !== '*' && tag !== element.tag) return false;
+  const noAttrs = outside.replace(/\[[^\]]*\]/g, '');
+  for (const m of noAttrs.matchAll(/([.#])([\w-]+)/g)) {
+    if (m[1] === '.' && !element.classes.has(m[2])) return false;
+    if (m[1] === '#' && element.id !== m[2]) return false;
+  }
+  for (const m of outside.matchAll(/\[\s*(?:(\*|[\w-]+)?\s*\|\s*)?([a-zA-Z][\w-]*)\s*(?:([~|^$*]?=)\s*(?:"([^"]*)"|'([^']*)'|([^\s\]]+))\s*([isIS])?\s*)?\]/g)) {
+    const ns = m[1];
+    const name = decodeCssEscapes(m[2]).toLowerCase();
+    /* A named namespace does not name the no-namespace
+     * class/id/data-* attribute markup carries. */
+    if (ns && ns !== '*' && (name === 'class' || name === 'id' ||
+        name.startsWith('data-'))) return false;
+    if (!element.attrs.has(name)) return false;
+    const op = m[3] || null;
+    if (!op) continue;
+    let value = element.attrs.get(name);
+    let want = decodeCssEscapes(m[4] ?? m[5] ?? m[6] ?? '');
+    if (m[7] && m[7].toLowerCase() === 'i') {
+      value = value.toLowerCase(); want = want.toLowerCase();
+    }
+    if (op === '=' && value !== want) return false;
+    if (op === '~=' && !(want && value.split(/\s+/).includes(want))) return false;
+    if (op === '|=' && !(value === want || value.startsWith(`${want}-`))) return false;
+    if (op === '^=' && !(want && value.startsWith(want))) return false;
+    if (op === '$=' && !(want && value.endsWith(want))) return false;
+    if (op === '*=' && !(want && value.includes(want))) return false;
+  }
+  return true;
+}
+
+/* A whole selector against an element chain (outermost first,
+ * the element itself last): the subject compound matches the
+ * element, ancestor compounds match ancestors in order (child
+ * means the immediate parent; a sibling combinator names a box
+ * beside an ancestor, read fail-closed as that ancestor). */
+function selectorMatchesChain(selector, chain) {
+  if (!chain.length) return false;
+  const parts = selectorCompounds(normSelector(selector));
+  if (!parts.length) return false;
+  let at = chain.length - 1;
+  if (!compoundMatchesElement(parts[parts.length - 1].compound, chain[at])) {
+    return false;
+  }
+  for (let i = parts.length - 1; i > 0; i--) {
+    const combinator = parts[i].combinator;
+    const wanted = parts[i - 1].compound;
+    if (combinator === '>') {
+      at--;
+      if (at < 0 || !compoundMatchesElement(wanted, chain[at])) return false;
+    } else {
+      let found = -1;
+      for (let j = at - 1; j >= 0; j--) {
+        if (compoundMatchesElement(wanted, chain[j])) { found = j; break; }
+      }
+      if (found === -1) return false;
+      at = found;
+    }
+  }
+  return true;
 }
 
 function isTappableSelector(selector, body, context = null) {
@@ -553,6 +722,39 @@ function isTappableSelector(selector, body, context = null) {
       if (compoundContains(subject, token)) return true;
     }
     if (controlAttributeMatches(subject, context.controlAttributes)) return true;
+    /* cursor:pointer on a markup ANCESTOR is inherited by the
+     * box inside it: .wrap{cursor:pointer} with shipped markup
+     * .wrap > .evil makes .evil{height:20px} a cap on a
+     * clickable box even though no CSS selector spells the
+     * ancestry. The descendant is named by class/id/tag or by a
+     * class/id attribute selector; the ancestor by its compound,
+     * a complex cursor selector matching its chain, or an inline
+     * cursor:pointer style. */
+    if (context.markupAncestors && context.markupAncestors.size) {
+      const keys = new Set();
+      for (const m of subject.matchAll(/([.#])([\w-]+)/g)) {
+        keys.add(`${m[1]}${m[2]}`);
+      }
+      const tagHit = subject.match(/^(?:[\w*]+\|)?([a-zA-Z][\w-]*)/);
+      if (tagHit) keys.add(tagHit[1].toLowerCase());
+      for (const m of subject.matchAll(
+          /\[\s*(?:\*\s*\|\s*|\|\s*)?(class|id)\s*(?:[~|^$*]?=\s*(?:"([^"]*)"|'([^']*)'|([^\s\]]+)))?/gi)) {
+        const value = decodeCssEscapes(m[2] ?? m[3] ?? m[4] ?? '');
+        for (const token of value.split(/\s+/).filter(Boolean)) {
+          keys.add(`${m[1].toLowerCase() === 'class' ? '.' : '#'}${token}`);
+        }
+      }
+      for (const key of keys) {
+        const chains = context.markupAncestors.get(key);
+        if (!chains) continue;
+        for (const chain of chains) {
+          if (chain.some((el) => el.inlineCursor)) return true;
+          for (const cursorSel of context.cursorSelectors) {
+            if (selectorMatchesChain(cursorSel, chain)) return true;
+          }
+        }
+      }
+    }
   }
   /* cursor:pointer anywhere in the fallback list, and a cursor the
    * gate cannot resolve (var/env), both mark a tappable box. */
@@ -594,7 +796,16 @@ function decodeCssEscapes(s) {
 function normSelector(sel) {
   return decodeCssEscapes(sel).trim().replace(/\s+/g, ' ')
     .replace(/\s*([>+~])\s*/g, '$1')
-    .replace(/\[\s*([^\]=~|^$*\s]+)\s*([~|^$*]?=)\s*["']?([^"'\]]*?)["']?\s*\]/g, '[$1$2$3]');
+    .replace(/\[\s*([^\]\s]+?)\s*([~|^$*]?=)\s*(?:"([^"]*)"|'([^']*)'|([^\s\]]+))\s*([isIS])?\s*\]/g,
+      (_, name, op, dq, sq, bare, flag) => {
+        const value = dq ?? sq ?? bare ?? '';
+        /* A quoted value carrying whitespace ([class="evil other"])
+         * or a case flag keeps its quotes, or the value would be
+         * read as two tokens and the condition would never match. */
+        return flag || /\s/.test(value)
+          ? `[${name}${op}"${value}"${flag ? ` ${flag.toLowerCase()}` : ''}]`
+          : `[${name}${op}${value}]`;
+      });
 }
 
 /* Cross-rule pairing key: overflow:hidden in one rule and the cap
@@ -1286,10 +1497,25 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
   const gateContext = {
     cursorSelectors: new Set(),
     htmlControlSelectors: new Set(),
-    /* data-* attributes markup/JS puts on a control (see
-     * controlAttributeMatches): an attribute selector naming
-     * one is a control selector. */
+    /* data, class and id attributes markup/JS puts on a control
+     * (see controlAttributeMatches): an attribute selector
+     * naming one is a control selector. */
     controlAttributes: new Set(),
+    /* Full class-attribute values seen in markup/JS, so a
+     * derived class=<token> entry never claims [class="evil"]
+     * matches a box whose class is really "evil other". */
+    classFullValues: new Set(),
+    /* Descendant token/tag -> ancestor element chains shipped
+     * or JS-built markup puts it inside: a cursor:pointer
+     * ancestor is inherited by the box inside it. */
+    markupAncestors: new Map(),
+    /* Stylesheet rules carrying a transform/scale/zoom or an
+     * SVG geometry property, matched against the element chain
+     * an SVG shape presents in (CSS beats presentation
+     * attributes: .evil{width:20px} on a 48-unit rect, or
+     * .icon{transform:scale(.4)} on its <svg>/<g>, presents
+     * the small box the attributes deny). */
+    svgCssRules: [],
     persistentKeyframes: new Set(),
     /* Compounds/tokens known to wrap a control (ancestor compound
      * in a CSS selector, ancestor element in shipped markup or in
@@ -4896,51 +5122,67 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
       const vals = literalValues(m[1] || m[2] || m[3], consts, objects);
       if (vals) vals.forEach((v) => { if (v.includes('{')) scanCssText(file, v); });
     }
-    /* The legacy sheet.addRule(selector, declarations) inserts
-     * the same rule insertRule does, split across two arguments:
-     * sheet.addRule('button', 'height:20px') is a 20px button
-     * cap. Dot, optional, bracket (concat included), call/apply/
-     * bind chains on the member or on a bound/unbound/
-     * destructured/Reflect.get/container alias, Reflect.apply,
-     * and Function.prototype call/apply chains all land on the
-     * same stylesheet; the selector/declarations are read from
-     * whichever argument slots that spelling puts them in
-     * (call drops its thisArg, apply reads its array, bind
-     * presets leading arguments). */
-    if (/addRule|add['"`]\s*\+/.test(text)) {
-      const addRuleAliases = new Map(); /* name -> preset arg exprs */
-      const noteAddRuleAlias = (name, preset = []) => {
-        if (!addRuleAliases.has(name)) addRuleAliases.set(name, preset);
-        else if (preset.length && !addRuleAliases.get(name).length) {
-          addRuleAliases.set(name, preset);
+    /* Stylesheet-rule injection through a method call:
+     * sheet.insertRule('button{height:20px}'),
+     * sheet.replace/replaceSync(cssText), and the legacy
+     * sheet.addRule(selector, declarations) split across two
+     * arguments all insert the same rule. Dot, optional,
+     * bracket (concat included), call/apply/bind chains on the
+     * member or on a bound/unbound/destructured/Reflect.get/
+     * container alias, Reflect.apply, and Function.prototype
+     * call/apply chains all land on the same stylesheet; the
+     * payload is read from whichever argument slots that
+     * spelling puts it in (call drops its thisArg, apply reads
+     * its array, bind presets leading arguments). The plain
+     * dot-direct insertRule/replace/replaceSync call is already
+     * read by injectCssRe above and is not rescanned. */
+    if (/addRule|insertRule|replaceSync|(?:add|insert|replace|rep|repl)['"`]\s*\+|\.\s*replace\s*(?:\?\.)?\s*(?:\.\s*(?:call|apply|bind)|\[\s*['"`](?:call|apply|bind)['"`]\s*\])|=\s*[^;\n]{0,120}?\.\s*replace(?![\w$])\s*(?:;|,|\)|\.\s*bind|\[\s*['"`]bind)|\{\s*[^{}]{0,160}?\breplace\b[^{}]{0,160}?\}\s*=|Reflect\s*(?:\.\s*(?:apply|get)|\[)[^;\n]{0,160}?\breplace\b/.test(text)) {
+      const SHEET_METHODS = ['addRule', 'insertRule', 'replaceSync', 'replace'];
+      const sheetAliases = new Map(); /* name -> {method, preset} */
+      const noteSheetAlias = (name, method, preset = []) => {
+        const prior = sheetAliases.get(name);
+        if (!prior) sheetAliases.set(name, { method, preset });
+        else if (preset.length && !prior.preset.length) {
+          sheetAliases.set(name, { method, preset });
         }
       };
-      const isAddRuleAccess = (expr) => {
+      const sheetMethodAccess = (expr) => {
         const e = String(expr).trim().replace(/^\(([\s\S]*)\)$/, '$1').trim();
-        if (addRuleAliases.has(e)) return true;
-        if (/(?:\?\.|\.)\s*addRule$/.test(e)) return true;
+        if (sheetAliases.has(e)) return sheetAliases.get(e).method;
+        const dot = e.match(/(?:\?\.)?\.\s*(addRule|insertRule|replaceSync|replace)$/);
+        if (dot) return dot[1];
         const bracket = e.match(/(?:\?\.)?\s*\[\s*([^\[\]]+?)\s*\]$/);
         if (bracket) {
           const names = literalValues(bracket[1].trim(), consts, objects);
-          if (names && names.includes('addRule')) return true;
+          const hit = names && names.find((n) => SHEET_METHODS.includes(n));
+          if (hit) return hit;
         }
         const reflectGet = e.match(
-          /^Reflect\s*(?:(?:\?\.|\.)\s*get|(?:\?\.)?\s*\[\s*['"`]get['"`]\s*\])\s*(?:\?\.)?\s*\(([\s\S]*)\)$/);
+          /^Reflect\s*(?:(?:\?\.)?\.\s*get|(?:\?\.)?\s*\[\s*['"`]get['"`]\s*\])\s*(?:\?\.)?\s*\(([\s\S]*)\)$/);
         if (reflectGet) {
           const args = splitTopLevel(reflectGet[1], ',').map((a) => a.trim());
           const names = args[1] !== undefined
             ? literalValues(args[1], consts, objects) : null;
-          if (names && names.includes('addRule')) return true;
+          const hit = names && names.find((n) => SHEET_METHODS.includes(n));
+          if (hit) return hit;
         }
-        return false;
+        return null;
       };
-      const scanAddRuleArgs = (args) => {
-        if (!args || args.length < 2) return;
-        const selectors = literalValues(args[0], consts, objects);
-        const decls = literalValues(args[1], consts, objects);
-        if (!selectors || !decls) return;
-        for (const selector of selectors) {
-          for (const decl of decls) scanCssText(file, `${selector}{${decl}}`);
+      const scanSheetArgs = (method, args) => {
+        if (!args || !args.length) return;
+        if (method === 'addRule') {
+          if (args.length < 2) return;
+          const selectors = literalValues(args[0], consts, objects);
+          const decls = literalValues(args[1], consts, objects);
+          if (!selectors || !decls) return;
+          for (const selector of selectors) {
+            for (const decl of decls) scanCssText(file, `${selector}{${decl}}`);
+          }
+          return;
+        }
+        const vals = literalValues(args[0], consts, objects);
+        if (vals) {
+          vals.forEach((v) => { if (v.includes('{')) scanCssText(file, v); });
         }
       };
       const arrayArgExprs = (expr) => {
@@ -4960,15 +5202,15 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
       /* Dispatch one invocation spelling; returns the preset
        * arguments a bind produced (for an immediate call), else
        * null. */
-      const dispatchAddRule = (mode, argsText, preset = []) => {
+      const dispatchSheet = (method, mode, argsText, preset = []) => {
         if (argsText === null) return null;
         const args = splitTopLevel(argsText, ',')
           .map((a) => a.trim()).filter(Boolean);
-        if (mode === 'direct') { scanAddRuleArgs([...preset, ...args]); return null; }
-        if (mode === 'call') { scanAddRuleArgs([...preset, ...args.slice(1)]); return null; }
+        if (mode === 'direct') { scanSheetArgs(method, [...preset, ...args]); return null; }
+        if (mode === 'call') { scanSheetArgs(method, [...preset, ...args.slice(1)]); return null; }
         if (mode === 'apply') {
           const rest = args[1] !== undefined ? arrayArgExprs(args[1]) : null;
-          if (rest) scanAddRuleArgs([...preset, ...rest]);
+          if (rest) scanSheetArgs(method, [...preset, ...rest]);
           return null;
         }
         if (mode === 'bind') return [...preset, ...args.slice(1)];
@@ -4976,13 +5218,16 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
       };
       /* Parse a call/apply/bind chain starting at `at` in the
        * text: `.call(...)`, `['apply'](...)`, a bind followed by
-       * an immediate `(...)`, or a plain `(...)`. */
-      const parseAddRuleChain = (at, preset = []) => {
+       * an immediate `(...)`, or a plain `(...)`. A plain direct
+       * call already read by injectCssRe is not rescanned
+       * (directCovered), unless a closing paren intervenes:
+       * (sheet.insertRule)('button{height:20px}'). */
+      const parseSheetChain = (at, method, preset = [], directCovered = false) => {
         let rest = text.slice(at, at + 400);
         let current = preset;
         for (let hop = 0; hop < 4; hop++) {
           const chain = rest.match(
-            /^\s*\)?\s*(?:(?:\?\.|\.)\s*(call|apply|bind)|(?:\?\.)?\s*\[\s*(['"`][^\[\]]*?['"`](?:\s*\+\s*['"`][^\[\]]*?['"`])*)\s*\])\s*(?:\?\.)?\s*\(/);
+            /^\s*\)?\s*(?:(?:\?\.)?\.\s*(call|apply|bind)|(?:\?\.)?\s*\[\s*(['"`][^\[\]]*?['"`](?:\s*\+\s*['"`][^\[\]]*?['"`])*)\s*\])\s*(?:\?\.)?\s*\(/);
           if (chain) {
             let mode = chain[1];
             if (chain[2] !== undefined) {
@@ -4995,7 +5240,7 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
               chain[0].length - 1;
             const argsText = callArgs(openAt);
             if (argsText === null) return;
-            const next = dispatchAddRule(mode, argsText, current);
+            const next = dispatchSheet(method, mode, argsText, current);
             if (next === null) return;
             current = next;
             const after = openAt + 1 + argsText.length + 1;
@@ -5003,34 +5248,41 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
             const immediate = rest.match(/^\s*(?:\?\.)?\s*\(/);
             if (immediate) {
               const open2 = after + immediate[0].length - 1;
-              dispatchAddRule('direct', callArgs(open2), current);
+              dispatchSheet(method, 'direct', callArgs(open2), current);
               return;
             }
             at = after;
             continue;
           }
           const direct = rest.match(/^\s*\)?\s*(?:\?\.)?\s*\(/);
-          if (direct) {
+          if (direct && !(directCovered && !direct[0].includes(')'))) {
             const openAt = at + direct[0].length - 1;
-            dispatchAddRule('direct', callArgs(openAt), current);
+            dispatchSheet(method, 'direct', callArgs(openAt), current);
           }
           return;
         }
       };
       /* Alias sources: assignment of the member (bound or
        * unbound, bracket/concat, Reflect.get, a container slot,
-       * another alias), and destructuring. */
-      for (const m of text.matchAll(
-        /(?<![\w$.])([A-Za-z_$][\w$]*)\s*=(?![=>])\s*([^\n;]{1,300})/g)) {
-        const rhs = splitTopLevel(m[2], ',')[0].trim();
-        const bound = rhs.match(/^([\s\S]*?)\s*(?:(?:\?\.|\.)\s*bind|(?:\?\.)?\s*\[\s*['"`]bind['"`]\s*\])\s*(?:\?\.)?\s*\(([\s\S]*)\)$/);
-        if (bound && isAddRuleAccess(bound[1])) {
-          const bindArgs = splitTopLevel(bound[2], ',')
-            .map((a) => a.trim()).filter(Boolean);
-          noteAddRuleAlias(m[1], bindArgs.slice(1));
-          continue;
+       * another alias), and destructuring. The distinctive
+       * method names scan every assignment; a replace-only file
+       * (String.replace is everywhere) scans only assignments
+       * whose right side ends in the member, so a vendored
+       * bundle is not re-walked for a common name. */
+      const distinctive = /addRule|insertRule|replaceSync|(?:add|insert)['"`]\s*\+/.test(text);
+      const noteAliasRhs = (name, rhs) => {
+        const bound = rhs.match(/^([\s\S]*?)\s*(?:(?:\?\.)?\.\s*bind|(?:\?\.)?\s*\[\s*['"`]bind['"`]\s*\])\s*(?:\?\.)?\s*\(([\s\S]*)\)$/);
+        if (bound) {
+          const method = sheetMethodAccess(bound[1]);
+          if (method) {
+            const bindArgs = splitTopLevel(bound[2], ',')
+              .map((a) => a.trim()).filter(Boolean);
+            noteSheetAlias(name, method, bindArgs.slice(1));
+            return;
+          }
         }
-        if (isAddRuleAccess(rhs)) { noteAddRuleAlias(m[1]); continue; }
+        const direct = sheetMethodAccess(rhs);
+        if (direct) { noteSheetAlias(name, direct); return; }
         const slot = /^\(?\s*[[{]/.test(rhs) ? rhs.match(/^(?:\(\s*)?(?:\[([\s\S]*)\]\s*\[\s*([0-9]+)\s*\]|\{([\s\S]*)\}\s*(?:\.\s*([A-Za-z_$][\w$]*)|\[\s*['"`]([^'"`]+)['"`]\s*\]))\s*\)?$/) : null;
         if (slot) {
           let held = null;
@@ -5044,47 +5296,78 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
               if (kv && (kv[1] || kv[2]) === key) held = kv[3];
             }
           }
-          if (held && isAddRuleAccess(held.trim())) noteAddRuleAlias(m[1]);
+          const method = held && sheetMethodAccess(held.trim());
+          if (method) noteSheetAlias(name, method);
+        }
+      };
+      if (distinctive) {
+        for (const m of text.matchAll(
+          /(?<![\w$.])([A-Za-z_$][\w$]*)\s*=(?![=>])\s*([^\n;]{1,300})/g)) {
+          noteAliasRhs(m[1], splitTopLevel(m[2], ',')[0].trim());
+        }
+        for (const m of text.matchAll(
+          /\{\s*([^{}]{1,200})\}\s*=(?![=>])\s*([^\n;]{1,200})/g)) {
+          for (const entry of splitTopLevel(m[1], ',')) {
+            const kv = entry.trim().match(
+              /^(?:(addRule|insertRule|replaceSync|replace)|['"`](addRule|insertRule|replaceSync|replace)['"`])\s*(?::\s*([A-Za-z_$][\w$]*))?(?:\s*=|$)/);
+            if (kv) noteSheetAlias(kv[3] || kv[1] || kv[2], kv[1] || kv[2]);
+          }
+        }
+      } else {
+        for (const m of text.matchAll(
+          /(?<![\w$.])([A-Za-z_$][\w$]*)\s*=(?![=>])\s*([A-Za-z_$][\w$]*(?:\s*(?:\?\.)?\s*(?:\.\s*[\w$]+|\[[^\]]{1,60}\])){0,4}\s*(?:\.\s*replace|\[\s*['"`](?:replace|rep[^'"`]*|repl[^'"`]*)['"`](?:\s*\+\s*['"`][^'"`]*['"`])*\s*\])(?:\s*(?:\.\s*bind|\[\s*['"`]bind['"`]\s*\])\s*\([^)]*\))?)\s*(?:;|,|\)|$)/g)) {
+          noteAliasRhs(m[1], m[2].trim());
+        }
+        for (const m of text.matchAll(
+          /\{\s*([^{}]{0,200}?\breplace\b[^{}]{0,200}?)\}\s*=/g)) {
+          for (const entry of splitTopLevel(m[1], ',')) {
+            const kv = entry.trim().match(
+              /^(?:replace|['"`]replace['"`])\s*(?::\s*([A-Za-z_$][\w$]*))?(?:\s*=|$)/);
+            if (kv) noteSheetAlias(kv[1] || 'replace', 'replace');
+          }
         }
       }
+      /* Member occurrences: addRule in every spelling (its
+       * direct call is not read elsewhere), the other methods
+       * where a call/apply/bind chain, a bracket member, or a
+       * parenthesised direct call takes them past injectCssRe. */
       for (const m of text.matchAll(
-        /\{\s*([^{}]{1,200})\}\s*=(?![=>])\s*([^\n;]{1,200})/g)) {
-        for (const entry of splitTopLevel(m[1], ',')) {
-          const kv = entry.trim().match(
-            /^(?:addRule|['"`]addRule['"`])\s*(?::\s*([A-Za-z_$][\w$]*))?(?:\s*=|$)/);
-          if (kv) noteAddRuleAlias(kv[1] || 'addRule');
-        }
+        /(?:\?\.)?\.\s*addRule(?![\w$])/g)) {
+        parseSheetChain(m.index + m[0].length, 'addRule');
       }
-      /* Member occurrences in every spelling. */
       for (const m of text.matchAll(
-        /(?:\?\.|\.)\s*addRule(?![\w$])|(?:\?\.)?\s*\[\s*(['"`][^\[\]]*?['"`](?:\s*\+\s*['"`][^\[\]]*?['"`])*)\s*\]/g)) {
-        if (m[1] !== undefined) {
-          const names = literalValues(m[1], consts, objects);
-          if (!names || !names.includes('addRule')) continue;
-        }
-        parseAddRuleChain(m.index + m[0].length);
+        /(?:\?\.)?\.\s*(insertRule|replaceSync|replace)(?![\w$])(?=\s*(?:\)\s*\(|(?:\?\.)?\s*(?:\.\s*(?:call|apply|bind)|\[)))/g)) {
+        parseSheetChain(m.index + m[0].length, m[1], [], true);
       }
-      /* Reflect.get(sheet, 'addRule') used directly. */
       for (const m of text.matchAll(
-        /Reflect\s*(?:(?:\?\.|\.)\s*get|(?:\?\.)?\s*\[\s*['"`]get['"`]\s*\])\s*(?:\?\.)?\s*\(/g)) {
+        /(?:\?\.)?\s*\[\s*(['"`][^'"`]{0,24}?(?:addRule|insertRule|replaceSync|replace|add|insert|rep|repl)[^'"`]{0,24}?['"`](?:\s*\+\s*['"`][^'"`]*['"`])*)\s*\](?=\s*(?:\)\s*\(|(?:\?\.)?\s*(?:\(|\.\s*(?:call|apply|bind)|\[)))/g)) {
+        const names = literalValues(m[1], consts, objects);
+        const method = names && names.find((n) => SHEET_METHODS.includes(n));
+        if (!method) continue;
+        parseSheetChain(m.index + m[0].length, method);
+      }
+      /* Reflect.get(sheet, 'insertRule') used directly. */
+      for (const m of text.matchAll(
+        /Reflect\s*(?:(?:\?\.)?\.\s*get|(?:\?\.)?\s*\[\s*['"`]get['"`]\s*\])\s*(?:\?\.)?\s*\(/g)) {
         const argsText = callArgs(m.index + m[0].length - 1);
         if (argsText === null) continue;
         const args = splitTopLevel(argsText, ',').map((a) => a.trim());
         const names = args[1] !== undefined
           ? literalValues(args[1], consts, objects) : null;
-        if (!names || !names.includes('addRule')) continue;
-        parseAddRuleChain(m.index + m[0].length + argsText.length + 1);
+        const method = names && names.find((n) => SHEET_METHODS.includes(n));
+        if (!method) continue;
+        parseSheetChain(m.index + m[0].length + argsText.length + 1, method);
       }
       /* Alias occurrences: direct, call/apply/bind chains. */
-      for (const [alias, preset] of addRuleAliases) {
+      for (const [alias, { method, preset }] of sheetAliases) {
         for (const m of text.matchAll(cachedRegExp(
-          String.raw`(?<![\w$.])${alias}(?![\w$])`, 'g'))) {
-          parseAddRuleChain(m.index + alias.length, preset);
+          String.raw`(?<![\w$.])${alias}(?![\w$])(?=\s*(?:\?\.)?\s*(?:\(|\.\s*(?:call|apply|bind)|\[))`, 'g'))) {
+          parseSheetChain(m.index + alias.length, method, preset);
         }
       }
-      /* Reflect.apply(addRuleFn, sheet, [selector, decls]). */
+      /* Reflect.apply(sheetFn, sheet, [cssText]). */
       for (const m of text.matchAll(
-        /Reflect\s*(?:(?:\?\.|\.)\s*apply|(?:\?\.)?\s*\[\s*(['"`][^\[\]]*?['"`])\s*\])\s*(?:\?\.)?\s*\(/g)) {
+        /Reflect\s*(?:(?:\?\.)?\.\s*apply|(?:\?\.)?\s*\[\s*(['"`][^'"`]*?['"`])\s*\])\s*(?:\?\.)?\s*\(/g)) {
         if (m[1] !== undefined) {
           const names = literalValues(m[1], consts, objects);
           if (!names || !names.includes('apply')) continue;
@@ -5092,10 +5375,13 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
         const argsText = callArgs(m.index + m[0].length - 1);
         if (argsText === null) continue;
         const args = splitTopLevel(argsText, ',').map((a) => a.trim());
-        if (args.length < 3 || !isAddRuleAccess(args[0])) continue;
-        const preset = addRuleAliases.get(args[0].trim()) || [];
+        if (args.length < 3) continue;
+        const method = sheetMethodAccess(args[0]);
+        if (!method) continue;
+        const preset = sheetAliases.has(args[0].trim())
+          ? sheetAliases.get(args[0].trim()).preset : [];
         const rest = arrayArgExprs(args[2]);
-        if (rest) scanAddRuleArgs([...preset, ...rest]);
+        if (rest) scanSheetArgs(method, [...preset, ...rest]);
       }
       /* Function.prototype call/apply chains:
        * call.call(fn, this, ...), apply.call(fn, this, [...]),
@@ -5105,21 +5391,24 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
         const argsText = callArgs(m.index + m[0].length - 1);
         if (argsText === null) continue;
         const args = splitTopLevel(argsText, ',').map((a) => a.trim());
-        if (!args.length || !isAddRuleAccess(args[0])) continue;
-        const preset = addRuleAliases.get(args[0].trim()) || [];
+        if (!args.length) continue;
+        const method = sheetMethodAccess(args[0]);
+        if (!method) continue;
+        const preset = sheetAliases.has(args[0].trim())
+          ? sheetAliases.get(args[0].trim()).preset : [];
         if (m[2] === 'call') {
-          if (m[1] === 'call') scanAddRuleArgs([...preset, ...args.slice(2)]);
+          if (m[1] === 'call') scanSheetArgs(method, [...preset, ...args.slice(2)]);
           else {
             const rest = args[2] !== undefined ? arrayArgExprs(args[2]) : null;
-            if (rest) scanAddRuleArgs([...preset, ...rest]);
+            if (rest) scanSheetArgs(method, [...preset, ...rest]);
           }
         } else {
           const inner = args[1] !== undefined ? arrayArgExprs(args[1]) : null;
           if (!inner) continue;
-          if (m[1] === 'call') scanAddRuleArgs([...preset, ...inner.slice(1)]);
+          if (m[1] === 'call') scanSheetArgs(method, [...preset, ...inner.slice(1)]);
           else {
             const rest = inner[1] !== undefined ? arrayArgExprs(inner[1]) : null;
-            if (rest) scanAddRuleArgs([...preset, ...rest]);
+            if (rest) scanSheetArgs(method, [...preset, ...rest]);
           }
         }
       }
@@ -6021,7 +6310,9 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
     /* SVG shapes inside a tappable ancestor are the hit area of
      * that control: a link/button, or any element markup makes
      * tappable (a control role, an onclick/pointer/touch handler,
-     * tabindex >= 0, contenteditable, draggable -- the shape
+     * tabindex >= 0, contenteditable, draggable, or cursor:pointer
+     * declared on the shape, its <svg>/<g>, or any ancestor --
+     * stylesheet, inline style or JS assignment; the shape
      * itself included). rect/image/use/svg height+width, circle
      * diameter (2r), ellipse diameters (2rx, 2ry), and the
      * bounding box a path/polygon/polyline/line presents (its
@@ -6029,24 +6320,48 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
      * stroke-width) are read at their PRESENTED size: the
      * transform attribute (scale/matrix/rotate/skew/translate
      * lists on the shape, a <g>/<a> ancestor, or a style
-     * transform) and the viewBox-to-viewport scaling
+     * transform), a stylesheet transform/scale/zoom/rotate rule
+     * matching the shape, its <svg>/<g> or an ancestor
+     * (.icon{transform:scale(.4)} presents the 48-unit rect at
+     * ~19px exactly like transform="scale(.4)"), CSS geometry
+     * properties beating the presentation attributes
+     * (.evil{width:20px} on a width="48" rect, .evil{r:10px}
+     * on an r="24" circle, max-width caps and min-width floors
+     * included), and the viewBox-to-viewport scaling
      * (preserveAspectRatio meet/slice/none) multiply the user
      * units before they are compared with 48px, so a 48-unit
      * rect under scale(.4) or in a 120-unit viewBox shown at
      * 48px presents ~19px, and a 24-unit rect scaled x2 or in a
-     * 24-unit viewBox shown at 48px presents 48px. A viewBox
-     * with no provable viewport size, an unparsable transform,
-     * and percentage geometry fail closed (unresolved). */
+     * 24-unit viewBox shown at 48px presents 48px. Absolute
+     * units in geometry attributes convert exactly (36pt and
+     * 1.27cm present 48px; 15pt and 0.5cm present under it);
+     * font-relative and other unprovable units (1em, 3rem, a
+     * percentage, calc/var) fail closed, as do a viewBox with
+     * no provable viewport size and an unparsable transform. */
     {
       const svgAttr = (attrs, name) => {
         const hit = String(attrs).match(new RegExp(
           `\\b${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]+))`, 'i'));
         return hit ? decodeEntities(hit[1] ?? hit[2] ?? hit[3] ?? '') : null;
       };
+      /* A geometry length: unitless/px are user units, absolute
+       * units convert to px exactly, % stays a percentage, and
+       * anything else (em/rem/viewport units, calc/var, a
+       * keyword) is unprovable -- pct:true is the fail-closed
+       * marker every caller already treats as unresolved, never
+       * a silent skip. */
       const svgNum = (raw) => {
-        if (raw === null) return null;
-        const hit = String(raw).trim().match(/^([+-]?(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:e[+-]?[0-9]+)?)(%|px)?$/i);
-        return hit ? { n: Number(hit[1]), pct: hit[2] === '%' } : null;
+        if (raw === null || raw === undefined) return null;
+        const text = String(raw).trim().replace(/!\s*important\s*$/i, '').trim();
+        if (!text) return null;
+        const hit = text.match(/^([+-]?(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:e[+-]?[0-9]+)?)([a-z%]+)?$/i);
+        if (!hit) return { n: 0, pct: true };
+        const unit = (hit[2] || 'px').toLowerCase();
+        if (unit === '%') return { n: Number(hit[1]), pct: true };
+        if (unit in ABS_UNITS) {
+          return { n: Number(hit[1]) * ABS_UNITS[unit], pct: false };
+        }
+        return { n: 0, pct: true };
       };
       /* Matrix [a,b,c,d,e,f]: x' = a*x + c*y + e,
        * y' = b*x + d*y + f (the SVG matrix() order). */
@@ -6054,34 +6369,63 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
         m[0] * n[0] + m[2] * n[1], m[1] * n[0] + m[3] * n[1],
         m[0] * n[2] + m[2] * n[3], m[1] * n[2] + m[3] * n[3],
         m[0] * n[4] + m[2] * n[5] + m[4], m[1] * n[4] + m[3] * n[5] + m[5]];
+      const angleRad = (token) => {
+        const m = String(token).trim()
+          .match(/^([+-]?(?:[0-9]+\.?[0-9]*|\.[0-9]+))(deg|rad|turn|grad)?$/i);
+        if (!m) return null;
+        const n = Number(m[1]);
+        const unit = (m[2] || 'deg').toLowerCase();
+        return unit === 'rad' ? n
+          : unit === 'turn' ? n * 2 * Math.PI
+          : unit === 'grad' ? n * Math.PI / 200
+          : n * Math.PI / 180;
+      };
       const parseTransform = (raw) => {
         if (raw === null || raw === undefined) return [1, 0, 0, 1, 0, 0];
-        let rest = String(raw).trim();
+        let rest = String(raw).trim().replace(/!\s*important\s*$/i, '').trim();
         if (!rest || /^(none|initial|inherit|unset)$/i.test(rest)) {
           return [1, 0, 0, 1, 0, 0];
         }
         let acc = [1, 0, 0, 1, 0, 0];
         while (rest) {
-          const m = rest.match(/^(matrix|translate|scaleX|scaleY|scale|rotate|skewX|skewY)\s*\(([^)]*)\)\s*,?\s*/i);
+          const m = rest.match(/^(matrix3d|matrix|translate[xyz]?|scale[xyz3d]*|rotate[xyz]?|skew[xy]|perspective)\s*\(([^)]*)\)\s*,?\s*/i);
           if (!m) return null;
+          const fn = m[1].toLowerCase();
+          if (fn === 'perspective') return null;
           const rawArgs = m[2].trim().split(/[\s,]+/).filter(Boolean);
-          const args = rawArgs.map((v) => Number(v.replace(/(px|deg|rad|turn)$/i, '')));
-          if (!args.length) return null;
+          if (!rawArgs.length) return null;
           /* A translate moves the box, never resizes it: a
            * percentage/unit translate cannot change the span. */
-          if (m[1].toLowerCase() !== 'translate' &&
-              args.some((v) => !Number.isFinite(v))) return null;
-          const fn = m[1].toLowerCase();
+          const isTranslate = fn.startsWith('translate');
+          const args = rawArgs.map((v) => {
+            if (/%$/.test(v)) return Number(v.slice(0, -1)) / 100;
+            const rad = angleRad(v);
+            if (rad !== null && /(deg|rad|turn|grad)$/i.test(v)) {
+              return rad * 180 / Math.PI;
+            }
+            const num = svgNum(v);
+            return num && !num.pct ? num.n : NaN;
+          });
+          if (!isTranslate && args.some((v) => !Number.isFinite(v))) {
+            return null;
+          }
           let mat = null;
           if (fn === 'matrix' && args.length === 6) mat = args;
-          else if (fn === 'translate') {
-            mat = [1, 0, 0, 1, Number.isFinite(args[0]) ? args[0] : 0,
-              Number.isFinite(args[1]) ? args[1] : 0];
+          else if (fn === 'matrix3d' && args.length === 16) {
+            mat = [args[0], args[1], args[4], args[5], args[12], args[13]];
+          } else if (isTranslate) {
+            mat = [1, 0, 0, 1,
+              fn === 'translatey' ? 0
+                : Number.isFinite(args[0]) ? args[0] : 0,
+              fn === 'translatex' || fn === 'translatez' ? 0
+                : Number.isFinite(fn === 'translatey' ? args[0] : args[1])
+                  ? (fn === 'translatey' ? args[0] : args[1]) : 0];
           } else if (fn === 'scalex') mat = [args[0], 0, 0, 1, 0, 0];
           else if (fn === 'scaley') mat = [1, 0, 0, args[0], 0, 0];
-          else if (fn === 'scale') {
+          else if (fn === 'scalez') mat = [1, 0, 0, 1, 0, 0];
+          else if (fn === 'scale' || fn === 'scale3d') {
             mat = [args[0], 0, 0, args.length > 1 ? args[1] : args[0], 0, 0];
-          } else if (fn === 'rotate') {
+          } else if (fn === 'rotate' || fn === 'rotatez') {
             const rad = args[0] * Math.PI / 180;
             const cos = Math.cos(rad); const sin = Math.sin(rad);
             mat = [cos, sin, -sin, cos, 0, 0];
@@ -6089,6 +6433,10 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
               mat = matMul([1, 0, 0, 1, args[1], args[2]],
                 matMul(mat, [1, 0, 0, 1, -args[1], -args[2]]));
             }
+          } else if (fn === 'rotatex') {
+            mat = [1, 0, 0, Math.cos(args[0] * Math.PI / 180), 0, 0];
+          } else if (fn === 'rotatey') {
+            mat = [Math.cos(args[0] * Math.PI / 180), 0, 0, 1, 0, 0];
           } else if (fn === 'skewx') {
             mat = [1, 0, Math.tan(args[0] * Math.PI / 180), 1, 0, 0];
           } else if (fn === 'skewy') {
@@ -6100,42 +6448,170 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
         }
         return acc;
       };
-      const styleTransform = (attrs) => {
-        const style = svgAttr(attrs, 'style');
-        if (!style) return undefined;
-        const hit = style.match(/(?:^|;)\s*transform\s*:\s*([^;]+)/i);
-        return hit ? hit[1].trim() : undefined;
+      /* Stylesheet declarations matching this element in its
+       * chain, cached on the stack entry; a later rule wins,
+       * an !important rule beats a normal one. */
+      const cssDeclsFor = (chain) => {
+        const entry = chain[chain.length - 1];
+        if (entry.cssDecls) return entry.cssDecls;
+        const out = new Map();
+        const elements = chain.map((e) => e.element);
+        for (const rule of gateContext.svgCssRules) {
+          if (!selectorMatchesChain(rule.selector, elements)) continue;
+          for (const { prop, value } of rule.decls) {
+            const important = /!\s*important\s*$/i.test(value);
+            const prior = out.get(prop);
+            if (!prior || important || !prior.important) {
+              out.set(prop, { value, important });
+            }
+          }
+        }
+        entry.cssDecls = out;
+        return out;
       };
-      const ownTransform = (attrs) => {
-        const styled = styleTransform(attrs);
-        return parseTransform(styled !== undefined ? styled : svgAttr(attrs, 'transform'));
+      const inlineDeclsFor = (entry) => {
+        if (entry.inlineDecls) return entry.inlineDecls;
+        const out = new Map();
+        for (const { prop, value } of parseDecls(
+            svgAttr(entry.attrs, 'style') || '')) {
+          out.set(prop, {
+            value, important: /!\s*important\s*$/i.test(value) });
+        }
+        entry.inlineDecls = out;
+        return out;
       };
-      const svgDim = (attrs, name) => {
-        const fromAttr = svgNum(svgAttr(attrs, name));
-        if (fromAttr) return fromAttr;
-        const style = svgAttr(attrs, 'style');
-        if (!style) return null;
-        const hit = style.match(new RegExp(
-          `(?:^|;)\\s*${name}\\s*:\\s*([+-]?(?:[0-9]+\\.?[0-9]*|\\.[0-9]+)(?:e[+-]?[0-9]+)?)(%|px)?`, 'i'));
-        return hit ? { n: Number(hit[1]), pct: hit[2] === '%' } : null;
+      /* The winning declaration for a property: inline style
+       * beats the stylesheet, a stylesheet !important beats a
+       * normal inline style, an inline !important beats both.
+       * Presentation attributes lose to every author rule. */
+      const declFor = (chain, prop) => {
+        const entry = chain[chain.length - 1];
+        const inline = inlineDeclsFor(entry).get(prop);
+        const css = cssDeclsFor(chain).get(prop);
+        if (css && css.important && !(inline && inline.important)) {
+          return css.value;
+        }
+        if (inline) return inline.value;
+        return css ? css.value : undefined;
+      };
+      /* A geometry dimension from CSS/inline style, else the
+       * presentation attribute, with max-* caps and min-*
+       * floors applied the way the cascade presents them. */
+      const svgDim = (chain, name) => {
+        const entry = chain[chain.length - 1];
+        const declared = declFor(chain, name);
+        let dim = declared !== undefined
+          ? svgNum(declared) : svgNum(svgAttr(entry.attrs, name));
+        if (name === 'width' || name === 'height') {
+          const maxDeclared = declFor(chain, `max-${name}`);
+          if (maxDeclared !== undefined &&
+              !/^(none|auto|initial|inherit|unset)$/i.test(maxDeclared.trim())) {
+            const cap = svgNum(maxDeclared);
+            if (cap && !cap.pct) {
+              dim = dim && !dim.pct
+                ? { n: Math.min(dim.n, cap.n), pct: false }
+                : { n: cap.n, pct: false };
+            } else if (dim && !dim.pct) {
+              dim = { n: 0, pct: true };
+            }
+          }
+          const minDeclared = declFor(chain, `min-${name}`);
+          if (minDeclared !== undefined) {
+            const floor = svgNum(minDeclared);
+            if (floor && !floor.pct) {
+              if (dim && !dim.pct) {
+                dim = { n: Math.max(dim.n, floor.n), pct: false };
+              } else if (floor.n >= TARGET_PX) {
+                dim = { n: floor.n, pct: false };
+              }
+            }
+          }
+        }
+        return dim;
+      };
+      const strokeDim = (chain) => {
+        const entry = chain[chain.length - 1];
+        const declared = declFor(chain, 'stroke-width');
+        return declared !== undefined
+          ? svgNum(declared) : svgNum(svgAttr(entry.attrs, 'stroke-width'));
+      };
+      /* One element's own transform: stylesheet/inline
+       * transform, scale, zoom and rotate properties compose;
+       * the transform attribute applies only inside an SVG
+       * (graphics elements and nested <svg>), never to the
+       * outermost <svg> or an HTML ancestor. */
+      const elementMatrix = (chain, index) => {
+        const entry = chain[index];
+        const slice = chain.slice(0, index + 1);
+        let mat = [1, 0, 0, 1, 0, 0];
+        const zoom = declFor(slice, 'zoom');
+        if (zoom !== undefined && !/^(normal|initial|inherit|unset)$/i.test(zoom.trim())) {
+          const factor = /%$/.test(zoom.trim())
+            ? Number(zoom.trim().slice(0, -1)) / 100 : Number(zoom.trim());
+          if (!Number.isFinite(factor)) return null;
+          mat = matMul(mat, [factor, 0, 0, factor, 0, 0]);
+        }
+        const scale = declFor(slice, 'scale');
+        if (scale !== undefined && !/^(none|initial|inherit|unset)$/i.test(scale.trim())) {
+          const factors = scale.trim().split(/\s+/).map((v) =>
+            /%$/.test(v) ? Number(v.slice(0, -1)) / 100 : Number(v));
+          if (!factors.length || factors.some((v) => !Number.isFinite(v))) {
+            return null;
+          }
+          mat = matMul(mat, [factors[0], 0, 0,
+            factors.length > 1 ? factors[1] : factors[0], 0, 0]);
+        }
+        const rotate = declFor(slice, 'rotate');
+        if (rotate !== undefined && !/^(none|initial|inherit|unset)$/i.test(rotate.trim())) {
+          const tokens = rotate.trim().split(/\s+/);
+          let factorMat = null;
+          if (/^(x|y|z)$/i.test(tokens[0])) {
+            const rad = angleRad(tokens[1] || '');
+            if (rad === null) return null;
+            factorMat = tokens[0].toLowerCase() === 'x'
+              ? [1, 0, 0, Math.cos(rad), 0, 0]
+              : tokens[0].toLowerCase() === 'y'
+                ? [Math.cos(rad), 0, 0, 1, 0, 0]
+                : [Math.cos(rad), Math.sin(rad), -Math.sin(rad), Math.cos(rad), 0, 0];
+          } else {
+            const rad = angleRad(tokens[0]);
+            if (rad === null) return null;
+            factorMat = [Math.cos(rad), Math.sin(rad),
+              -Math.sin(rad), Math.cos(rad), 0, 0];
+          }
+          mat = matMul(mat, factorMat);
+        }
+        const transform = declFor(slice, 'transform');
+        if (transform !== undefined) {
+          const own = parseTransform(transform);
+          if (!own) return null;
+          mat = matMul(mat, own);
+        } else if (entry.insideSvg) {
+          const own = parseTransform(svgAttr(entry.attrs, 'transform'));
+          if (!own) return null;
+          mat = matMul(mat, own);
+        }
+        return mat;
       };
       /* The viewBox mapping for an <svg>: viewport width/height
-       * (attribute or inline style; one dimension plus the
+       * (CSS, inline style or attribute; one dimension plus the
        * viewBox aspect proves the other) over the viewBox size,
        * uniform under meet (default) / slice, per-axis under
        * preserveAspectRatio="none". No viewBox: user units are
        * px. A viewBox with no provable viewport: null. */
-      const viewBoxMatrix = (attrs) => {
-        const vb = svgAttr(attrs, 'viewBox');
+      const viewBoxMatrix = (chain) => {
+        const entry = chain[chain.length - 1];
+        const vb = svgAttr(entry.attrs, 'viewBox');
         if (vb === null) return [1, 0, 0, 1, 0, 0];
         const nums = vb.trim().split(/[\s,]+/).filter(Boolean).map(Number);
         if (nums.length !== 4 || nums.some((v) => !Number.isFinite(v)) ||
             nums[2] <= 0 || nums[3] <= 0) return null;
-        const w = svgDim(attrs, 'width');
-        const h = svgDim(attrs, 'height');
+        const w = svgDim(chain, 'width');
+        const h = svgDim(chain, 'height');
         if ((w && w.pct) || (h && h.pct)) return null;
         if (!w && !h) return null;
-        const par = (svgAttr(attrs, 'preserveAspectRatio') || '').trim().toLowerCase();
+        const par = (svgAttr(entry.attrs, 'preserveAspectRatio') || '')
+          .trim().toLowerCase();
         let sx; let sy;
         if (par.startsWith('none')) {
           sx = w ? w.n / nums[2] : h.n / nums[3];
@@ -6151,15 +6627,41 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
         }
         return [sx, 0, 0, sy, -nums[0] * sx, -nums[1] * sy];
       };
+      /* Presented-space matrix for a whole chain, plus the
+       * viewport matrix of the last <svg> (its own transform
+       * and ancestors, before its viewBox mapping). */
+      const chainMatrices = (chain) => {
+        let mat = [1, 0, 0, 1, 0, 0];
+        let viewport = null;
+        for (let i = 0; i < chain.length; i++) {
+          const entry = chain[i];
+          if (!mat) break;
+          if (entry.tag === 'svg' &&
+              chain.slice(0, i).some((e) => e.tag === 'svg')) {
+            const x = svgNum(svgAttr(entry.attrs, 'x'));
+            const y = svgNum(svgAttr(entry.attrs, 'y'));
+            mat = matMul(mat, [1, 0, 0, 1,
+              x && !x.pct ? x.n : 0, y && !y.pct ? y.n : 0]);
+          }
+          const own = elementMatrix(chain, i);
+          mat = own ? matMul(mat, own) : null;
+          if (entry.tag === 'svg') {
+            viewport = mat;
+            const vb = viewBoxMatrix(chain.slice(0, i + 1));
+            mat = mat && vb ? matMul(mat, vb) : null;
+          }
+        }
+        return { full: mat, viewport };
+      };
       const checkPresented = (prop, px) => {
         checkDecl({ file, selector: null, body: '', prop,
           classified: px === null
             ? { type: 'unresolved', raw: 'svg-transform', important: false }
             : { type: 'px', px, important: false } });
       };
-      const checkSvgPoints = (attrs, points, mat) => {
+      const checkSvgPoints = (chain, points, mat) => {
         if (!points.length) return;
-        const stroke = svgNum(svgAttr(attrs, 'stroke-width'));
+        const stroke = strokeDim(chain);
         for (const [prop, idx] of [['width', 0], ['height', 1]]) {
           if (!mat || points.some((pt) => pt.pct) || (stroke && stroke.pct)) {
             checkPresented(prop, null);
@@ -6202,6 +6704,23 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
         if (draggable !== null && draggable.trim().toLowerCase() === 'true') return true;
         return false;
       };
+      /* Tappable anywhere in the chain: a control/role/handler
+       * ancestor or the shape itself, an inline cursor:pointer,
+       * or a cursor:pointer stylesheet/JS selector matching the
+       * shape, its <svg>/<g>, or an ancestor (.wrap, svg.icon,
+       * .graph-canvas g). cursor is inherited, so a clickable
+       * ancestor makes the shape inside it the hit area. */
+      const chainTappable = (chain) => {
+        for (let i = 0; i < chain.length; i++) {
+          const entry = chain[i];
+          if (entry.baseTappable || entry.element.inlineCursor) return true;
+          const elements = chain.slice(0, i + 1).map((e) => e.element);
+          for (const cursorSel of gateContext.cursorSelectors) {
+            if (selectorMatchesChain(cursorSel, elements)) return true;
+          }
+        }
+        return false;
+      };
       const VOID_SVG = new Set(['area', 'base', 'br', 'col', 'embed', 'hr',
         'img', 'input', 'link', 'meta', 'param', 'source', 'track', 'wbr']);
       const stack = [];
@@ -6214,64 +6733,44 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
           continue;
         }
         const parent = stack.length ? stack[stack.length - 1] : null;
-        const tappable = (parent ? parent.tappable : false) ||
-          svgTappable(tag, attrs);
-        const parentMat = parent ? parent.mat : [1, 0, 0, 1, 0, 0];
         const inSvg = parent ? parent.inSvg : false;
-        /* The transform attribute applies to graphics elements
-         * and nested <svg>; on the outermost <svg> it is not a
-         * presentation attribute, so only a style transform (or
-         * nesting) shrinks that viewport. */
-        let mat = parentMat;
-        if (tag === 'svg') {
-          const styled = styleTransform(attrs);
-          const own = inSvg || styled !== undefined
-            ? parseTransform(styled !== undefined ? styled : svgAttr(attrs, 'transform'))
-            : [1, 0, 0, 1, 0, 0];
-          const x = svgNum(svgAttr(attrs, 'x'));
-          const y = svgNum(svgAttr(attrs, 'y'));
-          const place = inSvg
-            ? [1, 0, 0, 1, x && !x.pct ? x.n : 0, y && !y.pct ? y.n : 0]
-            : [1, 0, 0, 1, 0, 0];
-          const viewportMat = parentMat && own
-            ? matMul(parentMat, matMul(place, own)) : null;
-          if (tappable) {
-            for (const [prop, dim] of [['width', svgDim(attrs, 'width')],
-              ['height', svgDim(attrs, 'height')]]) {
-              if (!dim) continue;
-              if (dim.pct) {
-                checkPresented(prop,
-                  dim.n >= 100 && viewportMat &&
-                    Math.hypot(viewportMat[0], viewportMat[2]) >= 1 &&
-                    Math.hypot(viewportMat[1], viewportMat[3]) >= 1
-                    ? TARGET_PX : null);
-              } else if (!viewportMat) {
-                checkPresented(prop, null);
-              } else {
-                const span = prop === 'width'
-                  ? Math.hypot(viewportMat[0], viewportMat[1]) * dim.n
-                  : Math.hypot(viewportMat[2], viewportMat[3]) * dim.n;
-                checkPresented(prop, span);
-              }
+        const entry = { tag, attrs, element: markupElement(tag, attrs),
+          inSvg, insideSvg: inSvg, baseTappable: svgTappable(tag, attrs) };
+        const chain = [...stack, entry];
+        if (tag === 'svg' && chainTappable(chain)) {
+          const { viewport } = chainMatrices(chain);
+          for (const prop of ['width', 'height']) {
+            const dim = svgDim(chain, prop);
+            if (!dim) continue;
+            if (dim.pct) {
+              checkPresented(prop,
+                dim.n >= 100 && viewport &&
+                  Math.hypot(viewport[0], viewport[2]) >= 1 &&
+                  Math.hypot(viewport[1], viewport[3]) >= 1
+                  ? TARGET_PX : null);
+            } else if (!viewport) {
+              checkPresented(prop, null);
+            } else {
+              const span = prop === 'width'
+                ? Math.hypot(viewport[0], viewport[1]) * dim.n
+                : Math.hypot(viewport[2], viewport[3]) * dim.n;
+              checkPresented(prop, span);
             }
           }
-          const vbMat = viewBoxMatrix(attrs);
-          mat = viewportMat && vbMat ? matMul(viewportMat, vbMat) : null;
-        } else if (inSvg || svgAttr(attrs, 'transform') !== null ||
-            styleTransform(attrs) !== undefined) {
-          const own = ownTransform(attrs);
-          mat = parentMat && own ? matMul(parentMat, own) : null;
         }
-        if (tappable && inSvg) {
-          if (['rect', 'image', 'use'].includes(tag)) {
-            const x = svgNum(svgAttr(attrs, 'x'));
-            const y = svgNum(svgAttr(attrs, 'y'));
-            const w = svgDim(attrs, 'width');
-            const h = svgDim(attrs, 'height');
+        if (inSvg && ['rect', 'image', 'use', 'foreignobject', 'circle',
+            'ellipse', 'polygon', 'polyline', 'line', 'path'].includes(tag) &&
+            chainTappable(chain)) {
+          const mat = chainMatrices(chain).full;
+          if (['rect', 'image', 'use', 'foreignobject'].includes(tag)) {
+            const x = svgDim(chain, 'x');
+            const y = svgDim(chain, 'y');
+            const w = svgDim(chain, 'width');
+            const h = svgDim(chain, 'height');
             const x0 = x && !x.pct ? x.n : 0;
             const y0 = y && !y.pct ? y.n : 0;
             if (w && h && !w.pct && !h.pct) {
-              checkSvgPoints(attrs, [
+              checkSvgPoints(chain, [
                 Object.assign([x0, y0], { pct: false }),
                 Object.assign([x0 + w.n, y0], { pct: false }),
                 Object.assign([x0, y0 + h.n], { pct: false }),
@@ -6284,10 +6783,10 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
             }
           } else if (tag === 'circle' || tag === 'ellipse') {
             const rx = tag === 'circle'
-              ? svgNum(svgAttr(attrs, 'r')) : svgNum(svgAttr(attrs, 'rx'));
+              ? svgDim(chain, 'r') : svgDim(chain, 'rx');
             const ry = tag === 'circle'
-              ? svgNum(svgAttr(attrs, 'r')) : svgNum(svgAttr(attrs, 'ry'));
-            const stroke = svgNum(svgAttr(attrs, 'stroke-width'));
+              ? svgDim(chain, 'r') : svgDim(chain, 'ry');
+            const stroke = strokeDim(chain);
             if (rx) {
               checkPresented('width', rx.pct || !mat || (stroke && stroke.pct)
                 ? null
@@ -6310,21 +6809,29 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
                 points.push(Object.assign([px.n, py.n], { pct: px.pct || py.pct }));
               }
             }
-            checkSvgPoints(attrs, points, mat);
+            checkSvgPoints(chain, points, mat);
           } else if (tag === 'line') {
             const coords = ['x1', 'y1', 'x2', 'y2']
-              .map((n) => svgNum(svgAttr(attrs, n)) || { n: 0, pct: false });
-            checkSvgPoints(attrs, [
+              .map((n) => svgDim(chain, n) || { n: 0, pct: false });
+            checkSvgPoints(chain, [
               Object.assign([coords[0].n, coords[1].n],
                 { pct: coords[0].pct || coords[1].pct }),
               Object.assign([coords[2].n, coords[3].n],
                 { pct: coords[2].pct || coords[3].pct })], mat);
           } else if (tag === 'path') {
-            checkSvgPoints(attrs, svgPathPoints(svgAttr(attrs, 'd') || ''), mat);
+            const declared = declFor(chain, 'd');
+            let d = svgAttr(attrs, 'd') || '';
+            if (declared !== undefined) {
+              const pathFn = declared.match(/path\(\s*(?:"([^"]*)"|'([^']*)')\s*\)/i);
+              d = pathFn ? (pathFn[1] ?? pathFn[2] ?? '')
+                : /^(none|initial|inherit|unset)$/i.test(declared.trim())
+                  ? '' : d;
+            }
+            checkSvgPoints(chain, svgPathPoints(d), mat);
           }
         }
         if (!VOID_SVG.has(tag) && !/\/\s*$/.test(attrs)) {
-          stack.push({ tag, tappable, mat, inSvg: inSvg || tag === 'svg' });
+          stack.push({ ...entry, inSvg: inSvg || tag === 'svg' });
         }
       }
     }
@@ -6455,6 +6962,16 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
         });
       }
       for (const { prop, value } of decls) collectAnimationDecl(prop, value);
+      const svgDecls = decls.filter(({ prop }) =>
+        ['transform', 'scale', 'zoom', 'rotate', 'translate',
+          'width', 'height', 'min-width', 'min-height',
+          'max-width', 'max-height', 'r', 'rx', 'ry',
+          'x', 'y', 'cx', 'cy', 'x1', 'y1', 'x2', 'y2', 'd', 'stroke-width'].includes(prop));
+      if (svgDecls.length) {
+        for (const part of parts) {
+          gateContext.svgCssRules.push({ selector: part, decls: svgDecls });
+        }
+      }
     }
   };
   const markupTokens = (attrs) => {
@@ -6473,9 +6990,21 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
   };
   const VOID_TAGS = new Set(['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input',
     'link', 'meta', 'param', 'source', 'track', 'wbr']);
+  const markupElement = (tag, attrs) => {
+    const map = new Map();
+    for (const a of String(attrs).matchAll(
+        /([a-zA-Z][\w:-]*)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+)))?/g)) {
+      map.set(a[1].toLowerCase(),
+        decodeEntities(a[2] ?? a[3] ?? a[4] ?? ''));
+    }
+    const classes = new Set((map.get('class') || '')
+      .split(/\s+/).filter(Boolean));
+    return { tag, classes, id: map.get('id') || null, attrs: map,
+      inlineCursor: /cursor\s*:\s*pointer/i.test(map.get('style') || '') };
+  };
   const collectMarkup = (text) => {
     const stack = [];
-    for (const m of text.matchAll(/<(\/?)([a-z][\w-]*)\b([^>]*)>/gi)) {
+    for (const m of text.matchAll(/<(\/?)([a-z][\w:-]*)\b([^>]*)>/gi)) {
       const tag = m[2].toLowerCase(); const attrs = m[3];
       if (m[1] === '/') {
         const at = stack.map((e) => e.tag).lastIndexOf(tag);
@@ -6487,11 +7016,35 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
         ((tag === 'audio' || tag === 'video') && /\bcontrols\b/i.test(attrs)) ||
         /\b(role\s*=\s*["']?(?:button|tab|switch|link|checkbox|radio|menuitem|option|slider)|onclick\s*=|tabindex\s*=|contenteditable)/i.test(attrs);
       const tokens = markupTokens(attrs);
+      const element = markupElement(tag, attrs);
+      if (element.attrs.has('class')) {
+        gateContext.classFullValues.add(element.attrs.get('class'));
+      }
+      /* Every descendant remembers its ancestor chain, so a
+       * cursor:pointer ancestor (stylesheet or inline) gates
+       * the cap on the box inside it. */
+      if (stack.length) {
+        const chain = stack.map((e) => e.element);
+        for (const key of [...tokens, tag]) {
+          if (!gateContext.markupAncestors.has(key)) {
+            gateContext.markupAncestors.set(key, []);
+          }
+          const chains = gateContext.markupAncestors.get(key);
+          if (chains.length < 50) chains.push(chain);
+        }
+      }
       if (control) {
         tokens.forEach((t) => gateContext.htmlControlSelectors.add(t));
         for (const a of attrs.matchAll(/\b(data-[\w-]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+)))?/gi)) {
           gateContext.controlAttributes.add(
             `${a[1].toLowerCase()}=${decodeEntities(a[2] ?? a[3] ?? a[4] ?? '')}`);
+        }
+        if (element.attrs.has('class')) {
+          gateContext.controlAttributes.add(
+            `class=${element.attrs.get('class')}`);
+        }
+        if (element.id) {
+          gateContext.controlAttributes.add(`id=${element.id}`);
         }
         for (const ancestor of stack) {
           gateContext.ancestorSelectors.add(ancestor.compound);
@@ -6499,7 +7052,8 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
         }
       }
       if (!VOID_TAGS.has(tag) && !/\/\s*$/.test(attrs)) {
-        stack.push({ tag, tokens, compound: tag + tokens.join('') });
+        stack.push({ tag, tokens, element,
+          compound: tag + tokens.join('') });
       }
     }
   };
@@ -6528,7 +7082,8 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
       if (literal.includes('<') && (/<(button|input|select|textarea|summary|a|label|legend)\b/i.test(literal) || /<(?:audio|video)\b[^>]*\bcontrols\b/i.test(literal) || /\b(role\s*=|tabindex\s*=|onclick\s*=|contenteditable)/i.test(literal))) {
         collectMarkup(literal);
       }
-      if (literal.includes('{') && /(cursor|animation|overflow)/i.test(literal)) {
+      if (literal.includes('{') &&
+          /(cursor|animation|overflow|transform|scale|zoom)/i.test(literal)) {
         collectContext(literal);
       }
       const anim = literal.match(/(?:^|;)\s*(animation(?:-name|-fill-mode|-iteration-count)?)\s*:\s*([^;]+)/i);
@@ -6925,6 +7480,17 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
       }
       tokens.forEach((t) => gateContext.htmlControlSelectors.add(t));
     }
+    /* Full class strings JS assigns, so the derived
+     * class=<token> attribute entry keeps [class="evil"]
+     * exact against a box JS classes "evil other". */
+    for (const m of text.matchAll(
+        /\.\s*(?:className|classList\s*\.\s*value)\s*\+?=\s*(['"`])((?:(?!\1)[^\\]|\\.)*)\1/g)) {
+      gateContext.classFullValues.add(decodeJsLiteral(m[2]));
+    }
+    for (const m of text.matchAll(
+        /setAttribute(?:NS)?\s*\(\s*(?:(?:null|undefined|['"`][^'"`]*['"`])\s*,\s*)?['"`]class['"`]\s*,\s*(['"`])((?:(?!\1)[^\\]|\\.)*)\1/g)) {
+      gateContext.classFullValues.add(decodeJsLiteral(m[2]));
+    }
     const selectorVars = new Map();
     for (const m of text.matchAll(/(?<![\w$.])([A-Za-z_$][\w$]*)\s*=\s*(?:document\s*\.\s*)?(?:querySelector(?:All)?|closest|matches)\s*\(\s*['"`]([^'"`]+)['"`]/g)) {
       selectorVars.set(m[1], m[2]);
@@ -7072,7 +7638,15 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
      * all write the same attribute/class on the same owner as the
      * direct b.dataset.evil / b.classList.add spelling, so the
      * owner is resolved through the alias and noted exactly like
-     * the direct write. A classList method alias (const add =
+     * the direct write. The alias can also sit in a container
+     * (const o = {d: b.dataset}; o.d.evil = '1', an array slot,
+     * a Map value, a mutated container), arrive as an IIFE
+     * parameter (((d) => { d.evil = '1' })(b.dataset)), or be
+     * spelled with a bracket-concat member (b['data'+'set'].evil,
+     * b['class'+'List'].add('evil'), c['val'+'ue'] = 'evil'):
+     * the container/parameter/bracket forms write the same
+     * attribute/class on the same owner. A classList method
+     * alias (const add =
      * b.classList.add.bind(b.classList), const {add} = c) is the
      * same add. Signals are promoted with tappability below, so
      * a plain div alias still passes and a div JS makes tappable
@@ -7080,7 +7654,10 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
     const datasetAliases = new Map();
     const classListAliases = new Map();
     const classListMethodAliases = new Map();
-    if (text.includes('dataset') || text.includes('classList')) {
+    /* Resolvers exported for the Object.assign/Reflect.set
+     * receiver check below, which sits outside this block. */
+    let memberOwnersOf = null;
+    if (/dataset|classList|['"`](?:data|class|set|List)['"`]\s*\+|\+\s*['"`](?:set|List)['"`]/.test(text)) {
       const elementAliases = new Map();
       const boundContainers = new Map();
       const addTo = (map, name, value) => {
@@ -7166,6 +7743,39 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
         if (!boundContainers.has(m[1])) boundContainers.set(m[1], new Map());
         for (const [key, value] of entries) boundContainers.get(m[1]).set(key, value);
       }
+      /* A container filled after creation holds the same alias:
+       * o.d = b.dataset, a[0] = b.classList, a.push(b.dataset),
+       * m.set('d', b.dataset), new Map([['d', b.dataset]]). */
+      const noteContainerSlot = (name, key, value) => {
+        if (!boundContainers.has(name)) boundContainers.set(name, new Map());
+        boundContainers.get(name).set(key, value.trim());
+      };
+      for (const m of text.matchAll(
+          /(?<![\w$.])([A-Za-z_$][\w$]*)\s*(?:\?\.)?\s*(?:\.\s*([A-Za-z_$][\w$]*)|\[\s*(?:([0-9]+)|['"`]([^'"`]+)['"`])\s*\])\s*=(?![=>])\s*([^\n;]{0,220}?(?:dataset|classList)[^\n;]{0,80})/g)) {
+        noteContainerSlot(m[1], m[2] || m[3] || m[4], splitTopLevel(m[5], ',')[0]);
+      }
+      for (const m of text.matchAll(
+          /(?<![\w$.])([A-Za-z_$][\w$]*)\s*(?:\?\.)?\.\s*(push|set|add)\s*(?:\?\.)?\s*\(\s*([^)]{0,260}?(?:dataset|classList)[^)]{0,80})\)/g)) {
+        const args = splitTopLevel(m[3], ',').map((a) => a.trim());
+        if (m[2] === 'set' && args.length >= 2) {
+          const key = evalStrExpr(args[0]);
+          noteContainerSlot(m[1], key !== null ? key : '*', args[1]);
+        } else if (args.length) {
+          noteContainerSlot(m[1], '*', args[0]);
+        }
+      }
+      for (const m of text.matchAll(
+          /(?<![\w$.])([A-Za-z_$][\w$]*)\s*=(?![=>])\s*new\s+Map\s*\(\s*\[([\s\S]{0,600}?)\]\s*\)/g)) {
+        if (!/dataset|classList/.test(m[2])) continue;
+        for (const pair of splitTopLevel(m[2], ',')) {
+          const kv = pair.trim().match(/^\[\s*([\s\S]*?)\s*\]$/);
+          if (!kv) continue;
+          const parts = splitTopLevel(kv[1], ',').map((a) => a.trim());
+          if (parts.length < 2) continue;
+          const key = evalStrExpr(parts[0]);
+          noteContainerSlot(m[1], key !== null ? key : '*', parts[1]);
+        }
+      }
       const memberOwner = (expr, prop) => {
         const e = stripParens(expr);
         let m = e.match(/^([\s\S]*?)\s*(?:\?\.|\.)\s*(dataset|classList)$/);
@@ -7179,16 +7789,78 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
         }
         return null;
       };
-      const containerHeld = (expr) => {
-        const e = stripParens(expr);
-        let m = e.match(/^\{\s*([\s\S]*)\}\s*(?:\.\s*([A-Za-z_$][\w$]*)|\[\s*['"`]([^'"`]+)['"`]\s*\])$/);
-        if (m) return containerEntries(m[1], false).get(m[2] || m[3]) || null;
-        m = e.match(/^\[\s*([\s\S]*)\]\s*\[\s*([0-9]+)\s*\]$/);
-        if (m) return containerEntries(m[1], true).get(m[2]) || null;
-        m = e.match(/^([A-Za-z_$][\w$]*)\s*(?:\.\s*([A-Za-z_$][\w$]*)|\[\s*(?:([0-9]+)|['"`]([^'"`]+)['"`])\s*\])$/);
-        if (m && boundContainers.has(m[1])) {
-          return boundContainers.get(m[1]).get(m[2] || m[3] || m[4]) || null;
+      /* The expression a container slot holds: a bound or
+       * literal object/array slot (o.d, o['d'], a[0],
+       * ({d: b.dataset}).d, [b.dataset][0]), a nested slot
+       * (o.inner.d), an at()/Map get() read (a.at(0),
+       * m.get('d')), a spread slot ({...o}.d), or a slot filled
+       * by mutation/push/set (the '*' entry). */
+      const lookupContainer = (containerExpr, key, depth = 0) => {
+        if (depth > 4) return null;
+        const c = stripParens(containerExpr);
+        if (/^[A-Za-z_$][\w$]*$/.test(c) && boundContainers.has(c)) {
+          const map = boundContainers.get(c);
+          if (map.has(key)) return map.get(key);
+          if (key === '-1' && map.size) return [...map.values()].pop();
+          return map.get('*') || null;
         }
+        if (c.startsWith('{') && c.endsWith('}')) {
+          const entries = containerEntries(c.slice(1, -1), false);
+          if (entries.has(key)) return entries.get(key);
+          for (const raw of splitTopLevel(c.slice(1, -1), ',')) {
+            const spread = raw.trim().match(/^\.\.\.([\s\S]*)$/);
+            if (spread) {
+              const held = lookupContainer(spread[1].trim(), key, depth + 1);
+              if (held) return held;
+            }
+          }
+          return null;
+        }
+        if (c.startsWith('[') && c.endsWith(']')) {
+          const entries = containerEntries(c.slice(1, -1), true);
+          const wanted = key === '-1' ? String(entries.size - 1) : key;
+          if (entries.has(wanted)) return entries.get(wanted);
+          for (const raw of splitTopLevel(c.slice(1, -1), ',')) {
+            const spread = raw.trim().match(/^\.\.\.([\s\S]*)$/);
+            if (spread) {
+              const held = lookupContainer(spread[1].trim(), key, depth + 1);
+              if (held) return held;
+            }
+          }
+          return null;
+        }
+        const mapLiteral = c.match(/^new\s+Map\s*\(\s*\[([\s\S]*)\]\s*\)$/);
+        if (mapLiteral) {
+          for (const pair of splitTopLevel(mapLiteral[1], ',')) {
+            const kv = pair.trim().match(/^\[\s*([\s\S]*?)\s*\]$/);
+            if (!kv) continue;
+            const parts = splitTopLevel(kv[1], ',').map((a) => a.trim());
+            if (parts.length >= 2 && evalStrExpr(parts[0]) === key) {
+              return parts[1];
+            }
+          }
+          return null;
+        }
+        const held = containerHeld(c, depth + 1);
+        return held ? lookupContainer(held, key, depth + 1) : null;
+      };
+      const containerHeld = (expr, depth = 0) => {
+        if (depth > 4) return null;
+        const e = stripParens(expr);
+        let m = e.match(/^([\s\S]*?)\s*(?:\?\.)?\.\s*(?:at|get)\s*(?:\?\.)?\s*\(\s*(?:(-?[0-9]+)|(['"`][^'"`]*['"`](?:\s*\+\s*['"`][^'"`]*['"`])*))\s*\)$/);
+        if (m) {
+          const key = m[2] !== undefined ? m[2] : evalStrExpr(m[3]);
+          return key !== null && key !== undefined
+            ? lookupContainer(m[1], key, depth + 1) : null;
+        }
+        m = e.match(/^([\s\S]*?)\s*(?:\?\.)?\s*\[\s*(?:([0-9]+)|(['"`][^'"`]*['"`](?:\s*\+\s*['"`][^'"`]*['"`])*))\s*\]$/);
+        if (m) {
+          const key = m[2] !== undefined ? m[2] : evalStrExpr(m[3]);
+          return key !== null && key !== undefined
+            ? lookupContainer(m[1], key, depth + 1) : null;
+        }
+        m = e.match(/^([\s\S]*?)\s*(?:\?\.)?\.\s*([A-Za-z_$][\w$]*)$/);
+        if (m) return lookupContainer(m[1], m[2], depth + 1);
         return null;
       };
       const resolveMemberOwners = (expr, prop, depth = 0) => {
@@ -7319,6 +7991,114 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
         }
         return changed;
       };
+      /* An IIFE parameter is an alias bound at the call site:
+       * ((d) => { d.evil = '1' })(b.dataset),
+       * (function (c) { c.add('evil') })(b.classList),
+       * (({dataset: d}) => { d.evil = '1' })(b), and an element
+       * parameter ((el) => { el.dataset.evil = '1' })(b) is the
+       * element itself. Bind each parameter exactly like the
+       * assignment spelling, so the writes in the body note the
+       * same owner. */
+      const bindIifeParams = (paramsText, argsText) => {
+        const params = splitTopLevel(paramsText, ',')
+          .map((param) => param.trim()).filter(Boolean);
+        const args = splitTopLevel(argsText, ',')
+          .map((arg) => arg.trim());
+        params.forEach((rawParam, index) => {
+          const arg = args[index];
+          if (arg === undefined) return;
+          const param = rawParam.replace(/\s*=[^=][\s\S]*$/, '').trim();
+          if (param.startsWith('{') && param.endsWith('}')) {
+            handlePattern(param.slice(1, -1), arg);
+            return;
+          }
+          if (param.startsWith('[') && param.endsWith(']')) {
+            const names = splitTopLevel(param.slice(1, -1), ',')
+              .map((n) => n.trim().replace(/\s*=[^=][\s\S]*$/, ''));
+            const argBare = stripParens(arg);
+            let heldList = null;
+            if (argBare.startsWith('[') && argBare.endsWith(']')) {
+              heldList = splitTopLevel(argBare.slice(1, -1), ',')
+                .map((n) => n.trim());
+            } else if (/^[A-Za-z_$][\w$]*$/.test(argBare) &&
+                boundContainers.has(argBare)) {
+              heldList = names.map((_, i) =>
+                boundContainers.get(argBare).get(String(i)) || null);
+            }
+            if (heldList) {
+              names.forEach((name, i) => {
+                const held = heldList[i];
+                if (!/^[A-Za-z_$][\w$]*$/.test(name) || !held) return;
+                noteAliasOwners(datasetAliases, name,
+                  resolveMemberOwners(held, 'dataset'));
+                noteAliasOwners(classListAliases, name,
+                  resolveMemberOwners(held, 'classList'));
+                noteAliasOwners(classListMethodAliases, name,
+                  resolveMethodOwners(held));
+              });
+            }
+            return;
+          }
+          if (!/^[A-Za-z_$][\w$]*$/.test(param)) return;
+          noteAliasOwners(datasetAliases, param,
+            resolveMemberOwners(arg, 'dataset'));
+          noteAliasOwners(classListAliases, param,
+            resolveMemberOwners(arg, 'classList'));
+          noteAliasOwners(classListMethodAliases, param,
+            resolveMethodOwners(arg));
+          const argBare = stripParens(arg);
+          if (/^[A-Za-z_$][\w$]*$/.test(argBare)) {
+            addTo(elementAliases, param, argBare);
+            if (controlVars.has(argBare)) controlVars.add(param);
+            if (tappableVars.has(argBare)) tappableVars.add(param);
+            if (boundContainers.has(argBare)) {
+              if (!boundContainers.has(param)) {
+                boundContainers.set(param, new Map());
+              }
+              for (const [key, value] of boundContainers.get(argBare)) {
+                boundContainers.get(param).set(key, value);
+              }
+            }
+          } else if (receiverIsControl(arg)) {
+            controlVars.add(param);
+          } else if ((argBare.startsWith('{') && argBare.endsWith('}')) ||
+              (argBare.startsWith('[') && argBare.endsWith(']'))) {
+            const entries = containerEntries(argBare.slice(1, -1),
+              argBare.startsWith('['));
+            if (!boundContainers.has(param)) {
+              boundContainers.set(param, new Map());
+            }
+            for (const [key, value] of entries) {
+              boundContainers.get(param).set(key, value);
+            }
+          }
+        });
+      };
+      const iifeInvocation = (bodyEnd) => {
+        const after = text.slice(bodyEnd + 1, bodyEnd + 90);
+        const call = after.match(/^\s*\)?\s*(?:\?\.)?\s*\(/);
+        if (!call) return null;
+        const openAt = bodyEnd + 1 + call[0].length - 1;
+        const balanced = balancedInner(openAt, 1200);
+        return balanced ? balanced.inner : null;
+      };
+      for (const m of text.matchAll(
+          /\(\s*(?:async\s*)?\(\s*([^()]{0,240}?)\)\s*=>\s*\{|\(\s*(?:async\s*)?([A-Za-z_$][\w$]*)\s*=>\s*\{|\(\s*(?:async\s*)?function\s*(?:[A-Za-z_$][\w$]*)?\s*\(([^()]*)\)\s*\{|(?:^|[!~+\-=(,;])\s*(?:async\s*)?function\s*(?:[A-Za-z_$][\w$]*)?\s*\(([^()]*)\)\s*\{/g)) {
+        const params = m[1] ?? m[2] ?? m[3] ?? m[4];
+        if (params === undefined) continue;
+        const body = balancedInner(m.index + m[0].length - 1, 4000);
+        if (!body) continue;
+        const argsText = iifeInvocation(body.end);
+        if (argsText === null) continue;
+        if (!/dataset|classList/.test(body.inner) &&
+            !/dataset|classList/.test(argsText) &&
+            !/dataset|classList/.test(params)) continue;
+        bindIifeParams(params, argsText);
+      }
+      for (const m of text.matchAll(
+          /\(\s*\(\s*([^()]{0,200}?)\)\s*=>\s*([^\n;{}]{1,280}?(?:dataset|classList)[^\n;{}]{0,160}?)\)\s*\(\s*([^()]{0,300}?)\)|\(\s*\(\s*([^()]{0,200}?)\)\s*=>\s*([^\n;{}]{1,280}?)\)\s*\(\s*([^()]{0,300}?(?:dataset|classList)[^()]{0,160}?)\)/g)) {
+        bindIifeParams(m[1] ?? m[4], m[3] ?? m[6]);
+      }
       for (let pass = 0; pass < 4; pass++) {
         let changed = false;
         for (const m of text.matchAll(
@@ -7333,6 +8113,19 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
           for (const [name, rhs] of declarators) {
             if (/^[A-Za-z_$][\w$]*$/.test(rhs)) {
               if (addTo(elementAliases, name, rhs)) changed = true;
+              /* const p = o where o holds the alias in a slot:
+               * p.d.evil writes through the same container. */
+              if (boundContainers.has(rhs)) {
+                if (!boundContainers.has(name)) {
+                  boundContainers.set(name, new Map());
+                }
+                for (const [key, value] of boundContainers.get(rhs)) {
+                  if (boundContainers.get(name).get(key) !== value) {
+                    boundContainers.get(name).set(key, value);
+                    changed = true;
+                  }
+                }
+              }
             }
             if (noteAliasOwners(datasetAliases, name,
               resolveMemberOwners(rhs, 'dataset'))) changed = true;
@@ -7429,6 +8222,8 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
         owners.forEach((owner) => visit(owner, 0));
         return out;
       };
+      memberOwnersOf = (expr, prop) =>
+        expandOwners(resolveMemberOwners(expr, prop));
       for (const [alias, owners] of datasetAliases) {
         const expanded = expandOwners(owners);
         for (const m of text.matchAll(cachedRegExp(
@@ -7473,8 +8268,9 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
       };
       for (const [alias, owners] of classListAliases) {
         for (const m of text.matchAll(cachedRegExp(
-          String.raw`(?<![\w$.])${escName(alias)}\s*(?:\?\.)?\s*(?:\.\s*value|\[\s*['"\x60]value['"\x60]\s*\])\s*\+?=(?!=)\s*(${STR_EXPR})`, 'g'))) {
-          const tokens = classNamesOf(m[1]).map((n) => `.${n}`);
+          String.raw`(?<![\w$.])${escName(alias)}\s*(?:\?\.)?\s*(?:\.\s*value|\[\s*(${STR_EXPR})\s*\])\s*\+?=(?!=)\s*(${STR_EXPR})`, 'g'))) {
+          if (m[1] !== undefined && evalStrExpr(m[1]) !== 'value') continue;
+          const tokens = classNamesOf(m[2]).map((n) => `.${n}`);
           expandOwners(owners)
             .forEach((owner) => noteReceiverTokens(owner, tokens));
         }
@@ -7530,6 +8326,101 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
           noteClassDispatch(owners, 'apply', args.slice(1).join(','));
         }
       }
+      /* Writes through a container slot or a bracket-concat
+       * member carry no alias name to scan for: o.d.evil = '1',
+       * a[0].evil = '1', [b.dataset][0].evil = '1',
+       * m.get('d').evil = '1', o.c.add('evil'),
+       * b['data'+'set'].evil = '1', b['class'+'List'].add('evil').
+       * The receiver expression before the written member is
+       * resolved through the same container/member machinery
+       * and noted on its owner exactly like the direct write.
+       * The plain var.dataset / var.classList and bare-alias
+       * spellings are already noted above and skipped here. */
+      const statementCandidate = (index) => {
+        const before = text.slice(Math.max(0, index - 600), index);
+        let depth = 0; let quote = null; let start = 0;
+        for (let k = before.length - 1; k >= 0; k--) {
+          const ch = before[k];
+          if (quote) {
+            if (ch === quote && before[k - 1] !== '\\') quote = null;
+            continue;
+          }
+          if (ch === '"' || ch === "'" || ch === '`') { quote = ch; continue; }
+          if (ch === ')' || ch === ']' || ch === '}') depth++;
+          else if (ch === '(' || ch === '[' || ch === '{') {
+            if (depth === 0) { start = k + 1; break; }
+            depth--;
+          } else if (depth === 0 && (ch === ';' || ch === '\n')) {
+            start = k + 1; break;
+          }
+        }
+        let candidate = before.slice(start).trim()
+          .replace(/^(?:return|await|void|else|do)\s+/, '');
+        /* x = o.d.evil: the receiver is after the assignment. */
+        let eqDepth = 0; let eqQuote = null; let eqAt = -1;
+        for (let i = 0; i < candidate.length; i++) {
+          const ch = candidate[i];
+          if (eqQuote) {
+            if (ch === eqQuote && candidate[i - 1] !== '\\') eqQuote = null;
+            continue;
+          }
+          if (ch === '"' || ch === "'" || ch === '`') { eqQuote = ch; continue; }
+          if (ch === '(' || ch === '[' || ch === '{') eqDepth++;
+          else if (ch === ')' || ch === ']' || ch === '}') eqDepth--;
+          else if (eqDepth === 0 && ch === '=' &&
+              candidate[i + 1] !== '=' && candidate[i + 1] !== '>' &&
+              !/[<>=!+\-*/%&|^]/.test(candidate[i - 1] || '')) eqAt = i;
+        }
+        if (eqAt !== -1) candidate = candidate.slice(eqAt + 1).trim();
+        return candidate;
+      };
+      const containerCandidate = (candidate) => {
+        if (!candidate || candidate.length > 400) return false;
+        if (/^[A-Za-z_$][\w$]*$/.test(candidate)) return false;
+        if (/^[A-Za-z_$][\w$]*\s*(?:\?\.)?\.\s*(?:dataset|classList)$/
+            .test(candidate)) return false;
+        if (/dataset|classList|['"`](?:data|class|set|List)['"`]/.test(candidate)) return true;
+        const base = candidate.match(/^\(?\s*([A-Za-z_$][\w$]*)/);
+        if (base && boundContainers.has(base[1])) return true;
+        return /^[([\{]/.test(candidate);
+      };
+      for (const m of text.matchAll(cachedRegExp(
+          String.raw`\s*(?:\?\.)?\s*(?:\.\s*([A-Za-z_$][\w$]*)|\[\s*(${STR_EXPR})\s*\])\s*(\+?=)(?!=)\s*([^\n;]{1,160})`, 'g'))) {
+        const prop = m[1] !== undefined ? m[1] : evalStrExpr(m[2]);
+        if (!prop) continue;
+        const candidate = statementCandidate(m.index);
+        if (!containerCandidate(candidate)) continue;
+        if (prop === 'value') {
+          const owners = resolveMemberOwners(candidate, 'classList');
+          if (owners.size) {
+            const tokens = classNamesOf(splitTopLevel(m[4], ',')[0].trim())
+              .map((n) => `.${n}`);
+            if (tokens.length) {
+              expandOwners(owners)
+                .forEach((owner) => noteReceiverTokens(owner, tokens));
+            }
+            continue;
+          }
+        }
+        const owners = resolveMemberOwners(candidate, 'dataset');
+        if (!owners.size) continue;
+        const entry = datasetEntry(prop,
+          splitTopLevel(m[4], ',')[0], m[3] === '+=');
+        if (entry) {
+          expandOwners(owners)
+            .forEach((owner) => noteAttributeReceiver(owner, entry));
+        }
+      }
+      for (const m of text.matchAll(cachedRegExp(
+          String.raw`\s*(?:\?\.)?\s*(?:\.\s*(add|toggle|replace)|\[\s*(${STR_EXPR})\s*\])\s*(?:\?\.)?\s*\(`, 'g'))) {
+        if (m[2] !== undefined &&
+            !['add', 'toggle', 'replace'].includes(evalStrExpr(m[2]))) continue;
+        const candidate = statementCandidate(m.index);
+        if (!containerCandidate(candidate)) continue;
+        const owners = resolveMemberOwners(candidate, 'classList');
+        if (!owners.size) continue;
+        noteClassArgs(owners, callArgsText(m.index + m[0].length - 1));
+      }
     }
     /* dataset.prop = value / dataset['prop'] = value. */
     for (const m of text.matchAll(/\s*(?:\?\.)?\.\s*dataset\s*(?:\?\.)?\s*(?:\.\s*([A-Za-z_$][\w$]*)|\[\s*([^\]]{1,80})\s*\])\s*(\+?=)(?!=)\s*([^\n;]{1,160})/g)) {
@@ -7540,10 +8431,11 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
     }
     /* classList.value = 'evil' (dot and bracket spellings). */
     for (const m of text.matchAll(cachedRegExp(
-      String.raw`\s*(?:\?\.)?\.\s*classList\s*(?:\?\.)?\s*(?:\.\s*value|\[\s*['"\x60]value['"\x60]\s*\])\s*\+?=(?!=)\s*(${STR_EXPR})`, 'g'))) {
+      String.raw`\s*(?:\?\.)?\.\s*classList\s*(?:\?\.)?\s*(?:\.\s*value|\[\s*(${STR_EXPR})\s*\])\s*\+?=(?!=)\s*(${STR_EXPR})`, 'g'))) {
+      if (m[1] !== undefined && evalStrExpr(m[1]) !== 'value') continue;
       const receiver = receiverBefore(m.index);
       if (receiver) {
-        noteReceiverTokens(receiver, classNamesOf(m[1]).map((n) => `.${n}`));
+        noteReceiverTokens(receiver, classNamesOf(m[2]).map((n) => `.${n}`));
       }
     }
     /* setAttribute/toggleAttribute: data-* gates an attribute
@@ -7678,19 +8570,19 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
     };
     const handleObjectWrite = (receiver, entries) => {
       const r = String(receiver || '').trim();
-      const datasetReceiver = r.match(/^([\s\S]*?)\s*(?:\?\.)?\.\s*dataset$/) ||
-        r.match(/^([\s\S]*?)\s*(?:\?\.)?\s*\[\s*['"`]dataset['"`]\s*\]$/);
-      const classListReceiver = r.match(/^([\s\S]*?)\s*(?:\?\.)?\.\s*classList$/) ||
-        r.match(/^([\s\S]*?)\s*(?:\?\.)?\s*\[\s*['"`]classList['"`]\s*\]$/);
-      /* An alias receiver (const d = b.dataset;
-       * Object.assign(d, {evil:'1'})) writes the owner's
-       * attribute/class exactly like the direct receiver. */
-      const datasetOwners = datasetReceiver
-        ? [datasetReceiver[1].trim()]
-        : datasetAliases.has(r) ? [...datasetAliases.get(r)] : null;
-      const classListOwners = classListReceiver
-        ? [classListReceiver[1].trim()]
-        : classListAliases.has(r) ? [...classListAliases.get(r)] : null;
+      /* An alias, container-slot or bracket-concat receiver
+       * (const d = b.dataset; Object.assign(d, {evil:'1'}),
+       * Object.assign(o.d, {evil:'1'}),
+       * Object.assign(b['data'+'set'], {evil:'1'})) writes the
+       * owner's attribute/class exactly like the direct
+       * receiver. */
+      const resolvedDataset = memberOwnersOf
+        ? [...memberOwnersOf(r, 'dataset')] : [];
+      const resolvedClassList = memberOwnersOf
+        ? [...memberOwnersOf(r, 'classList')] : [];
+      const datasetOwners = resolvedDataset.length ? resolvedDataset : null;
+      const classListOwners = resolvedClassList.length
+        ? resolvedClassList : null;
       for (let [prop, valueExpr] of entries) {
         /* A descriptor object {value: ..., writable: ...}
          * (defineProperties) carries its value one level in. */
@@ -7775,6 +8667,31 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
     collectMarkup(text);
   }
   for (const { text } of js) collectJsContext(text);
+  /* A class/id token markup or JS puts on a control is also a
+   * class/id ATTRIBUTE value on that control, so an attribute
+   * selector naming it ([class~="evil"], [*|id="evil"],
+   * [class^="ev"]) gates a cap exactly like .evil / #evil.
+   * Where a full class string carrying the token is known,
+   * that full value is the entry, so [class="evil"] does not
+   * claim a box classed "evil other"; a token with no known
+   * full string (classList.add) is its own entry, fail-closed
+   * on the exact-match operator. A plain div's class/id never
+   * enters htmlControlSelectors, so it still passes, and a
+   * value mismatch still passes by the operator semantics. */
+  for (const token of gateContext.htmlControlSelectors) {
+    if (token[0] === '.') {
+      const name = token.slice(1);
+      const fulls = [...gateContext.classFullValues]
+        .filter((v) => v.split(/\s+/).includes(name));
+      if (fulls.length) {
+        fulls.forEach((v) => gateContext.controlAttributes.add(`class=${v}`));
+      } else {
+        gateContext.controlAttributes.add(`class=${name}`);
+      }
+    } else if (token[0] === '#') {
+      gateContext.controlAttributes.add(`id=${token.slice(1)}`);
+    }
+  }
   /* Ancestor compounds: every compound before the subject in a
    * selector whose subject is a control (element/role, markup or
    * JS-built control class/id, cursor:pointer box) wraps that
@@ -9062,6 +9979,122 @@ function selfTest() {
       failsHtml('<div tabindex="0"><svg width="48" height="48"><polygon points="0,0 20,0 20,20 0,20"/></svg></div>') &&
       failsHtml('<span><svg width="48" height="48"><rect width="20" height="20" role="button"/></svg></span>') &&
       passesHtml('<div tabindex="-1"><svg width="48" height="48"><rect width="20" height="20"/></svg></div>')],
+    /* Thirteenth hostile round (on 3b02153, six generalized
+     * groups): dataset/classList alias containers, IIFE
+     * parameters and bracket-concat members; class/id attribute
+     * selectors with every operator and namespace spelling;
+     * insertRule/replace/replaceSync through call/apply/bind/
+     * Reflect chains; SVG CSS transform and geometry shrink;
+     * SVG geometry attribute units; cursor:pointer on an
+     * ancestor or the <svg> gating the box/shape inside it.
+     * Twelve seeded cases, two per group. */
+    ['JS dataset container/IIFE/bracket-concat gates attribute selector, div/mismatch passes',
+      failsMixed('[data-evil]{height:20px}', "const b=document.createElement('button');const o={d:b.dataset};o.d.evil='1';") &&
+      failsMixed('[data-evil]{height:20px}', "const b=document.createElement('button');const a=[b.dataset];a[0].evil='1';") &&
+      failsMixed('[data-evil]{height:20px}', "const b=document.createElement('button');[b.dataset][0].evil='1';") &&
+      failsMixed('[data-evil]{height:20px}', "const b=document.createElement('button');const m=new Map();m.set('d',b.dataset);m.get('d').evil='1';") &&
+      failsMixed('[data-evil]{height:20px}', "const b=document.createElement('button');const o={};o.d=b.dataset;o.d.evil='1';") &&
+      failsMixed('[data-evil]{height:20px}', "const b=document.createElement('button');((d)=>{d.evil='1'})(b.dataset);") &&
+      failsMixed('[data-evil]{height:20px}', "const b=document.createElement('button');(({dataset:d})=>{d.evil='1'})(b);") &&
+      failsMixed('[data-evil]{height:20px}', "const b=document.createElement('button');b['data'+'set'].evil='1';") &&
+      failsMixed('[data-evil]{height:20px}', "const b=document.createElement('button');const o={d:b.dataset};Object.assign(o.d,{evil:'1'});") &&
+      failsMixed('[data-evil]{height:20px}', "const b=document.createElement('button');Object.assign(b['data'+'set'],{evil:'1'});") &&
+      passesMixed('[data-evil]{height:20px}', "const b=document.createElement('div');const o={d:b.dataset};o.d.evil='1';") &&
+      passesMixed('[data-mode=off]{height:20px}', "const b=document.createElement('button');const o={d:b.dataset};o.d.mode='on';")],
+    ['JS classList container/IIFE/bracket-concat gates CSS cap, div passes',
+      failsMixed('.evil{height:20px}', "const b=document.createElement('button');const o={c:b.classList};o.c.add('evil');") &&
+      failsMixed('.evil{height:20px}', "const b=document.createElement('button');const a=[];a.push(b.classList);a[0].add('evil');") &&
+      failsMixed('.evil{height:20px}', "const b=document.createElement('button');const o={c:b.classList};o.c.value='evil';") &&
+      failsMixed('.evil{height:20px}', "const b=document.createElement('button');(function(c){c.add('evil')})(b.classList);") &&
+      failsMixed('.evil{height:20px}', "const b=document.createElement('button');((o)=>{o.c.add('evil')})({c:b.classList});") &&
+      failsMixed('.evil{height:20px}', "const b=document.createElement('button');b['class'+'List'].add('evil');") &&
+      failsMixed('.evil{height:20px}', "const b=document.createElement('button');const c=b.classList;c['val'+'ue']='evil';") &&
+      passesMixed('.evil{height:20px}', "const b=document.createElement('div');const o={c:b.classList};o.c.add('evil');")],
+    ['class attribute selector operators/namespace gate cap, div/mismatch/named passes',
+      failsMixed('[class~="evil"]{height:20px}', null, '<button class="evil">x</button>') &&
+      failsMixed('[class="evil"]{height:20px}', "const b=document.createElement('button');b.className='evil';") &&
+      failsMixed('[class^="ev"]{height:20px}', null, '<button class="evil">x</button>') &&
+      failsMixed('[class$="il"]{height:20px}', null, '<button class="evil">x</button>') &&
+      failsMixed('[class*="vi"]{height:20px}', null, '<button class="evil">x</button>') &&
+      failsMixed('[class|="evil"]{height:20px}', null, '<button class="evil-x">x</button>') &&
+      failsMixed('[*|class~="evil"]{height:20px}', null, '<button class="evil">x</button>') &&
+      failsMixed('[|class="evil"]{height:20px}', null, '<button class="evil">x</button>') &&
+      failsMixed('[class]{height:20px}', null, '<button class="evil">x</button>') &&
+      passesMixed('[class~="evil"]{height:20px}', null, '<div class="evil">x</div>') &&
+      passesMixed('[class~="other"]{height:20px}', null, '<button class="evil">x</button>') &&
+      passesMixed('[x|class~="evil"]{height:20px}', null, '<button class="evil">x</button>') &&
+      passesMixed('[class="evil"]{height:20px}', null, '<button class="evil other">x</button>')],
+    ['id attribute selector operators/namespace gate cap, div/mismatch/named passes',
+      failsMixed('[id="evil"]{height:20px}', null, '<button id="evil">x</button>') &&
+      failsMixed('[id*="vi"]{height:20px}', null, '<button id="evil">x</button>') &&
+      failsMixed('[id^="ev"]{height:20px}', null, '<button id="evil">x</button>') &&
+      failsMixed('[id|="evil"]{height:20px}', "const b=document.createElement('button');b.id='evil-x';") &&
+      failsMixed('[*|id="evil"]{height:20px}', null, '<button id="evil">x</button>') &&
+      failsMixed('[|id~="evil"]{height:20px}', null, '<button id="evil">x</button>') &&
+      failsMixed('[id]{height:20px}', null, '<button id="evil">x</button>') &&
+      passesMixed('[id="evil"]{height:20px}', null, '<div id="evil">x</div>') &&
+      passesMixed('[id="other"]{height:20px}', null, '<button id="evil">x</button>') &&
+      passesMixed('[x|id="evil"]{height:20px}', null, '<button id="evil">x</button>')],
+    ['JS sheet.insertRule call/apply/bind/Reflect forms fail, 48/glyph passes',
+      failsJs("sheet.insertRule.call(sheet,'button{height:20px}',0)") &&
+      failsJs("sheet.insertRule.apply(sheet,['button{height:20px}',0])") &&
+      failsJs("sheet.insertRule.bind(sheet)('button{height:20px}')") &&
+      failsJs("sheet['insert'+'Rule']('button{height:20px}')") &&
+      failsJs("Reflect.apply(sheet.insertRule,sheet,['button{height:20px}'])") &&
+      failsJs("const ir=sheet.insertRule;ir.call(sheet,'button{height:20px}')") &&
+      failsJs("Function.prototype.call.call(sheet.insertRule,sheet,'button{height:20px}')") &&
+      passesJs("sheet.insertRule.call(sheet,'button{min-height:48px}')") &&
+      passesJs("sheet.insertRule.apply(sheet,['.glyph{height:20px}'])")],
+    ['JS sheet.replace/replaceSync call/apply/bind/Reflect forms fail, 48/glyph passes',
+      failsJs("sheet.replaceSync.call(sheet,'button{height:20px}')") &&
+      failsJs("sheet.replace.apply(sheet,['button{height:20px}'])") &&
+      failsJs("sheet['replaceSync']['call'](sheet,'button{height:20px}')") &&
+      failsJs("const {replaceSync:rs}=sheet;rs.call(sheet,'button{height:20px}')") &&
+      failsJs("const r=sheet.replace;r.call(sheet,'button{height:20px}')") &&
+      failsJs("Reflect.apply(sheet.replaceSync,sheet,['button{height:20px}'])") &&
+      passesJs("sheet.replaceSync.call(sheet,'button{min-height:48px}')") &&
+      passesJs("sheet.replace.apply(sheet,['.glyph{height:20px}'])") &&
+      passesJs("const s='a{b}';s.replace('{','}')")],
+    ['SVG CSS transform/scale/zoom shrink fails, scale-up passes',
+      failsMixed('.icon{transform:scale(.4)}', null, '<button><svg class="icon" width="48" height="48"><rect width="48" height="48"/></svg></button>') &&
+      failsMixed('.shrink{transform:scale(.4)}', null, '<button><svg width="48" height="48"><g class="shrink"><rect width="48" height="48"/></g></svg></button>') &&
+      failsMixed('.icon{scale:.4}', null, '<button><svg class="icon" width="48" height="48"><rect width="48" height="48"/></svg></button>') &&
+      failsMixed('.icon{zoom:.4}', null, '<button><svg class="icon" width="48" height="48"><rect width="48" height="48"/></svg></button>') &&
+      failsMixed('button rect{transform:scale(.4)}', null, '<button><svg width="48" height="48"><rect width="48" height="48"/></svg></button>') &&
+      passesMixed('.icon{transform:scale(1)}', null, '<button><svg class="icon" width="48" height="48"><rect width="48" height="48"/></svg></button>')],
+    ['SVG CSS geometry shrink fails, geometry-48 passes',
+      failsMixed('.evil{width:20px;height:20px}', null, '<button><svg width="48" height="48"><rect class="evil" width="48" height="48"/></svg></button>') &&
+      failsMixed('.evil{r:10px}', null, '<a href="#"><svg width="48" height="48"><circle class="evil" cx="24" cy="24" r="24"/></svg></a>') &&
+      failsMixed('svg.icon{width:20px;height:20px}', null, '<button><svg class="icon"><rect width="48" height="48"/></svg></button>') &&
+      failsMixed('.evil{max-width:20px;max-height:20px}', null, '<button><svg width="48" height="48"><rect class="evil" width="48" height="48"/></svg></button>') &&
+      failsMixed('.evil{d:path("M0 0H20V20H0Z")}', null, '<button><svg width="48" height="48"><path class="evil" d="M0 0H48V48H0Z"/></svg></button>') &&
+      passesMixed('.evil{width:48px;height:48px}', null, '<button><svg width="48" height="48"><rect class="evil" width="20" height="20"/></svg></button>')],
+    ['SVG geometry attribute absolute units fail small, 48-equivalent passes',
+      failsHtml('<button><svg width="48" height="48"><rect width="15pt" height="15pt"/></svg></button>') &&
+      failsHtml('<button><svg width="48" height="48"><rect width="0.5cm" height="0.5cm"/></svg></button>') &&
+      failsHtml('<a href="#"><svg width="48" height="48"><circle r="10pt"/></svg></a>') &&
+      passesHtml('<button><svg width="48" height="48"><rect width="36pt" height="1.27cm"/></svg></button>') &&
+      passesHtml('<button><svg width="36pt" height="36pt" viewBox="0 0 120 120"><rect width="120" height="120"/></svg></button>')],
+    ['SVG geometry attribute em units fail closed',
+      failsHtml('<button><svg width="48" height="48"><rect width="1em" height="1em"/></svg></button>') &&
+      failsHtml('<button><svg width="48" height="48"><rect width="3em" height="3em"/></svg></button>') &&
+      failsHtml('<a href="#"><svg width="48" height="48"><circle r="1em"/></svg></a>') &&
+      failsHtml('<button><svg width="3em" height="3em" viewBox="0 0 120 120"><rect width="120" height="120"/></svg></button>')],
+    ['cursor:pointer ancestor gates descendant cap, no-cursor/sibling passes',
+      failsMixed('.wrap{cursor:pointer}.evil{height:20px}', null, '<div class="wrap"><div class="evil">x</div></div>') &&
+      failsMixed('.evil{height:20px}', null, '<div style="cursor:pointer"><div class="evil">x</div></div>') &&
+      failsMixed('.wrap{cursor:pointer}[class~=evil]{height:20px}', null, '<div class="wrap"><div class="evil">x</div></div>') &&
+      passesMixed('.evil{height:20px}', null, '<div class="wrap"><div class="evil">x</div></div>') &&
+      passesMixed('.wrap{cursor:pointer}.evil{height:20px}', null, '<div class="wrap"></div><div class="evil">x</div>')],
+    ['cursor:pointer ancestor/svg gates SVG shape, 48/plain passes',
+      failsMixed('.wrap{cursor:pointer}', null, '<div class="wrap"><svg width="48" height="48"><rect width="20" height="20"/></svg></div>') &&
+      failsMixed('.icon{cursor:pointer}', null, '<svg class="icon" width="48" height="48"><rect width="20" height="20"/></svg>') &&
+      failsMixed('.evil{cursor:pointer}', null, '<svg width="48" height="48"><rect class="evil" width="20" height="20"/></svg>') &&
+      failsMixed('svg{cursor:pointer}', null, '<svg width="48" height="48"><rect width="20" height="20"/></svg>') &&
+      failsMixed(null, null, '<div style="cursor:pointer"><svg width="48" height="48"><rect width="20" height="20"/></svg></div>') &&
+      failsMixed('.graph-canvas g{cursor:pointer}', null, '<div class="graph-canvas"><svg width="48" height="48"><g><circle r="10"/></g></svg></div>') &&
+      passesMixed('.wrap{cursor:pointer}', null, '<div class="wrap"><svg width="48" height="48"><rect width="48" height="48"/></svg></div>') &&
+      passesHtml('<div><svg width="48" height="48"><rect width="20" height="20"/></svg></div>')],
   ];
   const failed = cases.filter(([, ok]) => !ok).map(([name]) => name);
   console.log(`thumb-gate self-test: ${cases.length - failed.length}/${cases.length} seeded cases behave` +
