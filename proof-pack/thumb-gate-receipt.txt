@@ -370,3 +370,30 @@ thumb-gate self-test: 314/314 seeded cases behave -- gate can fail
 Thumb census: 3 stylesheets, 2 pages, 103 JS files; 541 size declarations scanned, 63 under 48px (0 at the 44px floor, 63 under it), 67 allowlisted with reasons (+4 reference, +50 computed-site/code-exec sites reported; 121 reported lines, identical to dfa17ed).
 thumb-gate: pass -- 0 failures. Census still 0; no feature deleted.
 Device UNVERIFIED.
+
+HARDENING ROUND 16 (independent-review BLOCK on f54f2e3, six groups):
+(1) ancestor perspective + negative/unprovable translateZ
+(translate3d/matrix3d/translate z included; positive z, no
+perspective, unrelated selector pass) and foreignObject
+clipping a control descendant (48px/div/overflow:visible
+pass); (2) speculationrules prerender/prefetch references
+in markup/JS-built scripts and prerender/prefetch links
+(scanned/empty pass; document-source/unparsable fail
+closed); (3) alias delivery through Promise.withResolvers,
+thenable, WeakRef.deref(), getter/defineProperty getter,
+class field/static/getter/constructor, default parameter,
+arguments, rest/rest-destructure, Object.freeze/seal,
+Object.create descriptor, Set symmetricDifference,
+toReversed/with, Object/Map groupBy,
+cloneNode/importNode/adoptNode (plain div passes);
+(4) KeyframeEffect/Animation/setKeyframes scale/size
+keyframes incl. property-indexed (48px/opacity pass);
+(5) literal JSON.stringify/Object.fromEntries/reduce/
+string replace/DataView/regex source/named groups/
+Intl.Segmenter values (48px pass); (6) adoptedStyleSheets
+clearing/pop/shadow/alias/bracket (adding sheets passes).
+Twelve seeded cases, two per group.
+thumb-gate self-test: 326/326 seeded cases behave -- gate can fail
+Thumb census: 3 stylesheets, 2 pages, 103 JS files; 541 size declarations scanned, 63 under 48px (0 at the 44px floor, 63 under it), 67 allowlisted with reasons (+4 reference, +50 computed-site/code-exec sites reported; 121 reported lines, identical to f54f2e3).
+thumb-gate: pass -- 0 failures. Census still 0; no feature deleted.
+Device UNVERIFIED.

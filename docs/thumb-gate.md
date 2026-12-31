@@ -406,6 +406,43 @@ Rules:
   per group; census still 0 (541 declarations, 63 under
   48px all allowlisted, 121 reported lines, identical to
   dfa17ed).
+  A sixteenth hostile round (on f54f2e3, six generalized
+  groups) closed ancestor `perspective` (property,
+  `perspective()` transform, `:has()`/universal/inline/
+  JS-set) with a negative or unprovable
+  `translateZ`/`translate3d`/`matrix3d`/`translate` z on the
+  tappable box (positive z, no perspective and an unrelated
+  perspective selector pass) and `foreignObject` clipping a
+  control descendant below 48px (48px, a plain `div` and
+  `overflow:visible` pass); `speculationrules`
+  prerender/prefetch references in markup or JS-built
+  scripts and prerender/prefetch links (listed URLs must be
+  scanned; document-source rules and unparsable rules fail
+  closed; scanned and empty rules pass); alias delivery
+  through `Promise.withResolvers`, thenables,
+  `WeakRef.deref()`, object and `defineProperty` getters,
+  class fields/static fields/getters/constructor slots,
+  default parameters, `arguments`, rest and
+  rest-destructured parameters, `Object.freeze`/`seal`
+  containers, `Object.create` descriptor value/get slots,
+  Set `symmetricDifference`/`union`/`intersection`/
+  `difference`, `toReversed`/`toSorted`/`toSpliced`/`with`,
+  `Object`/`Map` `groupBy`, and
+  `cloneNode`/`importNode`/`adoptNode`, across dataset,
+  classList, style and the element (a plain `div` passes);
+  `KeyframeEffect`/`Animation`/`setKeyframes` scale and
+  size keyframes including property-indexed arrays (48px
+  and opacity-only pass); literal-provable
+  `JSON.stringify`/`Object.fromEntries`/`reduce`/string
+  `replace`/`DataView`/typed-array/regex-`.source`/named
+  groups/`Intl.Segmenter` size values (48px forms pass);
+  and `adoptedStyleSheets` clearing (assign `[]`, length,
+  pop/shift/splice, delete; document or shadow root, bound
+  alias and bracket spellings; adding sheets and an
+  unrelated array pop pass). Twelve seeded cases (326
+  total), two per group; census still 0 (541 declarations,
+  63 under 48px all allowlisted, 121 reported lines,
+  identical to f54f2e3).
 - Editing the checker or its test needs independent review: both
   paths are in the correction-to-check label gate and CODEOWNERS.
 
@@ -430,7 +467,7 @@ dock categories 42px/38px, heading actions 38px, note textarea
 42px), and 9 missing floors (checkbox label rows: backup ack,
 catalog consent, import copies, free-shelf check, narrator bar,
 sanctuary tools, reader dock; plus primary/secondary buttons).
-Startup CSS stays inside the 70,000-byte budget (69,407 bytes). Full scan after the fifteenth hardening round: 3 stylesheets, 2 pages, 103 JS files, 541 size declarations, 63 under 48px all allowlisted, 0 failures (121 reported lines: 67 allowlisted declarations, 4 exact reference allowlist sites, 50 exact computed-site/code-exec allowlist sites).
+Startup CSS stays inside the 70,000-byte budget (69,407 bytes). Full scan after the sixteenth hardening round: 3 stylesheets, 2 pages, 103 JS files, 541 size declarations, 63 under 48px all allowlisted, 0 failures (121 reported lines: 67 allowlisted declarations, 4 exact reference allowlist sites, 50 exact computed-site/code-exec allowlist sites).
 
 ## Honest limits
 

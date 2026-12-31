@@ -193,6 +193,31 @@
  * iframe height/width attributes inside the hit area. Relative/var/function sizes that cannot be proven
  * >= 48px fail unless allowlisted by exact value or floored by
  * a proven min-size in the same block. Third-party worker/wasm
+ * ancestor perspective (property, perspective() transform,
+ * :has()/universal/inline/JS-set) with a negative or
+ * unprovable translateZ/translate3d/matrix3d/translate z on
+ * the tappable box, a foreignObject clipping a control
+ * descendant below 48px (overflow:visible passes),
+ * speculationrules prerender/prefetch references in markup
+ * or JS-built scripts and prerender/prefetch links (listed
+ * URLs must be scanned; document-source rules and unparsable
+ * rules fail closed), alias delivery through
+ * Promise.withResolvers, thenables, WeakRef.deref(), object
+ * and defineProperty getters, class fields/static fields/
+ * getters/constructor slots, default parameters, arguments,
+ * rest and rest-destructured parameters, Object.freeze/seal
+ * containers, Object.create descriptor value/get slots, Set
+ * symmetricDifference/union/intersection/difference,
+ * toReversed/toSorted/toSpliced/with, Object/Map groupBy,
+ * and cloneNode/importNode/adoptNode, KeyframeEffect/
+ * Animation/setKeyframes keyframes including
+ * property-indexed arrays, literal-provable
+ * JSON.stringify/Object.fromEntries/reduce/string-replace/
+ * DataView/typed-array/regex-source/named-group/
+ * Intl.Segmenter size values, and adoptedStyleSheets
+ * clearing (assign [], length, pop/shift/splice, delete,
+ * document or shadow root, bound alias; adding sheets
+ * passes). Third-party worker/wasm
  * bundles (pdf.worker.mjs, tesseract, wasm/) ship no
  * first-party controls and are reached only through exact
  * allowlist entries (reference, computed-site and code-exec
@@ -1559,6 +1584,11 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
     overflowHiddenList: [],
     animationNames: new Set(),
     keyframeNames: new Set(),
+    /* Selectors carrying a perspective (property or transform
+     * function): a negative translateZ under one presents the
+     * box at perspective/(perspective-translateZ) of declared. */
+    perspectiveSelectors: new Set(),
+    perspectiveGlobal: false,
     persistentSignal: false,
     varAnimation: false,
   };
@@ -1802,6 +1832,60 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
       return Math.cos(rad);
     };
     let factor = null;
+    /* Perspective shrink: translateZ(-100px) under an ancestor
+     * perspective:100px (or a perspective() earlier in the same
+     * transform list) presents the box at half size; without a
+     * perspective a translateZ moves nothing on screen, and a
+     * positive translateZ under one only enlarges. The pairing
+     * is selector-aware like overflow: the perspective selector
+     * must wrap this selector (ancestor compound, universal,
+     * :has() control ancestor), or be inline/JS (global), or
+     * this declaration is inline/JS under any perspective. */
+    const perspectiveApplies = () => {
+      if (/\bperspective\s*\(/i.test(v)) return true;
+      if (gateContext.perspectiveGlobal) return true;
+      if (!selector) return gateContext.perspectiveSelectors.size > 0;
+      for (const p of gateContext.perspectiveSelectors) {
+        if (isUniversalSubject(p) || hasControlDescendant(p)) return true;
+        const subject = subjectOf(p);
+        const compounds = selector.split(/\s*[>+~]\s*|\s+/).filter(Boolean);
+        if (compounds.slice(0, -1).some((c) =>
+          c === subject || compoundContains(c, subject))) return true;
+        if (selector === p) return false;
+      }
+      return false;
+    };
+    const zLength = (token) => {
+      const t = String(token || '').trim();
+      const calc = t.match(/^calc\(([\s\S]*)\)$/i);
+      if (calc) {
+        const inner = calc[1].trim();
+        const len = inner.match(/^([+-]?(?:[0-9]+\.?[0-9]*|\.[0-9]+))(px|pt|pc|in|cm|mm|q)?$/i);
+        return len ? Number(len[1]) * (ABS_UNITS[(len[2] || 'px').toLowerCase()] || 1) : null;
+      }
+      const len = t.match(/^([+-]?(?:[0-9]+\.?[0-9]*|\.[0-9]+))(px|pt|pc|in|cm|mm|q)?$/i);
+      return len ? Number(len[1]) * (ABS_UNITS[(len[2] || 'px').toLowerCase()] || 1) : null;
+    };
+    if (prop === 'transform' || prop === 'translate') {
+      const zValues = [];
+      if (prop === 'translate') {
+        const tokens = v.split(/\s+/).filter(Boolean);
+        if (tokens.length >= 3) zValues.push(zLength(tokens[2]));
+      } else {
+        for (const m of v.matchAll(/\b(translatez|translate3d|matrix3d)\s*\(([^)]*)\)/gi)) {
+          const args = splitTopLevel(m[2], ',').map((a) => a.trim());
+          const z = m[1].toLowerCase() === 'translatez' ? args[0]
+            : m[1].toLowerCase() === 'translate3d' ? args[2] : args[14];
+          if (z !== undefined) zValues.push(zLength(z));
+        }
+      }
+      if (zValues.length && perspectiveApplies()) {
+        if (zValues.some((z) => z === null || z < 0)) {
+          failures.push(`${where} -- negative/unprovable translateZ under a perspective presents a smaller hit area than declared; keep tappable boxes at translateZ >= 0 under perspective`);
+          return;
+        }
+      }
+    }
     if (prop === 'transform') {
       for (const m of v.matchAll(/\b(scale[xy]?|scale3d|matrix|matrix3d|rotatex|rotatey|rotate3d)\s*\(([^)]*)\)/gi)) {
         const rawArgs = splitTopLevel(m[2], ',');
@@ -1821,6 +1905,10 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
           factor = factor === null ? f : Math.min(factor, f);
         }
       }
+    } else if (prop === 'translate') {
+      /* x/y translation moves the box; only the z component
+       * under perspective (handled above) shrinks it. */
+      factor = 1;
     } else if (prop === 'rotate') {
       const tokens = v.split(/\s+/).filter(Boolean);
       if (/^(x|y)$/i.test(tokens[0] || '')) factor = angleFactor(tokens[1]);
@@ -1924,7 +2012,7 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
         if (!redeclared) {
           failures.push(`${file}: ${selector || 'inline/injected'} { all: ${value} } -- resets the 48px min-size floors with no proven min-height redeclared after it in the same block`);
         }
-      } else if (['zoom', 'scale', 'transform', 'clip-path', 'clip', 'rotate'].includes(prop)) {
+      } else if (['zoom', 'scale', 'transform', 'clip-path', 'clip', 'rotate', 'translate'].includes(prop)) {
         checkShrink({ file, selector, body, prop, value });
       }
     });
@@ -2059,7 +2147,7 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
    * name is decoded and validated in literalAtom, so an unknown
    * bracket method still resolves to no literal value. */
   const NUMMETHOD = String.raw`(?:\s*(?:\?\.|\.)\s*(?:toString|toLocaleString|toFixed|toPrecision|toExponential|valueOf)|\s*(?:\?\.)?\s*\[\s*['"\x60][^'"\x60]{0,16}['"\x60](?:\s*\+\s*['"\x60][^'"\x60]{0,16}['"\x60]){0,2}\s*\])\s*(?:\?\.)?\s*\(\s*(?:[0-9]+|${QSTR})?\s*\)`;
-  const LIT1 = String.raw`(?:/(?:[^\/\\\n]|\\.)+\/[a-z]*\s*(?:\?\.)?\.\s*(?:exec|match)\s*\(\s*(?:'(?:[^'\\]|\\.)*'|\"(?:[^\"\\]|\\.)*\")\s*\)\s*\[\s*[0-9]+\s*\]|new\s+(?:(?:window|globalThis|self)\s*\.\s*)?RegExp\s*\(\s*(?:'(?:[^'\\]|\\.)*'|\"(?:[^\"\\]|\\.)*\")(?:\s*,\s*(?:'(?:[^'\\]|\\.)*'|\"(?:[^\"\\]|\\.)*\"))?\s*\)\s*(?:\?\.)?\.\s*(?:exec|match)\s*\(\s*(?:'(?:[^'\\]|\\.)*'|\"(?:[^\"\\]|\\.)*\")\s*\)\s*\[\s*[0-9]+\s*\]|(?:'(?:[^'\\]|\\.)*'|\"(?:[^\"\\]|\\.)*\")\s*(?:\?\.)?\.\s*(?:match|replace)\s*\(\s*/(?:[^\/\\\n]|\\.)+\/[a-z]*\s*(?:,\s*(?:'(?:[^'\\]|\\.)*'|\"(?:[^\"\\]|\\.)*\"))?\s*\)(?:\s*\[\s*[0-9]+\s*\])?|(?:(?:window|globalThis|self)\s*\.\s*)?structuredClone\s*(?:\?\.)?\s*\(\s*(?:\{(?:[^{}]|\{[^{}]*\}){0,100}\}|\[[^\]]{0,60}\]|${QSTR}|${NUM}|${IDENT})\s*\)(?:\s*(?:\.\s*(?:join|at|toString|valueOf)\s*(?:\?\.)?\s*\([^)]{0,24}\)|\.\s*${IDENT}|\[\s*(?:${QSTR}|[0-9]+)\s*\])){0,2}|Reflect\s*(?:(?:\?\.)?\.\s*get|(?:\?\.)?\s*\[\s*['\x60]get['\x60]\s*\])\s*(?:\?\.)?\s*\(\s*(?:\{(?:[^{}]|\{[^{}]*\}){0,100}\}|\[[^\]]{0,60}\]|${IDENT})\s*,\s*(?:${QSTR}|[0-9]+|${IDENT})\s*\)|(?:window\.)?Number\s*(?:\.\s*(?:parseInt|parseFloat)|\[\s*['\x60](?:parseInt|parseFloat)['\x60]\s*\])\s*\(\s*${LIT0}(?:\s*,\s*[0-9]+)?\s*\)|(?:unescape|decodeURI)\s*\(\s*${QSTR}\s*\)|JSON\s*(?:\.\s*parse|\[\s*['\x60]parse['\x60]\s*\])\s*\(\s*${QSTR}\s*\)(?:\s*(?:\.\s*${IDENT}|\[\s*(?:${QSTR}|[0-9]+)\s*\])){0,2}|Object\s*(?:\.\s*(?:values|entries|keys)|\[\s*['\x60](?:values|entries|keys)['\x60]\s*\])\s*\(\s*(?:\{[^{}]{0,100}\}|${IDENT})\s*\)(?:\s*\[\s*[0-9]+\s*\]){0,2}|Array\s*(?:\.\s*(?:of|from)|\[\s*['\x60](?:of|from)['\x60]\s*\])\s*\(\s*(?:${QSTR}|[0-9][\w.]*|\[[^\]]{0,40}\])(?:\s*,\s*(?:${QSTR}|[0-9][\w.]*)){0,7}\s*\)(?:\s*\[\s*[0-9]+\s*\]|\s*\.\s*(?:join|at)\s*\([^)]{0,24}\))?|\(\s*\{(?:[^{}]|\{[^{}]*\}){0,120}\}\s*\)(?:\s*(?:\.\s*${IDENT}|\[\s*${QSTR}\s*\])){1,2}|(?:\(\s*){1,2}(?:null|undefined|void(?:\s*\(\s*[^()]*\s*\)|\s+[0-9]+))(?:\s*\)){1,2}|void(?:\s*\(\s*[^()]*\s*\)|\s+(?:[0-9]+|'(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*"|${IDENT}))|(?:(?:window|globalThis|self)\s*(?:(?:\?\.|\.)\s*|(?:\?\.)?\s*\[\s*['\x60]))?(?:String|Number|parseInt|parseFloat|BigInt)(?:['\x60]\s*\])?\s*(?:\?\.)?\s*\(\s*${LIT0}(?:\s*,\s*[0-9]+)?\s*\)|new\s+(?:(?:window|globalThis|self)\s*\.\s*)?(?:String|Number|BigInt|${IDENT})\s*\(\s*${LIT0}\s*\)|String\s*(?:\?\.|\.)\s*raw\s*\x60(?:[^\x60\\]|\\.)*\x60|String\s*(?:\?\.|\.)\s*raw\s*(?:\?\.)?\s*\(\s*\{[^{}]*\}\s*(?:,\s*${LIT0}\s*)*\)|(?:(?:window|globalThis|self)\s*\.\s*)?Math\s*(?:\?\.|\.)\s*(?:floor|ceil|round|trunc|min|max|abs|sign|pow|sqrt|cbrt|hypot)\s*(?:\?\.)?\s*\(\s*(?:${QSTR}|-?[0-9][\w.]*)(?:\s*,\s*(?:${QSTR}|-?[0-9][\w.]*)){0,3}\s*\)|atob\s*(?:\?\.)?\s*\(\s*${QSTR}\s*\)|decodeURIComponent\s*(?:\?\.)?\s*\(\s*${QSTR}\s*\)|String\s*(?:(?:\?\.|\.)\s*from(?:CharCode|CodePoint)|(?:\?\.)?\s*\[\s*['\x60]from(?:CharCode|CodePoint)['\x60]\s*\])\s*(?:\?\.)?\s*\(\s*[0-9]+(?:\s*,\s*[0-9]+)*\s*\)|\[[\w\s,'"\x60.\[\]]{0,60}\]\s*(?:\?\.|\.)\s*(?:flat|join|toString|valueOf|slice|concat)\s*(?:\?\.)?\s*\([^)]{0,24}\)(?:\s*(?:\?\.|\.)\s*(?:join|toString|valueOf|slice)\s*(?:\?\.)?\s*\([^)]{0,24}\))?|\[\s*(?:${QSTR}|[0-9]{1,6}(?:\.[0-9]{1,6})?)(?:\s*,\s*(?:${QSTR}|[0-9]{1,6}(?:\.[0-9]{1,6})?)){0,7}\s*\](?:\s*(?:(?:\?\.|\.)\s*(?:join|at|toString|valueOf|flat|slice)|(?:\?\.)?\s*\[\s*['\x60](?:join|at|toString|valueOf|flat|slice)['\x60]\s*\])\s*(?:\?\.)?\s*\(\s*(?:${QSTR}|\x60[^\x60]*\x60|-?[0-9]+)?(?:\s*,\s*-?[0-9]+)?\s*\)){1,2}|(?:${QSTR}|\x60(?:[^\x60\\]|\\.)*\x60)(?:\s*(?:(?:\?\.|\.)\s*(?:slice|substring|substr|toString|valueOf|trim|at|split|join|flat|concat)|(?:\?\.)?\s*\[\s*['\x60](?:slice|substring|toString|valueOf|split|join|concat)['\x60]\s*\])\s*(?:\?\.)?\s*\(\s*(?:${QSTR}|-?[0-9]+)?(?:\s*,\s*(?:${QSTR}|-?[0-9]+))?\s*\)){1,2}|${IDENT}(?:\s*(?:(?:\?\.|\.)\s*(?:join|flat|slice|substring|substr|toString|valueOf|trim|split|concat|floor|ceil|round|trunc|min|max|abs|pow|sqrt)|(?:\?\.)?\s*\[\s*['\x60](?:join|flat|slice|substring|toString|valueOf|floor|ceil|round|trunc|min|max)['\x60]\s*\])\s*(?:\?\.)?\s*\(\s*(?:${QSTR}|-?[0-9][\w.]*|${IDENT})?(?:\s*,\s*(?:${QSTR}|-?[0-9][\w.]*|${IDENT})){0,3}\s*\)){1,2}|${IDENT}\s*(?:\?\.)?\s*\(\s*(?:${QSTR}|[0-9]*\.?[0-9]+)(?:\s*,\s*[0-9]+)?\s*\)|\(\s*${LIT0}(?:\s*(?:<<|>>>|>>|[+\-*/%|&^])\s*${LIT0})*\s*\)${NUMMETHOD}|[0-9]+\.${NUMMETHOD}|\(\s*${LIT0}(?:\s*(?:<<|>>>|>>|[+\-*/%|&^])\s*${LIT0})*\s*\)|\[\s*${LIT0}\s*\]\s*\[\s*0\s*\]|${LIT0}(?:${NUMMETHOD})?)`;
+  const LIT1 = String.raw`(?:/(?:[^\/\\\n]|\\.)+\/[a-z]*\s*(?:\?\.)?\.\s*(?:exec|match)\s*\(\s*(?:'(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*")\s*\)\s*(?:\?\.)?\.\s*groups\s*(?:\.\s*[A-Za-z_$][\w$]*|\[\s*(?:'[^']*'|"[^"]*")\s*\])|(?:'(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*")\s*(?:\?\.)?\.\s*match\s*\(\s*/(?:[^\/\\\n]|\\.)+\/[a-z]*\s*\)\s*(?:\?\.)?\.\s*groups\s*(?:\.\s*[A-Za-z_$][\w$]*|\[\s*(?:'[^']*'|"[^"]*")\s*\])|(?:'(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*"|\x60(?:[^\x60\\]|\\.)*\x60)\s*(?:\?\.)?\.\s*(?:replace|replaceAll)\s*\(\s*(?:'(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*")\s*,\s*(?:'(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*"|(?:\([^()]*\)|[A-Za-z_$][\w$]*)\s*=>\s*(?:'(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*"))\s*\)|(?:\[[^\]]{0,80}\]|[A-Za-z_$][\w$]*)\s*(?:\?\.)?\.\s*(?:reduce|reduceRight)\s*\((?:[^()]|\([^()]*\)){0,200}\)|/(?:[^\/\\\n]|\\.)+\/[a-z]*\s*(?:\?\.)?\.\s*(?:exec|match)\s*\(\s*(?:'(?:[^'\\]|\\.)*'|\"(?:[^\"\\]|\\.)*\")\s*\)\s*\[\s*[0-9]+\s*\]|new\s+(?:(?:window|globalThis|self)\s*\.\s*)?RegExp\s*\(\s*(?:'(?:[^'\\]|\\.)*'|\"(?:[^\"\\]|\\.)*\")(?:\s*,\s*(?:'(?:[^'\\]|\\.)*'|\"(?:[^\"\\]|\\.)*\"))?\s*\)\s*(?:\?\.)?\.\s*(?:exec|match)\s*\(\s*(?:'(?:[^'\\]|\\.)*'|\"(?:[^\"\\]|\\.)*\")\s*\)\s*\[\s*[0-9]+\s*\]|(?:'(?:[^'\\]|\\.)*'|\"(?:[^\"\\]|\\.)*\")\s*(?:\?\.)?\.\s*(?:match|replace)\s*\(\s*/(?:[^\/\\\n]|\\.)+\/[a-z]*\s*(?:,\s*(?:'(?:[^'\\]|\\.)*'|\"(?:[^\"\\]|\\.)*\"))?\s*\)(?:\s*\[\s*[0-9]+\s*\])?|(?:(?:window|globalThis|self)\s*\.\s*)?structuredClone\s*(?:\?\.)?\s*\(\s*(?:\{(?:[^{}]|\{[^{}]*\}){0,100}\}|\[[^\]]{0,60}\]|${QSTR}|${NUM}|${IDENT})\s*\)(?:\s*(?:\.\s*(?:join|at|toString|valueOf)\s*(?:\?\.)?\s*\([^)]{0,24}\)|\.\s*${IDENT}|\[\s*(?:${QSTR}|[0-9]+)\s*\])){0,2}|Reflect\s*(?:(?:\?\.)?\.\s*get|(?:\?\.)?\s*\[\s*['\x60]get['\x60]\s*\])\s*(?:\?\.)?\s*\(\s*(?:\{(?:[^{}]|\{[^{}]*\}){0,100}\}|\[[^\]]{0,60}\]|${IDENT})\s*,\s*(?:${QSTR}|[0-9]+|${IDENT})\s*\)|(?:window\.)?Number\s*(?:\.\s*(?:parseInt|parseFloat)|\[\s*['\x60](?:parseInt|parseFloat)['\x60]\s*\])\s*\(\s*${LIT0}(?:\s*,\s*[0-9]+)?\s*\)|(?:unescape|decodeURI)\s*\(\s*${QSTR}\s*\)|JSON\s*(?:\.\s*parse|\[\s*['\x60]parse['\x60]\s*\])\s*\(\s*${QSTR}\s*\)(?:\s*(?:\.\s*${IDENT}|\[\s*(?:${QSTR}|[0-9]+)\s*\])){0,2}|Object\s*(?:\.\s*(?:values|entries|keys)|\[\s*['\x60](?:values|entries|keys)['\x60]\s*\])\s*\(\s*(?:\{[^{}]{0,100}\}|${IDENT})\s*\)(?:\s*\[\s*[0-9]+\s*\]){0,2}|Array\s*(?:\.\s*(?:of|from)|\[\s*['\x60](?:of|from)['\x60]\s*\])\s*\(\s*(?:${QSTR}|[0-9][\w.]*|\[[^\]]{0,40}\])(?:\s*,\s*(?:${QSTR}|[0-9][\w.]*)){0,7}\s*\)(?:\s*\[\s*[0-9]+\s*\]|\s*\.\s*(?:join|at)\s*\([^)]{0,24}\))?|\(\s*\{(?:[^{}]|\{[^{}]*\}){0,120}\}\s*\)(?:\s*(?:\.\s*${IDENT}|\[\s*${QSTR}\s*\])){1,2}|(?:\(\s*){1,2}(?:null|undefined|void(?:\s*\(\s*[^()]*\s*\)|\s+[0-9]+))(?:\s*\)){1,2}|void(?:\s*\(\s*[^()]*\s*\)|\s+(?:[0-9]+|'(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*"|${IDENT}))|(?:(?:window|globalThis|self)\s*(?:(?:\?\.|\.)\s*|(?:\?\.)?\s*\[\s*['\x60]))?(?:String|Number|parseInt|parseFloat|BigInt)(?:['\x60]\s*\])?\s*(?:\?\.)?\s*\(\s*${LIT0}(?:\s*,\s*[0-9]+)?\s*\)|new\s+(?:(?:window|globalThis|self)\s*\.\s*)?(?:String|Number|BigInt|${IDENT})\s*\(\s*${LIT0}\s*\)|String\s*(?:\?\.|\.)\s*raw\s*\x60(?:[^\x60\\]|\\.)*\x60|String\s*(?:\?\.|\.)\s*raw\s*(?:\?\.)?\s*\(\s*\{[^{}]*\}\s*(?:,\s*${LIT0}\s*)*\)|(?:(?:window|globalThis|self)\s*\.\s*)?Math\s*(?:\?\.|\.)\s*(?:floor|ceil|round|trunc|min|max|abs|sign|pow|sqrt|cbrt|hypot)\s*(?:\?\.)?\s*\(\s*(?:${QSTR}|-?[0-9][\w.]*)(?:\s*,\s*(?:${QSTR}|-?[0-9][\w.]*)){0,3}\s*\)|atob\s*(?:\?\.)?\s*\(\s*${QSTR}\s*\)|decodeURIComponent\s*(?:\?\.)?\s*\(\s*${QSTR}\s*\)|String\s*(?:(?:\?\.|\.)\s*from(?:CharCode|CodePoint)|(?:\?\.)?\s*\[\s*['\x60]from(?:CharCode|CodePoint)['\x60]\s*\])\s*(?:\?\.)?\s*\(\s*[0-9]+(?:\s*,\s*[0-9]+)*\s*\)|\[[\w\s,'"\x60.\[\]]{0,60}\]\s*(?:\?\.|\.)\s*(?:flat|join|toString|valueOf|slice|concat)\s*(?:\?\.)?\s*\([^)]{0,24}\)(?:\s*(?:\?\.|\.)\s*(?:join|toString|valueOf|slice)\s*(?:\?\.)?\s*\([^)]{0,24}\))?|\[\s*(?:${QSTR}|[0-9]{1,6}(?:\.[0-9]{1,6})?)(?:\s*,\s*(?:${QSTR}|[0-9]{1,6}(?:\.[0-9]{1,6})?)){0,7}\s*\](?:\s*(?:(?:\?\.|\.)\s*(?:join|at|toString|valueOf|flat|slice)|(?:\?\.)?\s*\[\s*['\x60](?:join|at|toString|valueOf|flat|slice)['\x60]\s*\])\s*(?:\?\.)?\s*\(\s*(?:${QSTR}|\x60[^\x60]*\x60|-?[0-9]+)?(?:\s*,\s*-?[0-9]+)?\s*\)){1,2}|(?:${QSTR}|\x60(?:[^\x60\\]|\\.)*\x60)(?:\s*(?:(?:\?\.|\.)\s*(?:slice|substring|substr|toString|valueOf|trim|at|split|join|flat|concat)|(?:\?\.)?\s*\[\s*['\x60](?:slice|substring|toString|valueOf|split|join|concat)['\x60]\s*\])\s*(?:\?\.)?\s*\(\s*(?:${QSTR}|-?[0-9]+)?(?:\s*,\s*(?:${QSTR}|-?[0-9]+))?\s*\)){1,2}|${IDENT}(?:\s*(?:(?:\?\.|\.)\s*(?:join|flat|slice|substring|substr|toString|valueOf|trim|split|concat|floor|ceil|round|trunc|min|max|abs|pow|sqrt)|(?:\?\.)?\s*\[\s*['\x60](?:join|flat|slice|substring|toString|valueOf|floor|ceil|round|trunc|min|max)['\x60]\s*\])\s*(?:\?\.)?\s*\(\s*(?:${QSTR}|-?[0-9][\w.]*|${IDENT})?(?:\s*,\s*(?:${QSTR}|-?[0-9][\w.]*|${IDENT})){0,3}\s*\)){1,2}|${IDENT}\s*(?:\?\.)?\s*\(\s*(?:${QSTR}|[0-9]*\.?[0-9]+)(?:\s*,\s*[0-9]+)?\s*\)|\(\s*${LIT0}(?:\s*(?:<<|>>>|>>|[+\-*/%|&^])\s*${LIT0})*\s*\)${NUMMETHOD}|[0-9]+\.${NUMMETHOD}|\(\s*${LIT0}(?:\s*(?:<<|>>>|>>|[+\-*/%|&^])\s*${LIT0})*\s*\)|\[\s*${LIT0}\s*\]\s*\[\s*0\s*\]|${LIT0}(?:${NUMMETHOD})?)`;
   const VALUE_EXPR = `${LIT1}(?:\\s*\\+\\s*${LIT1})*` +
     `(?:\\s*(?:\\?|\\|\\||&&|\\?\\?)\\s*${LIT1}(?:\\s*\\+\\s*${LIT1})*(?:\\s*:\\s*${LIT1}(?:\\s*\\+\\s*${LIT1})*)?)?`;
   /* Arithmetic value in a style context only (20*1+'px',
@@ -2474,9 +2562,28 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
     /* Name -> expression bindings a parameter pattern makes
      * against an argument expression: bare, array slots and
      * object keys (dataset/classList/style keys included). */
+    const splitDefault = (param) => {
+      const p = String(param).trim();
+      let depth = 0; let quote = null;
+      for (let i = 0; i < p.length; i++) {
+        const ch = p[i];
+        if (quote) { if (ch === quote && p[i - 1] !== '\\') quote = null; continue; }
+        if (ch === '"' || ch === "'" || ch === '`') { quote = ch; continue; }
+        if (ch === '(' || ch === '[' || ch === '{') depth++;
+        else if (ch === ')' || ch === ']' || ch === '}') depth--;
+        else if (depth === 0 && ch === '=' && p[i + 1] !== '=' &&
+            p[i + 1] !== '>' && !/[<>=!+\-*/%&|^]/.test(p[i - 1] || '')) {
+          return [p.slice(0, i).trim(), p.slice(i + 1).trim()];
+        }
+      }
+      return [p, null];
+    };
     const patternBindings = (param, arg, into = new Map()) => {
-      const p = String(param).trim().replace(/\s*=[^=][\s\S]*$/, '').trim();
-      const a = stripParens(arg);
+      const [pattern, dflt] = splitDefault(param);
+      const p = pattern.replace(/^\.\.\./, '').trim();
+      const a = stripParens(
+        (arg === undefined || String(arg).trim() === 'undefined') && dflt
+          ? dflt : arg);
       const bare = bareParam(p);
       if (bare) { into.set(bare, a); return into; }
       if (p.startsWith('[') && p.endsWith(']')) {
@@ -2507,17 +2614,29 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
           const key = kv[1] || kv[2];
           const target = (kv[3] || key).trim();
           patternBindings(target,
-            entries && entries.has(key) ? entries.get(key) : `${a}.${key}`, into);
+            entries && entries.has(key) ? entries.get(key)
+              : splitDefault(target)[1] ? undefined : `${a}.${key}`, into);
         }
       }
       return into;
     };
     const substituteParams = (expr, paramsText, args) => {
       const bindings = new Map();
-      paramList(paramsText).forEach((param, i) => {
-        if (args[i] !== undefined) patternBindings(param, args[i], bindings);
+      const params = paramList(paramsText);
+      params.forEach((param, i) => {
+        if (param.trim().startsWith('...')) {
+          patternBindings(param, `[${args.slice(i).join(',')}]`, bindings);
+        } else if (args[i] !== undefined || splitDefault(param)[1]) {
+          patternBindings(param, args[i], bindings);
+        }
       });
-      let out = String(expr);
+      let withArguments = String(expr)
+        .replace(/(?<![\w$.])arguments\s*\[\s*([0-9]+)\s*\]/g,
+          (whole, index) => args[Number(index)] !== undefined
+            ? `(${args[Number(index)]})` : whole)
+        .replace(/(?<![\w$.])arguments(?![\w$])/g,
+          `[${args.join(',')}]`);
+      let out = withArguments;
       for (const [name, value] of bindings) {
         const esc = name.replace(/\$/g, '\\$');
         const replacement =
@@ -2553,7 +2672,7 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
      * unexpanded owner is still noted exactly as before. */
     const relevantValue = (entry, v) => {
       const t = String(v).trim();
-      if (/dataset|classList|\.style\b|Promise|\byield\b|\.next\s*\(|querySelector|createElement|getElementById/.test(t)) return true;
+      if (/dataset|classList|\.style\b|Promise|\byield\b|\.next\s*\(|querySelector|createElement|getElementById|WeakRef|withResolvers|freeze|seal|groupBy|toReversed|toSorted|toSpliced|symmetricDifference|cloneNode|importNode|adoptNode|arguments\s*\[/.test(t)) return true;
       if (/^[A-Za-z_$][\w$]*$/.test(t)) return true;
       if (/^[A-Za-z_$][\w$]*(?:\s*(?:\?\.)?\.\s*[A-Za-z_$][\w$]*|\s*(?:\?\.)?\s*\[[^\]]+\])+$/.test(t)) return true;
       if (/^[[{]/.test(t)) return true;
@@ -2584,13 +2703,15 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
       if (!name) return;
       const params = paramList(paramsText).map(bareParam).filter(Boolean);
       const relevant = kind !== 'plain' || thenNames.has(name) ||
-        values.some((v) => /dataset|classList|\.style\b|Promise|\byield\b|\.next\s*\(/.test(v) ||
+        /arguments\s*\[|dataset|classList|\.style\b/.test(body) ||
+        /\.\.\.|[[{]/.test(paramsText) ||
+        values.some((v) => /dataset|classList|\.style\b|Promise|\byield\b|\.next\s*\(|WeakRef|freeze|seal|groupBy|toReversed|symmetricDifference|cloneNode|importNode|adoptNode|arguments\s*\[/.test(v) ||
           /^[A-Za-z_$][\w$]*$/.test(v.trim()) ||
           params.some((p) => new RegExp(`(?<![\\w$.])${p.replace(/\$/g, '\\$')}(?![\\w$])`).test(v))) ||
         params.some((p) => body.includes(`${p}.`) || body.includes(`${p}[`));
       if (!relevant) return;
       if (!registry.has(name)) registry.set(name, []);
-      registry.get(name).push({ paramsText, kind, values });
+      registry.get(name).push({ paramsText, kind, values, body });
     };
     for (const m of text.matchAll(
         /(?:^|[^\w$])(async\s+)?function\s*(\*)?\s*([A-Za-z_$][\w$]*)?\s*\(([^()]*)\)\s*\{/g)) {
@@ -2693,7 +2814,8 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
           noteVar(iteratorVars, m[1], rhs);
         }
       }
-      if (/^(?:\[|new\s+(?:Map|WeakMap|Set)\b|Array\s*\.\s*from\b|Object\s*\.\s*(?:values|entries|keys)\b)/.test(rhs) &&
+      if ((/^(?:\[|new\s+(?:Map|WeakMap|Set)\b|Array\s*\.\s*from\b|Object\s*\.\s*(?:values|entries|keys)\b)/.test(rhs) ||
+          /groupBy|toReversed|toSorted|toSpliced|symmetricDifference|\.\s*(?:union|intersection|difference|with)\s*\(|Object\s*\.\s*(?:freeze|seal|preventExtensions|create)\s*\(/.test(rhs)) &&
           (containerVars.get(m[1]) || []).length < 4) {
         noteVar(containerVars, m[1], rhs);
       }
@@ -2707,6 +2829,290 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
         if (iteratorVars.has(rhs)) {
           iteratorVars.get(rhs).forEach((s) => noteVar(iteratorVars, m[1], s));
         }
+      }
+    }
+
+    /* Round-16 delivery registries: class fields/getters/
+     * constructor assignments, Promise.withResolvers pairs,
+     * thenables, WeakRef targets. A field/getter/constructor
+     * slot, a withResolvers promise resolved with the alias, a
+     * thenable resolving it, and WeakRef.deref() all deliver
+     * the same object as the direct spelling. */
+    const classes = new Map();
+    const parseClassBody = (body) => {
+      const fields = new Map(); const methods = new Map();
+      let ctor = null;
+      let i = 0;
+      const skipWs = () => { while (i < body.length && /[\s;]/.test(body[i])) i++; };
+      while (i < body.length) {
+        skipWs();
+        if (i >= body.length) break;
+        let isStatic = false; let isGetter = false;
+        for (;;) {
+          const mod = body.slice(i).match(/^(static|get|set|async)\s+(?=[A-Za-z_$#'"`])/);
+          if (!mod) break;
+          if (mod[1] === 'static') isStatic = true;
+          if (mod[1] === 'get') isGetter = true;
+          i += mod[0].length;
+        }
+        if (body[i] === '*') { i++; skipWs(); }
+        const nameMatch = body.slice(i).match(
+          /^(#?[A-Za-z_$][\w$]*)|^['"`]([^'"`]+)['"`]/);
+        if (!nameMatch) { i++; continue; }
+        const memberName = nameMatch[1] || nameMatch[2];
+        i += nameMatch[0].length;
+        while (i < body.length && /\s/.test(body[i])) i++;
+        if (body[i] === '(') {
+          const params = balancedInner(body, i, 600);
+          if (!params) break;
+          i = params.end + 1;
+          while (i < body.length && /\s/.test(body[i])) i++;
+          let methodBody = '';
+          if (body[i] === '{') {
+            const balanced = balancedInner(body, i, 6000);
+            if (!balanced) break;
+            methodBody = balanced.inner;
+            i = balanced.end + 1;
+          }
+          if (memberName === 'constructor') {
+            ctor = { paramsText: params.inner, body: methodBody };
+          } else {
+            methods.set(`${isStatic ? 'static:' : ''}${memberName}`,
+              { paramsText: params.inner, body: methodBody, getter: isGetter });
+          }
+          continue;
+        }
+        if (body[i] === '=') {
+          i++;
+          const start = i;
+          let depth = 0; let quote = null;
+          for (; i < body.length; i++) {
+            const ch = body[i];
+            if (quote) { if (ch === quote && body[i - 1] !== '\\') quote = null; continue; }
+            if (ch === '"' || ch === "'" || ch === '`') { quote = ch; continue; }
+            if (ch === '(' || ch === '[' || ch === '{') depth++;
+            else if (ch === ')' || ch === ']' || ch === '}') depth--;
+            else if (depth === 0 && (ch === ';' || ch === '\n')) break;
+          }
+          fields.set(`${isStatic ? 'static:' : ''}${memberName}`,
+            body.slice(start, i).trim());
+          continue;
+        }
+        /* Bare field declaration: no value to deliver. */
+      }
+      return { fields, methods, ctor };
+    };
+    const noteClass = (name, extendsName, body) => {
+      if (!name || classes.size > 200) return;
+      const parsed = parseClassBody(body);
+      parsed.extendsName = extendsName || null;
+      if (!classes.has(name)) classes.set(name, []);
+      if (classes.get(name).length < 4) classes.get(name).push(parsed);
+    };
+    for (const m of text.matchAll(
+        /(?<![\w$.])class\s+([A-Za-z_$][\w$]*)(?:\s+extends\s+([A-Za-z_$][\w$]*))?\s*\{/g)) {
+      const body = balancedInner(text, m.index + m[0].length - 1, 9000);
+      if (body) noteClass(m[1], m[2], body.inner);
+    }
+    for (const m of text.matchAll(
+        /(?<![\w$.])([A-Za-z_$][\w$]*)\s*=(?![=>])\s*class(?:\s+[A-Za-z_$][\w$]*)?(?:\s+extends\s+([A-Za-z_$][\w$]*))?\s*\{/g)) {
+      const body = balancedInner(text, m.index + m[0].length - 1, 9000);
+      if (body) noteClass(m[1], m[2], body.inner);
+    }
+    const instanceVars = new Map(); /* name -> [className] */
+    for (const m of text.matchAll(
+        /(?<![\w$.])([A-Za-z_$][\w$]*)\s*=(?![=>])\s*new\s+([A-Za-z_$][\w$]*)\s*\(/g)) {
+      if (!classes.has(m[2])) continue;
+      if (!instanceVars.has(m[1])) instanceVars.set(m[1], []);
+      if (!instanceVars.get(m[1]).includes(m[2])) {
+        instanceVars.get(m[1]).push(m[2]);
+      }
+    }
+    const classMemberExprs = (baseExpr, key, depth = 0) => {
+      if (depth > 4) return [];
+      const base = stripParens(baseExpr);
+      const out = [];
+      const readClass = (className, isStatic, ctorArgs) => {
+        for (const cls of classes.get(className) || []) {
+          const slot = `${isStatic ? 'static:' : ''}${key}`;
+          if (cls.fields.has(slot)) {
+            out.push(cls.fields.get(slot));
+          }
+          const method = cls.methods.get(slot);
+          if (method && method.getter) {
+            for (const v of bodyValues(method.body, 'plain')) out.push(v);
+          }
+          if (!isStatic && cls.ctor) {
+            const escKey = key.replace(/\$/g, '\\$');
+            for (const am of cls.ctor.body.matchAll(new RegExp(
+                `this\\s*\\.\\s*${escKey}\\s*=(?![=>])\\s*([^;\\n]{1,300})`, 'g'))) {
+              out.push(substituteParams(
+                splitTopLevel(am[1], ',')[0].trim(),
+                cls.ctor.paramsText, ctorArgs || []));
+            }
+            /* Field initializers may read constructor params
+             * through a parameter property spelling only via
+             * this.*; direct field values above stand. */
+          }
+          if (cls.extendsName) readClass(cls.extendsName, isStatic, ctorArgs);
+        }
+      };
+      let m = base.match(/^new\s+([A-Za-z_$][\w$]*)\s*\(([\s\S]*)\)$/);
+      if (m && classes.has(m[1])) {
+        readClass(m[1], false,
+          m[2].trim() ? splitTopLevel(m[2], ',').map((a) => a.trim()) : []);
+        return out;
+      }
+      if (/^[A-Za-z_$][\w$]*$/.test(base)) {
+        if (instanceVars.has(base)) {
+          instanceVars.get(base).forEach((c) => readClass(c, false, []));
+          return out;
+        }
+        if (classes.has(base)) {
+          readClass(base, true, []);
+          return out;
+        }
+      }
+      return out;
+    };
+    const withResolversPairs = [];
+    for (const m of text.matchAll(
+        /\{([^{}]{0,240})\}\s*=(?![=>])\s*(?:(?:window|globalThis|self)\s*\.\s*)?Promise\s*(?:(?:\?\.)?\.\s*withResolvers|(?:\?\.)?\s*\[\s*['"`]withResolvers['"`]\s*\])\s*(?:\?\.)?\s*\(\s*\)/g)) {
+      const pair = { promiseNames: new Set(), resolveNames: new Set(),
+        objectNames: new Set(), values: [] };
+      for (const raw of splitTopLevel(m[1], ',')) {
+        const kv = raw.trim().match(
+          /^(promise|resolve|reject)\s*(?::\s*([A-Za-z_$][\w$]*))?$/);
+        if (!kv) continue;
+        const name = kv[2] || kv[1];
+        if (kv[1] === 'promise') pair.promiseNames.add(name);
+        if (kv[1] === 'resolve') pair.resolveNames.add(name);
+      }
+      if (pair.promiseNames.size) withResolversPairs.push(pair);
+    }
+    for (const m of text.matchAll(
+        /(?<![\w$.])([A-Za-z_$][\w$]*)\s*=(?![=>])\s*(?:(?:window|globalThis|self)\s*\.\s*)?Promise\s*(?:(?:\?\.)?\.\s*withResolvers|(?:\?\.)?\s*\[\s*['"`]withResolvers['"`]\s*\])\s*(?:\?\.)?\s*\(\s*\)/g)) {
+      withResolversPairs.push({ promiseNames: new Set(),
+        resolveNames: new Set(), objectNames: new Set([m[1]]), values: [] });
+    }
+    for (const pair of withResolversPairs) {
+      const collectResolve = (pattern) => {
+        for (const m of text.matchAll(pattern)) {
+          const args = balancedInner(text, m.index + m[0].length - 1, 800);
+          if (!args) continue;
+          const arg = splitTopLevel(args.inner, ',')[0].trim();
+          if (arg && !pair.values.includes(arg)) pair.values.push(arg);
+        }
+      };
+      for (const name of pair.resolveNames) {
+        collectResolve(new RegExp(
+          `(?<![\\w$.])${name.replace(/\$/g, '\\$')}\\s*(?:\\?\\.)?\\s*\\(`, 'g'));
+      }
+      for (const name of pair.objectNames) {
+        collectResolve(new RegExp(
+          `(?<![\\w$.])${name.replace(/\$/g, '\\$')}\\s*(?:\\?\\.)?\\.\\s*resolve\\s*(?:\\?\\.)?\\s*\\(`, 'g'));
+      }
+    }
+    const weakRefVars = new Map(); /* name -> [target expr] */
+    for (const m of text.matchAll(
+        /(?<![\w$.])([A-Za-z_$][\w$]*)\s*=(?![=>])\s*new\s+(?:(?:window|globalThis|self)\s*\.\s*)?WeakRef\s*\(/g)) {
+      const args = balancedInner(text, m.index + m[0].length - 1, 800);
+      if (!args) continue;
+      const target = splitTopLevel(args.inner, ',')[0].trim();
+      if (!target) continue;
+      if (!weakRefVars.has(m[1])) weakRefVars.set(m[1], []);
+      if (!weakRefVars.get(m[1]).includes(target)) {
+        weakRefVars.get(m[1]).push(target);
+      }
+    }
+    const thenableVars = new Map(); /* name -> [object/class expr] */
+    for (const m of text.matchAll(
+        /(?<![\w$.])([A-Za-z_$][\w$]*)\s*=(?![=>])\s*\(?\s*(\{|new\s+[A-Za-z_$][\w$]*\s*\()/g)) {
+      const near = text.slice(m.index, m.index + 900);
+      if (!/\bthen\s*(?:\(|:)/.test(near) &&
+          !(m[2].startsWith('new') &&
+            classes.has(m[2].match(/new\s+([A-Za-z_$][\w$]*)/)[1]))) continue;
+      const openAt = m.index + m[0].length - 1;
+      const balanced = balancedInner(text, openAt, 1600);
+      if (!balanced) continue;
+      const expr = m[2] === '{'
+        ? text.slice(openAt, balanced.end + 1)
+        : text.slice(m.index + m[0].indexOf('new'), balanced.end + 1);
+      if (m[2] === '{' && !/\bthen\s*(?:\(|:)/.test(expr)) continue;
+      if (!thenableVars.has(m[1])) thenableVars.set(m[1], []);
+      if (!thenableVars.get(m[1]).includes(expr)) {
+        thenableVars.get(m[1]).push(expr);
+      }
+    }
+    const thenableValues = (expr, depth = 0) => {
+      if (depth > 4) return null;
+      const e = stripParens(expr);
+      if (/^[A-Za-z_$][\w$]*$/.test(e) && thenableVars.has(e)) {
+        const out = thenableVars.get(e)
+          .flatMap((s) => thenableValues(s, depth + 1) || []);
+        return out.length ? out : null;
+      }
+      const resolveCalls = (paramsText, body) => {
+        const resolveName = bareParam(paramList(paramsText)[0] || '');
+        if (!resolveName) return [];
+        const out = [];
+        const esc = resolveName.replace(/\$/g, '\\$');
+        for (const m of body.matchAll(new RegExp(
+            `(?<![\\w$.])${esc}\\s*(?:\\?\\.)?\\s*\\(`, 'g'))) {
+          const args = balancedInner(body, m.index + m[0].length - 1, 800);
+          if (!args) continue;
+          const arg = splitTopLevel(args.inner, ',')[0].trim();
+          if (arg) out.push(arg);
+        }
+        return out;
+      };
+      if (e.startsWith('{') && e.endsWith('}')) {
+        for (const raw of splitTopLevel(e.slice(1, -1), ',')) {
+          const entry = raw.trim();
+          let tm = entry.match(
+            /^(?:async\s+)?then\s*\(\s*([^()]*)\s*\)\s*\{([\s\S]*)\}$/);
+          if (tm) {
+            const out = resolveCalls(tm[1], tm[2]);
+            if (out.length) return out;
+            continue;
+          }
+          tm = entry.match(/^then\s*:\s*([\s\S]*)$/);
+          if (tm) {
+            const fn = parseFunctionExpr(tm[1].trim());
+            if (fn) {
+              const out = resolveCalls(fn.paramsText, fn.body);
+              if (out.length) return out;
+            }
+          }
+        }
+        return null;
+      }
+      const newClass = e.match(/^new\s+([A-Za-z_$][\w$]*)\s*\(/);
+      const classNames = newClass ? [newClass[1]]
+        : instanceVars.get(e) || [];
+      const out = [];
+      for (const className of classNames) {
+        for (const cls of classes.get(className) || []) {
+          const method = cls.methods.get('then');
+          if (method && !method.getter) {
+            out.push(...resolveCalls(method.paramsText, method.body));
+          }
+        }
+      }
+      return out.length ? out : null;
+    };
+    for (const pair of withResolversPairs) {
+      for (const name of pair.promiseNames) {
+        noteVar(promiseVars, name, `__withResolvers:${name}`);
+      }
+      for (const name of pair.objectNames) {
+        noteVar(promiseVars, `${name}.promise`, `__withResolvers:${name}`);
+      }
+    }
+    for (const m of text.matchAll(
+        /(?<![\w$.])([A-Za-z_$][\w$]*)\s*=(?![=>])\s*([A-Za-z_$][\w$]*)\s*(?:\?\.)?\.\s*promise(?![\w$])/g)) {
+      if (withResolversPairs.some((pair) => pair.objectNames.has(m[2]))) {
+        noteVar(promiseVars, m[1], `__withResolvers:${m[2]}`);
       }
     }
     const callbackValues = (cb, inputExprs, depth) => {
@@ -2804,6 +3210,11 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
       }
       let m = e.match(/^new\s+(?:(?:window|globalThis|self)\s*\.\s*)?(Map|WeakMap|Set)\s*\(\s*([\s\S]*)\s*\)$/);
       if (m) {
+        const openAt = e.indexOf('(', e.indexOf(m[1]));
+        const balanced = balancedInner(e, openAt, 6000);
+        if (!balanced || balanced.end !== e.length - 1) m = null;
+      }
+      if (m) {
         const arg = stripParens(m[2].trim());
         if (!arg) return [];
         if (m[1] === 'Set') return iterableItems(arg, 'value', depth + 1);
@@ -2850,6 +3261,30 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
       if (call) {
         const member = trailingMember(call.head);
         if (member) {
+          if (['symmetricDifference', 'union', 'intersection',
+              'difference'].includes(member.key)) {
+            const baseItems = iterableItems(member.base, 'value', depth + 1);
+            const argItems = call.args.length
+              ? iterableItems(call.args[0], 'value', depth + 1) : [];
+            return [...baseItems, ...argItems].slice(0, 32);
+          }
+          if (['toReversed', 'toSorted'].includes(member.key)) {
+            return iterableItems(member.base, 'value', depth + 1);
+          }
+          if (member.key === 'with' && call.args.length >= 2) {
+            const items = iterableItems(member.base, 'value', depth + 1);
+            const idx = Number(call.args[0].trim());
+            if (Number.isInteger(idx) && items.length) {
+              const copy = [...items];
+              copy[idx < 0 ? copy.length + idx : idx] = call.args[1];
+              return copy;
+            }
+            return [...items, call.args[1]];
+          }
+          if (member.key === 'toSpliced') {
+            return [...iterableItems(member.base, 'value', depth + 1),
+              ...call.args.slice(2)].slice(0, 32);
+          }
           if (['values', 'keys', 'entries'].includes(member.key) && !call.args.length) {
             const want = member.key === 'values' ? 'value'
               : member.key === 'keys' ? 'key' : 'pair';
@@ -2905,16 +3340,45 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
       if (m) return splitTopLevel(m[1], ',')[0].trim();
       m = e.match(/^(?:(?:window|globalThis|self)\s*\.\s*)?Proxy\s*(?:\?\.)?\.\s*revocable\s*\(\s*([\s\S]*)\s*\)\s*(?:\?\.)?\.\s*proxy$/);
       if (m) return splitTopLevel(m[1], ',')[0].trim();
-      m = e.match(/^(?:(?:window|globalThis|self)\s*\.\s*)?Object\s*(?:(?:\?\.)?\.\s*create|(?:\?\.)?\s*\[\s*['"`]create['"`]\s*\])\s*(?:\?\.)?\s*\(\s*([\s\S]*)\s*\)$/);
+      m = e.match(/^(?:(?:window|globalThis|self)\s*(?:\?\.|\.))?Object\s*(?:(?:\?\.|\.)\s*(?:freeze|seal|preventExtensions)|(?:\?\.)?\s*\[\s*['"`](?:freeze|seal|preventExtensions)['"`]\s*\])\s*(?:\?\.)?\s*\(\s*([\s\S]*)\s*\)$/);
       if (m) return splitTopLevel(m[1], ',')[0].trim();
+      m = e.match(/^(?:(?:window|globalThis|self)\s*\.\s*)?Object\s*(?:(?:\?\.)?\.\s*create|(?:\?\.)?\s*\[\s*['"`]create['"`]\s*\])\s*(?:\?\.)?\s*\(\s*([\s\S]*)\s*\)$/);
+      if (m) {
+        const args = splitTopLevel(m[1], ',').map((a) => a.trim());
+        /* With a descriptor map the slots live in the second
+         * argument; containerSlot reads them, so the whole
+         * expression stays the container. */
+        return args.length >= 2 ? e : args[0];
+      }
       return null;
     };
     const promiseValueExprs = (expr, depth = 0) => {
       if (depth > 5) return null;
       const e = stripParens(expr);
+      for (const pair of withResolversPairs) {
+        if (pair.promiseNames.has(e) ||
+            [...pair.objectNames].some((n) => e === `${n}.promise`)) {
+          const out = pair.values.flatMap((v) =>
+            promiseValueExprs(v, depth + 1) || [v]);
+          return out.length ? out : null;
+        }
+      }
+      const thenable = thenableValues(e, depth + 1);
+      if (thenable) {
+        return thenable.flatMap((v) =>
+          promiseValueExprs(v, depth + 1) || [v]);
+      }
       if (/^[A-Za-z_$][\w$]*$/.test(e) && promiseVars.has(e)) {
-        const out = promiseVars.get(e)
-          .flatMap((s) => promiseValueExprs(s, depth + 1) || []);
+        const out = promiseVars.get(e).flatMap((src) => {
+          if (src.startsWith('__withResolvers:')) {
+            const name = src.slice('__withResolvers:'.length);
+            const pair = withResolversPairs.find((x) =>
+              x.promiseNames.has(name) || x.objectNames.has(name));
+            return pair ? pair.values.flatMap((v) =>
+              promiseValueExprs(v, depth + 1) || [v]) : [];
+          }
+          return promiseValueExprs(src, depth + 1) || [];
+        });
         return out.length ? out : null;
       }
       const call = parseCall(e);
@@ -2986,14 +3450,58 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
       }
       if (c.startsWith('{') && c.endsWith('}')) {
         for (const raw of splitTopLevel(c.slice(1, -1), ',')) {
-          const kv = raw.trim().match(
+          const entry = raw.trim();
+          const getter = entry.match(
+            /^get\s+(?:([A-Za-z_$][\w$]*)|['"`]([^'"`]+)['"`])\s*\(\s*\)\s*\{\s*return\s+([\s\S]*?);?\s*\}$/);
+          if (getter && (getter[1] || getter[2]) === key) {
+            return getter[3].trim();
+          }
+          const kv = entry.match(
             /^(?:([A-Za-z_$][\w$]*)|['"`]([^'"`]+)['"`])\s*:\s*([\s\S]*)$/);
           if (kv && (kv[1] || kv[2]) === key) return kv[3].trim();
-          if (/^[A-Za-z_$][\w$]*$/.test(raw.trim()) && raw.trim() === key) {
-            return raw.trim();
+          if (/^[A-Za-z_$][\w$]*$/.test(entry) && entry === key) {
+            return entry;
           }
         }
       }
+      /* Object.create(proto, {d:{value:x}} / {d:{get(){return x}}}) */
+      let m = c.match(/^(?:(?:window|globalThis|self)\s*\.\s*)?Object\s*(?:(?:\?\.)?\.\s*create|(?:\?\.)?\s*\[\s*['"`]create['"`]\s*\])\s*(?:\?\.)?\s*\(([\s\S]*)\)$/);
+      if (m) {
+        const args = splitTopLevel(m[1], ',').map((a) => a.trim());
+        if (args.length >= 2) {
+          const descriptors = stripParens(args[1]);
+          if (descriptors.startsWith('{') && descriptors.endsWith('}')) {
+            for (const raw of splitTopLevel(descriptors.slice(1, -1), ',')) {
+              const kv = raw.trim().match(
+                /^(?:([A-Za-z_$][\w$]*)|['"`]([^'"`]+)['"`])\s*:\s*([\s\S]*)$/);
+              if (!kv || (kv[1] || kv[2]) !== key) continue;
+              const descriptor = stripParens(kv[3].trim());
+              if (descriptor.startsWith('{') && descriptor.endsWith('}')) {
+                for (const draw of splitTopLevel(descriptor.slice(1, -1), ',')) {
+                  const dentry = draw.trim();
+                  const dgetter = dentry.match(
+                    /^get\s*\(\s*\)\s*\{\s*return\s+([\s\S]*?);?\s*\}$/) ||
+                    dentry.match(/^get\s*:\s*(?:function\s*)?\(\s*\)\s*(?:=>\s*)?\{?\s*(?:return\s+)?([\s\S]*?);?\s*\}?$/);
+                  if (dgetter) return dgetter[1].trim();
+                  const dkv = dentry.match(
+                    /^(?:value|['"`]value['"`])\s*:\s*([\s\S]*)$/);
+                  if (dkv) return dkv[1].trim();
+                }
+              }
+            }
+          }
+        }
+        return containerSlot(args[0], key);
+      }
+      /* Object.groupBy([x], () => 'k').k is the grouped array. */
+      m = c.match(/^(?:(?:window|globalThis|self)\s*(?:\?\.|\.))?Object\s*(?:(?:\?\.|\.)\s*groupBy|(?:\?\.)?\s*\[\s*['"`]groupBy['"`]\s*\])\s*(?:\?\.)?\s*\(([\s\S]*)\)$/);
+      if (m) {
+        const items = iterableItems(
+          splitTopLevel(m[1], ',')[0].trim(), 'value');
+        if (items.length) return `[${items.join(',')}]`;
+      }
+      const classHits = classMemberExprs(c, key);
+      if (classHits.length) return classHits[0];
       return null;
     };
     const deliveredExprs = (expr, depth = 0) => {
@@ -3046,6 +3554,37 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
           if (inner.length) return inner;
         }
         const iterMember = trailingMember(call.head);
+        if (iterMember && iterMember.key === 'deref') {
+          const base = stripParens(iterMember.base);
+          const weak = base.match(
+            /^new\s+(?:(?:window|globalThis|self)\s*\.\s*)?WeakRef\s*\(([\s\S]*)\)$/);
+          if (weak) return [splitTopLevel(weak[1], ',')[0].trim()];
+          if (/^[A-Za-z_$][\w$]*$/.test(base) && weakRefVars.has(base)) {
+            return weakRefVars.get(base);
+          }
+          const bases = deliveredExprs(iterMember.base, depth + 1);
+          if (bases.length) return bases;
+        }
+        if (iterMember && iterMember.key === 'cloneNode') {
+          return [iterMember.base];
+        }
+        if (iterMember && ['importNode', 'adoptNode'].includes(iterMember.key)) {
+          return call.args.length ? [call.args[0]] : [];
+        }
+        if (iterMember && ['symmetricDifference', 'union', 'intersection',
+            'difference', 'toReversed', 'toSorted', 'toSpliced',
+            'with'].includes(iterMember.key)) {
+          const items = iterableItems(e, 'value', depth + 1);
+          if (items.length) return [`[${items.join(',')}]`];
+        }
+        if (iterMember && iterMember.key === 'get' &&
+            /groupBy/.test(iterMember.base)) {
+          const groupCall = parseCall(stripParens(iterMember.base));
+          if (groupCall && groupCall.args.length) {
+            const items = iterableItems(groupCall.args[0], 'value', depth + 1);
+            if (items.length) return [`[${items.join(',')}]`];
+          }
+        }
         if (iterMember && ['find', 'findLast'].includes(iterMember.key)) {
           const items = iterableItems(iterMember.base, 'value', depth + 1);
           if (items.length) return items;
@@ -3096,6 +3635,12 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
       }
       const member = trailingMember(e);
       if (member) {
+        const classHits = classMemberExprs(member.base, member.key);
+        if (classHits.length) return classHits;
+        const directSlot = containerSlot(member.base, member.key);
+        if (directSlot && /groupBy|Object\s*\.\s*create/.test(member.base)) {
+          return [directSlot];
+        }
         const bases = deliveredExprs(member.base, depth + 1);
         const out = [];
         for (const base of bases) {
@@ -3220,7 +3765,8 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
             const key = `${entry.paramsText}\0${args.inner}`;
             if (seen.has(key)) continue;
             seen.add(key);
-            out.push({ paramsText: entry.paramsText, argsText: args.inner });
+            out.push({ paramsText: entry.paramsText, argsText: args.inner,
+              body: entry.body || '' });
           }
         }
       }
@@ -3238,7 +3784,7 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
       if (iterationBindingsCache) return iterationBindingsCache;
       const out = []; const seen = new Set();
       const relevant = (item) =>
-        /dataset|classList|\.style\b|Proxy|Object\s*\.\s*create/.test(item) ||
+        /dataset|classList|\.style\b|Proxy|Object\s*\.\s*(?:create|freeze|seal)|WeakRef|cloneNode|importNode|adoptNode/.test(item) ||
         /^[A-Za-z_$][\w$]*$/.test(item.trim()) ||
         /^[A-Za-z_$][\w$]*(?:\s*(?:\?\.)?\.\s*[A-Za-z_$][\w$]*)+$/.test(item.trim()) ||
         /^\[/.test(item.trim());
@@ -3277,7 +3823,7 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
         const method = m[1] || m[2];
         const receiver = receiverBefore(m.index);
         if (!receiver || receiver.length > 500) continue;
-        if (!/dataset|classList|\.style\b|\[|Map|Set|values|entries|Array|Object/.test(receiver) &&
+        if (!/dataset|classList|\.style\b|\[|Map|Set|values|entries|Array|Object|symmetricDifference|union|intersection|difference|toReversed|toSorted|toSpliced|groupBy/.test(receiver) &&
             !containerVars.has(receiver.trim())) continue;
         const items = [...iterableItems(receiver, 'value'),
           ...iterableItems(receiver, 'pair')];
@@ -3411,15 +3957,27 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
     const deliveredSignal = (expr) => {
       const e = String(expr);
       if (/Promise|\bawait\b|\.next\s*\(|^\[\s*\.\.\./.test(e)) return true;
-      if (/Proxy|Object\s*\.\s*create|Symbol\s*\.\s*(?:async)?[Ii]terator|\.\s*(?:find|findLast)\s*\(/.test(e)) return true;
+      if (/Proxy|Object\s*\.\s*(?:create|freeze|seal|preventExtensions)|Symbol\s*\.\s*(?:async)?[Ii]terator|\.\s*(?:find|findLast)\s*\(/.test(e)) return true;
+      if (/WeakRef|\.\s*deref\s*\(|groupBy|toReversed|toSorted|toSpliced|symmetricDifference|\.\s*(?:union|intersection|difference|with|cloneNode|importNode|adoptNode)\s*\(|arguments\s*\[/.test(e)) return true;
       if (/\bArray\s*\.\s*from\s*\(|\bObject\s*\.\s*(?:values|entries|keys)\s*\(|new\s+(?:(?:window|globalThis|self)\s*\.\s*)?(?:Set|Map|WeakMap)\s*\(|\.\s*(?:map|flatMap|filter|slice|concat|values|keys|entries)\s*\(/.test(e)) return true;
+      const member = trailingMember(stripParens(e));
+      if (member && classMemberExprs(member.base, member.key).length) {
+        return true;
+      }
+      if (/^[A-Za-z_$][\w$]*$/.test(stripParens(e)) &&
+          (thenableVars.has(stripParens(e)) ||
+            withResolversPairs.some((pair) =>
+              pair.promiseNames.has(stripParens(e))))) return true;
       const call = parseCall(stripParens(e));
       return Boolean(call && /^[A-Za-z_$][\w$]*$/.test(call.head) &&
         registry.has(call.head));
     };
     const result = { deliveredExprs, promiseValueExprs, thenBindings,
       callBindings, iterationBindings, eventBindings, deliveredSignal,
-      hasFunction: (name) => registry.has(name) };
+      hasFunction: (name) => registry.has(name),
+      hasClass: (name) => classes.has(name),
+      hasInstance: (name) => instanceVars.has(name),
+      classMemberExprs };
     /* Bounded hard: a bundle registry plus its call
      * bindings is tens of MB, and a census collect/scan
      * pair must not retain a shelf of them. Rebuilding a
@@ -3488,7 +4046,19 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
      * tokenised as division: /20px/.exec('20px')[0]. */
     if (/^\//.test(expr) || /^new\s+(?:(?:window|globalThis|self)\s*\.\s*)?RegExp\b/.test(expr)) {
       const vals = literalAtom(expr, consts, objects);
-      return vals === null ? null : [...new Set(vals)];
+      if (vals !== null) return [...new Set(vals)];
+      /* /20/.source + 'px': the regex read is the head atom of
+       * a concat, not division. */
+      const head = expr.match(/^(\/(?:\\.|[^\/\\\n])+\/[a-z]*(?:\s*(?:\?\.)?\.\s*(?:source|flags)|\s*(?:\?\.)?\.\s*(?:exec|match)\s*\([^()]*\)\s*(?:\[\s*[0-9]+\s*\]|\s*(?:\?\.)?\.\s*groups\s*(?:\.\s*[A-Za-z_$][\w$]*|\[\s*(?:'[^']*'|"[^"]*")\s*\]))))\s*\+([\s\S]*)$/);
+      if (head) {
+        const headVals = literalAtom(head[1], consts, objects);
+        const restVals = literalValues(head[2].trim(), consts, objects);
+        if (headVals && restVals) {
+          return [...new Set(headVals.flatMap((a) =>
+            restVals.map((b) => String(a) + String(b))))];
+        }
+      }
+      return null;
     }
     /* Binary arithmetic with JS semantics: (10+10)+'px' and
      * 10+10+'px' are '20px', not '1010px'; '20'+'px' concatenates.
@@ -3497,12 +4067,14 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
     const typedAtom = (part) => {
       const vals = literalAtom(part.trim(), consts, objects);
       if (vals === null) return null;
-      const numericForm = /^[+-]?(?:0[xX][0-9a-fA-F_]+|0[bB][01_]+|0[oO][0-7_]+|[0-9][0-9_]*(?:\.[0-9_]*)?(?:[eE][+-]?[0-9_]+)?|\.[0-9]+)n?$/.test(part.trim()) ||
+      const stringForm = /^String\s*\(/.test(part.trim());
+      const numericForm = !stringForm && (/^[+-]?(?:0[xX][0-9a-fA-F_]+|0[bB][01_]+|0[oO][0-7_]+|[0-9][0-9_]*(?:\.[0-9_]*)?(?:[eE][+-]?[0-9_]+)?|\.[0-9]+)n?$/.test(part.trim()) ||
         /^(?:Number|parseInt|parseFloat|BigInt|Math\.|new\s+(?:Number|BigInt)\b)/.test(part.trim()) ||
-        /^\(\s*[+-]?[0-9]/.test(part.trim());
+        /^\(\s*[+-]?[0-9]/.test(part.trim()));
       return vals.map((v) => ({
         v,
-        num: numericForm || /^[+-]?[0-9]*\.?[0-9]+(?:e[+-]?[0-9]+)?$/.test(String(v).trim()),
+        num: !stringForm && (numericForm ||
+          /^[+-]?[0-9]*\.?[0-9]+(?:e[+-]?[0-9]+)?$/.test(String(v).trim())),
       }));
     };
     const tokens = [];
@@ -3629,7 +4201,8 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
   const TRAILING_METHODS = ['toString', 'toLocaleString', 'toFixed',
     'toPrecision', 'toExponential', 'valueOf', 'slice', 'substring',
     'substr', 'at', 'join', 'flat', 'trim', 'trimStart', 'trimEnd',
-    'concat', 'split', 'bind', 'floor', 'ceil', 'round', 'trunc', 'min',
+    'concat', 'split', 'bind', 'replace', 'replaceAll', 'reduce',
+    'reduceRight', 'floor', 'ceil', 'round', 'trunc', 'min',
     'max', 'abs', 'sign', 'pow', 'sqrt', 'cbrt', 'hypot'];
   const parseTrailingMethod = (part, consts, objects) => {
     const e = String(part).trim();
@@ -3828,6 +4401,20 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
     }
     const clone = e.match(/^(?:(?:window|globalThis|self)\s*\.\s*)?structuredClone\s*(?:\?\.)?\s*\(\s*([\s\S]*)\s*\)$/);
     if (clone) return objectLiteralEntries(clone[1], consts, objects);
+    /* Object.fromEntries([['v','20px']]) / new Map([['v','20px']])
+     * carry the literal entries they were built from. */
+    const fromEntries = e.match(/^(?:(?:window|globalThis|self)\s*(?:\?\.|\.))?(?:Object\s*(?:(?:\?\.|\.)\s*fromEntries|(?:\?\.)?\s*\[\s*['"`]fromEntries['"`]\s*\])\s*(?:\?\.)?\s*\(([\s\S]*)\)|new\s+Map\s*\(\s*([\s\S]*)\s*\))$/);
+    if (fromEntries) {
+      const arg = splitTopLevel(fromEntries[1] ?? fromEntries[2], ',')[0].trim();
+      const arrays = evalArrayExpr(arg, consts, objects);
+      if (!arrays || arrays.length !== 1) return null;
+      const out = [];
+      for (const pair of arrays[0]) {
+        if (!Array.isArray(pair) || pair.length < 2) return null;
+        out.push([String(pair[0]), [String(pair[1])]]);
+      }
+      return out;
+    }
     if (!e.startsWith('{') || !e.endsWith('}')) return null;
     const out = [];
     for (const raw of splitTopLevel(e.slice(1, -1), ',')) {
@@ -4008,6 +4595,280 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
           return [...new Set(inputs.flatMap((input) =>
             replacements.map((rep) => String(input).replace(re, String(rep)))))];
         } catch { return null; }
+      }
+    }
+
+    /* Round-16 literal spellings: JSON.stringify(20),
+     * Object.fromEntries([['v','20px']]).v, [2,0].reduce(...),
+     * '2xpx'.replace('x','0'), DataView byte reads, regex
+     * .source / named groups, Intl.Segmenter segments. Each is
+     * evaluated with the same semantics the browser applies,
+     * so the 48px spelling passes and the 20px one classifies
+     * like the plain string. */
+    {
+      const renderLit = (v) => /^-?(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:[eE][+-]?[0-9]+)?$/.test(String(v).trim())
+        ? String(v).trim() : JSON.stringify(String(v));
+      let lm;
+      if ((lm = part.match(/^(?:(?:window|globalThis|self)\s*(?:\?\.|\.))?JSON\s*(?:(?:\?\.|\.)\s*stringify|(?:\?\.)?\s*\[\s*['"`]stringify['"`]\s*\])\s*(?:\?\.)?\s*\(([\s\S]*)\)$/))) {
+        const arg = splitTopLevel(lm[1], ',')[0].trim();
+        if (/^(?:true|false|null)$/.test(arg)) return [arg];
+        const entries = objectLiteralEntries(arg, consts, objects);
+        if (entries && (arg.startsWith('{') || /fromEntries/.test(arg))) {
+          const obj = {};
+          for (const [k, vals] of entries) {
+            if (!vals || vals.length !== 1) return null;
+            obj[k] = vals[0];
+          }
+          return [JSON.stringify(obj)];
+        }
+        const arrays = evalArrayExpr(arg, consts, objects);
+        if (arrays && arg.startsWith('[')) return arrays.map((a) => JSON.stringify(a));
+        const vals = literalValues(arg, consts, objects);
+        if (!vals) return null;
+        const numericArg = /^-?[0-9][\w.]*$/.test(arg) ||
+          /^[0-9\s+\-*/%().]+$/.test(arg);
+        return [...new Set(vals.map((v) => numericArg
+          ? JSON.stringify(Number(v)) : JSON.stringify(String(v))))];
+      }
+      if (/^(?:(?:window|globalThis|self)\s*(?:\?\.|\.))?Object\s*(?:(?:\?\.|\.)\s*fromEntries|(?:\?\.)?\s*\[\s*['"`]fromEntries['"`]\s*\])/.test(part)) {
+        const tail = part.match(/^([\s\S]*?)((?:\s*(?:\.\s*[A-Za-z_$][\w$]*|\[\s*(?:'[^']*'|"[^"]*"|[0-9]+)\s*\]))+)$/);
+        if (!tail) return ['[object Object]'];
+        const steps = [...tail[2].matchAll(/\.\s*([A-Za-z_$][\w$]*)|\[\s*(?:'([^']*)'|"([^"]*)"|([0-9]+))\s*\]/g)]
+          .map((x) => x[1] ?? x[2] ?? x[3] ?? x[4]);
+        return readLiteralMember(tail[1].trim(), steps, consts, objects);
+      }
+      /* Regex .source/.flags and named groups. */
+      if ((lm = part.match(/^\/((?:\\.|[^\/\\\n])+)\/([a-z]*)\s*(?:\?\.)?\.\s*(source|flags)$/))) {
+        try {
+          const re = new RegExp(lm[1], lm[2]);
+          return [lm[3] === 'source' ? re.source : re.flags];
+        } catch { return null; }
+      }
+      if ((lm = part.match(/^new\s+(?:(?:window|globalThis|self)\s*\.\s*)?RegExp\s*\(([\s\S]*)\)\s*(?:\?\.)?\.\s*(source|flags)$/))) {
+        const ctorArgs = splitTopLevel(lm[1], ',').map((a) => a.trim());
+        const patterns = literalValues(ctorArgs[0], consts, objects);
+        const flagVals = ctorArgs[1] ? literalValues(ctorArgs[1], consts, objects) : [''];
+        if (!patterns || !flagVals) return null;
+        const out = [];
+        for (const pattern of patterns) for (const flags of flagVals) {
+          try {
+            const re = new RegExp(String(pattern), String(flags));
+            out.push(lm[2] === 'source' ? re.source : re.flags);
+          } catch { return null; }
+        }
+        return [...new Set(out)];
+      }
+      const groupRead = (pattern, flags, inputs, name) => {
+        if (!inputs || pattern.length > 200) return null;
+        const out = [];
+        for (const input of inputs) {
+          let match;
+          try { match = new RegExp(pattern, flags).exec(String(input)); }
+          catch { return null; }
+          if (!match || !match.groups || match.groups[name] === undefined) return null;
+          out.push(match.groups[name]);
+        }
+        return [...new Set(out)];
+      };
+      if ((lm = part.match(/^\/((?:\\.|[^\/\\\n])+)\/([a-z]*)\s*(?:\?\.)?\.\s*(?:exec|match)\s*\(\s*([\s\S]*)\s*\)\s*(?:\?\.)?\.\s*groups\s*(?:\.\s*([A-Za-z_$][\w$]*)|\[\s*(?:'([^']*)'|"([^"]*)")\s*\])$/))) {
+        return groupRead(lm[1], lm[2],
+          literalValues(lm[3].trim(), consts, objects), lm[4] ?? lm[5] ?? lm[6]);
+      }
+      if ((lm = part.match(/^([\s\S]*?)\s*(?:\?\.)?\.\s*match\s*\(\s*\/((?:\\.|[^\/\\\n])+)\/([a-z]*)\s*\)\s*(?:\?\.)?\.\s*groups\s*(?:\.\s*([A-Za-z_$][\w$]*)|\[\s*(?:'([^']*)'|"([^"]*)")\s*\])$/))) {
+        return groupRead(lm[2], lm[3],
+          literalValues(lm[1].trim(), consts, objects), lm[4] ?? lm[5] ?? lm[6]);
+      }
+      if ((lm = part.match(/^new\s+(?:(?:window|globalThis|self)\s*\.\s*)?RegExp\s*\(([\s\S]*?)\)\s*(?:\?\.)?\.\s*(?:exec|match)\s*\(\s*([\s\S]*)\s*\)\s*(?:\?\.)?\.\s*groups\s*(?:\.\s*([A-Za-z_$][\w$]*)|\[\s*(?:'([^']*)'|"([^"]*)")\s*\])$/))) {
+        const ctorArgs = splitTopLevel(lm[1], ',').map((a) => a.trim());
+        const patterns = literalValues(ctorArgs[0], consts, objects);
+        const flagVals = ctorArgs[1] ? literalValues(ctorArgs[1], consts, objects) : [''];
+        const inputs = literalValues(lm[2].trim(), consts, objects);
+        if (!patterns || !flagVals || !inputs) return null;
+        const out = [];
+        for (const pattern of patterns) for (const flags of flagVals) {
+          const hit = groupRead(String(pattern), String(flags), inputs,
+            lm[3] ?? lm[4] ?? lm[5]);
+          if (!hit) return null;
+          out.push(...hit);
+        }
+        return [...new Set(out)];
+      }
+      /* String-pattern replace/replaceAll, literal or callback
+       * replacement. */
+      if ((lm = part.match(/^([\s\S]*?)\s*(?:\?\.)?\.\s*(replace|replaceAll)\s*\(([\s\S]*)\)$/)) &&
+          !/^\//.test(lm[1].trim())) {
+        const args = splitTopLevel(lm[3], ',').map((a) => a.trim());
+        if (args.length >= 2 && !args[0].startsWith('/')) {
+          const inputs = literalValues(lm[1].trim(), consts, objects);
+          const patterns = literalValues(args[0], consts, objects);
+          let replacements = literalValues(args[1], consts, objects);
+          let callback = false;
+          if (!replacements) {
+            const cb = args[1].match(/^(?:\([^()]*\)|[A-Za-z_$][\w$]*)\s*=>\s*([\s\S]*)$/) ||
+              args[1].match(/^function\s*(?:[A-Za-z_$][\w$]*)?\s*\([^()]*\)\s*\{\s*return\s+([\s\S]*?);?\s*\}$/);
+            if (cb) {
+              replacements = literalValues(cb[1].trim(), consts, objects);
+              callback = true;
+            }
+          }
+          if (inputs && patterns && replacements) {
+            const out = [];
+            for (const input of inputs) for (const pattern of patterns) {
+              for (const rep of replacements) {
+                out.push(callback
+                  ? String(input)[lm[2]](String(pattern), () => String(rep))
+                  : String(input)[lm[2]](String(pattern), String(rep)));
+              }
+            }
+            return [...new Set(out)];
+          }
+          return null;
+        }
+      }
+      /* reduce/reduceRight over a literal/bound array with a
+       * literal callback body. */
+      if ((lm = part.match(/^([\s\S]*?)\s*(?:\?\.)?\.\s*(reduce|reduceRight)\s*\(([\s\S]*)\)$/))) {
+        const arrays = evalArrayExpr(lm[1].trim(), consts, objects);
+        const args = splitTopLevel(lm[3], ',').map((a) => a.trim());
+        if (arrays && args.length >= 1) {
+          const cb = args[0].match(/^(?:async\s*)?\(\s*([^()]*)\)\s*=>\s*([\s\S]*)$/) ||
+            args[0].match(/^(?:async\s*)?([A-Za-z_$][\w$]*)\s*=>\s*([\s\S]*)$/) ||
+            args[0].match(/^(?:async\s+)?function\s*(?:[A-Za-z_$][\w$]*)?\s*\(\s*([^()]*)\)\s*\{([\s\S]*)\}$/);
+          if (!cb) return null;
+          const params = cb[1].split(',').map((x) => x.trim().split('=')[0].trim())
+            .filter((x) => /^[A-Za-z_$][\w$]*$/.test(x));
+          let body = cb[2].trim();
+          const ret = body.match(/^\{\s*return\s+([\s\S]*?);?\s*\}$/);
+          if (ret) body = ret[1].trim();
+          if (!params.length || body.length > 300) return null;
+          const inits = args.length >= 2
+            ? literalValues(args[1], consts, objects) : null;
+          if (args.length >= 2 && !inits) return null;
+          const out = [];
+          for (const arr of arrays) {
+            const items = lm[2] === 'reduceRight' ? [...arr].reverse() : arr;
+            if (items.length > 32) return null;
+            const initIsString = args.length >= 2 &&
+              /^['"`]/.test(args[1].trim());
+            const starts = inits ? inits.map((v) => [v, 0, initIsString])
+              : items.length ? [[items[0], 1, false]] : [];
+            for (let [acc, from, accIsString] of starts) {
+              let ok = true;
+              for (let i = from; i < items.length; i++) {
+                let expr = body;
+                const bind = (name, value, asString) => {
+                  if (name) expr = expr.replace(
+                    new RegExp(`(?<![\\w$.])${name.replace(/\$/g, '\\$')}(?![\\w$])`, 'g'),
+                    asString ? `String(${JSON.stringify(String(value))})`
+                      : renderLit(value));
+                };
+                bind(params[0], acc, accIsString);
+                bind(params[1], items[i], accIsString);
+                bind(params[2], i, false);
+                const vals = literalValues(expr, consts, objects);
+                if (!vals || vals.length !== 1) { ok = false; break; }
+                acc = vals[0];
+                if (/['"`]|\.concat\s*\(/.test(body)) accIsString = true;
+                else if (/[*\/%]|-(?![->])/.test(body)) accIsString = false;
+              }
+              if (ok) out.push(String(acc));
+            }
+          }
+          return out.length ? [...new Set(out)] : null;
+        }
+      }
+      /* DataView / typed-array byte reads. */
+      const TYPED = { Uint8Array, Int8Array, Uint8ClampedArray, Uint16Array,
+        Int16Array, Uint32Array, Int32Array, Float32Array, Float64Array };
+      const typedBytes = (expr) => {
+        const e = String(expr).trim();
+        let tm = e.match(/^new\s+(?:(?:window|globalThis|self)\s*\.\s*)?(Uint8Array|Int8Array|Uint8ClampedArray|Uint16Array|Int16Array|Uint32Array|Int32Array|Float32Array|Float64Array)\s*\(([\s\S]*)\)\s*(?:\?\.)?\.\s*buffer$/);
+        if (tm) {
+          const arrays = evalArrayExpr(splitTopLevel(tm[2], ',')[0].trim(), consts, objects);
+          if (!arrays || arrays.length !== 1) return null;
+          try { return new TYPED[tm[1]](arrays[0].map(Number)).buffer; }
+          catch { return null; }
+        }
+        tm = e.match(/^new\s+(?:(?:window|globalThis|self)\s*\.\s*)?ArrayBuffer\s*\(([\s\S]*)\)$/);
+        if (tm) {
+          const vals = literalValues(splitTopLevel(tm[1], ',')[0].trim(), consts, objects);
+          if (!vals || vals.length !== 1 || Number(vals[0]) > 4096) return null;
+          return new ArrayBuffer(Number(vals[0]));
+        }
+        tm = e.match(/^(Uint8Array|Int8Array|Uint8ClampedArray|Uint16Array|Int16Array|Uint32Array|Int32Array|Float32Array|Float64Array)\s*\.\s*from\s*\(([\s\S]*)\)\s*(?:\?\.)?\.\s*buffer$/);
+        if (tm) {
+          const arrays = evalArrayExpr(splitTopLevel(tm[2], ',')[0].trim(), consts, objects);
+          if (!arrays || arrays.length !== 1) return null;
+          try { return new TYPED[tm[1]](arrays[0].map(Number)).buffer; }
+          catch { return null; }
+        }
+        return null;
+      };
+      if ((lm = part.match(/^new\s+(?:(?:window|globalThis|self)\s*\.\s*)?DataView\s*\(([\s\S]*)\)\s*(?:\?\.)?\.\s*(getUint8|getInt8|getUint16|getInt16|getUint32|getInt32|getFloat32|getFloat64|getBigUint64|getBigInt64)\s*\(([^()]*)\)$/))) {
+        const ctorArgs = splitTopLevel(lm[1], ',').map((a) => a.trim());
+        const buffer = typedBytes(ctorArgs[0]);
+        if (!buffer) return null;
+        const numArg = (a, dflt) => {
+          if (a === undefined) return dflt;
+          const vals = literalValues(a, consts, objects);
+          return vals && vals.length === 1 ? Number(vals[0]) : null;
+        };
+        const byteOffset = numArg(ctorArgs[1], 0);
+        const byteLength = numArg(ctorArgs[2], undefined);
+        const getArgs = lm[3].trim() ? splitTopLevel(lm[3], ',').map((a) => a.trim()) : [];
+        const at = numArg(getArgs[0], 0);
+        const little = getArgs[1] ? /^(?:true|1)$/.test(getArgs[1]) : false;
+        if (byteOffset === null || byteLength === null || at === null) return null;
+        try {
+          const view = new DataView(buffer, byteOffset, byteLength);
+          return [String(view[lm[2]](at, little))];
+        } catch { return null; }
+      }
+      if ((lm = part.match(/^new\s+(?:(?:window|globalThis|self)\s*\.\s*)?(Uint8Array|Int8Array|Uint8ClampedArray|Uint16Array|Int16Array|Uint32Array|Uint32Array|Float32Array|Float64Array)\s*\(([\s\S]*)\)\s*\[\s*([0-9]+)\s*\]$/))) {
+        const arrays = evalArrayExpr(splitTopLevel(lm[2], ',')[0].trim(), consts, objects);
+        if (!arrays || arrays.length !== 1) return null;
+        try {
+          const arr = new TYPED[lm[1]](arrays[0].map(Number));
+          return arr[Number(lm[3])] === undefined ? null : [String(arr[Number(lm[3])])];
+        } catch { return null; }
+      }
+      /* Intl.Segmenter literal segments. */
+      if (/Intl\s*\.\s*Segmenter/.test(part)) {
+        const seg = part.match(/new\s+(?:(?:window|globalThis|self)\s*\.\s*)?Intl\s*\.\s*Segmenter\s*\(([^()]*)\)\s*(?:\?\.)?\.\s*segment\s*\(([\s\S]*?)\)(\s*(?:\?\.)?\.\s*containing\s*\(([^()]*)\)\s*(?:\?\.)?\.\s*segment|\s*\[\s*Symbol\s*\.\s*iterator\s*\]\s*\(\s*\)\s*(?:\?\.)?\.\s*next\s*\(\s*\)\s*(?:\?\.)?\.\s*value\s*(?:\?\.)?\.\s*segment)?\s*(?:\]\s*(?:\?\.)?\.\s*map\s*\(([\s\S]*?)\)\s*(?:\?\.)?\.\s*join\s*\(([^()]*)\)|\)\s*(?:\?\.)?\.\s*join\s*\(([^()]*)\)|\)\s*$|$)/);
+        if (seg) {
+          const inputs = literalValues(splitTopLevel(seg[2], ',')[0].trim(), consts, objects);
+          if (!inputs) return null;
+          const gran = seg[1].match(/granularity\s*:\s*['"`](\w+)['"`]/);
+          let segmenter;
+          try {
+            segmenter = new Intl.Segmenter(undefined,
+              gran ? { granularity: gran[1] } : undefined);
+          } catch { return null; }
+          const joinArg = seg[6] ?? seg[7];
+          const seps = joinArg !== undefined && joinArg.trim()
+            ? literalValues(joinArg.trim(), consts, objects) : [''];
+          if (!seps) return null;
+          const out = [];
+          for (const input of inputs) {
+            const segments = [...segmenter.segment(String(input))];
+            if (seg[4] !== undefined) {
+              const atVals = literalValues(seg[4].trim(), consts, objects);
+              if (!atVals || atVals.length !== 1) return null;
+              const hit = segmenter.segment(String(input)).containing(Number(atVals[0]));
+              if (!hit) return null;
+              out.push(hit.segment);
+            } else if (/next\s*\(/.test(part)) {
+              if (!segments.length) return null;
+              out.push(segments[0].segment);
+            } else {
+              if (seg[5] !== undefined && !/\.segment\b/.test(seg[5])) return null;
+              for (const sep of seps) {
+                out.push(segments.map((x) => x.segment).join(String(sep)));
+              }
+            }
+          }
+          return [...new Set(out)];
+        }
       }
     }
     /* new String(20) / new Number('20') / new BigInt(20) wrap
@@ -4506,7 +5367,7 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
     return CAMEL_PROPS[n] || LOGICAL_PROPS[n.toLowerCase()] ||
       (SIZE_PROPS.has(n.toLowerCase()) ? n.toLowerCase() : null);
   };
-  const SHRINK_PROPS = ['zoom', 'scale', 'transform', 'clip-path', 'clip', 'rotate'];
+  const SHRINK_PROPS = ['zoom', 'scale', 'transform', 'clip-path', 'clip', 'rotate', 'translate'];
 
   /* Computed code/module sites: exact file+snippet exceptions
    * for third-party bundles, stale-checked after the scan. */
@@ -4678,6 +5539,11 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
      * computed value stays the static gate's named limit. */
     const isNonStringValue = (expr) => {
       const e = unwrapParens(expr);
+      /* A literal-provable DataView/Segmenter/typed-array read
+       * is the number/string it evaluates to, not a clearing
+       * non-string: the 48px spelling must pass. */
+      if (/^new\s+(?:(?:window|globalThis|self)\s*\.\s*)?(?:DataView|Intl|Uint8Array|Int8Array|Uint8ClampedArray|Uint16Array|Int16Array|Uint32Array|Int32Array|Float32Array|Float64Array)\b/.test(e) &&
+          literalValues(e, consts, objects) !== null) return false;
       if (/^(?:false|true|NaN|Infinity|\+Infinity|-Infinity|(?:0[xX][0-9a-fA-F_]+|0[bB][01_]+|0[oO][0-7_]+|[0-9][0-9_]*)n)$/.test(e)) return true;
       if (e.startsWith('{') && e.endsWith('}')) {
         return !/\b(?:toString|valueOf)\s*(?::|\()/.test(e);
@@ -4909,6 +5775,8 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
             if (sub) for (const [k, v] of sub) out.set(k, v);
             continue;
           }
+          const getter = entry.match(/^get\s+['"`]?([A-Za-z_$][\w$-]*)['"`]?\s*\(\s*\)\s*\{\s*return\s+([\s\S]*?);?\s*\}$/);
+          if (getter) { out.set(getter[1], getter[2].trim()); continue; }
           const kv = entry.match(/^['"`]?([A-Za-z_$][\w$-]*)['"`]?\s*:\s*([\s\S]*)$/);
           if (kv) { out.set(kv[1], kv[2].trim()); continue; }
           if (/^[A-Za-z_$][\w$]*$/.test(entry)) out.set(entry, entry);
@@ -4917,11 +5785,12 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
       }
       return null;
     };
+    const argumentStyleReceivers = new Set();
     const isStyleSourceExpr = (expr, depth = 0) => {
       if (depth > 5) return false;
       const e = unwrapParens(String(expr).trim());
       if (!e) return false;
-      if (styleAliases.has(e)) return true;
+      if (styleAliases.has(e) || argumentStyleReceivers.has(e)) return true;
       const access = trailingAccess(e);
       if (access && access.name === 'style') return true;
       /* A style object delivered by Promise resolution, a
@@ -5465,18 +6334,36 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
        * function h(s) { s.minHeight = '20px' } h(el.style).
        * Destructured parameters bind through their slots. */
       const bindStyleParam = (param, arg, site) => {
-        const p = String(param).trim()
-          .replace(/\s*=[^=][\s\S]*$/, '').trim();
-        const a = String(arg || '').trim();
+        const isRestParam = String(param).trim().startsWith('...');
+        let rawParam = String(param).trim().replace(/^\.\.\./, '');
+        let depth = 0; let quote = null; let dflt = null;
+        for (let i = 0; i < rawParam.length; i++) {
+          const ch = rawParam[i];
+          if (quote) { if (ch === quote && rawParam[i - 1] !== '\\') quote = null; continue; }
+          if (ch === '"' || ch === "'" || ch === '`') { quote = ch; continue; }
+          if (ch === '(' || ch === '[' || ch === '{') depth++;
+          else if (ch === ')' || ch === ']' || ch === '}') depth--;
+          else if (depth === 0 && ch === '=' && rawParam[i + 1] !== '=' &&
+              rawParam[i + 1] !== '>') {
+            dflt = rawParam.slice(i + 1).trim();
+            rawParam = rawParam.slice(0, i).trim();
+            break;
+          }
+        }
+        const p = rawParam;
+        const a = (!arg || String(arg).trim() === 'undefined') && dflt
+          ? dflt : String(arg || '').trim();
         if (!p || !a) return;
         if (/^[A-Za-z_$][\w$]*$/.test(p)) {
           if (isStyleSourceExpr(a)) noteStyleAlias(p, site);
+          else if (isRestParam) noteStyleContainer(p, a);
           return;
         }
         if (p.startsWith('[') && p.endsWith(']')) {
           const items = a.startsWith('[') && a.endsWith(']')
             ? splitTopLevel(a.slice(1, -1), ',').map((x) => x.trim()) : null;
-          splitTopLevel(p.slice(1, -1), ',').forEach((name, index) => {
+          splitTopLevel(p.slice(1, -1), ',').forEach((rawName, index) => {
+            const name = rawName.trim().replace(/^\.\.\./, '');
             bindStyleParam(name,
               items && items[index] !== undefined ? items[index] : `${a}[${index}]`,
               site);
@@ -5498,12 +6385,26 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
           }
         }
       };
-      const bindStyleParams = (paramsText, argsText, site) => {
+      const bindStyleParams = (paramsText, argsText, site, bodyText = '') => {
         const params = splitTopLevel(paramsText, ',')
           .map((x) => x.trim()).filter(Boolean);
-        const args = splitTopLevel(argsText, ',').map((x) => x.trim());
+        const args = argsText.trim()
+          ? splitTopLevel(argsText, ',').map((x) => x.trim()) : [];
+        if (bodyText && /arguments\s*\[/.test(bodyText)) {
+          for (const am of bodyText.matchAll(
+              /arguments\s*\[\s*([0-9]+)\s*\]/g)) {
+            const arg = args[Number(am[1])];
+            if (arg && isStyleSourceExpr(arg)) {
+              argumentStyleReceivers.add(`arguments[${am[1]}]`);
+            }
+          }
+        }
         params.forEach((param, index) => {
-          if (args[index] !== undefined) bindStyleParam(param, args[index], site);
+          if (param.startsWith('...')) {
+            bindStyleParam(param, `[${args.slice(index).join(',')}]`, site);
+          } else if (args[index] !== undefined || param.includes('=')) {
+            bindStyleParam(param, args[index], site);
+          }
         });
       };
       for (const binding of delivery.thenBindings()) {
@@ -5534,9 +6435,12 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
       }
       for (const binding of delivery.callBindings()) {
         if (!/style|Promise|\byield\b|\.next\s*\(/.test(binding.argsText) &&
+            !/style/.test(binding.paramsText) &&
+            !/arguments\s*\[/.test(binding.body || '') &&
             !splitTopLevel(binding.argsText, ',')
               .some((a) => styleAliases.has(a.trim()))) continue;
-        bindStyleParams(binding.paramsText, binding.argsText, 'call');
+        bindStyleParams(binding.paramsText, binding.argsText, 'call',
+          binding.body);
       }
     };
     collectBindings(); collectBindings();
@@ -5771,7 +6675,7 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
         if ((vals && vals.some((v) => !String(v).trim())) ||
             isClearingValue(String(expr).trim()) ||
             nullBound.has(String(expr).trim()) ||
-            isNonStringValue(String(expr).trim()) ||
+            (isNonStringValue(String(expr).trim()) && !vals) ||
             nonStringBound.has(String(expr).trim())) {
           failures.push(`${file}: inline/injected ${prop} = '' -- clearing the min-size removes the ${TARGET_PX}px floor; declare a proven min-size instead`);
           return;
@@ -5922,7 +6826,8 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
         const r = String(receiver || '').trim();
         if (!r || r.length > 500) return false;
         if (eventStyleReceivers.has(r.replace(/\s+/g, ''))) return true;
-        if (!/Proxy|Object\s*\.\s*create|Symbol\s*\.\s*(?:async)?[Ii]terator|\.\s*(?:find|findLast)\s*\(|\.\s*(?:values|entries)\s*\(\s*\)\s*(?:\?\.)?\.\s*next\s*\(/.test(r)) return false;
+        if (!/Proxy|Object\s*\.\s*(?:create|freeze|seal)|Symbol\s*\.\s*(?:async)?[Ii]terator|\.\s*(?:find|findLast)\s*\(|\.\s*(?:values|entries)\s*\(\s*\)\s*(?:\?\.)?\.\s*next\s*\(|WeakRef|\.\s*deref\s*\(|groupBy|toReversed|symmetricDifference|cloneNode|importNode|adoptNode|arguments\s*\[/.test(r) &&
+            !delivery.deliveredSignal(r)) return false;
         return isStyleSourceExpr(r);
       };
       for (const m of text.matchAll(cachedRegExp(
@@ -5985,7 +6890,7 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
       }
     }
     for (const m of text.matchAll(cachedRegExp(
-      String.raw`\(\s*\{([^{}]{0,120}?\.style[^{}]{0,60})\}\s*\)\s*(?:\.\s*(${IDENT})|\[\s*(['"\x60][^'"\x60]*['"\x60])\s*\])${WS}(?:\?\.|\.)${WS}(${IDENT})${WS}${ASSIGN}${WS}(${VALUE_OR_ARITH})`, 'g'))) {
+      String.raw`(?<![\w$.])\(\s*\{([^{}]{0,120}?\.style[^{}]{0,60})\}\s*\)\s*(?:\.\s*(${IDENT})|\[\s*(['"\x60][^'"\x60]*['"\x60])\s*\])${WS}(?:\?\.|\.)${WS}(${IDENT})${WS}${ASSIGN}${WS}(${VALUE_OR_ARITH})`, 'g'))) {
       const key = m[2] ? decodeIdent(m[2]) : m[3].slice(1, -1);
       if (isStyleSourceExpr(`{${m[1]}}.${key}`)) stylePropAssign(m[4], m[5]);
     }
@@ -6017,20 +6922,42 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
           return text.slice(i + 1, end);
         }
       }
-      return text.slice(Math.max(0, end - 500), end);
+      let candidate = text.slice(Math.max(0, end - 500), end);
+      /* A preceding block/statement (class H { ... } new H().s)
+       * is not part of the receiver. */
+      if (candidate.includes(';')) {
+        candidate = candidate.slice(candidate.lastIndexOf(';') + 1);
+      }
+      if (candidate.includes('}')) {
+        const tail = candidate.slice(candidate.lastIndexOf('}') + 1);
+        if (/^\s*(?:new\s+)?[A-Za-z_$([\[]/.test(tail)) candidate = tail;
+      }
+      return candidate;
     };
     const handledReceiver = (receiver) => {
       const r = receiver.trim();
+      if (argumentStyleReceivers.has(r)) return false;
+      const simpleMember = r.match(
+        /^([A-Za-z_$][\w$]*)(?:\s*\.\s*([A-Za-z_$][\w$]*)|\s*\[\s*(?:([0-9]+)|['"`]([^'"`]+)['"`])\s*\])$/);
+      if (simpleMember) {
+        const key = simpleMember[2] || simpleMember[3] || simpleMember[4];
+        if (key === 'style') return true;
+        return Boolean(styleContainers.get(simpleMember[1])?.has(key));
+      }
       return /(?:\.style|\[\s*['"`]style['"`]\s*\])$/.test(r) ||
         styleAliases.has(r) ||
         /^Reflect\s*(?:(?:\?\.)?\.\s*get|(?:\?\.)?\s*\[\s*['"`]get['"`]\s*\])/.test(r) ||
-        /^[A-Za-z_$][\w$]*(?:\s*\.\s*[A-Za-z_$][\w$]*|\s*\[\s*(?:[0-9]+|['"`][^'"`]+['"`])\s*\])$/.test(r) ||
         /^\[(?!\.\.\.)[^\]]*\]\s*\[\s*[0-9]+\s*\]$/.test(r) ||
         /^\(\s*\{[^{}]*\}\s*\)\s*(?:\.\s*[A-Za-z_$][\w$]*|\[\s*['"`][^'"`]+['"`]\s*\])$/.test(r);
     };
     const genericStyleAssign = (receiver, propName, rhs) => {
-      const r = receiver.trim()
+      let r = receiver.trim()
         .replace(/^(?:return|await|yield|typeof|void)\s+/, '').trim();
+      if (r.includes(';')) r = r.slice(r.lastIndexOf(';') + 1).trim();
+      if (r.includes('}')) {
+        const tail = r.slice(r.lastIndexOf('}') + 1).trim();
+        if (/^(?:new\s+)?[A-Za-z_$([\[]/.test(tail)) r = tail;
+      }
       if (!r || handledReceiver(r)) return;
       if (!isStyleSourceExpr(r)) return;
       stylePropAssign(propName, rhs);
@@ -6042,6 +6969,28 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
     for (const m of text.matchAll(/\[\s*(['"`])(minHeight|minWidth|maxHeight|maxWidth|height|width|cssText|min-height|min-width)\1\s*\]\s*(?:\+=|\|\|=|&&=|\?\?=|=)(?![=>])\s*/g)) {
       genericStyleAssign(receiverBefore(m.index), m[2],
         rawRhsAt(m.index + m[0].length).trim());
+    }
+    /* Literal-provable size spellings the value capture cannot
+     * spell without backtracking over bundles (JSON.stringify,
+     * Object.fromEntries, reduce, string replace, DataView,
+     * regex source/groups, Intl.Segmenter): read the raw
+     * right-hand side on a handled style receiver and evaluate
+     * it exactly; a value the capture already spells counts
+     * through that route only. */
+    for (const m of text.matchAll(/\.(minHeight|minWidth|maxHeight|maxWidth|height|width|cssText|zoom|scale|transform|clipPath|flexBasis)\s*=(?![=>])\s*/g)) {
+      const receiver = receiverBefore(m.index).trim()
+        .replace(/^(?:return|await|yield|typeof|void)\s+/, '').trim();
+      if (!receiver || !handledReceiver(receiver)) continue;
+      const rhs = rawRhsAt(m.index + m[0].length).trim();
+      if (!/JSON\s*(?:\.|\[\s*['"`])\s*stringify|fromEntries|\.\s*(?:reduce|reduceRight|replace|replaceAll)\s*\(|DataView|Segmenter|\.\s*(?:source|flags|groups)\b|Uint8Array|Int8Array|Uint16Array|Int16Array|Uint32Array|Int32Array/.test(rhs)) continue;
+      if (cachedRegExp(`^(?:${VALUE_OR_ARITH})$`).test(rhs)) continue;
+      if (literalValues(rhs, consts, objects) === null) continue;
+      if (/(?:\.style|\[\s*['"`]style['"`]\s*\])$/.test(receiver) ||
+          styleAliases.has(receiver) ||
+          argumentStyleReceivers.has(receiver) ||
+          isStyleSourceExpr(receiver)) {
+        stylePropAssign(m[1], rhs);
+      }
     }
     /* cssText assigned a non-string the value capture cannot
      * spell (cssText={}, =[], =Symbol(), =(()=>{}), =/x/, a
@@ -6372,7 +7321,16 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
           const names = entry.key ? [entry.key]
             : literalValues(entry.keyExpr, consts, objects);
           if (!names) { computedStyleValue(entry.valueExpr, { numericPx }); continue; }
-          for (const n of names) stylePropAssign(n, entry.valueExpr, { numericPx });
+          for (const n of names) {
+            const v = entry.valueExpr.trim();
+            if (v.startsWith('[') && v.endsWith(']')) {
+              /* Property-indexed keyframes: {transform:['scale(.4)']}
+               * presents each listed value exactly like a keyframe
+               * object carrying it. */
+              splitTopLevel(v.slice(1, -1), ',').forEach((item) =>
+                stylePropAssign(n, item.trim(), { numericPx }));
+            } else stylePropAssign(n, entry.valueExpr, { numericPx });
+          }
         }
         return;
       }
@@ -6406,13 +7364,35 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
         processStyleObject(first, true);
       }
     }
+    const processKeyframes = (expr) => {
+      const e = String(expr || '').trim();
+      if (!e) return;
+      if (e.startsWith('[') && e.endsWith(']')) {
+        splitTopLevel(e.slice(1, -1), ',').forEach((item) => processStyleObject(item, false));
+      } else processStyleObject(e, false);
+    };
     for (const m of text.matchAll(/\.animate\s*\(/g)) {
       const argsText = callArgs(m.index + m[0].length - 1);
       if (argsText === null) continue;
-      const first = splitTopLevel(argsText, ',')[0].trim();
-      if (first.startsWith('[') && first.endsWith(']')) {
-        splitTopLevel(first.slice(1, -1), ',').forEach((item) => processStyleObject(item, false));
-      } else processStyleObject(first, false);
+      processKeyframes(splitTopLevel(argsText, ',')[0]);
+    }
+    /* WAAPI without .animate(): new KeyframeEffect(target,
+     * keyframes, options) played through new Animation(effect)
+     * (or assigned as animation.effect, or retargeted with
+     * setKeyframes) presents the same scale/size keyframes.
+     * Construction alone is gated, like .animate(), because
+     * the effect can be played from anywhere. Bound keyframe
+     * arrays/objects read through processStyleObject. */
+    for (const m of text.matchAll(/(?:new\s+)?(?:(?:window|globalThis|self)\s*(?:\.\s*|\[\s*['"`]))?KeyframeEffect(?:['"`]\s*\])?\s*(?:\?\.)?\s*\(/g)) {
+      const argsText = callArgs(m.index + m[0].length - 1);
+      if (argsText === null) continue;
+      const args = splitTopLevel(argsText, ',').map((a) => a.trim());
+      if (args.length >= 2) processKeyframes(args[1]);
+    }
+    for (const m of text.matchAll(/\.\s*setKeyframes\s*(?:\?\.)?\s*\(/g)) {
+      const argsText = callArgs(m.index + m[0].length - 1);
+      if (argsText === null) continue;
+      processKeyframes(splitTopLevel(argsText, ',')[0]);
     }
     /* attributeStyleMap.set('height', CSS.px(20)) / Reflect.set(
      * el.style,'minHeight','20px') / Object.defineProperty(el.style,
@@ -7220,6 +8200,88 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
     for (const m of text.matchAll(/([A-Za-z_$][\w$]*)\s*\.\s*setAttribute\s*\(\s*['"]disabled['"]/g)) {
       if (sheetReceiver(m[1])) floorRemoval(`${m[1]}.setAttribute('disabled', ...) (stylesheet disabled)`);
     }
+    /* adoptedStyleSheets clearing removes every adopted sheet
+     * (and its floors) at once, on the document or a shadow
+     * root: = [], .length = 0, pop/shift/splice, delete [0],
+     * in dot/bracket/concat spellings and through a bound
+     * alias (const sheets = root.adoptedStyleSheets). Adding
+     * sheets (push, = [sheet]) is not clearing; the sheet
+     * text itself is scanned at replaceSync/insertRule. */
+    {
+      const adoptedAliases = new Set();
+      for (const m of text.matchAll(/(?<![\w$.])([A-Za-z_$][\w$]*)\s*=(?![=>])\s*[^;\n]{0,160}?(?:\.\s*adoptedStyleSheets|\[\s*['"`]adoptedStyleSheets['"`]\s*\]|\[\s*['"`]adopted['"`]\s*\+\s*['"`]StyleSheets['"`]\s*\])(?=\s*(?:;|,|\)|\n|$))/g)) {
+        adoptedAliases.add(m[1]);
+      }
+      const adoptedAccess = String.raw`(?:\.\s*adoptedStyleSheets|\[\s*['"\`]adoptedStyleSheets['"\`]\s*\]|\[\s*['"\`]adopted['"\`]\s*\+\s*['"\`]StyleSheets['"\`]\s*\])`;
+      const clearingAssign = (rhs) => {
+        const e = String(rhs || '').trim();
+        if (/^\[\s*\]$/.test(e)) return true;
+        if (/^(?:null|undefined)$/.test(e)) return true;
+        const vals = literalValues(e, consts, objects);
+        return Boolean(vals && vals.every((v) => !String(v).trim()));
+      };
+      for (const m of text.matchAll(cachedRegExp(
+          String.raw`${adoptedAccess}\s*=(?![=>])\s*([^;\n]{1,200})`, 'g'))) {
+        if (clearingAssign(splitTopLevel(m[1], ',')[0])) {
+          floorRemoval('adoptedStyleSheets = [] (adopted sheets cleared)');
+        }
+      }
+      for (const m of text.matchAll(cachedRegExp(
+          String.raw`${adoptedAccess}\s*\.\s*length\s*(?:=(?![=>])\s*([0-9]+)|--|-=)`, 'g'))) {
+        if (m[1] === undefined || Number(m[1]) === 0) {
+          floorRemoval('adoptedStyleSheets.length cleared (adopted sheets removed)');
+        }
+      }
+      for (const m of text.matchAll(cachedRegExp(
+          String.raw`${adoptedAccess}\s*(?:(?:\?\.|\.)\s*(pop|shift|splice)|(?:\?\.)?\s*\[\s*(['"\`][^\[\]]*?['"\`])\s*\])\s*(?:\?\.)?\s*\(`, 'g'))) {
+        let method = m[1];
+        if (m[2] !== undefined) {
+          const names = literalValues(m[2].trim(), consts, objects);
+          method = names && names.find((n) => ['pop', 'shift', 'splice'].includes(n));
+          if (!method) continue;
+        }
+        floorRemoval(`adoptedStyleSheets.${method}() (adopted sheet removed)`);
+      }
+      for (const m of text.matchAll(cachedRegExp(
+          String.raw`\bdelete\s+[^;\n]{0,120}?${adoptedAccess}\s*\[`, 'g'))) {
+        floorRemoval('delete adoptedStyleSheets[...] (adopted sheet removed)');
+      }
+      for (const alias of adoptedAliases) {
+        const esc = alias.replace(/[$]/g, '\\$');
+        if (cachedRegExp(String.raw`(?<![\w$.])${esc}\s*\.\s*length\s*(?:=(?![=>])\s*0\b|--|-=)`).test(text) ||
+            cachedRegExp(String.raw`(?<![\w$.])${esc}\s*(?:(?:\?\.|\.)\s*(?:pop|shift|splice)|(?:\?\.)?\s*\[\s*['"\`](?:pop|shift|splice)['"\`]\s*\])\s*(?:\?\.)?\s*\(`).test(text)) {
+          floorRemoval(`${alias}.pop/shift/splice/length (adopted sheet removed through alias)`);
+        }
+      }
+      /* Object.assign(root, {adoptedStyleSheets: []}) /
+       * Reflect.set(root, 'adoptedStyleSheets', []) clear the
+       * same way. */
+      for (const m of text.matchAll(/Object\s*\.\s*assign\s*\(/g)) {
+        const argsText = callArgs(m.index + m[0].length - 1);
+        if (argsText === null) continue;
+        const args = splitTopLevel(argsText, ',').map((a) => a.trim());
+        for (const arg of args.slice(1)) {
+          if (!arg.startsWith('{')) continue;
+          for (const raw of splitTopLevel(arg.slice(1, -1), ',')) {
+            const kv = raw.trim().match(/^(?:adoptedStyleSheets|['"`]adoptedStyleSheets['"`])\s*:\s*([\s\S]*)$/);
+            if (kv && clearingAssign(kv[1])) {
+              floorRemoval('Object.assign adoptedStyleSheets: [] (adopted sheets cleared)');
+            }
+          }
+        }
+      }
+      for (const m of text.matchAll(/Reflect\s*\.\s*set\s*\(/g)) {
+        const argsText = callArgs(m.index + m[0].length - 1);
+        if (argsText === null) continue;
+        const args = splitTopLevel(argsText, ',').map((a) => a.trim());
+        if (args.length >= 3) {
+          const names = literalValues(args[1], consts, objects);
+          if (names && names.includes('adoptedStyleSheets') && clearingAssign(args[2])) {
+            floorRemoval('Reflect.set adoptedStyleSheets [] (adopted sheets cleared)');
+          }
+        }
+      }
+    }
 
     /* Markup/stylesheet injection through the other DOM doors:
      * DOMParser, contextual fragments, setHTML, Blob payloads and
@@ -7409,6 +8471,49 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
         const vals = literalValues(arg.trim(), consts, objects);
         if (vals) vals.forEach((v) => checkReference(file, v, 'script', { documentBase: true }));
         else checkComputedSite(file, m[0], computedRefAllow, 'importScripts()');
+      }
+    }
+    /* A JS-built speculationrules script prerenders/prefetches
+     * the same unscanned pages as the markup form: the type
+     * spelling anywhere in the file plus a literal JSON rules
+     * payload (textContent/innerHTML assignment, JSON.stringify
+     * of a literal rules object) names its URLs as references;
+     * a document-source rule fails closed. */
+    if (/speculationrules/.test(text)) {
+      const checkSpeculationPayload = (payload) => {
+        let rules;
+        try { rules = JSON.parse(payload); } catch { return; }
+        const walk = (node) => {
+          if (Array.isArray(node)) { node.forEach(walk); return; }
+          if (!node || typeof node !== 'object') return;
+          for (const [key, value] of Object.entries(node)) {
+            if (key === 'urls' && Array.isArray(value)) {
+              for (const target of value) {
+                if (typeof target === 'string') {
+                  checkReference(file, target, 'any', { documentBase: true });
+                }
+              }
+            } else if (key === 'href_matches' || key === 'selector_matches' ||
+                (key === 'source' && value === 'document')) {
+              failures.push(`${file}: speculationrules document-source rule (${key}) can prerender/prefetch unscanned pages; list literal scanned URLs instead`);
+            } else walk(value);
+          }
+        };
+        walk(rules);
+      };
+      for (const m of text.matchAll(/\.(?:textContent|innerText|innerHTML)\s*=(?!=)\s*([^;\n]{1,2000})/g)) {
+        const vals = literalValues(splitTopLevel(m[1], ',')[0].trim(), consts, objects);
+        if (vals) vals.forEach(checkSpeculationPayload);
+      }
+      for (const m of text.matchAll(/JSON\s*\.\s*stringify\s*\(\s*(\{[\s\S]{0,2000}?\})\s*\)/g)) {
+        if (/prerender|prefetch/.test(m[1])) {
+          const urls = [...m[1].matchAll(/urls\s*:\s*\[([^\]]*)\]/g)]
+            .flatMap((u) => [...u[1].matchAll(/['"`]([^'"`]+)['"`]/g)].map((x) => x[1]));
+          urls.forEach((target) => checkReference(file, target, 'any', { documentBase: true }));
+          if (/href_matches|selector_matches|source\s*:\s*['"`]document['"`]/.test(m[1])) {
+            failures.push(`${file}: speculationrules document-source rule can prerender/prefetch unscanned pages; list literal scanned URLs instead`);
+          }
+        }
       }
     }
     /* Static module references: import ... from 'spec',
@@ -7650,7 +8755,12 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
       }
       if (kind === 'stylesheet') scanCssText(file, payload);
       else if (kind === 'page') scanHtmlText(file, payload);
-      else scanJsText(file, payload);
+      else if (kind === 'any') {
+        const mime = clean.slice(5, comma).toLowerCase();
+        if (/text\/css/.test(mime)) scanCssText(file, payload);
+        else if (/text\/html/.test(mime)) scanHtmlText(file, payload);
+        else scanJsText(file, payload);
+      } else scanJsText(file, payload);
       return;
     }
     /* A value still carrying template/quote debris is a pattern
@@ -7663,7 +8773,8 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
       const fromRoot = resolveRelative('outputs/ThingsBook/index.html', clean);
       if (fromRoot && !targets.includes(fromRoot)) targets.push(fromRoot);
     }
-    const scanned = kind === 'stylesheet' ? scannedCss : kind === 'page' ? scannedHtml : scannedJs;
+    const scanned = kind === 'stylesheet' ? scannedCss : kind === 'page' ? scannedHtml
+      : kind === 'any' ? new Set([...scannedCss, ...scannedHtml, ...scannedJs]) : scannedJs;
     if (targets.some((t) => scanned.has(t))) return;
     for (const t of targets) {
       const hit = refAllow.get(`${file}|${t}`);
@@ -7720,6 +8831,8 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
         checkReference(file, target, 'script');
       } else if (relTokens.includes('import')) {
         checkReference(file, target, 'page');
+      } else if (relTokens.includes('prerender') || relTokens.includes('prefetch')) {
+        checkReference(file, target, 'any');
       }
     }
     for (const m of text.matchAll(/<script\b[^>]*>/gi)) {
@@ -7738,6 +8851,35 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
       for (const target of targets) {
         if (typeof target === 'string') checkReference(file, target, 'script');
       }
+    }
+    /* Speculation rules prerender/prefetch whole pages the
+     * gate has not scanned: every literal URL is a reference
+     * like an iframe src, a document-source rule (where
+     * href_matches / selector_matches) can match any link on
+     * the page and fails closed, and unparseable rules fail
+     * closed like an unparseable importmap. */
+    for (const m of text.matchAll(/<script[^>]*\btype\s*=\s*(?:"speculationrules"|'speculationrules'|speculationrules(?=[\s>]))[^>]*>([\s\S]*?)<\/script>/gi)) {
+      let rules;
+      try { rules = JSON.parse(m[1]); } catch {
+        failures.push(`${file}: speculationrules the gate cannot parse; prerender/prefetch targets must stay readable by the gate`);
+        continue;
+      }
+      const walkRules = (node) => {
+        if (Array.isArray(node)) { node.forEach(walkRules); return; }
+        if (!node || typeof node !== 'object') return;
+        for (const [key, value] of Object.entries(node)) {
+          if (key === 'urls' && Array.isArray(value)) {
+            for (const target of value) {
+              if (typeof target === 'string') checkReference(file, target, 'any');
+              else failures.push(`${file}: speculationrules URL the gate cannot read; prerender/prefetch targets must stay literal`);
+            }
+          } else if (key === 'href_matches' || key === 'selector_matches' ||
+              (key === 'source' && value === 'document')) {
+            failures.push(`${file}: speculationrules document-source rule (${key}) can prerender/prefetch unscanned pages; list literal scanned URLs instead`);
+          } else walkRules(value);
+        }
+      };
+      walkRules(rules);
     }
     /* Embedded documents carry their own controls: an iframe/
      * object/embed/frame pointed at an unscanned page is the
@@ -8273,6 +9415,34 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
             checkSvgPoints(chain, svgPathPoints(d), mat);
           }
         }
+        /* A foreignObject viewport clips its contents: a 48px
+         * button inside a 20x20 foreignObject presents (and
+         * taps) at 20px, exactly like an overflow:hidden cap.
+         * The presented foreignObject box (CSS/inline geometry
+         * and the chain matrix included) must itself clear
+         * 48px when it wraps a tappable descendant, unless it
+         * declares overflow:visible. A plain box inside a
+         * small foreignObject still passes. */
+        if (entry.baseTappable || chainTappable(chain)) {
+          for (let i = 0; i < stack.length; i++) {
+            if (stack[i].tag !== 'foreignobject') continue;
+            const foChain = [...stack.slice(0, i), stack[i]];
+            const overflow = declFor(foChain, 'overflow') ||
+              declFor(foChain, 'overflow-x') || declFor(foChain, 'overflow-y') ||
+              svgAttr(stack[i].attrs, 'overflow');
+            if (overflow && /\bvisible\b/i.test(overflow)) continue;
+            const mat = chainMatrices(foChain).full;
+            for (const prop of ['width', 'height']) {
+              const dim = svgDim(foChain, prop);
+              if (!dim) { checkPresented(prop, null); continue; }
+              if (dim.pct || !mat) { checkPresented(prop, null); continue; }
+              const span = prop === 'width'
+                ? Math.hypot(mat[0], mat[1]) * dim.n
+                : Math.hypot(mat[2], mat[3]) * dim.n;
+              checkPresented(prop, span);
+            }
+          }
+        }
         if (!VOID_SVG.has(tag) && !/\/\s*$/.test(attrs)) {
           stack.push({ ...entry, inSvg: inSvg || tag === 'svg' });
         }
@@ -8341,7 +9511,7 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
       scanHtmlText(file, decodeEntities(m[1] || m[2]));
     }
     /* Inline scripts and event handlers are JS like any other. */
-    for (const m of text.matchAll(/<script(?![^>]*\bsrc\s*=)[^>]*>([\s\S]*?)<\/script>/gi)) {
+    for (const m of text.matchAll(/<script(?![^>]*\bsrc\s*=)(?![^>]*\btype\s*=\s*["']?(?:speculationrules|importmap)["']?)[^>]*>([\s\S]*?)<\/script>/gi)) {
       scanJsText(file, m[1]);
     }
     for (const m of text.matchAll(/\bon[a-z]+\s*=\s*(?:"([^"]*)"|'([^']*)')/gi)) {
@@ -8405,9 +9575,14 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
         });
       }
       for (const { prop, value } of decls) collectAnimationDecl(prop, value);
+      if (decls.some(({ prop, value }) =>
+        (prop === 'perspective' && !/^(none|initial|inherit|unset)$/i.test(decodeCssEscapes(value).trim())) ||
+        (prop === 'transform' && /\bperspective\s*\(/i.test(decodeCssEscapes(value))))) {
+        parts.forEach((part) => gateContext.perspectiveSelectors.add(part));
+      }
       const svgDecls = decls.filter(({ prop }) =>
         ['transform', 'scale', 'zoom', 'rotate', 'translate',
-          'width', 'height', 'min-width', 'min-height',
+          'width', 'height', 'min-width', 'min-height', 'perspective', 'overflow', 'overflow-x', 'overflow-y',
           'max-width', 'max-height', 'r', 'rx', 'ry',
           'x', 'y', 'cx', 'cy', 'x1', 'y1', 'x2', 'y2', 'd', 'stroke-width'].includes(prop));
       if (svgDecls.length) {
@@ -8460,6 +9635,10 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
         /\b(role\s*=\s*["']?(?:button|tab|switch|link|checkbox|radio|menuitem|option|slider)|onclick\s*=|tabindex\s*=|contenteditable)/i.test(attrs);
       const tokens = markupTokens(attrs);
       const element = markupElement(tag, attrs);
+      if (/\bperspective\s*:\s*(?!none\b)[^;]+/i.test(element.attrs.get('style') || '') ||
+          /\btransform\s*:[^;]*\bperspective\s*\(/i.test(element.attrs.get('style') || '')) {
+        gateContext.perspectiveGlobal = true;
+      }
       if (element.attrs.has('class')) {
         gateContext.classFullValues.add(element.attrs.get('class'));
       }
@@ -8829,6 +10008,12 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
     const receiverIsControl = (receiver) => {
       const r = String(receiver).trim();
       if (/^[A-Za-z_$][\w$]*$/.test(r)) return controlVars.has(r);
+      const clone = r.match(/^([\s\S]*?)\s*(?:\?\.)?\.\s*cloneNode\s*(?:\?\.)?\s*\([\s\S]*\)$/);
+      if (clone) return receiverIsControl(clone[1].trim());
+      const imported = r.match(/^(?:[\s\S]*?)\s*(?:\?\.)?\.\s*(?:importNode|adoptNode)\s*(?:\?\.)?\s*\(\s*([\s\S]*)\)$/);
+      if (imported) {
+        return receiverIsControl(splitTopLevel(imported[1], ',')[0].trim());
+      }
       if (cachedRegExp(String.raw`^(?:${LINKS_RECEIVER})\s*(?:\[\s*[0-9]+\s*\]|\.\s*item\s*\(\s*[0-9]+\s*\))$`).test(r)) return true;
       const created = r.match(/createElement(?:NS)?\s*(?:\?\.)?\s*\(\s*(?:[^,()]+,\s*)?(['"`][^'"`]*['"`](?:\s*\+\s*['"`][^'"`]*['"`])*)\)\s*$/);
       if (created && CONTROL_TAGS.has(createdTag(created[1]))) return true;
@@ -9105,7 +10290,7 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
     /* Resolvers exported for the Object.assign/Reflect.set
      * receiver check below, which sits outside this block. */
     let memberOwnersOf = null;
-    if (/dataset|classList|WeakMap|Promise|\byield\b|className|Proxy|Object\s*\.\s*create|CustomEvent|MessageChannel|postMessage|Symbol\s*\.\s*(?:async)?[Ii]terator|\.\s*(?:forEach|find|findLast)\s*\(|['"`](?:data|class|set|List)['"`]\s*\+|\+\s*['"`](?:set|List)['"`]/.test(text)) {
+    if (/dataset|classList|WeakMap|Promise|\byield\b|className|Proxy|Object\s*\.\s*(?:create|freeze|seal|defineProperty)|CustomEvent|MessageChannel|postMessage|Symbol\s*\.\s*(?:async)?[Ii]terator|\.\s*(?:forEach|find|findLast)\s*\(|['"`](?:data|class|set|List)['"`]\s*\+|\+\s*['"`](?:set|List)['"`]|WeakRef|withResolvers|groupBy|toReversed|toSorted|toSpliced|symmetricDifference|cloneNode|importNode|adoptNode|\bclass\s+[A-Za-z_$]|arguments\s*\[/.test(text)) {
       const delivery = deliveryTools(text);
       const elementAliases = new Map();
       const boundContainers = new Map();
@@ -9160,6 +10345,9 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
           const entry = raw.trim();
           if (!entry) return;
           if (isArray) { entries.set(String(index), entry); return; }
+          const getter = entry.match(
+            /^get\s+(?:([A-Za-z_$][\w$]*)|['"`]([^'"`]+)['"`])\s*\(\s*\)\s*\{\s*return\s+([\s\S]*?);?\s*\}$/);
+          if (getter) { entries.set(getter[1] || getter[2], getter[3].trim()); return; }
           const kv = entry.match(
             /^(?:([A-Za-z_$][\w$]*)|['"`]([^'"`]+)['"`]|\[\s*['"`]([^'"`]+)['"`]\s*\])\s*:\s*([\s\S]*)$/);
           if (kv) entries.set(kv[1] || kv[2] || kv[3], kv[4].trim());
@@ -9184,7 +10372,7 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
       for (const m of text.matchAll(
         /(?<![\w$.])([A-Za-z_$][\w$]*)\s*=(?![=>])\s*\(?\s*([{\[])/g)) {
         const near = text.slice(m.index, m.index + 900);
-        if (!/dataset|classList|WeakMap|Promise|\byield\b|className/.test(near)) continue;
+        if (!/dataset|classList|WeakMap|Promise|\byield\b|className|WeakRef|freeze|seal|groupBy|cloneNode|importNode|adoptNode|\bget\s/.test(near)) continue;
         const openAt = m.index + m[0].length - 1;
         const balanced = balancedInner(openAt, 1400);
         if (!balanced) continue;
@@ -9205,7 +10393,7 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
       };
       const slotValueRelevant = (value) => {
         const v = String(value).trim();
-        return /dataset|classList|Promise|\byield\b|\.next\s*\(|\.get\s*\(|Proxy|Object\s*\.\s*create|\.\s*(?:find|findLast)\s*\(/.test(v) ||
+        return /dataset|classList|Promise|\byield\b|\.next\s*\(|\.get\s*\(|Proxy|Object\s*\.\s*(?:create|freeze|seal)|\.\s*(?:find|findLast)\s*\(|WeakRef|groupBy|toReversed|symmetricDifference|cloneNode|importNode|adoptNode/.test(v) ||
           (/^[A-Za-z_$][\w$]*$/.test(v) && controlVars.has(v));
       };
       for (const m of text.matchAll(
@@ -9245,6 +10433,50 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
           if (parts.length < 2 || !slotValueRelevant(parts[1])) continue;
           const key = evalStrExpr(parts[0]);
           noteContainerSlot(m[1], key !== null ? key : '*', parts[1]);
+        }
+      }
+      /* Object.defineProperty(o, 'd', {value: b.dataset}) /
+       * {get() { return b.classList; }} and defineProperties
+       * fill the same container slot as o.d = ... . */
+      for (const m of text.matchAll(
+          /(?:Object|Reflect)\s*\.\s*(defineProperty|defineProperties)\s*\(/g)) {
+        const balanced = balancedInner(m.index + m[0].length - 1, 1200);
+        if (!balanced) continue;
+        const args = splitTopLevel(balanced.inner, ',').map((a) => a.trim());
+        if (args.length < 2 || !/^[A-Za-z_$][\w$]*$/.test(args[0])) continue;
+        const descriptorValue = (descriptor) => {
+          const d = stripParens(descriptor);
+          if (!d.startsWith('{') || !d.endsWith('}')) return null;
+          for (const raw of splitTopLevel(d.slice(1, -1), ',')) {
+            const entry = raw.trim();
+            const getter = entry.match(
+              /^get\s*\(\s*\)\s*\{\s*return\s+([\s\S]*?);?\s*\}$/) ||
+              entry.match(/^get\s*:\s*(?:function\s*)?\(\s*\)\s*(?:=>\s*)?\{?\s*(?:return\s+)?([\s\S]*?);?\s*\}?$/);
+            if (getter) return getter[1].trim();
+            const kv = entry.match(
+              /^(?:value|['"`]value['"`])\s*:\s*([\s\S]*)$/);
+            if (kv) return kv[1].trim();
+          }
+          return null;
+        };
+        if (m[1] === 'defineProperty' && args.length >= 3) {
+          const key = evalStrExpr(args[1]);
+          const value = descriptorValue(args[2]);
+          if (key && value && slotValueRelevant(value)) {
+            noteContainerSlot(args[0], key, value);
+          }
+        } else if (m[1] === 'defineProperties') {
+          const map = stripParens(args[1]);
+          if (!map.startsWith('{') || !map.endsWith('}')) continue;
+          for (const raw of splitTopLevel(map.slice(1, -1), ',')) {
+            const kv = raw.trim().match(
+              /^(?:([A-Za-z_$][\w$]*)|['"`]([^'"`]+)['"`])\s*:\s*([\s\S]*)$/);
+            if (!kv) continue;
+            const value = descriptorValue(kv[3]);
+            if (value && slotValueRelevant(value)) {
+              noteContainerSlot(args[0], kv[1] || kv[2], value);
+            }
+          }
         }
       }
       const memberOwner = (expr, prop) => {
@@ -9330,6 +10562,12 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
           /* A values()/iterator read takes the first held value
            * whatever its literal key was. */
           return star || (key === '*' ? first : null);
+        }
+        const classHits = delivery.classMemberExprs(c, key);
+        if (classHits.length) return classHits[0];
+        if (/groupBy|Object\s*\.\s*create/.test(c)) {
+          const delivered = delivery.deliveredExprs(`${c}.${key}`);
+          if (delivered.length) return delivered[0];
         }
         if (delivery.deliveredSignal(c)) {
           for (const delivered of delivery.deliveredExprs(c)) {
@@ -9632,15 +10870,96 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
        * element itself. Bind each parameter exactly like the
        * assignment spelling, so the writes in the body note the
        * same owner. */
-      const bindIifeParams = (paramsText, argsText) => {
+      const splitParamDefault = (rawParam) => {
+        const p = String(rawParam).trim();
+        let depth = 0; let quote = null;
+        for (let i = 0; i < p.length; i++) {
+          const ch = p[i];
+          if (quote) { if (ch === quote && p[i - 1] !== '\\') quote = null; continue; }
+          if (ch === '"' || ch === "'" || ch === '`') { quote = ch; continue; }
+          if (ch === '(' || ch === '[' || ch === '{') depth++;
+          else if (ch === ')' || ch === ']' || ch === '}') depth--;
+          else if (depth === 0 && ch === '=' && p[i + 1] !== '=' &&
+              p[i + 1] !== '>' && !/[<>=!+\-*/%&|^]/.test(p[i - 1] || '')) {
+            return [p.slice(0, i).trim(), p.slice(i + 1).trim()];
+          }
+        }
+        return [p, null];
+      };
+      const bindIifeParams = (paramsText, argsText, bodyText = '') => {
         const params = splitTopLevel(paramsText, ',')
           .map((param) => param.trim()).filter(Boolean);
-        const args = splitTopLevel(argsText, ',')
-          .map((arg) => arg.trim());
+        const args = argsText.trim()
+          ? splitTopLevel(argsText, ',').map((arg) => arg.trim()) : [];
+        /* arguments[i] in a function body is the i-th call
+         * argument: writes through it note on that argument's
+         * owner exactly like a parameter write. */
+        if (bodyText && /arguments\s*\[/.test(bodyText)) {
+          for (const am of bodyText.matchAll(
+              /(?<![\w$.])arguments\s*\[\s*([0-9]+)\s*\]\s*(?:\?\.)?\s*(?:\.\s*([A-Za-z_$][\w$]*)|\[\s*['"`]([^'"`]+)['"`]\s*\])\s*(\+?=)(?!=)\s*([^\n;{}]{1,160})/g)) {
+            const arg = args[Number(am[1])];
+            if (!arg) continue;
+            const prop = am[2] || am[3];
+            const value = splitTopLevel(am[5], ',')[0].trim();
+            const datasetOwners = resolveMemberOwners(arg, 'dataset');
+            if (datasetOwners.size) {
+              const entry = datasetEntry(prop, value, am[4] === '+=');
+              if (entry) datasetOwners
+                .forEach((owner) => noteAttributeReceiver(owner, entry));
+              continue;
+            }
+            if (prop === 'className') {
+              const tokens = classNamesOf(value).map((n) => `.${n}`);
+              if (isControlElementExpr(arg)) {
+                tokens.forEach((t) => gateContext.htmlControlSelectors.add(t));
+              }
+            }
+          }
+          for (const am of bodyText.matchAll(
+              /(?<![\w$.])arguments\s*\[\s*([0-9]+)\s*\]\s*(?:\?\.)?\s*(?:\.\s*(add|toggle|replace)|\.\s*classList\s*(?:\?\.)?\.\s*(add|toggle|replace))\s*(?:\?\.)?\s*\(/g)) {
+            const arg = args[Number(am[1])];
+            if (!arg) continue;
+            const argsAt = am.index + am[0].length - 1;
+            let depth = 0; let quote = null; let closeAt = -1;
+            for (let k = argsAt; k < bodyText.length; k++) {
+              const ch = bodyText[k];
+              if (quote) { if (ch === quote && bodyText[k - 1] !== '\\') quote = null; continue; }
+              if (ch === '"' || ch === "'" || ch === '`') { quote = ch; continue; }
+              if (ch === '(' || ch === '[' || ch === '{') depth++;
+              else if (ch === ')' || ch === ']' || ch === '}') {
+                depth--; if (depth === 0) { closeAt = k; break; }
+              }
+            }
+            if (closeAt === -1) continue;
+            const tokens = splitTopLevel(bodyText.slice(argsAt + 1, closeAt), ',')
+              .flatMap((a) => classNamesOf(a.trim())).map((n) => `.${n}`);
+            if (!tokens.length) continue;
+            if (am[3]) {
+              if (isControlElementExpr(arg)) {
+                tokens.forEach((t) => gateContext.htmlControlSelectors.add(t));
+              }
+            } else {
+              const owners = resolveMemberOwners(arg, 'classList');
+              owners.forEach((owner) => noteReceiverTokens(owner, tokens));
+            }
+          }
+          for (const am of bodyText.matchAll(
+              /(?<![\w$.])arguments\s*\[\s*([0-9]+)\s*\]\s*(?:\?\.)?\.\s*dataset\s*(?:\?\.)?\s*(?:\.\s*([A-Za-z_$][\w$]*)|\[\s*['"`]([^'"`]+)['"`]\s*\])\s*(\+?=)(?!=)\s*([^\n;{}]{1,160})/g)) {
+            const arg = args[Number(am[1])];
+            if (!arg || !isControlElementExpr(arg)) continue;
+            const entry = datasetEntry(am[2] || am[3],
+              splitTopLevel(am[5], ',')[0], am[4] === '+=');
+            if (entry) gateContext.controlAttributes.add(entry);
+          }
+        }
         params.forEach((rawParam, index) => {
-          const arg = args[index];
+          const isRest = rawParam.trim().startsWith('...');
+          const [pattern, dflt] = splitParamDefault(
+            rawParam.trim().replace(/^\.\.\./, ''));
+          let arg = isRest ? `[${args.slice(index).join(',')}]` : args[index];
+          if ((arg === undefined || arg === 'undefined') && dflt) arg = dflt;
           if (arg === undefined) return;
-          const param = rawParam.replace(/\s*=[^=][\s\S]*$/, '').trim();
+          const param = pattern;
           if (param.startsWith('{') && param.endsWith('}')) {
             handlePattern(param.slice(1, -1), arg);
             return;
@@ -9762,7 +11081,7 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
         if (!/dataset|classList|WeakMap|Promise|\byield\b|className/.test(body.inner) &&
             !/dataset|classList|WeakMap|Promise|\byield\b|className/.test(argsText) &&
             !/dataset|classList/.test(params)) continue;
-        bindIifeParams(params, argsText);
+        bindIifeParams(params, argsText, body.inner);
       }
       for (const m of text.matchAll(
           /\(\s*\(\s*([^()]{0,200}?)\)\s*=>\s*([^\n;{}]{1,280}?(?:dataset|classList)[^\n;{}]{0,160}?)\)\s*\(\s*([^()]{0,300}?)\)|\(\s*\(\s*([^()]{0,200}?)\)\s*=>\s*([^\n;{}]{1,280}?)\)\s*\(\s*([^()]{0,300}?(?:dataset|classList)[^()]{0,160}?)\)/g)) {
@@ -9786,12 +11105,14 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
           }
         }
         for (const binding of delivery.callBindings()) {
-          const args = splitTopLevel(binding.argsText, ',')
-            .map((a) => a.trim());
+          const args = binding.argsText.trim()
+            ? splitTopLevel(binding.argsText, ',').map((a) => a.trim()) : [];
           if (!/dataset|classList|Promise|\byield\b|\.next\s*\(|\.get\s*\(/
               .test(binding.argsText) &&
+              !/dataset|classList/.test(binding.paramsText) &&
+              !/arguments\s*\[/.test(binding.body || '') &&
               !args.some((a) => isControlElementExpr(a))) continue;
-          bindIifeParams(binding.paramsText, binding.argsText);
+          bindIifeParams(binding.paramsText, binding.argsText, binding.body);
         }
       };
       bindDeliveredParams();
@@ -9843,6 +11164,35 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
                 for (const [key, value] of containerEntries(
                     formBare.slice(1, -1), formBare.startsWith('['))) {
                   boundContainers.get(name).set(key, value);
+                }
+              }
+              /* const o = Object.create(null, {d:{value:...}}) /
+               * const g = Object.groupBy([x], ...) / const h =
+               * new H(): the slots read through the bound name
+               * exactly like a literal container's. */
+              if (/groupBy/.test(formBare)) {
+                const grouped = delivery.deliveredExprs(`${formBare}.k`);
+                if (grouped.length) noteContainerSlot(name, '*', grouped[0]);
+              }
+              const createDesc = formBare.match(
+                /Object\s*\.\s*create\s*\(([\s\S]*)\)$/);
+              if (createDesc) {
+                const cargs = splitTopLevel(createDesc[1], ',')
+                  .map((a) => a.trim());
+                if (cargs.length >= 2) {
+                  const descriptors = stripParens(cargs[1]);
+                  if (descriptors.startsWith('{') && descriptors.endsWith('}')) {
+                    for (const raw of splitTopLevel(descriptors.slice(1, -1), ',')) {
+                      const kv = raw.trim().match(
+                        /^(?:([A-Za-z_$][\w$]*)|['"`]([^'"`]+)['"`])\s*:\s*([\s\S]*)$/);
+                      if (!kv) continue;
+                      const held = delivery.deliveredExprs(
+                        `${formBare}.${kv[1] || kv[2]}`);
+                      if (held.length) {
+                        noteContainerSlot(name, kv[1] || kv[2], held[0]);
+                      }
+                    }
+                  }
                 }
               }
             }
@@ -10207,7 +11557,8 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
       };
       const deliveredFormSignal = (candidate) =>
         /\.next\s*\(\s*\)\s*(?:(?:\?\.)?\.\s*value|(?:\?\.)?\s*\[\s*['"`]value['"`]\s*\])/.test(candidate) ||
-        /Promise\s*(?:(?:\?\.)?\.\s*(?:resolve|all|race|any|allSettled)|(?:\?\.)?\s*\[\s*['"`](?:resolve|all|race|any|allSettled)['"`]\s*\])/.test(candidate);
+        /Promise\s*(?:(?:\?\.)?\.\s*(?:resolve|all|race|any|allSettled|withResolvers)|(?:\?\.)?\s*\[\s*['"`](?:resolve|all|race|any|allSettled|withResolvers)['"`]\s*\])/.test(candidate) ||
+        /WeakRef|\.\s*deref\s*\(|freeze|seal|groupBy|toReversed|toSorted|toSpliced|symmetricDifference|cloneNode|importNode|adoptNode|arguments\s*\[/.test(candidate);
       /* A classList write receiver worth resolving: it spells
        * classList, is a delivered form, is a named function
        * call, or is a container slot actually holding a
@@ -10221,7 +11572,10 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
         if (/(?:\.|\[\s*['"`])classList(?:['"`]\s*\])?\s*$/.test(candidate) ||
             /['"`](?:class|List)['"`]\s*\]\s*$/.test(candidate)) return true;
         if (/\.next\s*\(\s*\)\s*(?:(?:\?\.)?\.\s*value|(?:\?\.)?\s*\[\s*['"`]value['"`]\s*\])\s*$/.test(candidate)) return true;
-        if (/Proxy|Object\s*\.\s*create|\.\s*(?:find|findLast)\s*\(|\.\s*(?:detail|data)\s*$/.test(candidate)) return true;
+        if (/Proxy|Object\s*\.\s*(?:create|freeze|seal)|\.\s*(?:find|findLast)\s*\(|\.\s*(?:detail|data)\s*$|WeakRef|\.\s*deref\s*\(|groupBy|toReversed|toSorted|toSpliced|symmetricDifference|cloneNode|importNode|adoptNode|arguments\s*\[/.test(candidate)) return true;
+        const classBase = candidate.match(/^\(?\s*(?:new\s+)?([A-Za-z_$][\w$]*)/);
+        if (classBase && (delivery.hasInstance(classBase[1]) ||
+            delivery.hasClass(classBase[1]))) return true;
         if (/^\(?\s*(?:await\s+)?Promise\s*(?:(?:\?\.)?\.\s*(?:resolve|all|race|any|allSettled)|(?:\?\.)?\s*\[\s*['"`](?:resolve|all|race|any|allSettled)['"`]\s*\])/.test(candidate)) return true;
         const base = candidate.match(/^\(?\s*(?:await\s+)?([A-Za-z_$][\w$]*)/);
         if (base && delivery.hasFunction(base[1]) &&
@@ -10235,7 +11589,10 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
         if (/^[A-Za-z_$][\w$]*$/.test(candidate)) return false;
         if (/^[A-Za-z_$][\w$]*\s*(?:\?\.)?\.\s*(?:dataset|classList)$/
             .test(candidate)) return false;
-        if (/dataset|classList|Proxy|Object\s*\.\s*create|Symbol\s*\.\s*(?:async)?[Ii]terator|\.\s*(?:find|findLast|values|entries)\s*\(|\.\s*(?:detail|data)\s*$|['"`]+(?:data|class|set|List)['"`]+/.test(candidate)) return true;
+        if (/dataset|classList|Proxy|Object\s*\.\s*(?:create|freeze|seal)|Symbol\s*\.\s*(?:async)?[Ii]terator|\.\s*(?:find|findLast|values|entries)\s*\(|\.\s*(?:detail|data)\s*$|['"`]+(?:data|class|set|List)['"`]+|WeakRef|\.\s*deref\s*\(|groupBy|toReversed|toSorted|toSpliced|symmetricDifference|cloneNode|importNode|adoptNode|arguments\s*\[/.test(candidate)) return true;
+        const classBase = candidate.match(/^\(?\s*(?:new\s+)?([A-Za-z_$][\w$]*)/);
+        if (classBase && (delivery.hasInstance(classBase[1]) ||
+            delivery.hasClass(classBase[1]))) return true;
         const base = candidate.match(/^\(?\s*([A-Za-z_$][\w$]*)/);
         if (base && boundContainers.has(base[1])) return true;
         /* Delivered alias receivers only in their delivered
@@ -10307,7 +11664,7 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
         const held = heldSlotValue(candidate);
         const signal = (held && (controlVars.has(held.trim()) ||
             /createElement|querySelector|getElementById|Promise|\.next\s*\(|\.get\s*\(|Proxy|Object\s*\.\s*create/.test(held))) ||
-          /Promise|await|\.next\s*\(|querySelector|createElement|getElementById|getElementsBy|\.links\b|Proxy|Object\s*\.\s*create|Symbol\s*\.\s*(?:async)?[Ii]terator|\.\s*(?:find|findLast|values|entries)\s*\(|\.\s*(?:detail|data)\s*$|^\[|^\(\s*\[/.test(candidate) ||
+          /Promise|await|\.next\s*\(|querySelector|createElement|getElementById|getElementsBy|\.links\b|Proxy|Object\s*\.\s*(?:create|freeze|seal)|Symbol\s*\.\s*(?:async)?[Ii]terator|\.\s*(?:find|findLast|values|entries)\s*\(|\.\s*(?:detail|data)\s*$|^\[|^\(\s*\[|WeakRef|\.\s*deref\s*\(|groupBy|toReversed|symmetricDifference|cloneNode|importNode|adoptNode|arguments\s*\[/.test(candidate) ||
           (base && delivery.hasFunction(base[1]) &&
             /^\(?\s*[A-Za-z_$][\w$]*\s*\(/.test(candidate));
         if (!signal) return null;
@@ -10621,6 +11978,11 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
     }
     for (const m of text.matchAll(/setProperty\s*\(\s*['"](animation(?:-name|-fill-mode|-iteration-count)?)['"]\s*,\s*['"`]([^'"`]+)['"`]/g)) {
       collectAnimationDecl(m[1], m[2]);
+    }
+    if (/\.\s*perspective\s*=(?!=)\s*(?!['"`]none['"`])/.test(text) ||
+        /setProperty\s*\(\s*['"]perspective['"]\s*,\s*(?!['"`]none['"`])/.test(text) ||
+        /['"`]perspective\s*:\s*(?!none\b)/.test(text)) {
+      gateContext.perspectiveGlobal = true;
     }
   };
   for (const { text } of css) collectContext(text);
@@ -12201,6 +13563,115 @@ function selfTest() {
       failsJs("const b=document.createElement('button');b.style.minHeight=new RegExp('20px').exec('20px')[0];") &&
       failsJs("const b=document.createElement('button');b.style.minHeight='20px'.match(/20px/)[0];") &&
       passesJs("const b=document.createElement('button');b.style.minHeight=/48px/.exec('48px')[0];")],
+    /* Sixteenth hostile round (review BLOCK on f54f2e3, six
+     * generalized groups): ancestor perspective + translateZ
+     * and foreignObject clipping, speculationrules references,
+     * alias delivery through withResolvers/thenable/WeakRef/
+     * getter/class field/default/arguments/rest/freeze/seal/
+     * Object.create descriptor/Set symmetricDifference/
+     * toReversed/with/groupBy/cloneNode/importNode/adoptNode,
+     * KeyframeEffect/Animation keyframes, literal
+     * stringify/fromEntries/reduce/replace/DataView/regex
+     * source/groups/Segmenter values, and adoptedStyleSheets
+     * clearing. Twelve seeded cases, two per group. */
+    ['ancestor perspective + negative translateZ fails, positive/none passes',
+      failsCss('.wrap{perspective:100px}.wrap button{transform:translateZ(-100px)}') &&
+      failsCss('div:has(>button){perspective:100px}button{transform:translateZ(-100px)}') &&
+      failsCss('.wrap{transform:perspective(100px)}.wrap button{transform:translate3d(0,0,-100px)}') &&
+      failsCss('button{transform:perspective(100px) translateZ(-100px)}') &&
+      failsCss('.wrap{perspective:100px}.wrap button{translate:0 0 -100px}') &&
+      failsMixed('.wrap{perspective:100px}', "const b=document.createElement('button');b.style.transform='translateZ(-100px)';") &&
+      passesCss('.wrap{perspective:100px}.wrap button{transform:translateZ(100px)}') &&
+      passesCss('.wrap button{transform:translateZ(-100px)}') &&
+      passesCss('.card{perspective:100px}.other button{transform:translateZ(-100px)}')],
+    ['foreignObject clip of a control fails, 48/div/overflow-visible passes',
+      failsHtml('<svg width="48" height="48"><foreignObject width="20" height="20"><button style="min-height:48px;min-width:48px">x</button></foreignObject></svg>') &&
+      failsMixed('.fo{width:20px;height:20px}', null, '<svg width="48" height="48"><foreignObject class="fo" width="48" height="48"><button>x</button></foreignObject></svg>') &&
+      passesHtml('<svg width="48" height="48"><foreignObject width="48" height="48"><button style="min-height:48px;min-width:48px">x</button></foreignObject></svg>') &&
+      passesHtml('<svg width="48" height="48"><foreignObject width="20" height="20"><div>x</div></foreignObject></svg>') &&
+      passesHtml('<svg width="48" height="48"><foreignObject width="20" height="20" style="overflow:visible"><button style="min-height:48px;min-width:48px">x</button></foreignObject></svg>')],
+    ['speculationrules unscanned/document-source/invalid fails, scanned/empty passes',
+      failsHtml('<script type="speculationrules">{"prerender":[{"urls":["small.html"]}]}</script>') &&
+      failsHtml('<script type="speculationrules">{"prefetch":[{"source":"list","urls":["x.css"]}]}</script>') &&
+      failsHtml('<script type="speculationrules">{"prerender":[{"source":"document","where":{"href_matches":"/*"}}]}</script>') &&
+      failsHtml('<script type="speculationrules">{nope</script>') &&
+      passesHtml('<script type="speculationrules">{"prerender":[{"urls":["index.html"]}]}</script>') &&
+      passesHtml('<script type="speculationrules">{"prerender":[]}</script>')],
+    ['JS-built speculationrules and prerender link fail, scanned passes',
+      failsJs("const s=document.createElement('script');s.type='speculationrules';s.textContent=JSON.stringify({prerender:[{urls:['small.html']}]});") &&
+      failsJs('const s=document.createElement(\'script\');s.type=\'speculationrules\';s.textContent=\'{"prefetch":[{"urls":["x.html"]}]}\';') &&
+      failsHtml('<link rel="prerender" href="small.html">') &&
+      passesHtml('<link rel="prefetch" href="index.html">')],
+    ['alias delivery withResolvers/thenable/WeakRef/getter/class fails, div passes',
+      failsMixed('[data-evil]{height:20px}', "const b=document.createElement('button');const {promise,resolve}=Promise.withResolvers();promise.then(d=>{d.evil='1'});resolve(b.dataset);") &&
+      failsMixed('.evil{height:20px}', "const b=document.createElement('button');const w=Promise.withResolvers();w.promise.then(c=>c.add('evil'));w.resolve(b.classList);") &&
+      failsMixed('[data-evil]{height:20px}', "const b=document.createElement('button');Promise.resolve({then(res){res(b.dataset)}}).then(d=>{d.evil='1'});") &&
+      failsMixed('[data-evil]{height:20px}', "const b=document.createElement('button');const w=new WeakRef(b.dataset);w.deref().evil='1';") &&
+      failsMixed('[data-evil]{height:20px}', "const b=document.createElement('button');const o={get d(){return b.dataset}};o.d.evil='1';") &&
+      failsMixed('.evil{height:20px}', "const b=document.createElement('button');const o={};Object.defineProperty(o,'c',{get(){return b.classList}});o.c.add('evil');") &&
+      failsMixed('[data-evil]{height:20px}', "const b=document.createElement('button');class H{d=b.dataset;}new H().d.evil='1';") &&
+      failsMixed('.evil{height:20px}', "const b=document.createElement('button');class H{static c=b.classList;}H.c.add('evil');") &&
+      passesMixed('[data-evil]{height:20px}', "const b=document.createElement('div');const w=new WeakRef(b.dataset);w.deref().evil='1';")],
+    ['alias delivery default/arguments/rest/freeze/create/Set/array/groupBy/clone fails',
+      failsMixed('[data-evil]{height:20px}', "const b=document.createElement('button');function f(d=b.dataset){d.evil='1';}f();") &&
+      failsMixed('.evil{height:20px}', "const b=document.createElement('button');function f(){arguments[0].add('evil');}f(b.classList);") &&
+      failsMixed('[data-evil]{height:20px}', "const b=document.createElement('button');function f(...a){a[0].evil='1';}f(b.dataset);") &&
+      failsMixed('.evil{height:20px}', "const b=document.createElement('button');function f(...[c]){c.add('evil');}f(b.classList);") &&
+      failsMixed('[data-evil]{height:20px}', "const b=document.createElement('button');Object.freeze({d:b.dataset}).d.evil='1';") &&
+      failsMixed('.evil{height:20px}', "const b=document.createElement('button');Object.seal([b.classList])[0].add('evil');") &&
+      failsMixed('[data-evil]{height:20px}', "const b=document.createElement('button');Object.create(null,{d:{value:b.dataset}}).d.evil='1';") &&
+      failsMixed('.evil{height:20px}', "const b=document.createElement('button');const o=Object.create(null,{c:{get(){return b.classList}}});o.c.add('evil');") &&
+      failsMixed('[data-evil]{height:20px}', "const b=document.createElement('button');for(const d of new Set([b.dataset]).symmetricDifference(new Set())){d.evil='1';}") &&
+      failsMixed('.evil{height:20px}', "const b=document.createElement('button');[b.classList].toReversed()[0].add('evil');") &&
+      failsMixed('[data-evil]{height:20px}', "const b=document.createElement('button');[0].with(0,b.dataset)[0].evil='1';") &&
+      failsMixed('.evil{height:20px}', "const b=document.createElement('button');Object.groupBy([b.classList],()=>'k').k[0].add('evil');") &&
+      failsMixed('[data-evil]{height:20px}', "const b=document.createElement('button');Map.groupBy([b.dataset],()=>'k').get('k')[0].evil='1';") &&
+      failsMixed('.evil{height:20px}', "const b=document.createElement('button');b.cloneNode(true).className='evil';") &&
+      failsMixed('[data-evil]{height:20px}', "const b=document.createElement('button');document.importNode(b,true).dataset.evil='1';") &&
+      failsMixed('.evil{height:20px}', "const b=document.createElement('button');document.adoptNode(b).classList.add('evil');") &&
+      failsJs("const b=document.createElement('button');class H{s=b.style;}new H().s.minHeight='20px';") &&
+      failsJs("const b=document.createElement('button');function f(s=b.style){s.minHeight='20px';}f();") &&
+      failsJs("const b=document.createElement('button');function f(){arguments[0].minHeight='20px';}f(b.style);") &&
+      failsJs("const b=document.createElement('button');function f(...a){a[0].minHeight='20px';}f(b.style);")],
+    ['KeyframeEffect/Animation scale and height keyframes fail, 48 passes',
+      failsJs("const b=document.createElement('button');new Animation(new KeyframeEffect(b,[{transform:'scale(.4)'}],{duration:1000,fill:'forwards'})).play();") &&
+      failsJs("const b=document.createElement('button');const a=new Animation(new KeyframeEffect(b,[{height:'20px'}],{fill:'forwards'}));a.play();") &&
+      passesJs("const b=document.createElement('button');new Animation(new KeyframeEffect(b,[{transform:'scale(1)',height:'48px'}])).play();")],
+    ['KeyframeEffect property-indexed/setKeyframes fail, opacity passes',
+      failsJs("const b=document.createElement('button');new KeyframeEffect(b,{transform:['scale(.4)'],height:['20px']});") &&
+      failsJs("const b=document.createElement('button');const e=new KeyframeEffect(b,[]);e.setKeyframes([{scale:'.4'}]);") &&
+      passesJs("const b=document.createElement('button');new KeyframeEffect(b,[{opacity:'0.5'}]);")],
+    ['literal stringify/fromEntries/reduce/replace size fails, 48 passes',
+      failsJs("const b=document.createElement('button');b.style.minHeight=JSON.stringify(20)+'px';") &&
+      failsJs("const b=document.createElement('button');b.style.minHeight=Object.fromEntries([['v','20px']]).v;") &&
+      failsJs("const b=document.createElement('button');b.style.minHeight=[2,0].reduce((a,c)=>a+c,'')+'px';") &&
+      failsJs("const b=document.createElement('button');b.style.minHeight=[10,10].reduce((a,c)=>a+c,0)+'px';") &&
+      failsJs("const b=document.createElement('button');b.style.minHeight='2xpx'.replace('x','0');") &&
+      passesJs("const b=document.createElement('button');b.style.minHeight=JSON.stringify(48)+'px';") &&
+      passesJs("const b=document.createElement('button');b.style.minHeight=Object.fromEntries([['v','48px']]).v;") &&
+      passesJs("const b=document.createElement('button');b.style.minHeight=[24,24].reduce((a,c)=>a+c,0)+'px';") &&
+      passesJs("const b=document.createElement('button');b.style.minHeight='4xpx'.replace('x','8');")],
+    ['literal DataView/regex-source/groups/Segmenter size fails, 48 passes',
+      failsJs("const b=document.createElement('button');b.style.minHeight=new DataView(new Uint8Array([20]).buffer).getUint8(0)+'px';") &&
+      failsJs("const b=document.createElement('button');b.style.minHeight=/20/.source+'px';") &&
+      failsJs("const b=document.createElement('button');b.style.minHeight='20px'.match(/(?<v>20px)/).groups.v;") &&
+      failsJs("const b=document.createElement('button');b.style.minHeight=new Intl.Segmenter('en',{granularity:'word'}).segment('20px').containing(0).segment;") &&
+      failsJs("const b=document.createElement('button');b.style.minHeight=[...new Intl.Segmenter().segment('20px')].map(s=>s.segment).join('');") &&
+      passesJs("const b=document.createElement('button');b.style.minHeight=new DataView(new Uint8Array([48]).buffer).getUint8(0)+'px';") &&
+      passesJs("const b=document.createElement('button');b.style.minHeight=/48/.source+'px';") &&
+      passesJs("const b=document.createElement('button');b.style.minHeight='48px'.match(/(?<v>48px)/).groups.v;") &&
+      passesJs("const b=document.createElement('button');b.style.minHeight=new Intl.Segmenter('en',{granularity:'word'}).segment('48px').containing(0).segment;")],
+    ['adoptedStyleSheets clearing/pop fails, push/assign-sheet passes',
+      failsJs('document.adoptedStyleSheets=[];') &&
+      failsJs('document.adoptedStyleSheets.pop();') &&
+      failsJs('document.adoptedStyleSheets.length=0;') &&
+      passesJs("const s=new CSSStyleSheet();s.replaceSync('button{min-height:48px}');document.adoptedStyleSheets.push(s);") &&
+      passesJs("const s=new CSSStyleSheet();s.replaceSync('button{min-height:48px}');document.adoptedStyleSheets=[s];")],
+    ['adoptedStyleSheets shadow/alias/bracket clearing fails, unrelated pop passes',
+      failsJs("const b=document.createElement('button');const r=b.attachShadow({mode:'open'});r.adoptedStyleSheets.length=0;") &&
+      failsJs('const sheets=document.adoptedStyleSheets;sheets.pop();') &&
+      failsJs("document['adoptedStyleSheets']['splice'](0,1);") &&
+      passesJs('const a=[1];a.pop();')],
   ];
   const failed = cases.filter(([, ok]) => !ok).map(([name]) => name);
   console.log(`thumb-gate self-test: ${cases.length - failed.length}/${cases.length} seeded cases behave` +
