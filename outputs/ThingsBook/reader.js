@@ -557,11 +557,12 @@ const ThingsReader = (() => {
     const rect=(session.pdf&&q('reader-layout').value==='concurrent'?session.pdfTranscript.parentElement:q('reader-content')).getBoundingClientRect(),nodes=passages();
     const visible=node=>{const box=node.getBoundingClientRect();return box.bottom>rect.top+22&&box.top<rect.bottom-22&&box.right>rect.left+22&&box.left<rect.right-22;};
     const index=nodes.findIndex(visible);
-    // A screen holds several passages, so the first visible one is not always
-    // the current one: the scroll from revealing a jumped-to, bookmarked or
-    // checkpoint passage must not move the place back to an earlier passage
-    // sharing the screen. Only move back once the current passage leaves view.
-    if(index>=0&&!(index<session.paragraph&&nodes[session.paragraph]&&visible(nodes[session.paragraph])))session.paragraph=index;
+    // A paged screen holds several passages, so the first visible one is not
+    // always the current one: the scroll from revealing a jumped-to,
+    // bookmarked or checkpoint passage must not move the place back to an
+    // earlier passage sharing the page. Only move back once the current
+    // passage leaves the page. Scroll layout keeps first-visible tracking.
+    if(index>=0&&!(isPaged()&&index<session.paragraph&&nodes[session.paragraph]&&visible(nodes[session.paragraph])))session.paragraph=index;
   }
   function pageSpan(){const content=q('reader-content'),style=getComputedStyle(content);return Math.max(1,content.clientWidth-parseFloat(style.paddingLeft)-parseFloat(style.paddingRight)+40);}
   function revealPassage(node,smooth=false){
