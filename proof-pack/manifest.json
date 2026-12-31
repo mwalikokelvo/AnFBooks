@@ -1,5 +1,5 @@
 {
-  "journey": "Synthetic local TXT prefix import preserves accented title/author when the bounded UTF-8 sample ends mid-character; full input and legacy encodings remain supported. Fresh 23+23 isolated checks on current main 4b583424. Added the Unreleased entry. No layout change or installed device/library verification.",
+  "journey": "Synthetic TXT metadata preserves accented title and author across partial UTF-8 sample; full and legacy decoding unchanged. Exact current main cedb386a, no layout change. Installed device/library UNVERIFIED.",
   "artifacts": [
     {
       "path": "proof-pack/txt-prefix-tests.txt",

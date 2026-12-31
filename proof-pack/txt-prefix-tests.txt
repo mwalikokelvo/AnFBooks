@@ -1,6 +1,4 @@
-Dec 31 05:00 UTC — current Books main 4b583424; P1 Unreleased entry added.
-Exact unchanged candidate source blobs: reader 3b6055d65905575b3f79ac652a6ea60ab7adf40e; importer d64fba8a1b3f9d111a02057653ce6451505b1160; fixture cd47852a88f917f9af2ba1cc2feed04d6a10c79c.
+2026-12-31 08:00 UTC; current Books main cedb386a. Exact unchanged feature source reader 3b6055d65905575b3f79ac652a6ea60ab7adf40e; importer d64fba8a1b3f9d111a02057653ce6451505b1160; fixture cd47852a88f917f9af2ba1cc2feed04d6a10c79c. Direct base blobs identical; reversible Unreleased addition. Synthetic decoder/metadata only; no actual library or installed device.
 v24.24.0
 23 isolated assertions PASS
 exact added fixture 23 assertions PASS
-Scope: synthetic isolated TXT decoder and metadata fixtures only. No actual library or installed device, no layout change.
