@@ -1,6 +1,6 @@
-Run 2026-12-30, isolated ordinary TXT metadata/core decoder. Exact candidate reader blob 3b6055d65905575b3f79ac652a6ea60ab7adf40e; import blob d64fba8a1b3f9d111a02057653ce6451505b1160; test blob cd47852a88f917f9af2ba1cc2feed04d6a10c79c. Current main direct base blobs equal previous base. Only extracted decoder/TXT helpers and exact added fixture run; no actual book or user data.
-$ node candidate.cjs && node exact-added-fixture.cjs
+Dec 31 02:17 UTC — refreshed on Books main 7448aebc
+Exact unchanged candidate source blobs: reader 3b6055d65905575b3f79ac652a6ea60ab7adf40e; importer d64fba8a1b3f9d111a02057653ce6451505b1160; fixture cd47852a88f917f9af2ba1cc2feed04d6a10c79c.
+v24.24.0
 23 isolated assertions PASS
 exact added fixture 23 assertions PASS
-
-Cases cover UTF-8 accented title/author with multi-byte scalar split at sample boundary, complete UTF-8, Latin-1 and BOM UTF-16, and incomplete prefix behavior. No layout change; installed app, actual device and real library remain UNVERIFIED. This synthetic test output is not a screenshot.
+Scope: synthetic isolated TXT decoder and metadata fixtures only. No actual library or installed device, no layout change.

@@ -143,11 +143,47 @@ async function handleMedia(request,fetcher,lookup){
  }catch{return new Response('The approved audio could not be streamed. Your library was not changed.',{status:502,headers});}
 }
 function electronFetch(url,options){const maxBytes=options.maxBytes||32*1024*1024;return new Promise((resolve,reject)=>{
- const {net,session}=require('electron');const req=net.request({url,method:'GET',session:session.fromPartition('public-book-catalog'),redirect:'manual',credentials:'omit',useSessionCookies:false,cache:'no-store',referrerPolicy:'no-referrer',headers:options.headers});let settled=false,streamController=null,ended=false;
+ const {net,session}=require('electron');const req=net.request({url,method:options.method||'GET',session:session.fromPartition('public-book-catalog'),redirect:'manual',credentials:'omit',useSessionCookies:false,cache:'no-store',referrerPolicy:'no-referrer',headers:options.headers});let settled=false,streamController=null,ended=false;
  const abort=()=>{req.abort();if(!settled)reject(Error('Cancelled'));else if(streamController&&!ended){ended=true;streamController.error(Error('Cancelled'));}};
  options.signal?.addEventListener('abort',abort,{once:true});req.on('close',()=>options.signal?.removeEventListener('abort',abort));req.on('error',e=>{if(!settled)reject(e);else if(streamController&&!ended){ended=true;streamController.error(e);}});
  req.on('redirect',(status,method,target)=>{settled=true;resolve(new Response(null,{status,headers:{location:target}}));req.abort();});
  req.on('response',incoming=>{settled=true;let bytes=0;const stream=new ReadableStream({start(c){streamController=c;incoming.on('data',chunk=>{if(ended)return;bytes+=chunk.length;if(bytes>maxBytes){ended=true;c.error(Error('Too large'));req.abort();return;}c.enqueue(new Uint8Array(chunk));});incoming.on('end',()=>{if(!ended){ended=true;c.close();}});incoming.on('error',e=>{if(!ended){ended=true;c.error(e);}});},cancel(){ended=true;req.abort();}});const headers={};for(const [name,value]of Object.entries(incoming.headers))headers[name]=Array.isArray(value)?value.join(', '):String(value);resolve(new Response(stream,{status:incoming.statusCode,headers}));});
  if(options.signal?.aborted)abort();else req.end();
  });}
-module.exports={allowed,allowedFeed,allowedAny,allowedMedia,privateAddress,feedHostResolvesPublic,handle,handleMedia,electronFetch};
+// Free Shelf dead-link checker: exact catalogue URLs only, HEAD first
+// (GET with the body discarded when a server refuses HEAD), redirects
+// revalidated as plain https on public hosts, no cookies, no body kept.
+// The verdict is honest: reachable only on a real upstream 2xx/3xx-final
+// answer; 404/410 and network failures are unreachable; anything else
+// (403 bot walls, 405, 5xx) is unknown, never a fake green.
+const {FREE_SHELF_URLS}=require('./external-links.cjs');
+async function handleCheck(request,fetcher,lookup){
+ const headers={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Content-Type':'application/json'};
+ const reply=(result,httpStatus)=>new Response(JSON.stringify({result,httpStatus:httpStatus||0}),{headers});
+ try{const outer=new URL(request.url);
+  if(request.method!=='GET'||outer.searchParams.size!==1||!outer.searchParams.has('url'))return reply('unknown');
+  let url=outer.searchParams.get('url');
+  if(!FREE_SHELF_URLS.includes(url))return reply('unknown');
+  const controller=new AbortController(),abort=()=>controller.abort();
+  request.signal?.addEventListener('abort',abort,{once:true});
+  const timer=setTimeout(abort,20000);
+  try{for(let hop=0;hop<6;hop++){
+   let response=await fetcher(url,{method:'HEAD',redirect:'manual',credentials:'omit',cache:'no-store',signal:controller.signal,headers:{'User-Agent':'ThingsBook/1.20.0 (user-initiated free-shelf link check; contact alwaysnforeverapps@gmail.com)'}});
+   if([405,501].includes(response.status)){await response.body?.cancel();
+    response=await fetcher(url,{method:'GET',redirect:'manual',credentials:'omit',cache:'no-store',signal:controller.signal,headers:{'Range':'bytes=0-0','User-Agent':'ThingsBook/1.20.0 (user-initiated free-shelf link check; contact alwaysnforeverapps@gmail.com)'}});}
+   const status=response.status;await response.body?.cancel();
+   if([301,302,303,307,308].includes(status)){
+    const location=response.headers.get('location');if(!location)return reply('unknown',status);
+    const next=new URL(location,url);
+    if(next.protocol!=='https:'||next.port||next.username||next.password)return reply('unknown',status);
+    if(!(await feedHostResolvesPublic(next.href,lookup)))return reply('unknown',status);
+    url=next.href;continue;}
+   if(status>=200&&status<400)return reply('reachable',status);
+   if(status===404||status===410)return reply('unreachable',status);
+   return reply('unknown',status);
+  }return reply('unknown');
+  }catch{return reply('unreachable');}
+  finally{clearTimeout(timer);request.signal?.removeEventListener('abort',abort);}
+ }catch{return reply('unknown');}
+}
+module.exports={allowed,allowedFeed,allowedAny,allowedMedia,privateAddress,feedHostResolvesPublic,handle,handleMedia,handleCheck,electronFetch};
