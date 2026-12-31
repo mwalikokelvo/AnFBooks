@@ -14,6 +14,128 @@ final class BookCatalog {
   if(query!=null&&!query.isEmpty())for(String part:query.split("&")){String[] pair=part.split("=",2);String k=URLDecoder.decode(pair[0],"UTF-8"),v=pair.length>1?URLDecoder.decode(pair[1],"UTF-8"):"";if(!Arrays.asList(keys).contains(k)||out.containsKey(k))return null;out.put(k,v);}
   return out;
  }
+ // Free Shelf official sites, pinned EXACTLY (generated from the catalogue
+ // in outputs/ThingsBook/vendor/free-shelf.js; a test pins the sets equal).
+ // free-shelf-urls:start
+ static final String[] FREE_SHELF_URLS={
+  "https://www.gutenberg.org/",
+  "https://standardebooks.org/",
+  "https://en.wikisource.org/",
+  "https://www.fadedpage.com/",
+  "https://www.globalgreyebooks.com/",
+  "https://www.loyalbooks.com/",
+  "https://archive.org/",
+  "https://openlibrary.org/",
+  "https://dp.la/",
+  "https://publicdomainreview.org/",
+  "https://openstax.org/",
+  "https://en.wikibooks.org/",
+  "https://www.hathitrust.org/",
+  "https://librivox.org/",
+  "https://freeclassicaudiobooks.com/",
+  "https://www.storynory.com/",
+  "https://www.openculture.com/freeaudiobooks",
+  "https://libbyapp.com/",
+  "https://www.hoopladigital.com/",
+  "https://www.audiobookshelf.org/",
+  "https://www.khanacademy.org/",
+  "https://ocw.mit.edu/",
+  "https://www.edx.org/",
+  "https://www.open.edu/openlearn/",
+  "https://www.saylor.org/",
+  "https://oyc.yale.edu/",
+  "https://thecrashcourse.com/",
+  "https://www.classcentral.com/",
+  "https://libretexts.org/",
+  "https://phet.colorado.edu/",
+  "https://www.languagetransfer.org/complete-spanish",
+  "https://fsi-languages.yojik.eu/",
+  "https://www.dreamingspanish.com/",
+  "https://cvc.cervantes.es/",
+  "https://www.cervantesvirtual.com/",
+  "https://www.bne.es/en",
+  "https://www.wordreference.com/",
+  "https://calibre-ebook.com/",
+  "https://koreader.rocks/",
+  "https://readest.com/",
+  "https://apps.ankiweb.net/",
+  "https://handbrake.fr/",
+  "https://chatgpt.com/",
+  "https://claude.ai/",
+  "https://gemini.google.com/",
+  "https://ollama.com/",
+  "https://tubitv.com/",
+  "https://pluto.tv/",
+  "https://www.kanopy.com/",
+  "https://www.arte.tv/en/",
+  "https://plus.nasa.gov/",
+  "https://bandcamp.com/",
+  "https://www.jamendo.com/",
+  "https://freemusicarchive.org/",
+  "https://itch.io/games/free",
+  "https://store.epicgames.com/en-US/free-games",
+  "https://www.gog.com/",
+  "https://github.com/gorhill/uBlock",
+  "https://www.privacyguides.org/",
+  "https://github.com/ggml-org/llama.cpp",
+  "https://ffmpeg.org/",
+  "https://obsproject.com/"
+ };
+ // free-shelf-urls:end
+ static boolean isFreeShelfUrl(String url){
+  if(url==null||url.indexOf('\\')>=0)return false;
+  for(String exact:FREE_SHELF_URLS)if(url.equals(exact))return true;
+  return false;
+ }
+ // Dead-link checker for exact catalogue URLs only: HEAD first, redirects
+ // revalidated as plain https, no cookies, body never kept. Reachable only
+ // on a real upstream answer; 404/410 and network failure are unreachable;
+ // anything else is unknown, never a fake green.
+ static WebResourceResponse checkFreeShelf(Uri outer){
+  String result="unknown";int status=0;
+  try{
+   if(outer.getQueryParameterNames().size()==1){
+    String url=outer.getQueryParameter("url");
+    if(isFreeShelfUrl(url)){
+     for(int hop=0;hop<6;hop++){
+      HttpURLConnection c=(HttpURLConnection)new URL(url).openConnection();
+      c.setInstanceFollowRedirects(false);c.setConnectTimeout(10000);c.setReadTimeout(10000);
+      c.setUseCaches(false);c.setRequestMethod("HEAD");
+      c.setRequestProperty("User-Agent","ThingsBook/1.20.0 (user-initiated free-shelf link check; contact alwaysnforeverapps@gmail.com)");
+      status=c.getResponseCode();
+      if(status==405||status==501){
+       c.disconnect();
+       c=(HttpURLConnection)new URL(url).openConnection();
+       c.setInstanceFollowRedirects(false);c.setConnectTimeout(10000);c.setReadTimeout(10000);
+       c.setUseCaches(false);c.setRequestProperty("Range","bytes=0-0");
+       c.setRequestProperty("User-Agent","ThingsBook/1.20.0 (user-initiated free-shelf link check; contact alwaysnforeverapps@gmail.com)");
+       status=c.getResponseCode();
+      }
+      String location=c.getHeaderField("Location");c.disconnect();
+      if(status==301||status==302||status==303||status==307||status==308){
+       if(location==null){result="unknown";break;}
+       URI next=new URI(url).resolve(location);
+       if(!"https".equals(next.getScheme())||next.getPort()!=-1||next.getUserInfo()!=null||next.getHost()==null){result="unknown";break;}
+       boolean priv=false;
+       for(InetAddress a:InetAddress.getAllByName(next.getHost()))
+        if(a.isLoopbackAddress()||a.isSiteLocalAddress()||a.isLinkLocalAddress()||a.isAnyLocalAddress()||a.isMulticastAddress())priv=true;
+       if(priv){result="unknown";break;}
+       url=next.toString();continue;
+      }
+      if(status>=200&&status<400)result="reachable";
+      else if(status==404||status==410)result="unreachable";
+      else result="unknown";
+      break;
+     }
+    }
+   }
+  }catch(Exception e){result="unreachable";status=0;}
+  String json="{\"result\":\""+result+"\",\"httpStatus\":"+status+"}";
+  WebResourceResponse r=new WebResourceResponse("application/json","UTF-8",
+   new ByteArrayInputStream(json.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+  Map<String,String> h=new HashMap<>();h.put("Cache-Control","no-store");h.put("X-Content-Type-Options","nosniff");r.setResponseHeaders(h);
+  return r;
+ }
  static boolean allowed(String value){try{
   URI u=new URI(value);String host=u.getHost(),path=u.getRawPath();
   if(!"https".equals(u.getScheme())||host==null||u.getPort()!=-1||u.getUserInfo()!=null||u.getFragment()!=null||value.length()>1600)return false;
