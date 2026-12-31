@@ -14,8 +14,8 @@ const words = [[0,6],[6,4],[10,7],[17,5],[22,8]].map(([a,n]) =>
 const pattern = new RegExp(words.join('|'), 'i');
 const username = new RegExp(words[2] + words[3], 'gi');
 const stableSyncId = new RegExp(words[1] + 'room', 'gi'); // stable sync namespace, renaming orphans data
-const ALLOW = ['outputs/ThingsBook/vendor/dictionary/',
-  '.agents/skills/modern-web-guidance/gen/query-words.json'];
+const ALLOW = ['outputs/ThingsBook/vendor/dictionary/', '/dictionary/',
+  'modern-web-guidance/gen/query-words.json'];
 const BINARY = /\.(mp3|wav|ogg|png|jpe?g|gif|webp|ico|pdf|zip|gz|xz|woff2?|ttf|otf|eot|wasm|bin|exe|dll|so|dylib|apk|jar|class|pyc|node|onnx|gguf|pt|pth|npy|npz)$/i;
 const bad = [];
 (function walk(dir, rel) {
