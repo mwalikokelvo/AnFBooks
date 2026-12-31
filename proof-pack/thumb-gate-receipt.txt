@@ -150,3 +150,24 @@ thumb-gate self-test: 218/218 seeded cases behave -- gate can fail
 Thumb census: 3 stylesheets, 2 pages, 103 JS files; 539 size declarations scanned, 63 under 48px (0 at the 44px floor, 63 under it), 67 allowlisted with reasons (+4 reference, +50 computed-site/code-exec sites reported).
 thumb-gate: pass -- 0 failures. Census still 0; no feature deleted.
 Device UNVERIFIED.
+
+SEVENTH HARDENING (independent-review BLOCK on c62dd28, four
+generalized groups): (1) optional/bracket/concat/backtick
+spellings of every style/DOM method -- setProperty,
+removeProperty, removeAttribute, setAttribute -- including
+bind/call/apply chains, bound and unbound method aliases,
+Reflect.apply and Function.prototype.call.call; (2)
+document-alias createElement control classes and loaders
+(const d = document; d.createElement('button'), window
+aliases, alias chains, destructured/bound createElement
+function aliases; a div still passes); (3) numeric literal
+values (20).toLocaleString()+'px', (20).toFixed()+'px' with
+toPrecision/toExponential, [2,0].join('')+'px' and bound-array
+joins, String/Number in optional/receiver/bound-alias
+spellings; (4) cssText=false / any non-string clearing
+(true/{}/[]/NaN/Symbol(), bound names, setAttribute and
+Object.assign forms). Eight seeded cases, two per group.
+thumb-gate self-test: 226/226 seeded cases behave -- gate can fail
+Thumb census: 3 stylesheets, 2 pages, 103 JS files; 539 size declarations scanned, 63 under 48px (0 at the 44px floor, 63 under it), 67 allowlisted with reasons (+4 reference, +50 computed-site/code-exec sites reported).
+thumb-gate: pass -- 0 failures. Census still 0; no feature deleted.
+Device UNVERIFIED.
