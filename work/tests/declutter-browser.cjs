@@ -44,7 +44,7 @@ async function main() {
 
   const state = await page.evaluate(() => {
     const visible = node => !!node && node.getClientRects().length > 0;
-    const boxOf = id => document.getElementById(id)?.closest('details.declutter');
+    const boxOf = id => document.getElementById(id)?.closest('details.declutter-home');
     return {
       shelfVisible: visible(document.getElementById('shelves')),
       searchVisible: visible(document.getElementById('search')),
@@ -55,7 +55,7 @@ async function main() {
         open: !!boxOf(id)?.open,
         panelVisible: visible(document.getElementById(id)),
       })),
-      offlineLabel: document.getElementById('offline-ready-check')?.closest('details.declutter')?.querySelector(':scope > summary')?.textContent || '',
+      offlineLabel: document.getElementById('offline-ready-check')?.closest('details.declutter-home')?.querySelector(':scope > summary')?.textContent || '',
       toolsLabel: document.querySelector('.sidebar-bottom .declutter-tools > summary')?.textContent || '',
       toolsOpen: !!document.querySelector('.sidebar-bottom .declutter-tools')?.open,
       toolIds: [...document.querySelectorAll('.sidebar-bottom .declutter-tools button')].map(b => b.id),
@@ -69,7 +69,7 @@ async function main() {
     assert.equal(panel.open, false, `${panel.id} starts collapsed`);
     assert.equal(panel.panelVisible, false, `${panel.id} panel is not laid out full-length`);
   }
-  assert.equal(state.offlineLabel, 'Offline records');
+  assert.match(state.offlineLabel, /^More for your library/);
   assert.equal(state.toolsLabel, 'More tools, backup & settings');
   assert.equal(state.toolsOpen, false, 'sidebar tools start collapsed');
   assert.ok(state.privacyVisible, 'privacy note stays visible');
@@ -78,7 +78,7 @@ async function main() {
   report.push('home panels + sidebar tools collapsed and labelled; shelf/search/add in front; all 11 tool buttons present');
 
   // Opening a section reveals the real panel; its controls still work.
-  await page.evaluate(() => { document.getElementById('syllabus-planner').closest('details').open = true; });
+  await page.evaluate(() => { document.querySelector('details.declutter-home').open = true; });
   assert.ok(await page.evaluate(() => document.getElementById('syllabus-planner').getClientRects().length > 0), 'study planner opens');
   await page.evaluate(() => { document.querySelector('.sidebar-bottom .declutter-tools').open = true; });
   await page.click('#free-shelf');
