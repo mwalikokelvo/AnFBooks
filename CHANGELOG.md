@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Spoken estimated reading time remaining (Dec 31): voice reply with approximate minutes or hours left based on remaining pages at 30 pages/hour. UNVERIFIED on a real desktop.
 - Spoken page of a named bookmark (Dec 31): "what page is the bookmark about X on" reports the page or chapter. UNVERIFIED on a real desktop.
 - Jump to last bookmark by voice (Dec 31): "go to my last bookmark" jumps the open reader to the most recent bookmark. UNVERIFIED on a real desktop.
 - Spoken book tags, estimated minutes to finish, and favorite status by voice. UNVERIFIED on a real desktop.

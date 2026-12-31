@@ -1649,6 +1649,7 @@ deleting deployments, storage, or data; messages to other people.
 ## Proposed by Grok research Dec 24 2026 (queue empty — waiting for claim)
 
 ### Spoken estimated reading time remaining
+- Status: Done on `integration/grok-kevo` (this commit, Grok (Builder), Dec 31). UNVERIFIED on a real desktop.
 - Status: Done on `integration/grok-kevo` (this commit, Grok (Builder), Dec 25 2026). UNVERIFIED on a real desktop.
 - Outcome: Replies with estimated minutes left based on current position, remaining pages and a default reading speed; no open book refused.
 - Pass/fail: Synthetic 200 pages left at 1 page per minute replies "About 200 minutes left."; no book clear; no write.

@@ -4173,3 +4173,24 @@ function spokenBookmarkPage(query) {
   return `The bookmark about ${query} is on ${where} of ${book.title}${spokenBy(book)}.`;
 }
 window.spokenBookmarkPage = spokenBookmarkPage;
+
+// Spoken estimated reading time remaining for the open book.
+// Uses book.pages, current percent, and a standard 30 pages/hour. Read-only.
+// From Grok (Builder).
+function spokenTimeRemaining() {
+  const session = (typeof ThingsReader !== 'undefined' && typeof ThingsReader.context === 'function') ? ThingsReader.context() : null;
+  const bookId = session && session.id ? session.id : (recentBooks[0] || null);
+  const book = books.find(b => b.id === bookId);
+  if (!book) return 'No book is open right now.';
+  const pages = Number(book.pages) || 0;
+  if (!pages) return `I do not know the page count for ${book.title}${spokenBy(book)}, so I cannot estimate the time left.`;
+  const pct = Math.min(100, Math.max(0, book.progress?.percent || 0));
+  const remainingPages = Math.max(0, pages - Math.round(pages * pct / 100));
+  if (remainingPages === 0) return `You have finished ${book.title}${spokenBy(book)}.`;
+  const minutes = Math.round(remainingPages * 2); // 30 pages/hour = 2 minutes/page
+  if (minutes < 60) return `About ${minutes} minute${minutes === 1 ? '' : 's'} left in ${book.title}${spokenBy(book)}.`;
+  const hours = Math.floor(minutes / 60);
+  const mins = minutes % 60;
+  return `About ${hours} hour${hours === 1 ? '' : 's'}${mins ? ` ${mins} minute${mins === 1 ? '' : 's'}` : ''} left in ${book.title}${spokenBy(book)}.`;
+}
+window.spokenTimeRemaining = spokenTimeRemaining;
