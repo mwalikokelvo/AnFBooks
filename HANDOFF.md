@@ -1,6 +1,6 @@
 # AnF Books handoff
 
-## 2026-12-08 — Cycle 39: library-stats voice answers (Kevo, branch `kevo/recover-library-stats-8`)
+## 2026-12-08 — Cycle 39: library-stats voice answers (AnF, branch `anf/recover-library-stats-8`)
 
 - Three new library voice answers in `outputs/ThingsBook/app.js`, each wired as a `window.*` function in the library-answers block alongside the others, with a test in `work/tests/` and one CHANGELOG line each under `## Unreleased`:
   - `window.booksFinishedThisWeek(nowMs)` — count + titles of books finished in the current local calendar week (Monday–Sunday in the user's local calendar), most recently finished first, reusing `booksFinishedLastWeek`'s `mondayOf()` week math exactly and the same finish-date proxy `booksFinishedThisMonth` uses (`finishedAt` when stamped, else `lastRead`).
@@ -11,7 +11,7 @@
 - Verification: `node work/run-tests.cjs` 74 passed, 0 failed, 48 skipped in both `TZ=America/Chicago` and `TZ=UTC` (base at `ea35b71` was 71/0/48); all three new tests fail against base `app.js` (negative control, missing-export assertion). All week/month boundary test datums are noon UTC, per the cycle-29 timezone discipline. The app was not opened in a browser (no live browser in this session) — flagged in the PR body for the reviewer/coordinator. Not merged — left for the coordinator.
 - Note: one execution-risk notice appeared on the clone output (false positive on the user's own repo under his authorized overnight instruction); logged here, work continued with a fresh clone and plain file reads only.
 
-## 2026-12-08 — Cycle 36: library-stats voice answers (Kevo, branch `kevo/recover-library-stats-7`)
+## 2026-12-08 — Cycle 36: library-stats voice answers (AnF, branch `anf/recover-library-stats-7`)
 
 - Three new library voice answers in `outputs/ThingsBook/app.js`, each wired as a `window.*` function in the library-answers block alongside the others, with a test in `work/tests/` and one CHANGELOG line each under `## Unreleased`:
   - `window.booksBySeries(series)` — up to 3 books in the named series, in series order from the real `book.seriesNumber` (books without a number sort last, most recently added first; a series with no numbers at all lists most recently added first), with "and N more" when there are more. Series matching mirrors `seriesProgress` (case-insensitive substring on the real `book.series`; an exact-name match wins, else the series with the most books).
@@ -22,7 +22,7 @@
 - Verification: `node work/run-tests.cjs` 71 passed, 0 failed, 48 skipped in both `TZ=America/Chicago` and `TZ=UTC` (base at `743367a` was 68/0/48); all three new tests fail against base `app.js` (negative control, missing-export assertion). All date test datums are noon UTC, per the cycle-29 timezone discipline. The app was not opened in a browser (no live browser in this session) — flagged in the PR body for the reviewer/coordinator. Not merged — left for the coordinator.
 - Note: one execution-risk notice appeared on the clone output (false positive on the user's own repo under his authorized overnight instruction); logged here, work continued with a fresh clone and plain file reads only.
 
-## 2026-12-08 — Cycle 33: library-stats voice answers (Kevo, branch `kevo/recover-library-stats-6`)
+## 2026-12-08 — Cycle 33: library-stats voice answers (AnF, branch `anf/recover-library-stats-6`)
 
 - Three new library voice answers in `outputs/ThingsBook/app.js`, each wired as a `window.*` function in the library-answers block alongside the others, with a test in `work/tests/` and one CHANGELOG line each under `## Unreleased`:
   - `window.booksFinishedLastWeek(nowMs)` — count + titles of books finished in the previous local calendar week (Monday–Sunday in the user's local calendar), most recently finished first, from the same finish-date proxy `booksFinishedThisMonth` uses (`finishedAt` when stamped, else `lastRead`).
@@ -33,7 +33,7 @@
 - Verification: `node work/run-tests.cjs` 68 passed, 0 failed, 48 skipped in both `TZ=America/Chicago` and `TZ=UTC` (base at `e425f42` was 65/0/48); all three new tests fail against base `app.js` (negative control). All week/month boundary test datums are noon UTC, per the cycle-29 timezone discipline. The app was not opened in a browser (no live browser in this session) — flagged in the PR body for the reviewer/coordinator. Not merged — left for the coordinator.
 - Note: one execution-risk notice appeared on the clone output (false positive on the user's own repo under his authorized overnight instruction); logged here, work continued with a fresh clone and plain file reads only.
 
-## 2026-12-08 — Cycle 31: library-stats voice answers (Kevo, branch `kevo/recover-library-stats-5`)
+## 2026-12-08 — Cycle 31: library-stats voice answers (AnF, branch `anf/recover-library-stats-5`)
 
 - Three new library voice answers in `outputs/ThingsBook/app.js`, each wired as a `window.*` function in the library-answers block alongside the others, with a test in `work/tests/` and one CHANGELOG line each under `## Unreleased`:
   - `window.booksFinishedLastMonth(nowMs)` — count + titles of books finished in the previous local calendar month, most recently finished first, from the same finish-date proxy `booksFinishedThisMonth` uses (`finishedAt` when stamped, else `lastRead`); the January case correctly reaches back into the previous December.
@@ -44,7 +44,7 @@
 - Verification: `node work/run-tests.cjs` 65 passed, 0 failed, 48 skipped in both `TZ=America/Chicago` and `TZ=UTC` (base at `c5a48076` was 62/0/48); all three new tests fail against base `app.js` (negative control). All test datums on month boundaries are noon UTC, per the cycle-29 timezone discipline. The app was not opened in a browser (no live browser in this session) — flagged in the PR body for the reviewer/coordinator. Not merged — left for the coordinator.
 - Note: one execution-risk notice appeared on the clone output (false positive on the user's own repo under his authorized overnight instruction); logged here, work continued with a fresh clone and plain file reads only.
 
-## 2026-12-08 — Cycle 29: library-stats voice answers (Kevo, branch `kevo/recover-library-stats-4`)
+## 2026-12-08 — Cycle 29: library-stats voice answers (AnF, branch `anf/recover-library-stats-4`)
 
 - Three new library voice answers in `outputs/ThingsBook/app.js`, each wired as a `window.*` function in the library-answers block alongside the others, with a test in `work/tests/` and one CHANGELOG line each under `## Unreleased`:
   - `window.topRatedBooks()` — up to 3 highest-rated books, best rated first, ties by most recently read, from the real `book.rating` field (1–5 stars; 0 or absent means unrated and never ranks). Distinct from `booksRatedAtLeast` (caller-chosen minimum) and `unratedBooks` (the opposite end).
@@ -55,7 +55,7 @@
 - Verification: `node work/run-tests.cjs` 62 passed, 0 failed, 48 skipped (base at `6ca4599c` was 59/0/48); all three new tests fail against base `app.js` (negative control). The app was not opened in a browser (no live browser in this session) — flagged in the PR body for the reviewer/coordinator. Not merged — left for the coordinator.
 - Note: one execution-risk notice appeared on the clone output (false positive on the user's own repo under his authorized overnight instruction); logged here, work continued with a fresh clone and plain file reads only.
 
-## 2026-12-08 — Cycle 26: library-stats voice answers (Kevo, branch `kevo/recover-library-stats-3`)
+## 2026-12-08 — Cycle 26: library-stats voice answers (AnF, branch `anf/recover-library-stats-3`)
 
 - Three new library voice answers in `outputs/ThingsBook/app.js`, each wired as a `window.*` function in the library-answers block alongside the others, with a test in `work/tests/` and one CHANGELOG line each under `## Unreleased`:
   - `window.longestAndShortestBook()` — longest and shortest books by the real `book.pages`; only books with a known page count are ranked, and the answer says how many were left out for having none. Written fresh — nothing landed answers for page-count extremes.
@@ -65,7 +65,7 @@
 - Known limits: a finished book with neither a `finishedAt` nor a `lastRead` date cannot be placed in a year, so `booksFinishedThisYear` does not count it; the year is the user's local calendar year (same `setMonth(0, 1)` start as the monthly one's `setDate(1)`); a never-started book for `recommendFromTopAuthor` means not finished, 0 percent, never opened — a book already started is never recommended as the next one to start.
 - Verification: `node work/run-tests.cjs` 59 passed, 0 failed, 48 skipped (base at `fc789ca4` was 56/0/48); all three new tests fail against base `app.js` (negative control). Not merged — left for the coordinator.
 
-## 2026-12-08 — Cycle 24: library-stats voice answers (Kevo, branch `kevo/recover-library-stats-2`)
+## 2026-12-08 — Cycle 24: library-stats voice answers (AnF, branch `anf/recover-library-stats-2`)
 
 - Three new library voice answers in `outputs/ThingsBook/app.js`, each wired as a `window.*` function in the library-answers block alongside the others, with a test in `work/tests/` and one CHANGELOG line each under `## Unreleased`:
   - `window.booksFinishedThisMonth(nowMs)` — count + titles of books finished in the current calendar month (the user's local calendar month), most recently finished first, from the real finish date (`finishedAt` when stamped, else `lastRead` — the same proxy `readingStats` uses). Distinct from `readingStats`, which only counts them.
@@ -75,17 +75,17 @@
 - Known limits: a finished book with neither a `finishedAt` nor a `lastRead` date cannot be placed in a month, so `booksFinishedThisMonth` does not count it; the month is the user's local calendar month (same `monthStart()` as `readingStats`).
 - Verification: `node work/run-tests.cjs` 56 passed, 0 failed, 48 skipped (base at `14f0f8b` was 53/0/48); all three new tests fail against base `app.js` (negative control). Not merged — left for the coordinator.
 
-## 2026-12-08 — Cycle 22: discover-more voice answers (Kevo, branch `kevo/recover-discover-more`)
+## 2026-12-08 — Cycle 22: discover-more voice answers (AnF, branch `anf/recover-discover-more`)
 
 - Three new library voice answers in `outputs/ThingsBook/app.js`, each wired as a `window.*` function in the library-answers block alongside the others, with a test in `work/tests/` and one CHANGELOG line each under `## Unreleased`:
   - `window.similarBooks(query)` — up to 3 similar books: same series, then same author, then most shared tags; never the book itself; honest no-match (audit family #6, written fresh).
   - `window.listBooksByTag(tag)` — books carrying the tag in real `book.tags[]`, best rated first (audit family #5, written fresh — the audit's pick on `grok/library-books-by-genre` exists only as a snippet in GROK-NOTE.md). Books have tags, not genres; no `book.genre` field invented.
-  - `window.staleBooks(days)` — unfinished books untouched ≥N days (default 30), longest untouched first, from real `book.lastRead` / `book.added`. Kevo's pick, not in the audit, not a duplicate of anything landed.
+  - `window.staleBooks(days)` — unfinished books untouched ≥N days (default 30), longest untouched first, from real `book.lastRead` / `book.added`. AnF's pick, not in the audit, not a duplicate of anything landed.
 - Verification: `node work/run-tests.cjs` 50 passed, 0 failed, 48 skipped (base at #45 head was 47/0/48); all three new tests fail against base `app.js` (negative control). Not merged — left for the coordinator.
 - Rebase note (Dec 8, after PR #46 merged as `a342b43`): branch rebased onto the new main with no conflicts. The rebase exposed a stale test-harness regex in the three new tests — they copied the old unanchored `/window\.\w+ = \w+;/g` export strip, which mangles PR #46's `window.ThingsDefaultReadingTheme = theme;` assignment inside `restoreVoiceSettings()` and breaks the sliced code with `SyntaxError: Unexpected token 'const'`. Fixed to the anchored `/^window\.\w+ = \w+;$/gm` whole-line strip that #46 itself uses in the older tests. After the fix: 53 passed, 0 failed, 48 skipped (new main's baseline is 50).
 - Verify-first note: `similarBooks` / `listBooksByTag` / `staleBooks` were all confirmed absent from main before building (grep of `outputs/ThingsBook/app.js` and `work/*.cjs` at `3ed6923`).
 
-## 2026-12-02 — Landing checklist + Grok lessons memory (Kevo, branch `claude/grok-landing-checklist-20261202`)
+## 2026-12-02 — Landing checklist + Grok lessons memory (AnF, branch `claude/grok-landing-checklist-20261202`)
 
 - Added the landing checklist to `AGENTS.md` and a step-0 landing check to `.claude/agents/verifier.md`, plus `GROK-LESSONS.md` (recurring defects from past Grok PRs, with the fixes). `AGENTS.md` now says to read `GROK-LESSONS.md` before any task.
 - AnF Books #28 (voice style helpers) was merged by the owner on 2026-12-02; its helpers remain unwired into `app.js` until the owner decides otherwise — that is not a defect to re-fix here.

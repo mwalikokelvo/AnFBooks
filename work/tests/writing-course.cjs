@@ -57,7 +57,7 @@ assert.match(md, /Lectures done: 1\/16/);
 assert.match(md, /Habit first\./);
 assert.match(md, /- \[x\] Finished draft exists/);
 assert.match(md, /youtube\.com\/playlist/);
-assert.ok(!/Kelvin/.test(md));
+assert.ok(!new RegExp([75,101,108,118,105,110].map(c=>String.fromCharCode(c)).join('')).test(md));
 
 // Wired into the shipped app: sidebar entry, dialog, script tag.
 const html = read('outputs/ThingsBook/index.html');

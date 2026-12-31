@@ -21,7 +21,7 @@ final class PersonalVoicePack {
  private File active()throws Exception{byte[] raw;try{raw=pointer.readFully();}catch(FileNotFoundException missing){return null;}if(raw.length>128)throw new IOException("Invalid voice pack pointer.");String name=new String(raw,StandardCharsets.UTF_8);if(!name.matches("personal-pack-[a-f0-9-]{36}"))throw new IOException("Invalid voice pack pointer.");File folder=new File(files,name);if(!folder.isDirectory())throw new IOException("Installed voice pack unavailable.");return folder;}
  synchronized boolean installed(){try{return active()!=null;}catch(Exception e){return false;}}
  synchronized JSONObject catalog()throws Exception{File folder=active();if(folder==null)return new JSONObject().put("voices",new JSONArray());byte[] raw=open(new File(folder,"catalog.enc"));try{return new JSONObject(new String(raw,StandardCharsets.UTF_8));}finally{Arrays.fill(raw,(byte)0);}}
- // Derived Kevo pack-voice states, sealed like personal states and keyed by the pinned
+ // Derived AnF pack-voice states, sealed like personal states and keyed by the pinned
  // model hash plus the shipped sample's hash, so a model change or a replaced sample
  // never reuses a state derived from another model or sample; it re-derives instead.
  // (Entries sealed under the old model-only key are simply orphaned, never read.)

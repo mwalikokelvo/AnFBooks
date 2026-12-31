@@ -7,6 +7,7 @@ contextBridge.exposeInMainWorld('ThingsBookDesktop',{
  accountSync:value=>ipcRenderer.invoke('thingsbook:account-sync',value),
  accountSyncForget:origin=>ipcRenderer.invoke('thingsbook:account-sync-forget',origin),
  checkRelease:()=>navigator.userActivation.isActive ? ipcRenderer.invoke('thingsbook:check-release') : null,
+ checkReleaseAuto:()=>ipcRenderer.invoke('thingsbook:check-release-auto'),
  onReleaseNotice:handler=>ipcRenderer.on('thingsbook:release-notice',(_event,version)=>handler(version)),
  download:(kind,action)=>navigator.userActivation.isActive||action==='status' ? ipcRenderer.invoke('thingsbook:download',{kind,action}) : null,
  onDownloadProgress:handler=>ipcRenderer.on('thingsbook:download-progress',(_event,value)=>handler(value)),

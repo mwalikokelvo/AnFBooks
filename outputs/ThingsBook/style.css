@@ -39,6 +39,7 @@
 .release-notice{position:fixed;left:16px;right:16px;bottom:16px;z-index:60;max-width:520px;margin:0 auto;padding:16px;border:1px solid var(--line);border-radius:14px;background:var(--paper,#f8f6ee);color:var(--ink);box-shadow:0 8px 30px #0003}
 .release-notice p{margin:0 0 12px;line-height:1.45}
 .release-notice .secondary{display:inline-flex;align-items:center;justify-content:center;min-height:48px;margin:0 8px 8px 0;text-decoration:none}
+.release-notice button{display:inline-flex;align-items:center;justify-content:center;min-height:48px;margin:0 8px 8px 0}
 .release-check{margin-top:12px;text-align:center;color:var(--ink)}
 .release-check .secondary{display:inline-flex;align-items:center;justify-content:center;min-height:48px}
 .inapp-download button{display:inline-flex;align-items:center;justify-content:center;min-height:48px;margin:0 8px 8px 0}

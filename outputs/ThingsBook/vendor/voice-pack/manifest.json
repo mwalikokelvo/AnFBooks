@@ -3,8 +3,8 @@
  "voices": [
   {
    "id": "owner",
-   "label": "Kevo (Young & Deep)",
-   "file": "Kevo - Young & deep.mp3",
+   "label": "Young & Deep",
+   "file": "Young & Deep.mp3",
    "lang": "en",
    "seconds": 4.08,
    "sha256": "3edfe0991aa4f44393193566f6ea90dab57b40e9e8cfbecc4bce62185486070f",

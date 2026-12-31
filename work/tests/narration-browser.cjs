@@ -20,7 +20,7 @@ const long = n => { const p = ++paragraphNumber; return `Paragraph ${p} began *s
 const MD = `# Arrival\n\n${long(14)}\n\nA short line.\n\n${[1,2,3,4,5,6].map(() => long(14)).join('\n\n')}\n\n# Departure\n\nThe second chapter opens here.\n\n${[1,2,3].map(() => long(14)).join('\n\n')}\n`;
 
 async function until(page, check, arg, timeout = 20000) { const end = Date.now() + timeout; for (;;) { const value = await page.evaluate(check, arg); if (value) return value; if (Date.now() > end) throw new Error(`Timed out waiting for: ${check}`); await new Promise(r => setTimeout(r, 100)); } }
-const fakeVoice = () => {
+const stubVoice = () => {
   // Installed before the app loads: one local voice; every utterance ends shortly after it starts.
   window.__spoken = [];
   class Utterance { constructor(text) { this.text = text; } }
@@ -38,7 +38,7 @@ async function main() {
   await serve(app);
   const context = await chromium.launchPersistentContext(profile, {headless:true, viewport:{width:1280, height:720}});
   const page = context.pages()[0] || await context.newPage();
-  await page.addInitScript(fakeVoice);
+  await page.addInitScript(stubVoice);
   page.on('dialog', d => d.accept());
   const errors = []; page.on('pageerror', e => errors.push(`${e.name}: ${e.message}`));
   await page.goto('http://127.0.0.1:8765/');

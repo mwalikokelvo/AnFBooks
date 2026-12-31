@@ -3,12 +3,12 @@ import re
 import json
 from pathlib import Path
 
-# The Kevo voice pack samples shipped with the app (mirror of
+# The AnF voice pack samples shipped with the app (mirror of
 # outputs/ThingsBook/vendor/voice-pack.js; a test pins the two together). When the local
 # voice model is installed, each pack voice is derived from its sample on first use and
 # reads in the real pack voice. The model itself is never downloaded here.
 PACK_SAMPLES = {
-    'pack-owner': 'Kevo - Young & deep.mp3',
+    'pack-owner': 'Young & Deep.mp3',
     'pack-nath-british-calm': 'Nath - engaging, british and calm.mp3',
     'pack-burt-deep-smooth': 'Burt - deep, smooth and clear.mp3',
     'pack-dav-movie-trailer': 'Dav - movie trailer narrator.mp3',
@@ -28,7 +28,7 @@ PACK_SAMPLES = {
     'pack-flo-espanol': 'Flo - Español polished and confident.mp3',
 }
 PACK_NAMES = {
-    'pack-owner': 'Kevo (Young & Deep)',
+    'pack-owner': 'Young & Deep',
     'pack-nath-british-calm': 'Nath (British & Calm)',
     'pack-burt-deep-smooth': 'Burt (Deep, Smooth & Clear)',
     'pack-dav-movie-trailer': 'Dav (Movie Trailer Narrator)',
