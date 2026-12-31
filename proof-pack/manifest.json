@@ -1,9 +1,9 @@
 {
- "journey": "Unlock library, click Reading wiki folder in sidebar, reading-wiki.zip downloads in-app with notes/highlights pages",
- "artifacts": [
-  {
-   "path": "proof-pack/book-wiki-receipt.txt",
-   "kind": "receipt"
-  }
- ]
+  "journey": "Synthetic local calendar and explicit first progress edit anchor, correct variant search. Current Books main cedb386a; no actual library, private data or device; rendered UI UNVERIFIED.",
+  "artifacts": [
+    {
+      "path": "proof-pack/study-plan-calendar-tests.txt",
+      "kind": "test-output"
+    }
+  ]
 }
