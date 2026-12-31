@@ -1,5 +1,5 @@
 {
-  "journey": "Synthetic local text-to-PDF output: 100 exact input lines survive three readable pages; explicit limits and unsupported text refusal tested. Actual app/device and real documents remain UNVERIFIED.",
+  "journey": "Exact current synthetic local PDF: 100 lines on three readable Letter pages, explicit limit and unsupported text refusal tested. Current Books main cedb386a; actual app/device and real documents UNVERIFIED.",
   "artifacts": [
     {
       "path": "proof-pack/text-pdf-tests.txt",

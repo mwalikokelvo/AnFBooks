@@ -22,7 +22,7 @@
 <!-- Everything not proven, plainly. "None" only if truly none. -->
 
 ## Checklist
-- [ ] Branch + PR (main is locked); smallest change that fully solves it
+- [ ] Branch + PR (main is locked); full scope, no excess code/writing where less does the same job, never limiting scope/contribution
 - [ ] `node work/run-tests.cjs` 0 failed; Tests workflow green
 - [ ] App opened and checked (or say why not, under UNVERIFIED)
 - [ ] One line under the existing `## Unreleased` in `CHANGELOG.md`
