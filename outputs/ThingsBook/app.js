@@ -3910,6 +3910,27 @@ function spokenSessionLength(nowMs = Date.now()) {
   return `You have been reading for ${plural(minutes, 'minute')}.`;
 }
 window.spokenSessionLength = spokenSessionLength;
+// Jump to the most recent bookmark in the open book. Voice: "go to my last bookmark".
+// Uses ThingsReader.context / .jump when available (same pattern as jumpToChapter).
+// From Grok (Builder).
+function jumpToLastBookmark() {
+  const session = (typeof ThingsReader !== 'undefined' && typeof ThingsReader.context === 'function') ? ThingsReader.context() : null;
+  if (!session || !session.id) return 'No book is open.';
+  const book = books.find(b => b.id === session.id);
+  if (!book) return 'No book is open.';
+  const marks = (book.bookmarks || []).filter(m => m && typeof m.location === 'number');
+  if (!marks.length) return 'This book has no bookmarks yet.';
+  const latest = marks.reduce((a, b) => ((b.created || 0) >= (a.created || 0) ? b : a));
+  const where = book.format === 'PDF' ? `page ${latest.location + 1}` : `chapter ${latest.location + 1}`;
+  if (typeof ThingsReader.jump === 'function') {
+    try {
+      const done = ThingsReader.jump(latest.location);
+      if (done && typeof done.catch === 'function') done.catch(() => {});
+    } catch {}
+  }
+  return `Jumping to your last bookmark (${where}).`;
+}
+window.jumpToLastBookmark = jumpToLastBookmark;
 
 // "How many highlights in this chapter?" — count of highlights in the current chapter.
 // Uses open reader session if available to scope by location; falls back to the whole open book.

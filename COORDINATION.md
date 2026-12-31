@@ -1709,6 +1709,7 @@ deleting deployments, storage, or data; messages to other people.
 - Real example/taste: short reply "This book has 3 bookmarks."
 
 ### Jump to last bookmark by voice
+- Status: Done on `integration/grok-kevo` (this commit, Grok (Builder), Dec 31). UNVERIFIED on a real desktop.
 - Outcome: Voice "go to my last bookmark" jumps the reader to the most recent bookmark in the open book.
 - Pass/fail: Synthetic bookmarks: jumps to the latest; no bookmarks is refused clearly; position updates.
 - Research: Existing bookmark list and jump. Common navigation.

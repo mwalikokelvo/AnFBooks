@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Jump to last bookmark by voice (Dec 31): "go to my last bookmark" jumps the open reader to the most recent bookmark. UNVERIFIED on a real desktop.
 - Spoken book tags, estimated minutes to finish, and favorite status by voice. UNVERIFIED on a real desktop.
 - Spoken bookmark count, last bookmark position, and whether the current page is bookmarked, by voice. UNVERIFIED on a real desktop.
 - Spoken estimated minutes to finish the open book (Dec 27): voice reply with approximate time left based on remaining pages at 30 pages/hour. UNVERIFIED on a real desktop.
