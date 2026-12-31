@@ -218,7 +218,8 @@
   const KEY = 'anfbooks.writingCourse.v1'; // legacy plain-text key (migration only)
   let mountSeq = 0;
   let activeReset = null;
-  function reset() { mountSeq++; if (activeReset) activeReset(); }
+  let activePendingReopen = null;
+  function reset() { mountSeq++; activePendingReopen = null; if (activeReset) activeReset(); }
   function mount(doc, deps) {
     const panel = doc.getElementById('writing-course-panel');
     const dialog = doc.getElementById('writing-course-dialog');
@@ -232,6 +233,7 @@
     let state = null; // null until the sealed record is read; no editing before
     let sprintStart = 0, sprintLecture = '', sprintStartWords = 0;
     let saveStatus = null;
+    const rejected = { drafts: new Set(), notes: new Set() };
     const el = (tag, text, cls) => { const n = doc.createElement(tag); if (text) n.textContent = text; if (cls) n.className = cls; return n; };
     const link = (href, text) => { const a = el('a', text); a.href = href; a.target = '_blank'; a.rel = 'noopener noreferrer'; return a; };
     const say = msg => { if (alive() && saveStatus) saveStatus.textContent = msg; };
@@ -239,6 +241,14 @@
     // Serialized, coalescing saves: typing seals the latest snapshot
     // once, never a queue of stale ones. Failure is a visible receipt.
     let saving = false, dirty = false, saveWaiters = [];
+    let reopenAfterFlush = null;
+    const sameOpenOwner = d => d === doc && owner && bridge &&
+      bridge === globalThis.ThingsWritingCourseStore && bridge.owner() === owner;
+    activePendingReopen = (d, resume) => {
+      if (!saving || !alive() || !sameOpenOwner(d)) return false;
+      reopenAfterFlush = resume;
+      return true;
+    };
     function save() {
       if (!store || !state) { say('Could NOT save — open your library first. Your writing is only in this panel; export the journal before closing.'); return Promise.reject(new Error('locked')); }
       dirty = true;
@@ -248,15 +258,18 @@
     }
     async function flush() {
       saving = true;
+      let lastSaveOK = false;
       while (dirty && alive()) {
         dirty = false;
         const snapshot = normalizeState(JSON.parse(JSON.stringify(state)));
         const waiters = saveWaiters; saveWaiters = [];
         try {
           await store.save(snapshot);
+          lastSaveOK = true;
           if (!dirty) say('Saved, sealed with your library key.');
           waiters.forEach(w => w.res());
         } catch (e) {
+          lastSaveOK = false;
           say('Could NOT save — storage failed or the library locked. Keep this panel open and export the journal; the latest writing is not saved yet.');
           waiters.forEach(w => w.rej(e));
           if (dirty) { /* one more try with the newest snapshot */ }
@@ -265,8 +278,33 @@
       saving = false;
       const rest = saveWaiters; saveWaiters = [];
       rest.forEach(w => w.res());
+      const reopen = reopenAfterFlush; reopenAfterFlush = null;
+      if (reopen && alive() && sameOpenOwner(doc)) reopen(lastSaveOK);
     }
     const persist = () => { save().catch(() => {}); };
+
+    function showTextLimit(field, key, id, cap, feedback, label) {
+      const limit = cap.toLocaleString('en-US');
+      feedback.textContent = rejected[key].has(id)
+        ? label + ' edit not saved: over the ' + limit + ' text-unit limit. Previous accepted text restored. Keep the original and shorten the edit.'
+        : label + ': ' + field.value.length.toLocaleString('en-US') + ' / ' + limit + ' text units (some characters count as two).';
+    }
+    function acceptTextEdit(field, key, id, cap, feedback, label) {
+      if (!alive() || !state) return false;
+      const previous = state[key][id] || '';
+      if (field.value.length > cap) {
+        field.value = previous;
+        rejected[key].add(id);
+        showTextLimit(field, key, id, cap, feedback, label);
+        return false;
+      }
+      if (field.value === previous) return false;
+      rejected[key].delete(id);
+      state[key][id] = field.value;
+      showTextLimit(field, key, id, cap, feedback, label);
+      persist();
+      return true;
+    }
 
     function legacyState() {
       if (!legacy || typeof legacy.getItem !== 'function') return { kind: 'none' };
@@ -389,8 +427,13 @@
         draft.setAttribute('aria-label', 'Draft for ' + l.title);
         const status = el('p', '', 'fine'); status.dataset.status = l.id;
         const showWords = () => { status.textContent = countWords(draft.value) + ' words in this draft.'; };
-        draft.addEventListener('input', () => { state.drafts[l.id] = draft.value.slice(0, 20000); persist(); showWords(); });
-        card.appendChild(draft);
+        const draftLimit = el('p', '', 'fine');
+        draftLimit.dataset.draftLimit = l.id; draftLimit.setAttribute('role', 'status');
+        draft.addEventListener('input', () => {
+          if (acceptTextEdit(draft, 'drafts', l.id, 20000, draftLimit, 'Draft')) showWords();
+        });
+        card.appendChild(draft); card.appendChild(draftLimit);
+        showTextLimit(draft, 'drafts', l.id, 20000, draftLimit, 'Draft');
         const row = el('div', null, 'writing-course-controls');
         const sprint = el('button', sprintLecture === l.id && sprintStart ? 'Finish sprint & log words' : 'Start writing sprint', 'secondary');
         sprint.type = 'button'; sprint.dataset.sprint = l.id;
@@ -416,9 +459,14 @@
         const notes = doc.createElement('input');
         notes.type = 'text'; notes.placeholder = 'One-line note from this lecture…'; notes.value = state.notes[l.id] || '';
         notes.dataset.notes = l.id; notes.setAttribute('aria-label', 'Note for ' + l.title);
-        notes.addEventListener('change', () => { state.notes[l.id] = notes.value.slice(0, 4000); persist(); });
+        const noteLimit = el('p', '', 'fine');
+        noteLimit.dataset.noteLimit = l.id; noteLimit.setAttribute('role', 'status');
+        const editNote = () => acceptTextEdit(notes, 'notes', l.id, 4000, noteLimit, 'Note');
+        notes.addEventListener('input', editNote);
+        notes.addEventListener('change', editNote);
         row.appendChild(notes);
-        card.appendChild(row); card.appendChild(status); showWords();
+        card.appendChild(row); card.appendChild(noteLimit); card.appendChild(status); showWords();
+        showTextLimit(notes, 'notes', l.id, 4000, noteLimit, 'Note');
         panel.appendChild(card);
       });
 
@@ -473,13 +521,23 @@
   }
   function open(doc) {
     const d = doc || document;
+    // Keep an ordinary reopen from invalidating the pending save loop.
+    // After it completes, a successful save takes the normal sealed load
+    // path. A failed save keeps the current owner's unsaved editor visible.
+    if (activePendingReopen && activePendingReopen(d, ok => {
+      if (ok) open(d);
+      else showDialog(d);
+    })) return true;
     const render = mount(d);
     if (!render) return false;
+    showDialog(d);
+    return true;
+  }
+  function showDialog(d) {
     const dialog = d.getElementById('writing-course-dialog');
     // app.js owns the sidebar button; this is the single opener, and
     // reopening an already-open dialog must not throw.
     if (dialog && !dialog.open) { if (dialog.showModal) dialog.showModal(); else dialog.setAttribute('open', ''); }
-    return true;
   }
   return { LINKS, LECTURES, PACES, PUBLISHING, CRITIQUE, countWords, normalizeState, progress, schedule, finishDate, logWords, logSprint, parseLegacy, mergeLegacy, exportMarkdown, mount, open, reset, KEY };
 });

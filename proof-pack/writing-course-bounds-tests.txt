@@ -1,0 +1,4 @@
+2026-12-31 11:00 UTC; actual Books main cedb386a. Exact source ef49a378a0e791ea42c284324516c6e51443914c, fixture 59b4ac609845ba941acf0211fb6495371806094b; unchanged direct base. Synthetic fake editor and store only, no actual writing, coursework, model, remote or library. Reversible Unreleased entry.
+v24.24.0
+bounded editor synthetic handler checks PASS
+PASS separate lesson and field warnings, status roles, exact two accepted writes

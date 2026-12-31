@@ -1,0 +1,2 @@
+2026-12-31 11:00 UTC; same exact current candidate, original inert reopen fixture (4841c1d2). Synthetic pending-save same-owner/new visit and failure behavior; no actual manuscript or storage.
+writing-course: ok
