@@ -1,0 +1,37 @@
+name: Declutter shots (temporary)
+on:
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  shots:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Playwright and Chromium
+        run: |
+          npm install --prefix work/test-tools --no-audit --no-fund playwright@1.63.0
+          node work/test-tools/node_modules/playwright/cli.js install --with-deps chromium
+      - name: After screenshots (this branch)
+        env:
+          NODE_PATH: ${{ github.workspace }}/work/test-tools/node_modules
+          DECLUTTER_SHOTS: ${{ github.workspace }}/shots/after
+        run: node work/tests/declutter-browser.cjs
+      - name: Before screenshots (base main, same test harness)
+        env:
+          NODE_PATH: ${{ github.workspace }}/work/test-tools/node_modules
+          DECLUTTER_SHOTS: ${{ github.workspace }}/shots/before
+        run: |
+          git worktree add --detach "$RUNNER_TEMP/base" "${{ github.event.pull_request.base.sha }}"
+          node work/tests/declutter-browser.cjs "$RUNNER_TEMP/base/outputs/ThingsBook" || true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: declutter-shots
+          path: shots/
