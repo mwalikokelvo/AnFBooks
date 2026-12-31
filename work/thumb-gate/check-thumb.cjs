@@ -74,8 +74,14 @@
  * or destructured add method, Object.assign/Reflect.set on
  * the alias) putting the class on like className, a dataset/
  * classList alias held in a container (object/array slot,
- * Map value, mutated container), arriving as an IIFE
- * parameter, or spelled with a bracket-concat member
+ * Map/WeakMap value in dot or bracket/concat set spelling,
+ * mutated container), arriving as an IIFE parameter, through
+ * iteration (for-of/for-await, forEach/map/filter/find and
+ * the callback family, Array.from, Map/Set values and
+ * Symbol.iterator reads), through a Proxy/Object.create
+ * wrapper (fail-closed), or as a CustomEvent detail /
+ * MessageChannel/postMessage data payload (event names match
+ * when both are literal), or spelled with a bracket-concat member
  * (b['data'+'set'].evil, b['class'+'List'].add, c['val'+'ue']),
  * and a
  * unicode escape spelling any letter of a DOM/style identifier
@@ -142,7 +148,9 @@
  * BigInt(20), (20).valueOf(), [20].toString(), hex/binary/
  * octal/separator numerals, Math.floor/min/round (alias and
  * destructured included), 'x20'.substring(1)/slice forms,
- * unary +'20', new String(20), [[2,0]].flat().join('') and
+ * unary +'20'/~~20.9 chains, a regex-literal exec/match
+ * read (/20px/.exec('20px')[0], RegExp and string-match
+ * twins), new String(20), [[2,0]].flat().join('') and
  * bound-array flat joins, Number.parseInt/parseFloat,
  * '20'.concat('px'), ({v:'20px'}).v, bitwise (20|0)/(20&31),
  * Array.of(2,0).join(''), unescape, JSON.parse,
@@ -162,7 +170,13 @@
  * (eval/Function bracket/alias/indirect forms, setTimeout with
  * a computed code argument) and a computed module/worker
  * specifier; data: payloads are decoded and scanned. Viewport
- * initial-scale below 1 and @viewport zoom shrink fail, as do
+ * initial-scale below 1 (markup, or a JS-created/found
+ * viewport meta in property/bracket/setAttribute/Object.assign
+ * spelling) and @viewport zoom shrink fail, as do native
+ * pseudo-element hit areas (range/file-selector/calendar/
+ * spin/search-cancel/scrollbar/resizer thumbs and buttons,
+ * bare or element-qualified; the range track is not a thumb),
+ * iframe/object/embed/frame CSS caps, and
  * SVG shapes (rect/image/use, circle/ellipse diameters, the
  * bounding box a path/polygon/polyline/line presents) inside
  * a link/button, a role/onclick/tabindex/contenteditable
@@ -373,7 +387,7 @@ const REQUIRED_FLOORS = [
  * are checked on tappable selectors. Logical properties map onto
  * their physical twins (block-size = height in this horizontal app),
  * so renaming a cap cannot evade the gate. */
-const TAPPABLE_RE = /(^|[\s>+~,(|])(?:[\w*]+\|)?(button|input|select|textarea|summary|details|label|legend|option|area|a)(?=[\s.:#\[\),]|$)|\[\s*(?:\*\s*\|\s*|\|\s*)?(?:role\s*[~|^$*]?=\s*["']?(?:button|tab|switch|link|checkbox|radio|menuitem|option|slider|spinbutton|searchbox|textbox|combobox|listbox|treeitem)["']?|type\s*[~|^$*]?=\s*["']?(?:button|submit|reset|image|checkbox|radio|range|file|text|search|email|password|number|date|time|color|tel|url|month|week|datetime-local)["']?|tabindex|onclick|contenteditable|controls|href|for|draggable)(?=[\s\]=~|^$*])|\.(close|nav-item|catalog-chip|catalog-borrow|free-shelf-check|free-shelf-import|primary|secondary|danger|book|view-toggle|reader-dock-toggle|clickable|cta)\b|#(pause-import|timeline-scrub|narrator-stop|narrator-play)\b|\.(btn|button|chip|toggle|tab)[-_a-z0-9]*|::part\(|\[\s*(?:\*\s*\|\s*|\|\s*)?class\s*[~|^$*]?=\s*["']?(?:btn|button|chip|toggle|tab|primary|secondary|close)(?=[\s"'\]])/i;
+const TAPPABLE_RE = /(^|[\s>+~,(|])(?:[\w*]+\|)?(button|input|select|textarea|summary|details|label|legend|option|area|a|iframe|object|embed|frame)(?=[\s.:#\[\),]|$)|::(?:-webkit-|-moz-|-ms-)?[a-z-]*(?:thumb|file-selector-button|file-upload-button|calendar-picker-indicator|spin-button|search-cancel-button|clear-button|scrollbar(?:-thumb|-button)?|resizer|media-controls[a-z-]*)\b|\[\s*(?:\*\s*\|\s*|\|\s*)?(?:role\s*[~|^$*]?=\s*["']?(?:button|tab|switch|link|checkbox|radio|menuitem|option|slider|spinbutton|searchbox|textbox|combobox|listbox|treeitem)["']?|type\s*[~|^$*]?=\s*["']?(?:button|submit|reset|image|checkbox|radio|range|file|text|search|email|password|number|date|time|color|tel|url|month|week|datetime-local)["']?|tabindex|onclick|contenteditable|controls|href|for|draggable)(?=[\s\]=~|^$*])|\.(close|nav-item|catalog-chip|catalog-borrow|free-shelf-check|free-shelf-import|primary|secondary|danger|book|view-toggle|reader-dock-toggle|clickable|cta)\b|#(pause-import|timeline-scrub|narrator-stop|narrator-play)\b|\.(btn|button|chip|toggle|tab)[-_a-z0-9]*|::part\(|\[\s*(?:\*\s*\|\s*|\|\s*)?class\s*[~|^$*]?=\s*["']?(?:btn|button|chip|toggle|tab|primary|secondary|close)(?=[\s"'\]])/i;
 
 /* :has()/:not() describe relatives/exclusions, not the styled box
  * itself (label:has(...) is the label, already tappable as label),
@@ -409,7 +423,8 @@ function stripRelationalPseudos(sel) {
  * cannot, and a :not() list excluding every control tag
  * (:not(button,input,...)) cannot either. */
 const CONTROL_TAGS_CSS = new Set(['button', 'input', 'select', 'textarea',
-  'summary', 'details', 'label', 'legend', 'option', 'area', 'a']);
+  'summary', 'details', 'label', 'legend', 'option', 'area', 'a',
+  'iframe', 'object', 'embed', 'frame']);
 function topLevelPseudos(s) {
   const out = []; let rest = ''; let i = 0;
   while (i < s.length) {
@@ -2044,13 +2059,13 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
    * name is decoded and validated in literalAtom, so an unknown
    * bracket method still resolves to no literal value. */
   const NUMMETHOD = String.raw`(?:\s*(?:\?\.|\.)\s*(?:toString|toLocaleString|toFixed|toPrecision|toExponential|valueOf)|\s*(?:\?\.)?\s*\[\s*['"\x60][^'"\x60]{0,16}['"\x60](?:\s*\+\s*['"\x60][^'"\x60]{0,16}['"\x60]){0,2}\s*\])\s*(?:\?\.)?\s*\(\s*(?:[0-9]+|${QSTR})?\s*\)`;
-  const LIT1 = String.raw`(?:(?:(?:window|globalThis|self)\s*\.\s*)?structuredClone\s*(?:\?\.)?\s*\(\s*(?:\{(?:[^{}]|\{[^{}]*\}){0,100}\}|\[[^\]]{0,60}\]|${QSTR}|${NUM}|${IDENT})\s*\)(?:\s*(?:\.\s*(?:join|at|toString|valueOf)\s*(?:\?\.)?\s*\([^)]{0,24}\)|\.\s*${IDENT}|\[\s*(?:${QSTR}|[0-9]+)\s*\])){0,2}|Reflect\s*(?:(?:\?\.)?\.\s*get|(?:\?\.)?\s*\[\s*['\x60]get['\x60]\s*\])\s*(?:\?\.)?\s*\(\s*(?:\{(?:[^{}]|\{[^{}]*\}){0,100}\}|\[[^\]]{0,60}\]|${IDENT})\s*,\s*(?:${QSTR}|[0-9]+|${IDENT})\s*\)|(?:window\.)?Number\s*(?:\.\s*(?:parseInt|parseFloat)|\[\s*['\x60](?:parseInt|parseFloat)['\x60]\s*\])\s*\(\s*${LIT0}(?:\s*,\s*[0-9]+)?\s*\)|(?:unescape|decodeURI)\s*\(\s*${QSTR}\s*\)|JSON\s*(?:\.\s*parse|\[\s*['\x60]parse['\x60]\s*\])\s*\(\s*${QSTR}\s*\)(?:\s*(?:\.\s*${IDENT}|\[\s*(?:${QSTR}|[0-9]+)\s*\])){0,2}|Object\s*(?:\.\s*(?:values|entries|keys)|\[\s*['\x60](?:values|entries|keys)['\x60]\s*\])\s*\(\s*(?:\{[^{}]{0,100}\}|${IDENT})\s*\)(?:\s*\[\s*[0-9]+\s*\]){0,2}|Array\s*(?:\.\s*(?:of|from)|\[\s*['\x60](?:of|from)['\x60]\s*\])\s*\(\s*(?:${QSTR}|[0-9][\w.]*|\[[^\]]{0,40}\])(?:\s*,\s*(?:${QSTR}|[0-9][\w.]*)){0,7}\s*\)(?:\s*\[\s*[0-9]+\s*\]|\s*\.\s*(?:join|at)\s*\([^)]{0,24}\))?|\(\s*\{(?:[^{}]|\{[^{}]*\}){0,120}\}\s*\)(?:\s*(?:\.\s*${IDENT}|\[\s*${QSTR}\s*\])){1,2}|(?:\(\s*){1,2}(?:null|undefined|void(?:\s*\(\s*[^()]*\s*\)|\s+[0-9]+))(?:\s*\)){1,2}|void(?:\s*\(\s*[^()]*\s*\)|\s+(?:[0-9]+|'(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*"|${IDENT}))|(?:(?:window|globalThis|self)\s*(?:(?:\?\.|\.)\s*|(?:\?\.)?\s*\[\s*['\x60]))?(?:String|Number|parseInt|parseFloat|BigInt)(?:['\x60]\s*\])?\s*(?:\?\.)?\s*\(\s*${LIT0}(?:\s*,\s*[0-9]+)?\s*\)|new\s+(?:(?:window|globalThis|self)\s*\.\s*)?(?:String|Number|BigInt|${IDENT})\s*\(\s*${LIT0}\s*\)|String\s*(?:\?\.|\.)\s*raw\s*\x60(?:[^\x60\\]|\\.)*\x60|String\s*(?:\?\.|\.)\s*raw\s*(?:\?\.)?\s*\(\s*\{[^{}]*\}\s*(?:,\s*${LIT0}\s*)*\)|(?:(?:window|globalThis|self)\s*\.\s*)?Math\s*(?:\?\.|\.)\s*(?:floor|ceil|round|trunc|min|max|abs|sign|pow|sqrt|cbrt|hypot)\s*(?:\?\.)?\s*\(\s*(?:${QSTR}|-?[0-9][\w.]*)(?:\s*,\s*(?:${QSTR}|-?[0-9][\w.]*)){0,3}\s*\)|atob\s*(?:\?\.)?\s*\(\s*${QSTR}\s*\)|decodeURIComponent\s*(?:\?\.)?\s*\(\s*${QSTR}\s*\)|String\s*(?:(?:\?\.|\.)\s*from(?:CharCode|CodePoint)|(?:\?\.)?\s*\[\s*['\x60]from(?:CharCode|CodePoint)['\x60]\s*\])\s*(?:\?\.)?\s*\(\s*[0-9]+(?:\s*,\s*[0-9]+)*\s*\)|\[[\w\s,'"\x60.\[\]]{0,60}\]\s*(?:\?\.|\.)\s*(?:flat|join|toString|valueOf|slice|concat)\s*(?:\?\.)?\s*\([^)]{0,24}\)(?:\s*(?:\?\.|\.)\s*(?:join|toString|valueOf|slice)\s*(?:\?\.)?\s*\([^)]{0,24}\))?|\[\s*(?:${QSTR}|[0-9]{1,6}(?:\.[0-9]{1,6})?)(?:\s*,\s*(?:${QSTR}|[0-9]{1,6}(?:\.[0-9]{1,6})?)){0,7}\s*\](?:\s*(?:(?:\?\.|\.)\s*(?:join|at|toString|valueOf|flat|slice)|(?:\?\.)?\s*\[\s*['\x60](?:join|at|toString|valueOf|flat|slice)['\x60]\s*\])\s*(?:\?\.)?\s*\(\s*(?:${QSTR}|\x60[^\x60]*\x60|-?[0-9]+)?(?:\s*,\s*-?[0-9]+)?\s*\)){1,2}|(?:${QSTR}|\x60(?:[^\x60\\]|\\.)*\x60)(?:\s*(?:(?:\?\.|\.)\s*(?:slice|substring|substr|toString|valueOf|trim|at|split|join|flat|concat)|(?:\?\.)?\s*\[\s*['\x60](?:slice|substring|toString|valueOf|split|join|concat)['\x60]\s*\])\s*(?:\?\.)?\s*\(\s*(?:${QSTR}|-?[0-9]+)?(?:\s*,\s*(?:${QSTR}|-?[0-9]+))?\s*\)){1,2}|${IDENT}(?:\s*(?:(?:\?\.|\.)\s*(?:join|flat|slice|substring|substr|toString|valueOf|trim|split|concat|floor|ceil|round|trunc|min|max|abs|pow|sqrt)|(?:\?\.)?\s*\[\s*['\x60](?:join|flat|slice|substring|toString|valueOf|floor|ceil|round|trunc|min|max)['\x60]\s*\])\s*(?:\?\.)?\s*\(\s*(?:${QSTR}|-?[0-9][\w.]*|${IDENT})?(?:\s*,\s*(?:${QSTR}|-?[0-9][\w.]*|${IDENT})){0,3}\s*\)){1,2}|${IDENT}\s*(?:\?\.)?\s*\(\s*(?:${QSTR}|[0-9]*\.?[0-9]+)(?:\s*,\s*[0-9]+)?\s*\)|\(\s*${LIT0}(?:\s*(?:<<|>>>|>>|[+\-*/%|&^])\s*${LIT0})*\s*\)${NUMMETHOD}|[0-9]+\.${NUMMETHOD}|\(\s*${LIT0}(?:\s*(?:<<|>>>|>>|[+\-*/%|&^])\s*${LIT0})*\s*\)|\[\s*${LIT0}\s*\]\s*\[\s*0\s*\]|${LIT0}(?:${NUMMETHOD})?)`;
+  const LIT1 = String.raw`(?:/(?:[^\/\\\n]|\\.)+\/[a-z]*\s*(?:\?\.)?\.\s*(?:exec|match)\s*\(\s*(?:'(?:[^'\\]|\\.)*'|\"(?:[^\"\\]|\\.)*\")\s*\)\s*\[\s*[0-9]+\s*\]|new\s+(?:(?:window|globalThis|self)\s*\.\s*)?RegExp\s*\(\s*(?:'(?:[^'\\]|\\.)*'|\"(?:[^\"\\]|\\.)*\")(?:\s*,\s*(?:'(?:[^'\\]|\\.)*'|\"(?:[^\"\\]|\\.)*\"))?\s*\)\s*(?:\?\.)?\.\s*(?:exec|match)\s*\(\s*(?:'(?:[^'\\]|\\.)*'|\"(?:[^\"\\]|\\.)*\")\s*\)\s*\[\s*[0-9]+\s*\]|(?:'(?:[^'\\]|\\.)*'|\"(?:[^\"\\]|\\.)*\")\s*(?:\?\.)?\.\s*(?:match|replace)\s*\(\s*/(?:[^\/\\\n]|\\.)+\/[a-z]*\s*(?:,\s*(?:'(?:[^'\\]|\\.)*'|\"(?:[^\"\\]|\\.)*\"))?\s*\)(?:\s*\[\s*[0-9]+\s*\])?|(?:(?:window|globalThis|self)\s*\.\s*)?structuredClone\s*(?:\?\.)?\s*\(\s*(?:\{(?:[^{}]|\{[^{}]*\}){0,100}\}|\[[^\]]{0,60}\]|${QSTR}|${NUM}|${IDENT})\s*\)(?:\s*(?:\.\s*(?:join|at|toString|valueOf)\s*(?:\?\.)?\s*\([^)]{0,24}\)|\.\s*${IDENT}|\[\s*(?:${QSTR}|[0-9]+)\s*\])){0,2}|Reflect\s*(?:(?:\?\.)?\.\s*get|(?:\?\.)?\s*\[\s*['\x60]get['\x60]\s*\])\s*(?:\?\.)?\s*\(\s*(?:\{(?:[^{}]|\{[^{}]*\}){0,100}\}|\[[^\]]{0,60}\]|${IDENT})\s*,\s*(?:${QSTR}|[0-9]+|${IDENT})\s*\)|(?:window\.)?Number\s*(?:\.\s*(?:parseInt|parseFloat)|\[\s*['\x60](?:parseInt|parseFloat)['\x60]\s*\])\s*\(\s*${LIT0}(?:\s*,\s*[0-9]+)?\s*\)|(?:unescape|decodeURI)\s*\(\s*${QSTR}\s*\)|JSON\s*(?:\.\s*parse|\[\s*['\x60]parse['\x60]\s*\])\s*\(\s*${QSTR}\s*\)(?:\s*(?:\.\s*${IDENT}|\[\s*(?:${QSTR}|[0-9]+)\s*\])){0,2}|Object\s*(?:\.\s*(?:values|entries|keys)|\[\s*['\x60](?:values|entries|keys)['\x60]\s*\])\s*\(\s*(?:\{[^{}]{0,100}\}|${IDENT})\s*\)(?:\s*\[\s*[0-9]+\s*\]){0,2}|Array\s*(?:\.\s*(?:of|from)|\[\s*['\x60](?:of|from)['\x60]\s*\])\s*\(\s*(?:${QSTR}|[0-9][\w.]*|\[[^\]]{0,40}\])(?:\s*,\s*(?:${QSTR}|[0-9][\w.]*)){0,7}\s*\)(?:\s*\[\s*[0-9]+\s*\]|\s*\.\s*(?:join|at)\s*\([^)]{0,24}\))?|\(\s*\{(?:[^{}]|\{[^{}]*\}){0,120}\}\s*\)(?:\s*(?:\.\s*${IDENT}|\[\s*${QSTR}\s*\])){1,2}|(?:\(\s*){1,2}(?:null|undefined|void(?:\s*\(\s*[^()]*\s*\)|\s+[0-9]+))(?:\s*\)){1,2}|void(?:\s*\(\s*[^()]*\s*\)|\s+(?:[0-9]+|'(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*"|${IDENT}))|(?:(?:window|globalThis|self)\s*(?:(?:\?\.|\.)\s*|(?:\?\.)?\s*\[\s*['\x60]))?(?:String|Number|parseInt|parseFloat|BigInt)(?:['\x60]\s*\])?\s*(?:\?\.)?\s*\(\s*${LIT0}(?:\s*,\s*[0-9]+)?\s*\)|new\s+(?:(?:window|globalThis|self)\s*\.\s*)?(?:String|Number|BigInt|${IDENT})\s*\(\s*${LIT0}\s*\)|String\s*(?:\?\.|\.)\s*raw\s*\x60(?:[^\x60\\]|\\.)*\x60|String\s*(?:\?\.|\.)\s*raw\s*(?:\?\.)?\s*\(\s*\{[^{}]*\}\s*(?:,\s*${LIT0}\s*)*\)|(?:(?:window|globalThis|self)\s*\.\s*)?Math\s*(?:\?\.|\.)\s*(?:floor|ceil|round|trunc|min|max|abs|sign|pow|sqrt|cbrt|hypot)\s*(?:\?\.)?\s*\(\s*(?:${QSTR}|-?[0-9][\w.]*)(?:\s*,\s*(?:${QSTR}|-?[0-9][\w.]*)){0,3}\s*\)|atob\s*(?:\?\.)?\s*\(\s*${QSTR}\s*\)|decodeURIComponent\s*(?:\?\.)?\s*\(\s*${QSTR}\s*\)|String\s*(?:(?:\?\.|\.)\s*from(?:CharCode|CodePoint)|(?:\?\.)?\s*\[\s*['\x60]from(?:CharCode|CodePoint)['\x60]\s*\])\s*(?:\?\.)?\s*\(\s*[0-9]+(?:\s*,\s*[0-9]+)*\s*\)|\[[\w\s,'"\x60.\[\]]{0,60}\]\s*(?:\?\.|\.)\s*(?:flat|join|toString|valueOf|slice|concat)\s*(?:\?\.)?\s*\([^)]{0,24}\)(?:\s*(?:\?\.|\.)\s*(?:join|toString|valueOf|slice)\s*(?:\?\.)?\s*\([^)]{0,24}\))?|\[\s*(?:${QSTR}|[0-9]{1,6}(?:\.[0-9]{1,6})?)(?:\s*,\s*(?:${QSTR}|[0-9]{1,6}(?:\.[0-9]{1,6})?)){0,7}\s*\](?:\s*(?:(?:\?\.|\.)\s*(?:join|at|toString|valueOf|flat|slice)|(?:\?\.)?\s*\[\s*['\x60](?:join|at|toString|valueOf|flat|slice)['\x60]\s*\])\s*(?:\?\.)?\s*\(\s*(?:${QSTR}|\x60[^\x60]*\x60|-?[0-9]+)?(?:\s*,\s*-?[0-9]+)?\s*\)){1,2}|(?:${QSTR}|\x60(?:[^\x60\\]|\\.)*\x60)(?:\s*(?:(?:\?\.|\.)\s*(?:slice|substring|substr|toString|valueOf|trim|at|split|join|flat|concat)|(?:\?\.)?\s*\[\s*['\x60](?:slice|substring|toString|valueOf|split|join|concat)['\x60]\s*\])\s*(?:\?\.)?\s*\(\s*(?:${QSTR}|-?[0-9]+)?(?:\s*,\s*(?:${QSTR}|-?[0-9]+))?\s*\)){1,2}|${IDENT}(?:\s*(?:(?:\?\.|\.)\s*(?:join|flat|slice|substring|substr|toString|valueOf|trim|split|concat|floor|ceil|round|trunc|min|max|abs|pow|sqrt)|(?:\?\.)?\s*\[\s*['\x60](?:join|flat|slice|substring|toString|valueOf|floor|ceil|round|trunc|min|max)['\x60]\s*\])\s*(?:\?\.)?\s*\(\s*(?:${QSTR}|-?[0-9][\w.]*|${IDENT})?(?:\s*,\s*(?:${QSTR}|-?[0-9][\w.]*|${IDENT})){0,3}\s*\)){1,2}|${IDENT}\s*(?:\?\.)?\s*\(\s*(?:${QSTR}|[0-9]*\.?[0-9]+)(?:\s*,\s*[0-9]+)?\s*\)|\(\s*${LIT0}(?:\s*(?:<<|>>>|>>|[+\-*/%|&^])\s*${LIT0})*\s*\)${NUMMETHOD}|[0-9]+\.${NUMMETHOD}|\(\s*${LIT0}(?:\s*(?:<<|>>>|>>|[+\-*/%|&^])\s*${LIT0})*\s*\)|\[\s*${LIT0}\s*\]\s*\[\s*0\s*\]|${LIT0}(?:${NUMMETHOD})?)`;
   const VALUE_EXPR = `${LIT1}(?:\\s*\\+\\s*${LIT1})*` +
     `(?:\\s*(?:\\?|\\|\\||&&|\\?\\?)\\s*${LIT1}(?:\\s*\\+\\s*${LIT1})*(?:\\s*:\\s*${LIT1}(?:\\s*\\+\\s*${LIT1})*)?)?`;
   /* Arithmetic value in a style context only (20*1+'px',
    * 30-10+'px', +'20'+'px'): the general VALUE_EXPR stays
    * plus-only so minified bundles do not backtrack. */
-  const VALUE_OR_ARITH = `(?:(?:[+~\-]${WS}){0,2}${LIT0}(?:\\s*(?:<<|>>>|>>|[+\\-*/%|&^])\\s*${LIT0})+|${VALUE_EXPR})`;
+  const VALUE_OR_ARITH = `(?:(?:[+~!-]${WS}){0,4}${LIT0}(?:\\s*(?:<<|>>>|>>|[+\\-*/%|&^])\\s*${LIT0})+|${VALUE_EXPR})`;
   /* Document aliases: const d = document; d.createElement(...)
    * builds the same control/loader as document.createElement,
    * and so do window/globalThis/self aliases, alias chains,
@@ -2645,6 +2660,7 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
     };
     const promiseVars = new Map();
     const iteratorVars = new Map();
+    const containerVars = new Map(); /* name -> container exprs it was bound to */
     const noteVar = (map, name, source) => {
       if (!map.has(name)) map.set(name, []);
       if (!map.get(name).includes(source)) map.get(name).push(source);
@@ -2677,7 +2693,14 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
           noteVar(iteratorVars, m[1], rhs);
         }
       }
+      if (/^(?:\[|new\s+(?:Map|WeakMap|Set)\b|Array\s*\.\s*from\b|Object\s*\.\s*(?:values|entries|keys)\b)/.test(rhs) &&
+          (containerVars.get(m[1]) || []).length < 4) {
+        noteVar(containerVars, m[1], rhs);
+      }
       if (/^[A-Za-z_$][\w$]*$/.test(rhs)) {
+        if (containerVars.has(rhs)) {
+          containerVars.get(rhs).forEach((src) => noteVar(containerVars, m[1], src));
+        }
         if (promiseVars.has(rhs)) {
           promiseVars.get(rhs).forEach((s) => noteVar(promiseVars, m[1], s));
         }
@@ -2750,6 +2773,141 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
           }
           return [value];
         }));
+    };
+    /* Items an iterable expression yields: an array/Set literal,
+     * a Map's values (or [key, value] pairs in pair mode), a
+     * bound container variable, .values()/.keys()/.entries(),
+     * [Symbol.iterator]()/[Symbol.asyncIterator](), a generator
+     * yield, Array.from (with its mapping callback), Object
+     * .values/.entries, and map/filter/flatMap/slice/concat
+     * results. Iteration delivers the same alias/element the
+     * container holds, however it is spelled. */
+    const iterableItems = (expr, mode = 'pair', depth = 0) => {
+      if (depth > 5) return [];
+      let e = stripParens(String(expr).trim().replace(/^await\s+/, ''));
+      if (!e) return [];
+      const unwrap = unwrapDelivery(e);
+      if (unwrap) return iterableItems(unwrap, mode, depth + 1);
+      if (/^[A-Za-z_$][\w$]*$/.test(e) && containerVars.has(e)) {
+        return containerVars.get(e).slice(0, 4)
+          .flatMap((src) => iterableItems(src, mode, depth + 1));
+      }
+      if (e.startsWith('[') && e.endsWith(']')) {
+        const out = [];
+        for (const raw of splitTopLevel(e.slice(1, -1), ',')) {
+          const item = raw.trim();
+          if (!item) continue;
+          if (item.startsWith('...')) out.push(...iterableItems(item.slice(3), mode, depth + 1));
+          else out.push(item);
+        }
+        return out.slice(0, 32);
+      }
+      let m = e.match(/^new\s+(?:(?:window|globalThis|self)\s*\.\s*)?(Map|WeakMap|Set)\s*\(\s*([\s\S]*)\s*\)$/);
+      if (m) {
+        const arg = stripParens(m[2].trim());
+        if (!arg) return [];
+        if (m[1] === 'Set') return iterableItems(arg, 'value', depth + 1);
+        const pairs = iterableItems(arg, 'pair', depth + 1);
+        if (mode === 'pair') return pairs;
+        return pairs.map((pair) => {
+          const bare = stripParens(pair);
+          if (bare.startsWith('[') && bare.endsWith(']')) {
+            const parts = splitTopLevel(bare.slice(1, -1), ',').map((x) => x.trim());
+            if (parts.length >= 2) return mode === 'key' ? parts[0] : parts[1];
+          }
+          return pair;
+        });
+      }
+      m = e.match(/^(?:(?:window|globalThis|self)\s*\.\s*)?Array\s*(?:(?:\?\.)?\.\s*from|(?:\?\.)?\s*\[\s*['"`]from['"`]\s*\])\s*(?:\?\.)?\s*\(\s*([\s\S]*)\s*\)$/);
+      if (m) {
+        const args = splitTopLevel(m[1], ',').map((a) => a.trim());
+        const items = iterableItems(args[0] || '', 'value', depth + 1);
+        if (args[1]) {
+          const mapped = callbackValues(args[1], items, depth + 1);
+          if (mapped.length) return mapped;
+        }
+        return items;
+      }
+      m = e.match(/^(?:(?:window|globalThis|self)\s*\.\s*)?Object\s*(?:(?:\?\.)?\.\s*(values|entries|keys)|(?:\?\.)?\s*\[\s*['"`](values|entries|keys)['"`]\s*\])\s*(?:\?\.)?\s*\(\s*([\s\S]*)\s*\)$/);
+      if (m) {
+        const kind = m[1] || m[2];
+        const obj = stripParens(m[3].trim());
+        if (obj.startsWith('{') && obj.endsWith('}')) {
+          const out = [];
+          for (const raw of splitTopLevel(obj.slice(1, -1), ',')) {
+            const kv = raw.trim().match(/^(?:([A-Za-z_$][\w$]*)|['"`]([^'"`]+)['"`])\s*:\s*([\s\S]*)$/);
+            if (!kv) continue;
+            const key = kv[1] || kv[2];
+            out.push(kind === 'keys' ? JSON.stringify(key)
+              : kind === 'entries' ? `[${JSON.stringify(key)},${kv[3].trim()}]`
+              : kv[3].trim());
+          }
+          return out;
+        }
+        return [];
+      }
+      const call = parseCall(e);
+      if (call) {
+        const member = trailingMember(call.head);
+        if (member) {
+          if (['values', 'keys', 'entries'].includes(member.key) && !call.args.length) {
+            const want = member.key === 'values' ? 'value'
+              : member.key === 'keys' ? 'key' : 'pair';
+            const base = stripParens(member.base);
+            /* An array's entries are [index, item]; its keys are
+             * indices. A Map/Set/object container reads through
+             * its own mode handling above. */
+            if (base.startsWith('[') && base.endsWith(']')) {
+              const items = iterableItems(base, 'value', depth + 1);
+              return want === 'value' ? items
+                : want === 'key' ? items.map((_, i) => String(i))
+                : items.map((item, i) => `[${i},${item}]`);
+            }
+            return iterableItems(member.base, want, depth + 1);
+          }
+          if (['map', 'flatMap'].includes(member.key) && call.args.length) {
+            const items = iterableItems(member.base, 'value', depth + 1);
+            const mapped = callbackValues(call.args[0], items, depth + 1);
+            if (member.key === 'map') return mapped;
+            return mapped.flatMap((v) => {
+              const bare = stripParens(v);
+              return bare.startsWith('[') && bare.endsWith(']')
+                ? iterableItems(bare, 'value', depth + 1) : [v];
+            });
+          }
+          if (member.key === 'filter') {
+            return iterableItems(member.base, 'value', depth + 1);
+          }
+          if (member.key === 'slice') {
+            return iterableItems(member.base, 'value', depth + 1);
+          }
+          if (member.key === 'concat') {
+            return [...iterableItems(member.base, 'value', depth + 1),
+              ...call.args.flatMap((a) => iterableItems(a, 'value', depth + 1))];
+          }
+        }
+        /* [Symbol.iterator]() / x[Symbol.asyncIterator]() */
+        const iterHead = call.head.match(/^([\s\S]*?)\s*(?:\?\.)?\s*\[\s*Symbol\s*\.\s*(?:async)?[Ii]terator\s*\]$/);
+        if (iterHead) return iterableItems(iterHead[1], mode, depth + 1);
+      }
+      const yields = generatorYieldsOf(e, depth + 1);
+      if (yields.length) return yields;
+      return [];
+    };
+    /* A Proxy forwards to its target and Object.create(proto)
+     * reads/writes through the prototype object for this gate's
+     * fail-closed reading (the review BLOCK form): the delivered
+     * object is the target/proto expression. Proxy.revocable
+     * (...).proxy likewise. */
+    const unwrapDelivery = (expr) => {
+      const e = stripParens(String(expr).trim());
+      let m = e.match(/^new\s+(?:(?:window|globalThis|self)\s*\.\s*)?Proxy\s*\(\s*([\s\S]*)\s*\)$/);
+      if (m) return splitTopLevel(m[1], ',')[0].trim();
+      m = e.match(/^(?:(?:window|globalThis|self)\s*\.\s*)?Proxy\s*(?:\?\.)?\.\s*revocable\s*\(\s*([\s\S]*)\s*\)\s*(?:\?\.)?\.\s*proxy$/);
+      if (m) return splitTopLevel(m[1], ',')[0].trim();
+      m = e.match(/^(?:(?:window|globalThis|self)\s*\.\s*)?Object\s*(?:(?:\?\.)?\.\s*create|(?:\?\.)?\s*\[\s*['"`]create['"`]\s*\])\s*(?:\?\.)?\s*\(\s*([\s\S]*)\s*\)$/);
+      if (m) return splitTopLevel(m[1], ',')[0].trim();
+      return null;
     };
     const promiseValueExprs = (expr, depth = 0) => {
       if (depth > 5) return null;
@@ -2851,11 +3009,22 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
       }
       const nextValue = e.match(
         /^([\s\S]*?)\s*(?:\?\.)?\.\s*next\s*(?:\?\.)?\s*\(\s*\)\s*(?:(?:\?\.)?\.\s*value|(?:\?\.)?\s*\[\s*['"`]value['"`]\s*\])$/);
-      if (nextValue) return generatorYieldsOf(nextValue[1], depth + 1);
+      if (nextValue) {
+        const items = iterableItems(nextValue[1], 'pair', depth + 1);
+        if (items.length) return items;
+        return generatorYieldsOf(nextValue[1], depth + 1);
+      }
+      const unwrapped = unwrapDelivery(e);
+      if (unwrapped) {
+        const inner = deliveredExprs(unwrapped, depth + 1);
+        return inner.length ? inner : [unwrapped];
+      }
       const nextCall = e.match(
         /^([\s\S]*?)\s*(?:\?\.)?\.\s*next\s*(?:\?\.)?\s*\(\s*\)$/);
       if (nextCall) {
-        const yields = generatorYieldsOf(nextCall[1], depth + 1);
+        const items = iterableItems(nextCall[1], 'pair', depth + 1);
+        const yields = items.length ? items
+          : generatorYieldsOf(nextCall[1], depth + 1);
         if (yields.length) return yields.map((y) => `{value:${y}}`);
       }
       if (e.startsWith('[') && e.endsWith(']')) {
@@ -2868,14 +3037,35 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
       const call = parseCall(e);
       if (call) {
         if (isPromiseExpr(e)) return [];
-        if (/^(?:(?:window|globalThis|self)\s*\.\s*)?Array\s*\.\s*from$/.test(call.head)) {
+        if (/^(?:(?:window|globalThis|self)\s*\.\s*)?Array\s*(?:\.\s*from|\[\s*['"`]from['"`]\s*\])$/.test(call.head)) {
+          const items = iterableItems(e, 'value', depth + 1);
+          if (items.length) return [`[${items.join(',')}]`];
           const yields = generatorYieldsOf(call.args[0] || '', depth + 1);
           if (yields.length) return [`[${yields.join(',')}]`];
           const inner = deliveredExprs(call.args[0] || '', depth + 1);
           if (inner.length) return inner;
         }
+        const iterMember = trailingMember(call.head);
+        if (iterMember && ['find', 'findLast'].includes(iterMember.key)) {
+          const items = iterableItems(iterMember.base, 'value', depth + 1);
+          if (items.length) return items;
+        }
+        if (iterMember && ['map', 'filter', 'flatMap', 'slice', 'concat',
+            'values', 'keys', 'entries'].includes(iterMember.key)) {
+          const items = iterableItems(e, 'pair', depth + 1);
+          if (items.length) return [`[${items.join(',')}]`];
+        }
         const member = trailingMember(call.head);
         if (member && ['at', 'pop', 'shift'].includes(member.key)) {
+          const plainItems = iterableItems(member.base, 'value', depth + 1);
+          if (plainItems.length) {
+            if (member.key === 'at') {
+              const idx = Number((call.args[0] || '0').trim());
+              const hit = plainItems.at(idx);
+              return hit !== undefined ? [hit] : plainItems;
+            }
+            return plainItems;
+          }
           const bases = deliveredExprs(member.base, depth + 1);
           const out = [];
           for (const base of bases) {
@@ -3037,15 +3227,198 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
       callBindingsCache = out;
       return out;
     };
+    /* Iteration/callback parameter bindings: for-of/for-await
+     * over a container or generator, Array/Map/Set forEach and
+     * the map/filter/find/some/every/flatMap callback family,
+     * Array.from's mapping callback, and reduce's item
+     * parameter. The parameter is the held alias/element
+     * exactly like a .then parameter is. */
+    let iterationBindingsCache = null;
+    const iterationBindings = () => {
+      if (iterationBindingsCache) return iterationBindingsCache;
+      const out = []; const seen = new Set();
+      const relevant = (item) =>
+        /dataset|classList|\.style\b|Proxy|Object\s*\.\s*create/.test(item) ||
+        /^[A-Za-z_$][\w$]*$/.test(item.trim()) ||
+        /^[A-Za-z_$][\w$]*(?:\s*(?:\?\.)?\.\s*[A-Za-z_$][\w$]*)+$/.test(item.trim()) ||
+        /^\[/.test(item.trim());
+      const pushBinding = (paramsText, argExprs) => {
+        const items = [...new Set(argExprs.filter((x) => x && relevant(x)))].slice(0, 16);
+        if (!items.length || !paramsText) return;
+        const key = `${paramsText}\0${items.join('\0')}`;
+        if (seen.has(key)) return;
+        seen.add(key);
+        out.push({ paramsText, argExprs: items });
+      };
+      const cbParams = (cb) => {
+        const e = stripParens(String(cb || '').trim());
+        if (/^[A-Za-z_$][\w$]*$/.test(e)) {
+          return (registry.get(e) || []).filter((f) => f.kind !== 'generator')
+            .map((f) => f.paramsText);
+        }
+        const fn = parseFunctionExpr(e);
+        return fn && fn.kind !== 'generator' ? [fn.paramsText] : [];
+      };
+      /* for (const d of [b.dataset]) / for await (const d of g()) */
+      for (const m of text.matchAll(/\bfor\s*(?:await\s*)?\(/g)) {
+        const openAt = m.index + m[0].length - 1;
+        const balanced = balancedInner(text, openAt, 900);
+        if (!balanced) continue;
+        const head = balanced.inner;
+        const ofMatch = head.match(/^\s*(?:(?:const|let|var)\s+)?([\s\S]*?)\s+of\s+([\s\S]*)$/);
+        if (!ofMatch) continue;
+        const pattern = ofMatch[1].trim();
+        if (!/^(?:[A-Za-z_$][\w$]*|\{[\s\S]*\}|\[[\s\S]*\])$/.test(pattern)) continue;
+        pushBinding(pattern, iterableItems(ofMatch[2], 'pair'));
+      }
+      /* [b.dataset].forEach(d => ...) and the callback family */
+      for (const m of text.matchAll(
+          /\s*(?:\?\.)?\.\s*(forEach|map|filter|flatMap|find|findLast|some|every|reduce|reduceRight)\s*(?:\?\.)?\s*\(|\s*(?:\?\.)?\s*\[\s*['"`](forEach|map|filter|flatMap|find|findLast|some|every|reduce|reduceRight)['"`]\s*\]\s*(?:\?\.)?\s*\(/g)) {
+        const method = m[1] || m[2];
+        const receiver = receiverBefore(m.index);
+        if (!receiver || receiver.length > 500) continue;
+        if (!/dataset|classList|\.style\b|\[|Map|Set|values|entries|Array|Object/.test(receiver) &&
+            !containerVars.has(receiver.trim())) continue;
+        const items = [...iterableItems(receiver, 'value'),
+          ...iterableItems(receiver, 'pair')];
+        if (!items.length) continue;
+        const args = balancedInner(text, m.index + m[0].length - 1, 1600);
+        if (!args) continue;
+        const cb = splitTopLevel(args.inner, ',')[0].trim();
+        for (const paramsText of cbParams(cb)) {
+          if (method === 'reduce' || method === 'reduceRight') {
+            pushBinding(paramsText, items.map((item) => `null,${item}`));
+          } else {
+            pushBinding(paramsText, items);
+          }
+        }
+      }
+      /* Array.from([b.dataset], d => ...) */
+      for (const m of text.matchAll(
+          /(?:(?:window|globalThis|self)\s*\.\s*)?Array\s*(?:(?:\?\.)?\.\s*from|(?:\?\.)?\s*\[\s*['"`]from['"`]\s*\])\s*(?:\?\.)?\s*\(/g)) {
+        const args = balancedInner(text, m.index + m[0].length - 1, 1600);
+        if (!args) continue;
+        const parts = splitTopLevel(args.inner, ',').map((a) => a.trim());
+        if (parts.length < 2) continue;
+        const items = iterableItems(parts[0], 'value');
+        for (const paramsText of cbParams(parts[1])) pushBinding(paramsText, items);
+      }
+      iterationBindingsCache = out;
+      return out;
+    };
+    /* Event/message parameter bindings: a CustomEvent detail
+     * and a MessageChannel/postMessage data payload deliver
+     * the same alias/element to the listener parameter:
+     * addEventListener('x', e => { e.detail.evil = '1' }) with
+     * dispatchEvent(new CustomEvent('x', {detail: b.dataset})),
+     * port.onmessage = e => { e.data.evil = '1' } with
+     * port.postMessage(b.dataset). Event names match when both
+     * are literal; a computed name binds fail-closed. */
+    let eventBindingsCache = null;
+    const eventBindings = () => {
+      if (eventBindingsCache) return eventBindingsCache;
+      const out = []; const seen = new Set();
+      if (!/CustomEvent|MessageEvent|MessageChannel|postMessage|onmessage/.test(text)) {
+        eventBindingsCache = out; return out;
+      }
+      const relevant = (item) =>
+        /dataset|classList|\.style\b|Proxy|Object\s*\.\s*create/.test(item) ||
+        /^[A-Za-z_$][\w$]*$/.test(item.trim());
+      const pushBinding = (paramsText, argExprs) => {
+        const items = [...new Set(argExprs)].slice(0, 16);
+        if (!items.length || !paramsText) return;
+        const key = `${paramsText}\0${items.join('\0')}`;
+        if (seen.has(key)) return;
+        seen.add(key);
+        out.push({ paramsText, argExprs: items });
+      };
+      const cbParams = (cb) => {
+        const e = stripParens(String(cb || '').trim());
+        if (/^[A-Za-z_$][\w$]*$/.test(e)) {
+          return (registry.get(e) || []).filter((f) => f.kind !== 'generator')
+            .map((f) => f.paramsText);
+        }
+        const fn = parseFunctionExpr(e);
+        return fn && fn.kind !== 'generator' ? [fn.paramsText] : [];
+      };
+      const literalName = (expr) => {
+        const q = String(expr || '').trim().match(/^(['"`])((?:(?!\1)[^\\]|\\.)*)\1$/);
+        return q ? q[2] : null;
+      };
+      const detailByEvent = new Map(); /* name|null -> [expr] */
+      const dataExprs = [];
+      for (const m of text.matchAll(
+          /new\s+(?:(?:window|globalThis|self)\s*\.\s*)?(CustomEvent|MessageEvent)\s*(?:\?\.)?\s*\(/g)) {
+        const args = balancedInner(text, m.index + m[0].length - 1, 900);
+        if (!args) continue;
+        const parts = splitTopLevel(args.inner, ',').map((a) => a.trim());
+        const name = literalName(parts[0]);
+        const init = stripParens(parts[1] || '');
+        if (!init.startsWith('{')) continue;
+        for (const raw of splitTopLevel(init.slice(1, -1), ',')) {
+          const kv = raw.trim().match(/^(?:(detail|data)|['"`](detail|data)['"`])\s*:\s*([\s\S]*)$/);
+          if (!kv || !relevant(kv[3].trim())) continue;
+          const key = kv[1] || kv[2];
+          if (m[1] === 'MessageEvent' || key === 'data') dataExprs.push(kv[3].trim());
+          else {
+            if (!detailByEvent.has(name)) detailByEvent.set(name, []);
+            detailByEvent.get(name).push(kv[3].trim());
+          }
+        }
+      }
+      for (const m of text.matchAll(/\s*(?:\?\.)?\.\s*postMessage\s*(?:\?\.)?\s*\(|\s*(?:\?\.)?\s*\[\s*['"`]postMessage['"`]\s*\]\s*(?:\?\.)?\s*\(|(?<![\w$.])postMessage\s*(?:\?\.)?\s*\(/g)) {
+        const args = balancedInner(text, m.index + m[0].length - 1, 900);
+        if (!args) continue;
+        const arg = splitTopLevel(args.inner, ',')[0].trim();
+        if (arg && relevant(arg)) dataExprs.push(arg);
+      }
+      const bindListener = (name, cb) => {
+        const argExprs = [];
+        if (name === 'message' || name === null) {
+          dataExprs.forEach((d) => argExprs.push(`{data:${d}}`));
+        }
+        for (const [eventName, details] of detailByEvent) {
+          if (name === null || eventName === null || eventName === name) {
+            details.forEach((d) => argExprs.push(`{detail:${d}}`));
+          }
+        }
+        if (!argExprs.length) return;
+        for (const paramsText of cbParams(cb)) pushBinding(paramsText, argExprs);
+      };
+      for (const m of text.matchAll(
+          /\s*(?:\?\.)?\.\s*addEventListener\s*(?:\?\.)?\s*\(|\s*(?:\?\.)?\s*\[\s*['"`]addEventListener['"`]\s*\]\s*(?:\?\.)?\s*\(|(?<![\w$.])addEventListener\s*(?:\?\.)?\s*\(/g)) {
+        const args = balancedInner(text, m.index + m[0].length - 1, 1600);
+        if (!args) continue;
+        const parts = splitTopLevel(args.inner, ',').map((a) => a.trim());
+        if (parts.length < 2) continue;
+        bindListener(literalName(parts[0]), parts[1]);
+      }
+      for (const m of text.matchAll(
+          /(?:\s*(?:\?\.)?\.\s*on(message|[A-Za-z_$][\w$]*)|(?<![\w$.])on(message|[A-Za-z_$][\w$]*))\s*=(?!=)\s*/g)) {
+        const rest = text.slice(m.index + m[0].length, m.index + m[0].length + 700);
+        const cbMatch = rest.match(/^(?:async\s*)?(?:\([^()]*\)|[A-Za-z_$][\w$]*)\s*=>|^function\s*(?:[A-Za-z_$][\w$]*)?\s*\([^()]*\)\s*\{|^[A-Za-z_$][\w$]*/);
+        if (!cbMatch) continue;
+        /* Capture the whole callback expression text. */
+        let cb = rest;
+        const semi = rest.search(/;\s*(?:\n|$)/);
+        if (semi !== -1) cb = rest.slice(0, semi);
+        const handlerName = m[1] || m[2];
+        bindListener(handlerName === 'message' ? 'message' : handlerName, cb.trim());
+      }
+      eventBindingsCache = out;
+      return out;
+    };
     const deliveredSignal = (expr) => {
       const e = String(expr);
       if (/Promise|\bawait\b|\.next\s*\(|^\[\s*\.\.\./.test(e)) return true;
+      if (/Proxy|Object\s*\.\s*create|Symbol\s*\.\s*(?:async)?[Ii]terator|\.\s*(?:find|findLast)\s*\(/.test(e)) return true;
+      if (/\bArray\s*\.\s*from\s*\(|\bObject\s*\.\s*(?:values|entries|keys)\s*\(|new\s+(?:(?:window|globalThis|self)\s*\.\s*)?(?:Set|Map|WeakMap)\s*\(|\.\s*(?:map|flatMap|filter|slice|concat|values|keys|entries)\s*\(/.test(e)) return true;
       const call = parseCall(stripParens(e));
       return Boolean(call && /^[A-Za-z_$][\w$]*$/.test(call.head) &&
         registry.has(call.head));
     };
     const result = { deliveredExprs, promiseValueExprs, thenBindings,
-      callBindings, deliveredSignal,
+      callBindings, iterationBindings, eventBindings, deliveredSignal,
       hasFunction: (name) => registry.has(name) };
     /* Bounded hard: a bundle registry plus its call
      * bindings is tens of MB, and a census collect/scan
@@ -3111,6 +3484,12 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
         return [...new Set(out)];
       }
     }
+    /* A regex-literal read starts with / and must not be
+     * tokenised as division: /20px/.exec('20px')[0]. */
+    if (/^\//.test(expr) || /^new\s+(?:(?:window|globalThis|self)\s*\.\s*)?RegExp\b/.test(expr)) {
+      const vals = literalAtom(expr, consts, objects);
+      return vals === null ? null : [...new Set(vals)];
+    }
     /* Binary arithmetic with JS semantics: (10+10)+'px' and
      * 10+10+'px' are '20px', not '1010px'; '20'+'px' concatenates.
      * A bound numeric-looking value is treated as a number in
@@ -3152,7 +3531,7 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
       }
       pushAtom();
     }
-    if (!tokens.some((t) => t.op)) {
+    if (!tokens.some((t) => t.op) && !/^[+~!-]/.test(expr)) {
       const vals = literalAtom(expr, consts, objects);
       return vals === null ? null : [...new Set(vals)];
     }
@@ -3182,17 +3561,34 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
     const parseFactor = () => {
       const t = tokens[pos++];
       if (!t || !t.atom) return null;
-      let part = t.atom; let sign = 1;
-      const unary = part.match(/^([+\-~])\s*([\s\S]*)$/);
-      /* Unary +/- converts: +'20' is the number 20, +'0x14' too;
-       * ~-21 is 20. */
-      if (unary) { sign = unary[1] === '-' ? -1 : 1; part = unary[2]; }
+      let part = t.atom;
+      /* A unary chain converts right-to-left: +'20' is 20,
+       * ~-21 is 20, ~~20.9 is 20, -~19 is 20. */
+      const unaryOps = [];
+      for (;;) {
+        const unary = part.match(/^([+\-~!])\s*([\s\S]*)$/);
+        if (!unary || !unary[2].trim()) break;
+        unaryOps.push(unary[1]);
+        part = unary[2];
+      }
       const vals = typedAtom(part);
       if (vals === null) return null;
-      if (unary && unary[1] === '~') {
-        return vals.map((x) => ({ v: String(~Number(x.v)), num: true }));
-      }
-      return unary ? vals.map((x) => ({ v: String(sign * Number(x.v)), num: true })) : vals;
+      if (!unaryOps.length) return vals;
+      return vals.map((x) => {
+        let cur = x;
+        for (let i = unaryOps.length - 1; i >= 0; i--) {
+          const op = unaryOps[i];
+          if (op === '!') {
+            const truthy = cur.num ? Number(cur.v) !== 0 : String(cur.v) !== '';
+            cur = { v: String(!truthy), num: false };
+          } else if (op === '~') {
+            cur = { v: String(~Number(cur.v)), num: true };
+          } else {
+            cur = { v: String((op === '-' ? -1 : 1) * Number(cur.v)), num: true };
+          }
+        }
+        return cur;
+      });
     };
     const parseTerm = () => {
       let left = parseFactor();
@@ -3551,6 +3947,69 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
      * like cssText=null, in every spelling. */
     if (/^void(?:\s|\()/.test(part)) return ['undefined'];
     if (/^(?:null|undefined)$/.test(part)) return [part];
+    /* A regex literal read is the literal it matches:
+     * /20px/.exec('20px')[0], /(20)px/.exec('20px')[1],
+     * new RegExp('20px').exec('20px')[0],
+     * '20px'.match(/20px/)[0], and a literal replace
+     * '48px'.replace(/48/, '20'). Pattern and input are
+     * length-capped; a non-match is no literal value. */
+    {
+      const runRegex = (pattern, flags, input, index) => {
+        if (pattern.length > 200 || input.length > 500) return null;
+        let match;
+        try { match = new RegExp(pattern, flags).exec(input); }
+        catch { return null; }
+        if (!match || match[index] === undefined) return null;
+        return [match[index]];
+      };
+      let rm = part.match(/^\/((?:\\.|[^\/\\\n])+)\/([a-z]*)\s*(?:\?\.)?\.\s*(?:exec|match)\s*\(\s*([\s\S]*)\s*\)\s*\[\s*([0-9]+)\s*\]$/);
+      if (rm) {
+        const inputs = literalValues(rm[3].trim(), consts, objects);
+        if (!inputs) return null;
+        const out = inputs.flatMap((input) =>
+          runRegex(rm[1], rm[2], String(input), Number(rm[4])) || []);
+        return out.length ? [...new Set(out)] : null;
+      }
+      rm = part.match(/^new\s+(?:(?:window|globalThis|self)\s*\.\s*)?RegExp\s*\(\s*([\s\S]*)\s*\)\s*(?:\?\.)?\.\s*(?:exec|match)\s*\(\s*([\s\S]*)\s*\)\s*\[\s*([0-9]+)\s*\]$/);
+      if (rm) {
+        const ctorArgs = splitTopLevel(rm[1], ',').map((a) => a.trim());
+        const patterns = literalValues(ctorArgs[0], consts, objects);
+        const flagVals = ctorArgs[1]
+          ? literalValues(ctorArgs[1], consts, objects) : [''];
+        const inputs = literalValues(rm[2].trim(), consts, objects);
+        if (!patterns || !flagVals || !inputs) return null;
+        const out = [];
+        for (const pattern of patterns) {
+          for (const flags of flagVals) {
+            for (const input of inputs) {
+              const hit = runRegex(String(pattern), String(flags),
+                String(input), Number(rm[3]));
+              if (hit) out.push(...hit);
+            }
+          }
+        }
+        return out.length ? [...new Set(out)] : null;
+      }
+      rm = part.match(/^([\s\S]*?)\s*(?:\?\.)?\.\s*match\s*\(\s*\/((?:\\.|[^\/\\\n])+)\/([a-z]*)\s*\)\s*\[\s*([0-9]+)\s*\]$/);
+      if (rm) {
+        const inputs = literalValues(rm[1].trim(), consts, objects);
+        if (!inputs) return null;
+        const out = inputs.flatMap((input) =>
+          runRegex(rm[2], rm[3], String(input), Number(rm[4])) || []);
+        return out.length ? [...new Set(out)] : null;
+      }
+      rm = part.match(/^([\s\S]*?)\s*(?:\?\.)?\.\s*replace\s*\(\s*\/((?:\\.|[^\/\\\n])+)\/([a-z]*)\s*,\s*([\s\S]*)\s*\)$/);
+      if (rm) {
+        const inputs = literalValues(rm[1].trim(), consts, objects);
+        const replacements = literalValues(rm[4].trim(), consts, objects);
+        if (!inputs || !replacements || rm[2].length > 200) return null;
+        try {
+          const re = new RegExp(rm[2], rm[3]);
+          return [...new Set(inputs.flatMap((input) =>
+            replacements.map((rep) => String(input).replace(re, String(rep)))))];
+        } catch { return null; }
+      }
+    }
     /* new String(20) / new Number('20') / new BigInt(20) wrap
      * the same literal; a bound alias (const s = String;
      * new s(20)) likewise. */
@@ -4910,18 +5369,21 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
       /* Container mutations: m.set('s', el.style), a.push(el.style),
        * o.s = el.style, a[0] = el.style put the style in the same
        * container a literal would have. */
-      for (const m of text.matchAll(/(?<![\w$.])([A-Za-z_$][\w$]*)\s*(?:\?\.|\.)\s*(set|push|unshift)\s*\(/g)) {
+      for (const m of text.matchAll(/(?<![\w$.])([A-Za-z_$][\w$]*)\s*(?:(?:\?\.)?\.\s*(set|push|unshift)|(?:\?\.)?\s*\[\s*(['\"`][^'\"`]*['\"`](?:\s*\+\s*['\"`][^'\"`]*['\"`])*)\s*\])\s*(?:\?\.)?\s*\(/g)) {
         if ((assignmentCounts.get(m[1]) || 0) > 3 && !styleContainers.has(m[1])) continue;
         const openAt = m.index + m[0].length - 1;
         const args = balancedTextAt(openAt);
         if (!args || args.length > 300) continue;
         const parts = splitTopLevel(args.slice(1, -1), ',').map((x) => x.trim());
-        if (m[2] === 'set' && parts.length >= 2 && isStyleSourceExpr(parts[1])) {
+        const method = m[2] || (literalValues(m[3], consts, objects) || [])
+          .find((n) => ['set', 'push', 'unshift', 'add'].includes(n));
+        if (!method) continue;
+        if (method === 'set' && parts.length >= 2 && isStyleSourceExpr(parts[1])) {
           const ks = literalValues(parts[0], consts, objects);
           styleMapVars.add(m[1]);
           if (!styleContainers.has(m[1])) styleContainers.set(m[1], new Set());
           styleContainers.get(m[1]).add(ks && ks.length === 1 ? ks[0] : parts[0]);
-        } else if (m[2] !== 'set' && parts.some((x) => isStyleSourceExpr(x))) {
+        } else if (method !== 'set' && parts.some((x) => isStyleSourceExpr(x))) {
           if (!styleContainers.has(m[1])) styleContainers.set(m[1], new Set());
           styleContainers.get(m[1]).add('0');
           styleContainers.get(m[1]).add('*');
@@ -5054,6 +5516,22 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
           bindStyleParams(binding.paramsText, argExpr, 'then');
         }
       }
+      for (const binding of delivery.iterationBindings()) {
+        for (const argExpr of binding.argExprs) {
+          if (/style|Proxy|Object\s*\.\s*create/.test(argExpr) ||
+              styleAliases.has(argExpr.trim())) {
+            bindStyleParams(binding.paramsText, argExpr, 'then');
+          }
+        }
+      }
+      for (const binding of delivery.eventBindings()) {
+        for (const argExpr of binding.argExprs) {
+          /* e.detail/e.data is the style object; the direct
+           * receiver scan below resolves e.detail/e.data, and a
+           * destructured {detail: s} parameter binds here. */
+          bindStyleParams(binding.paramsText, argExpr, 'then');
+        }
+      }
       for (const binding of delivery.callBindings()) {
         if (!/style|Promise|\byield\b|\.next\s*\(/.test(binding.argsText) &&
             !splitTopLevel(binding.argsText, ',')
@@ -5062,6 +5540,96 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
       }
     };
     collectBindings(); collectBindings();
+    /* A JS-created or JS-found viewport meta with initial-scale
+     * below 1 shrinks every hit area exactly like the markup
+     * form: const m = document.createElement('meta');
+     * m.name = 'viewport'; m.content = 'initial-scale=0.4'
+     * (property, bracket, setAttribute/setAttributeNS and
+     * Object.assign spellings, in any order), and a content
+     * write on a meta found by a viewport selector. A scale of
+     * 1 or above, and a non-viewport meta, still pass. */
+    {
+      const metaVars = new Map(); /* name -> {names:Set, contents:Set, viewport:bool} */
+      const metaEntry = (name) => {
+        if (!metaVars.has(name)) {
+          metaVars.set(name, { names: new Set(), contents: new Set(), viewport: false });
+        }
+        return metaVars.get(name);
+      };
+      for (const m of text.matchAll(
+          /(?<![\w$.])([A-Za-z_$][\w$]*)\s*=(?![=>])\s*[^;\n]{0,160}?createElement(?:NS)?\s*(?:\?\.)?\s*\(\s*(?:[^,()]+,\s*)?['"`]meta['"`]/gi)) {
+        metaEntry(m[1]);
+      }
+      for (const m of text.matchAll(
+          /(?<![\w$.])([A-Za-z_$][\w$]*)\s*=(?![=>])\s*[^;\n]{0,160}?(?:querySelector|getElementsByTagName)\s*(?:\?\.)?\s*\(\s*['"`]([^'"`]*meta[^'"`]*)['"`]/gi)) {
+        const entry = metaEntry(m[1]);
+        if (/viewport/i.test(m[2])) entry.viewport = true;
+      }
+      const noteMetaValue = (name, prop, valueExpr) => {
+        if (!metaVars.has(name)) return;
+        const vals = literalValues(String(valueExpr).trim(), consts, objects);
+        if (!vals) return;
+        const entry = metaVars.get(name);
+        vals.forEach((v) => entry[prop === 'name' ? 'names' : 'contents'].add(String(v)));
+      };
+      for (const m of text.matchAll(
+          /(?<![\w$.])([A-Za-z_$][\w$]*)\s*(?:(?:\?\.)?\.\s*(name|content)|(?:\?\.)?\s*\[\s*['"`](name|content)['"`]\s*\])\s*=(?!=)\s*([^\n;{}]{1,200})/g)) {
+        noteMetaValue(m[1], m[2] || m[3], splitTopLevel(m[4], ',')[0]);
+      }
+      for (const m of text.matchAll(
+          /(?<![\w$.])([A-Za-z_$][\w$]*)\s*(?:(?:\?\.)?\.\s*(setAttributeNS|setAttribute)|(?:\?\.)?\s*\[\s*['"`](setAttributeNS|setAttribute)['"`]\s*\])\s*(?:\?\.)?\s*\(/g)) {
+        if (!metaVars.has(m[1])) continue;
+        const method = m[2] || m[3];
+        let d = 0; let quote = null; let argsText = null;
+        const openAt = m.index + m[0].length - 1;
+        for (let i = openAt; i < text.length && i < openAt + 500; i++) {
+          const ch = text[i];
+          if (quote) { if (ch === '\\') i++; else if (ch === quote) quote = null; continue; }
+          if (ch === '"' || ch === "'" || ch === '`') quote = ch;
+          else if (ch === '(' || ch === '[' || ch === '{') d++;
+          else if (ch === ')' || ch === ']' || ch === '}') {
+            d--; if (d === 0) { argsText = text.slice(openAt + 1, i); break; }
+          }
+        }
+        if (argsText === null) continue;
+        const args = splitTopLevel(argsText, ',').map((a) => a.trim());
+        const nameIdx = method === 'setAttributeNS' && args.length > 2 ? 1 : 0;
+        const attrVals = args[nameIdx] !== undefined
+          ? literalValues(args[nameIdx], consts, objects) : null;
+        if (!attrVals || args[nameIdx + 1] === undefined) continue;
+        for (const attr of attrVals) {
+          const prop = String(attr).trim().toLowerCase();
+          if (prop === 'name' || prop === 'content') {
+            noteMetaValue(m[1], prop, args[nameIdx + 1]);
+          }
+        }
+      }
+      for (const m of text.matchAll(/Object\s*\.\s*assign\s*\(\s*([A-Za-z_$][\w$]*)\s*,\s*\{([^{}]{0,300})\}/g)) {
+        if (!metaVars.has(m[1])) continue;
+        for (const raw of splitTopLevel(m[2], ',')) {
+          const kv = raw.trim().match(/^(?:(name|content)|['"`](name|content)['"`])\s*:\s*([\s\S]*)$/);
+          if (kv) noteMetaValue(m[1], kv[1] || kv[2], kv[3]);
+        }
+      }
+      const checkViewportContent = (content) => {
+        const scale = String(content).match(/initial-scale\s*=\s*([0-9]*\.?[0-9]+)/i);
+        if (scale && Number(scale[1]) < 1) {
+          failures.push(`${file}: viewport initial-scale=${scale[1]} shrinks every hit area below its declared size; keep initial-scale at 1 or above`);
+        }
+      };
+      for (const entry of metaVars.values()) {
+        const isViewport = entry.viewport ||
+          [...entry.names].some((n) => n.trim().toLowerCase() === 'viewport');
+        if (!isViewport) continue;
+        entry.contents.forEach(checkViewportContent);
+      }
+      /* Direct chain / viewport-selector content write. */
+      for (const m of text.matchAll(
+          /(?:createElement(?:NS)?\s*(?:\?\.)?\s*\(\s*(?:[^,()]+,\s*)?['"`]meta['"`]\s*\)|querySelector\s*(?:\?\.)?\s*\(\s*['"`][^'"`]*meta[^'"`]*viewport[^'"`]*['"`]\s*\))\s*(?:\?\.)?\.\s*content\s*=(?!=)\s*([^\n;{}]{1,200})/gi)) {
+        const vals = literalValues(splitTopLevel(m[1], ',')[0].trim(), consts, objects);
+        if (vals) vals.forEach(checkViewportContent);
+      }
+    }
     /* Balanced call-argument text from the opening paren. */
     const callArgs = (openAt) => {
       let d = 0; let quote = null;
@@ -5075,7 +5643,17 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
       return null;
     };
     for (const alias of [...styleAliases]) {
-      if ((aliasSites.get(alias)?.size || 0) > 3) styleAliases.delete(alias);
+      /* Poison on many direct rebinding sites. Delivered-parameter
+       * buckets (then/call/iteration/event) are scope-blind
+       * parameter names, not rebindings of the direct alias, so
+       * they do not push a genuine direct alias over the edge;
+       * a name bound only through delivered parameters still
+       * poisons when every delivery kind reuses it. */
+      const sites = aliasSites.get(alias) || new Set();
+      const direct = [...sites].filter((x) => typeof x === 'number').length;
+      if (direct > 3 || (direct === 0 && sites.size > 3)) {
+        styleAliases.delete(alias);
+      }
     }
     /* Raw right-hand side from a position, up to the top-level
      * statement/argument end: the value-expression capture above
@@ -5281,6 +5859,99 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
         const names = literalValues(m[3], consts, objects);
         if (names) names.forEach((n) => stylePropAssign(n, m[4]));
         else computedStyleValue(m[4]);
+      }
+    }
+    /* A style object reached through a delivery with no alias
+     * name to scan for: new Proxy(el.style, {}).minHeight,
+     * Object.create(el.style).minHeight,
+     * [el.style].find(() => true).minHeight,
+     * [el.style][Symbol.iterator]().next().value.minHeight,
+     * new Set([el.style]).values().next().value.minHeight, and
+     * an event/message payload e.detail.minHeight / e.data
+     * .minHeight where the dispatched/posted payload is the
+     * style object. The receiver is resolved through the same
+     * delivery machinery; plain el.style and bare aliases are
+     * already counted above and skipped. */
+    if (/Proxy|Object\s*\.\s*create|Symbol\s*\.\s*(?:async)?[Ii]terator|\.\s*(?:find|findLast|values|entries)\s*\(|\.\s*(?:detail|data)\s*(?:\?\.)?\./.test(text)) {
+      const eventStyleReceivers = new Set();
+      for (const binding of delivery.eventBindings()) {
+        const params = splitTopLevel(binding.paramsText, ',')
+          .map((x) => x.trim()).filter(Boolean);
+        const param = params[0];
+        if (!param || !/^[A-Za-z_$][\w$]*$/.test(param)) continue;
+        for (const argExpr of binding.argExprs) {
+          const kv = argExpr.match(/^\{\s*(detail|data)\s*:\s*([\s\S]*)\}$/);
+          if (kv && isStyleSourceExpr(kv[2].trim())) {
+            eventStyleReceivers.add(`${param}.${kv[1]}`);
+          }
+        }
+      }
+      const receiverBeforeStyle = (index) => {
+        let pos = index;
+        for (let guard = 0; guard < 14; guard++) {
+          while (pos > 0 && /\s/.test(text[pos - 1])) pos--;
+          if (pos > 0 && (text[pos - 1] === ')' || text[pos - 1] === ']')) {
+            let depth = 0; let quote = null; let openAt = -1;
+            for (let k = pos - 1; k >= 0 && k >= index - 900; k--) {
+              const ch = text[k];
+              if (quote) {
+                if (ch === quote && text[k - 1] !== '\\') quote = null;
+                continue;
+              }
+              if (ch === '"' || ch === "'" || ch === '`') { quote = ch; continue; }
+              if (ch === ')' || ch === ']') depth++;
+              else if (ch === '(' || ch === '[') {
+                depth--;
+                if (depth === 0) { openAt = k; break; }
+              }
+            }
+            if (openAt === -1) break;
+            pos = openAt;
+          }
+          let extended = false;
+          while (pos > 0 && /[\w$.]/.test(text[pos - 1])) { pos--; extended = true; }
+          if (pos >= 2 && text.slice(pos - 2, pos) === '?.') { pos -= 2; extended = true; }
+          if (text.slice(Math.max(0, pos - 4), pos) === 'new ') pos -= 4;
+          if (!extended) break;
+          while (pos > 0 && /\s/.test(text[pos - 1])) pos--;
+          if (!(pos > 0 && (text[pos - 1] === ')' || text[pos - 1] === ']'))) break;
+        }
+        return text.slice(pos, index).trim();
+      };
+      const deliveredStyleReceiver = (receiver) => {
+        const r = String(receiver || '').trim();
+        if (!r || r.length > 500) return false;
+        if (eventStyleReceivers.has(r.replace(/\s+/g, ''))) return true;
+        if (!/Proxy|Object\s*\.\s*create|Symbol\s*\.\s*(?:async)?[Ii]terator|\.\s*(?:find|findLast)\s*\(|\.\s*(?:values|entries)\s*\(\s*\)\s*(?:\?\.)?\.\s*next\s*\(/.test(r)) return false;
+        return isStyleSourceExpr(r);
+      };
+      for (const m of text.matchAll(cachedRegExp(
+          String.raw`\s*(?:\?\.)?\.\s*(${IDENT})\s*${ASSIGN}\s*(${VALUE_OR_ARITH})`, 'g'))) {
+        const name = decodeIdent(m[1]);
+        if (!propFromName(name) && name !== 'cssText' &&
+            !SHRINK_PROPS.includes(name.toLowerCase())) continue;
+        const receiver = receiverBeforeStyle(m.index);
+        if (eventStyleReceivers.has(receiver.replace(/\s+/g, ''))) stylePropAssign(name, m[2]);
+      }
+      for (const m of text.matchAll(
+          /\s*(?:\?\.)?\.\s*(setProperty|removeProperty)\s*(?:\?\.)?\s*\(/g)) {
+        const receiver = receiverBeforeStyle(m.index);
+        if (!deliveredStyleReceiver(receiver)) continue;
+        const argsText = callArgs(m.index + m[0].length - 1);
+        if (argsText === null) continue;
+        const args = splitTopLevel(argsText, ',').map((a) => a.trim());
+        const names = args.length ? literalValues(args[0], consts, objects) : null;
+        if (!names) continue;
+        for (const name of names) {
+          if (m[1] === 'removeProperty') {
+            const prop = propFromName(name);
+            if (prop === 'min-height' || prop === 'min-width') {
+              failures.push(`${file}: inline/injected ${prop} removed -- removing the min-size removes the ${TARGET_PX}px floor; declare a proven min-size instead`);
+            }
+          } else if (args[1] !== undefined) {
+            stylePropAssign(name, args[1]);
+          }
+        }
       }
     }
     /* A style object reached through a container/wrapper:
@@ -8434,7 +9105,7 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
     /* Resolvers exported for the Object.assign/Reflect.set
      * receiver check below, which sits outside this block. */
     let memberOwnersOf = null;
-    if (/dataset|classList|WeakMap|Promise|\byield\b|className|['"`](?:data|class|set|List)['"`]\s*\+|\+\s*['"`](?:set|List)['"`]/.test(text)) {
+    if (/dataset|classList|WeakMap|Promise|\byield\b|className|Proxy|Object\s*\.\s*create|CustomEvent|MessageChannel|postMessage|Symbol\s*\.\s*(?:async)?[Ii]terator|\.\s*(?:forEach|find|findLast)\s*\(|['"`](?:data|class|set|List)['"`]\s*\+|\+\s*['"`](?:set|List)['"`]/.test(text)) {
       const delivery = deliveryTools(text);
       const elementAliases = new Map();
       const boundContainers = new Map();
@@ -8534,7 +9205,7 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
       };
       const slotValueRelevant = (value) => {
         const v = String(value).trim();
-        return /dataset|classList|Promise|\byield\b|\.next\s*\(|\.get\s*\(/.test(v) ||
+        return /dataset|classList|Promise|\byield\b|\.next\s*\(|\.get\s*\(|Proxy|Object\s*\.\s*create|\.\s*(?:find|findLast)\s*\(/.test(v) ||
           (/^[A-Za-z_$][\w$]*$/.test(v) && controlVars.has(v));
       };
       for (const m of text.matchAll(
@@ -8545,11 +9216,13 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
         }
       }
       for (const m of text.matchAll(
-          /(?<![\w$.])([A-Za-z_$][\w$]*)\s*(?:\?\.)?\.\s*(push|set|add)\s*(?:\?\.)?\s*\(/g)) {
+          /(?<![\w$.])([A-Za-z_$][\w$]*)\s*(?:(?:\?\.)?\.\s*(push|set|add)|(?:\?\.)?\s*\[\s*(['"`][^'"`]*['"`](?:\s*\+\s*['"`][^'"`]*['"`])*)\s*\])\s*(?:\?\.)?\s*\(/g)) {
+        const method = m[2] || evalStrExpr(m[3]);
+        if (!['push', 'set', 'add'].includes(method)) continue;
         const balanced = balancedInner(m.index + m[0].length - 1, 700);
         if (!balanced) continue;
         const args = splitTopLevel(balanced.inner, ',').map((a) => a.trim());
-        if (m[2] === 'set' && args.length >= 2) {
+        if (method === 'set' && args.length >= 2) {
           if (!slotValueRelevant(args[1])) continue;
           const key = evalStrExpr(args[0]);
           noteContainerSlot(m[1], key !== null ? key : '*', args[1]);
@@ -8633,19 +9306,30 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
           }
           return null;
         }
+        const setLiteral = c.match(
+          /^new\s+(?:(?:window|globalThis|self)\s*\.\s*)?Set\s*\(\s*\[([\s\S]*)\]\s*\)$/);
+        if (setLiteral) {
+          const items = splitTopLevel(setLiteral[1], ',')
+            .map((a) => a.trim()).filter(Boolean);
+          if (key === '*' || key === '-1') return items[0] || null;
+          return items[Number(key)] || null;
+        }
         const mapLiteral = c.match(
           /^new\s+(?:(?:window|globalThis|self)\s*\.\s*)?(?:Map|WeakMap)\s*\(\s*\[([\s\S]*)\]\s*\)$/);
         if (mapLiteral) {
-          let star = null;
+          let star = null; let first = null;
           for (const pair of splitTopLevel(mapLiteral[1], ',')) {
             const kv = pair.trim().match(/^\[\s*([\s\S]*?)\s*\]$/);
             if (!kv) continue;
             const parts = splitTopLevel(kv[1], ',').map((a) => a.trim());
             if (parts.length < 2) continue;
+            if (first === null) first = parts[1];
             if (evalStrExpr(parts[0]) === key) return parts[1];
             if (evalStrExpr(parts[0]) === null) star = parts[1];
           }
-          return star;
+          /* A values()/iterator read takes the first held value
+           * whatever its literal key was. */
+          return star || (key === '*' ? first : null);
         }
         if (delivery.deliveredSignal(c)) {
           for (const delivered of delivery.deliveredExprs(c)) {
@@ -8662,7 +9346,18 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
         /* m.values().next().value / [...m.values()][0] read the
          * same slot m.get(key) reads. */
         let m = e.match(
-          /^([\s\S]*?)\s*(?:\?\.)?\.\s*values\s*(?:\?\.)?\s*\(\s*\)\s*(?:\?\.)?\.\s*next\s*(?:\?\.)?\s*\(\s*\)\s*(?:(?:\?\.)?\.\s*value|(?:\?\.)?\s*\[\s*['"`]value['"`]\s*\])$/);
+          /^([\s\S]*?)\s*(?:\?\.)?\s*\[\s*Symbol\s*\.\s*(?:async)?[Ii]terator\s*\]\s*(?:\?\.)?\s*\(\s*\)\s*(?:\?\.)?\.\s*next\s*(?:\?\.)?\s*\(\s*\)\s*(?:(?:\?\.)?\.\s*value|(?:\?\.)?\s*\[\s*['"`]value['"`]\s*\])$/);
+        if (m) return lookupContainer(m[1], '*', depth + 1);
+        m = e.match(
+          /^([\s\S]*?)\s*(?:\?\.)?\.\s*(values|keys|entries)\s*(?:\?\.)?\s*\(\s*\)\s*(?:\?\.)?\.\s*next\s*(?:\?\.)?\s*\(\s*\)\s*(?:(?:\?\.)?\.\s*value|(?:\?\.)?\s*\[\s*['"`]value['"`]\s*\])$/);
+        if (m) {
+          const held = lookupContainer(m[1], '*', depth + 1);
+          if (held && m[2] === 'entries') return `[null,${held}]`;
+          return held;
+        }
+        /* [b].find(() => true) / a bound container's find reads
+         * a held slot exactly like at(0) does. */
+        m = e.match(/^([\s\S]*?)\s*(?:\?\.)?\.\s*(?:find|findLast)\s*(?:\?\.)?\s*\([\s\S]*\)$/);
         if (m) return lookupContainer(m[1], '*', depth + 1);
         m = e.match(/^([\s\S]*?)\s*(?:\?\.)?\.\s*(?:at|get)\s*(?:\?\.)?\s*\(\s*(?:(-?[0-9]+)|(['"`][^'"`]*['"`](?:\s*\+\s*['"`][^'"`]*['"`])*))\s*\)$/);
         if (m) {
@@ -9079,6 +9774,12 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
        * Promise.all([b.classList]).then(([c]) => c.add('evil')),
        * function h(el) { el.className = 'evil' } h(b). */
       const bindDeliveredParams = () => {
+        for (const binding of [...delivery.iterationBindings(),
+            ...delivery.eventBindings()]) {
+          for (const argExpr of binding.argExprs) {
+            bindIifeParams(binding.paramsText, argExpr);
+          }
+        }
         for (const binding of delivery.thenBindings()) {
           for (const argExpr of binding.argExprs) {
             bindIifeParams(binding.paramsText, argExpr);
@@ -9286,7 +9987,7 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
       for (const [alias, owners] of datasetAliases) {
         const expanded = expandOwners(owners);
         for (const m of text.matchAll(cachedRegExp(
-          String.raw`(?<![\w$.])${escName(alias)}\s*(?:\?\.)?\s*(?:\.\s*([A-Za-z_$][\w$]*)|\[\s*(${STR_EXPR})\s*\])\s*(\+?=)(?!=)\s*([^\n;]{1,160})`, 'g'))) {
+          String.raw`(?<![\w$.])${escName(alias)}\s*(?:\?\.)?\s*(?:\.\s*([A-Za-z_$][\w$]*)|\[\s*(${STR_EXPR})\s*\])\s*(\+?=)(?!=)\s*([^\n;{}]{1,160})`, 'g'))) {
           const prop = m[1] !== undefined ? m[1] : evalStrExpr(m[2]);
           if (!prop) continue;
           const entry = datasetEntry(prop,
@@ -9415,6 +10116,25 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
         }
         let candidate = before.slice(start).trim()
           .replace(/^(?:return|await|void|else|do)\s+/, '');
+        /* for (const d of [b.dataset]) d / if (x) d: the receiver
+         * follows the parenthesised head. */
+        const headMatch = candidate.match(/^(?:for|while|if)\s*(?:await\s*)?\(/);
+        if (headMatch) {
+          let d = 0; let q = null; let closeAt = -1;
+          for (let i = headMatch[0].length - 1; i < candidate.length; i++) {
+            const ch = candidate[i];
+            if (q) { if (ch === q && candidate[i - 1] !== '\\') q = null; continue; }
+            if (ch === '"' || ch === "'" || ch === '`') { q = ch; continue; }
+            if (ch === '(' || ch === '[' || ch === '{') d++;
+            else if (ch === ')' || ch === ']' || ch === '}') {
+              d--; if (d === 0) { closeAt = i; break; }
+            }
+          }
+          if (closeAt !== -1 && candidate.slice(closeAt + 1).trim()) {
+            candidate = candidate.slice(closeAt + 1).trim()
+              .replace(/^\{\s*/, '');
+          }
+        }
         /* x = o.d.evil: the receiver is after the assignment. */
         let eqDepth = 0; let eqQuote = null; let eqAt = -1;
         for (let i = 0; i < candidate.length; i++) {
@@ -9501,6 +10221,7 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
         if (/(?:\.|\[\s*['"`])classList(?:['"`]\s*\])?\s*$/.test(candidate) ||
             /['"`](?:class|List)['"`]\s*\]\s*$/.test(candidate)) return true;
         if (/\.next\s*\(\s*\)\s*(?:(?:\?\.)?\.\s*value|(?:\?\.)?\s*\[\s*['"`]value['"`]\s*\])\s*$/.test(candidate)) return true;
+        if (/Proxy|Object\s*\.\s*create|\.\s*(?:find|findLast)\s*\(|\.\s*(?:detail|data)\s*$/.test(candidate)) return true;
         if (/^\(?\s*(?:await\s+)?Promise\s*(?:(?:\?\.)?\.\s*(?:resolve|all|race|any|allSettled)|(?:\?\.)?\s*\[\s*['"`](?:resolve|all|race|any|allSettled)['"`]\s*\])/.test(candidate)) return true;
         const base = candidate.match(/^\(?\s*(?:await\s+)?([A-Za-z_$][\w$]*)/);
         if (base && delivery.hasFunction(base[1]) &&
@@ -9514,7 +10235,7 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
         if (/^[A-Za-z_$][\w$]*$/.test(candidate)) return false;
         if (/^[A-Za-z_$][\w$]*\s*(?:\?\.)?\.\s*(?:dataset|classList)$/
             .test(candidate)) return false;
-        if (/dataset|classList|['"`](?:data|class|set|List)['"`]/.test(candidate)) return true;
+        if (/dataset|classList|Proxy|Object\s*\.\s*create|Symbol\s*\.\s*(?:async)?[Ii]terator|\.\s*(?:find|findLast|values|entries)\s*\(|\.\s*(?:detail|data)\s*$|['"`]+(?:data|class|set|List)['"`]+/.test(candidate)) return true;
         const base = candidate.match(/^\(?\s*([A-Za-z_$][\w$]*)/);
         if (base && boundContainers.has(base[1])) return true;
         /* Delivered alias receivers only in their delivered
@@ -9534,7 +10255,7 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
         return /^[([{]/.test(candidate);
       };
       for (const m of text.matchAll(cachedRegExp(
-          String.raw`\s*(?:\?\.)?\s*(?:\.\s*([A-Za-z_$][\w$]*)|\[\s*(${STR_EXPR})\s*\])\s*(\+?=)(?!=)\s*([^\n;]{1,160})`, 'g'))) {
+          String.raw`\s*(?:\?\.)?\s*(?:\.\s*([A-Za-z_$][\w$]*)|\[\s*(${STR_EXPR})\s*\])\s*(\+?=)(?!=)\s*([^\n;{}]{1,160})`, 'g'))) {
         const prop = m[1] !== undefined ? m[1] : evalStrExpr(m[2]);
         if (!prop) continue;
         const candidate = statementCandidate(m.index);
@@ -9585,8 +10306,8 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
         const base = candidate.match(/^\(?\s*([A-Za-z_$][\w$]*)/);
         const held = heldSlotValue(candidate);
         const signal = (held && (controlVars.has(held.trim()) ||
-            /createElement|querySelector|getElementById|Promise|\.next\s*\(|\.get\s*\(/.test(held))) ||
-          /Promise|await|\.next\s*\(|querySelector|createElement|getElementById|getElementsBy|\.links\b|^\[|^\(\s*\[/.test(candidate) ||
+            /createElement|querySelector|getElementById|Promise|\.next\s*\(|\.get\s*\(|Proxy|Object\s*\.\s*create/.test(held))) ||
+          /Promise|await|\.next\s*\(|querySelector|createElement|getElementById|getElementsBy|\.links\b|Proxy|Object\s*\.\s*create|Symbol\s*\.\s*(?:async)?[Ii]terator|\.\s*(?:find|findLast|values|entries)\s*\(|\.\s*(?:detail|data)\s*$|^\[|^\(\s*\[/.test(candidate) ||
           (base && delivery.hasFunction(base[1]) &&
             /^\(?\s*[A-Za-z_$][\w$]*\s*\(/.test(candidate));
         if (!signal) return null;
@@ -10788,7 +11509,7 @@ function selfTest() {
       passesCss('div:not(span){height:20px}') &&
       passesCss('span:not(.x){height:20px}') &&
       passesCss(':is(span,div){height:20px}') &&
-      passesCss(':not(button,input,select,textarea,summary,details,label,legend,option,area,a){height:20px}') &&
+      passesCss(':not(button,input,select,textarea,summary,details,label,legend,option,area,a,iframe,object,embed,frame){height:20px}') &&
       passesCss(':not(span){height:48px}')],
     [':has() overflow subset pairing fails, non-control/sibling passes',
       failsCss('div:has(>button,>span){overflow:hidden}div:has(>button){height:20px}') &&
@@ -11382,6 +12103,104 @@ function selfTest() {
       failsMixed('.evil{height:20px}', "const b=document.createElement('button');function* g(){yield b;}const el=g().next().value;el.className='evil';") &&
       passesMixed('.evil{height:20px}', "const b=document.createElement('div');function* g(){yield b;}const el=g().next().value;el.className='evil';") &&
       passesJs("const b=document.createElement('button');function* g(){yield b.style;}const s=g().next().value;s.minHeight='48px';")],
+    /* Fifteenth hostile round (on dfa17ed, seven generalized
+     * groups): iterator/callback alias delivery, Proxy/
+     * Object.create/event-detail/message-data alias delivery,
+     * bracket container set, native pseudo-element hit areas,
+     * embedded-element CSS caps, JS viewport-meta shrink, and
+     * literal-provable unary-chain/regex values. Fourteen
+     * seeded cases, two per group. */
+    ['JS for-of/for-await iterator dataset/classList alias gates cap, div passes',
+      failsMixed('[data-evil]{height:20px}', "const b=document.createElement('button');for(const d of [b.dataset])d.evil='1';") &&
+      failsMixed('[data-evil]{height:20px}', "const b=document.createElement('button');const a=[b.dataset];for(const d of a)d.evil='1';") &&
+      failsMixed('[data-evil]{height:20px}', "const b=document.createElement('button');async function* g(){yield b.dataset;}for await(const d of g())d.evil='1';") &&
+      failsMixed('.evil{height:20px}', "const b=document.createElement('button');const s=new Set([b.classList]);for(const c of s)c.add('evil');") &&
+      failsMixed('[data-evil]{height:20px}', "const b=document.createElement('button');for(const [k,d] of new Map([['k',b.dataset]]))d.evil='1';") &&
+      passesMixed('[data-evil]{height:20px}', "const b=document.createElement('div');for(const d of [b.dataset])d.evil='1';")],
+    ['JS callback/find/iterator-read alias gates cap, div/48 passes',
+      failsMixed('[data-evil]{height:20px}', "const b=document.createElement('button');[b.dataset].forEach(d=>{d.evil='1'});") &&
+      failsMixed('.evil{height:20px}', "const b=document.createElement('button');[b.classList].map(c=>c.add('evil'));") &&
+      failsMixed('[data-evil]{height:20px}', "const b=document.createElement('button');Array.from([b.dataset],d=>{d.evil='1'});") &&
+      failsMixed('[data-evil]{height:20px}', "const b=document.createElement('button');new Map([['k',b.dataset]]).forEach(d=>{d.evil='1'});") &&
+      failsMixed('.evil{height:20px}', "const b=document.createElement('button');[b].find(()=>true).className='evil';") &&
+      failsMixed('[data-evil]{height:20px}', "const b=document.createElement('button');[b.dataset][Symbol.iterator]().next().value.evil='1';") &&
+      failsMixed('.evil{height:20px}', "const b=document.createElement('button');new Set([b.classList]).values().next().value.add('evil');") &&
+      failsMixed('[data-evil]{height:20px}', "const b=document.createElement('button');new Map([['k',b.dataset]]).values().next().value.evil='1';") &&
+      failsJs("const b=document.createElement('button');[b.style].forEach(s=>{s.minHeight='20px'});") &&
+      passesMixed('[data-evil]{height:20px}', "const b=document.createElement('div');[b.dataset].forEach(d=>{d.evil='1'});") &&
+      passesJs("const b=document.createElement('button');[b.style].forEach(s=>{s.minHeight='48px'});")],
+    ['JS Proxy/Object.create dataset/classList/element alias gates cap, div passes',
+      failsMixed('[data-evil]{height:20px}', "const b=document.createElement('button');new Proxy(b.dataset,{}).evil='1';") &&
+      failsMixed('.evil{height:20px}', "const b=document.createElement('button');new Proxy(b.classList,{}).add('evil');") &&
+      failsMixed('.evil{height:20px}', "const b=document.createElement('button');new Proxy(b,{}).className='evil';") &&
+      failsMixed('[data-evil]{height:20px}', "const b=document.createElement('button');Object.create(b.dataset).evil='1';") &&
+      failsMixed('[data-evil]{height:20px}', "const b=document.createElement('button');const p=new Proxy(b.dataset,{});p.evil='1';") &&
+      passesMixed('[data-evil]{height:20px}', "const b=document.createElement('div');new Proxy(b.dataset,{}).evil='1';")],
+    ['JS Proxy style and CustomEvent/MessageChannel alias fails, mismatch/div passes',
+      failsJs("const b=document.createElement('button');new Proxy(b.style,{}).minHeight='20px';") &&
+      failsMixed('[data-evil]{height:20px}', "const b=document.createElement('button');addEventListener('x',e=>{e.detail.evil='1'});dispatchEvent(new CustomEvent('x',{detail:b.dataset}));") &&
+      failsMixed('[data-evil]{height:20px}', "const b=document.createElement('button');const ch=new MessageChannel();ch.port1.onmessage=e=>{e.data.evil='1'};ch.port2.postMessage(b.dataset);") &&
+      failsJs("const b=document.createElement('button');addEventListener('x',e=>{e.detail.minHeight='20px'});dispatchEvent(new CustomEvent('x',{detail:b.style}));") &&
+      passesMixed('[data-evil]{height:20px}', "const b=document.createElement('button');addEventListener('y',e=>{e.detail.evil='1'});dispatchEvent(new CustomEvent('x',{detail:b.dataset}));") &&
+      passesMixed('[data-evil]{height:20px}', "const b=document.createElement('div');addEventListener('x',e=>{e.detail.evil='1'});dispatchEvent(new CustomEvent('x',{detail:b.dataset}));")],
+    ['JS WeakMap/Map bracket set dataset alias gates cap, div passes',
+      failsMixed('[data-evil]{height:20px}', "const b=document.createElement('button');const m=new WeakMap();m['set'](b,b.dataset);m.get(b).evil='1';") &&
+      failsMixed('[data-evil]{height:20px}', "const b=document.createElement('button');const m=new WeakMap();m['se'+'t'](b,b.dataset);m.get(b).evil='1';") &&
+      failsMixed('[data-evil]{height:20px}', "const b=document.createElement('button');const m=new Map();m['set']('k',b.dataset);m.get('k').evil='1';") &&
+      passesMixed('[data-evil]{height:20px}', "const b=document.createElement('div');const m=new WeakMap();m['set'](b,b.dataset);m.get(b).evil='1';")],
+    ['JS WeakMap bracket set classList/style alias fails, div/48 passes',
+      failsMixed('.evil{height:20px}', "const b=document.createElement('button');const m=new WeakMap();m['set'](b,b.classList);m.get(b).add('evil');") &&
+      failsJs("const b=document.createElement('button');const m=new WeakMap();m['set'](b,b.style);m.get(b).minHeight='20px';") &&
+      passesMixed('.evil{height:20px}', "const b=document.createElement('div');const m=new WeakMap();m['set'](b,b.classList);m.get(b).add('evil');") &&
+      passesJs("const b=document.createElement('button');const m=new WeakMap();m['set'](b,b.style);m.get(b).minHeight='48px';")],
+    ['CSS native pseudo hit-area caps fail, 48/track passes',
+      failsCss('::-moz-range-thumb{width:20px}') &&
+      failsCss('::file-selector-button{height:20px}') &&
+      failsCss('::-webkit-file-upload-button{height:20px}') &&
+      failsCss('::-webkit-calendar-picker-indicator{width:20px}') &&
+      failsCss('::-webkit-inner-spin-button{height:20px}') &&
+      passesCss('::-moz-range-thumb{width:48px;height:48px}') &&
+      passesCss('::-moz-range-track{height:20px}')],
+    ['CSS scrollbar/search-cancel/resizer caps fail, 48 passes',
+      failsCss('::-webkit-search-cancel-button{width:20px}') &&
+      failsCss('::-webkit-scrollbar{width:8px}') &&
+      failsCss('::-webkit-scrollbar-thumb{height:20px}') &&
+      failsCss('::-webkit-resizer{width:20px}') &&
+      passesCss('::-webkit-scrollbar{width:48px}') &&
+      passesCss('::-webkit-resizer{width:48px;height:48px}')],
+    ['CSS iframe/object/embed caps fail, 48/full-bleed passes',
+      failsCss('iframe{height:20px}') &&
+      failsCss('object{height:20px}') &&
+      failsCss('embed{height:20px}') &&
+      passesCss('iframe{height:48px}') &&
+      passesCss('iframe{width:100%;height:100%}')],
+    ['CSS embedded-element width/max/min caps fail, div/48 passes',
+      failsCss('iframe{width:20px}') &&
+      failsCss('object{max-height:20px}') &&
+      failsCss('embed{min-height:20px}') &&
+      failsCss('frame{height:20px}') &&
+      passesCss('div{height:20px}') &&
+      passesCss('object{height:48px}')],
+    ['JS viewport meta property/setAttribute shrink fails, scale 1 passes',
+      failsJs("const m=document.createElement('meta');m.name='viewport';m.content='initial-scale=0.4';") &&
+      failsJs("const m=document.createElement('meta');m.setAttribute('name','viewport');m.setAttribute('content','initial-scale=0.4');") &&
+      passesJs("const m=document.createElement('meta');m.name='viewport';m.content='initial-scale=1';") &&
+      passesJs("const m=document.createElement('meta');m.name='description';m.content='initial-scale=0.4';")],
+    ['JS viewport meta bracket/assign/selector shrink fails, scale 1 passes',
+      failsJs("const m=document.createElement('meta');m.content='initial-scale=0.4';m.name='viewport';") &&
+      failsJs("const m=document.createElement('meta');Object.assign(m,{name:'viewport',content:'initial-scale=0.4'});") &&
+      failsJs("const m=document.querySelector('meta[name=viewport]');m.content='initial-scale=0.4';") &&
+      passesJs("const m=document.querySelector('meta[name=viewport]');m.content='initial-scale=1';")],
+    ['JS literal unary-chain size fails, 48 passes',
+      failsJs("const b=document.createElement('button');b.style.minHeight=~~20.9+'px';") &&
+      failsJs("const b=document.createElement('button');const h=~~20.9;b.style.minHeight=h+'px';") &&
+      failsJs("const b=document.createElement('button');b.style.minHeight=~-21+'px';") &&
+      passesJs("const b=document.createElement('button');b.style.minHeight=~~48.9+'px';")],
+    ['JS literal regex-exec/match size fails, 48 passes',
+      failsJs("const b=document.createElement('button');b.style.minHeight=/20px/.exec('20px')[0];") &&
+      failsJs("const b=document.createElement('button');b.style.minHeight=new RegExp('20px').exec('20px')[0];") &&
+      failsJs("const b=document.createElement('button');b.style.minHeight='20px'.match(/20px/)[0];") &&
+      passesJs("const b=document.createElement('button');b.style.minHeight=/48px/.exec('48px')[0];")],
   ];
   const failed = cases.filter(([, ok]) => !ok).map(([name]) => name);
   console.log(`thumb-gate self-test: ${cases.length - failed.length}/${cases.length} seeded cases behave` +

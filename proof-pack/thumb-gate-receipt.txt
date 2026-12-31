@@ -345,3 +345,28 @@ thumb-gate self-test: 300/300 seeded cases behave -- gate can fail
 Thumb census: 3 stylesheets, 2 pages, 103 JS files; 541 size declarations scanned, 63 under 48px (0 at the 44px floor, 63 under it), 67 allowlisted with reasons (+4 reference, +50 computed-site/code-exec sites reported; 121 reported lines). Two declarations more than 65246f3: pass-valued height:auto/width:auto writes on a style-object parameter in the PDF bundle, now counted through the new parameter binding; no new failure or reported line.
 thumb-gate: pass -- 0 failures. Census still 0; no feature deleted.
 Device UNVERIFIED.
+
+FIFTEENTH HARDENING (independent-review BLOCK on dfa17ed, seven
+generalized groups): (1) iterator/callback alias delivery --
+for-of/for-await, forEach/map/filter/find and the callback
+family, Array.from, Map/Set values() and Symbol.iterator
+reads, bound containers included (plain div and 48px pass);
+(2) Proxy/Object.create wrappers (fail-closed) and
+CustomEvent detail / MessageChannel/postMessage data payload
+delivery, event names matched when both literal (mismatch
+and plain div pass); (3) bracket/concat container set
+(m['set'], m['se'+'t']) on Map/WeakMap alike; (4) native
+pseudo-element hit areas bare or element-qualified
+(moz-range-thumb, file-selector, calendar, spin,
+search-cancel, scrollbar, resizer; range track and 48px
+pass); (5) iframe/object/embed/frame CSS caps (48px and
+full-bleed 100% pass); (6) JS-created/found viewport meta
+initial-scale below 1 in property/bracket/setAttribute/
+Object.assign spellings (scale 1 and non-viewport pass);
+(7) literal-provable unary-chain/regex values (~~20.9+'px',
+/20px/.exec('20px')[0], RegExp/string-match twins; 48px
+pass). Fourteen seeded cases, two per group.
+thumb-gate self-test: 314/314 seeded cases behave -- gate can fail
+Thumb census: 3 stylesheets, 2 pages, 103 JS files; 541 size declarations scanned, 63 under 48px (0 at the 44px floor, 63 under it), 67 allowlisted with reasons (+4 reference, +50 computed-site/code-exec sites reported; 121 reported lines, identical to dfa17ed).
+thumb-gate: pass -- 0 failures. Census still 0; no feature deleted.
+Device UNVERIFIED.

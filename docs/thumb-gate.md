@@ -380,6 +380,32 @@ Rules:
   `height:auto`/`width:auto` writes on a style-object
   parameter in the PDF bundle that the new parameter
   binding now counts, with no new failure or report).
+  A fifteenth hostile round (on dfa17ed, seven generalized
+  groups) closed alias delivery through iteration and
+  callbacks (`for-of`/`for-await`, `forEach`/`map`/`filter`/
+  `find` and the callback family, `Array.from`, Map/Set
+  `values()` and `Symbol.iterator` reads, bound containers
+  included), through `Proxy`/`Object.create` wrappers
+  (fail-closed) and as a `CustomEvent` detail or
+  `MessageChannel`/`postMessage` data payload (event names
+  match when both are literal; a mismatch and a plain `div`
+  still pass), and through a bracket/concat container `set`
+  (`m['set']`, `m['se'+'t']`) on Map/WeakMap alike. It also
+  gates native pseudo-element hit areas bare or
+  element-qualified (`::-moz-range-thumb`,
+  `::file-selector-button`, calendar/spin/search-cancel/
+  scrollbar/resizer; the range track is not a thumb and 48px
+  passes), `iframe`/`object`/`embed`/`frame` CSS caps
+  (48px and full-bleed `100%` pass), a JS-created or JS-found
+  viewport meta with `initial-scale` below 1 (property,
+  bracket, `setAttribute` and `Object.assign` spellings;
+  scale 1 and a non-viewport meta pass), and literal-provable
+  unary-chain/regex values (`~~20.9+'px'`,
+  `/20px/.exec('20px')[0]` and the RegExp/string-match twins;
+  48px forms pass). Fourteen seeded cases (314 total), two
+  per group; census still 0 (541 declarations, 63 under
+  48px all allowlisted, 121 reported lines, identical to
+  dfa17ed).
 - Editing the checker or its test needs independent review: both
   paths are in the correction-to-check label gate and CODEOWNERS.
 
@@ -404,7 +430,7 @@ dock categories 42px/38px, heading actions 38px, note textarea
 42px), and 9 missing floors (checkbox label rows: backup ack,
 catalog consent, import copies, free-shelf check, narrator bar,
 sanctuary tools, reader dock; plus primary/secondary buttons).
-Startup CSS stays inside the 70,000-byte budget (69,407 bytes). Full scan after the fourteenth hardening round: 3 stylesheets, 2 pages, 103 JS files, 541 size declarations, 63 under 48px all allowlisted, 0 failures (121 reported lines: 67 allowlisted declarations, 4 exact reference allowlist sites, 50 exact computed-site/code-exec allowlist sites).
+Startup CSS stays inside the 70,000-byte budget (69,407 bytes). Full scan after the fifteenth hardening round: 3 stylesheets, 2 pages, 103 JS files, 541 size declarations, 63 under 48px all allowlisted, 0 failures (121 reported lines: 67 allowlisted declarations, 4 exact reference allowlist sites, 50 exact computed-site/code-exec allowlist sites).
 
 ## Honest limits
 
