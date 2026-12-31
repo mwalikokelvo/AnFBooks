@@ -1,5 +1,5 @@
 {
-  "journey": "Study plan current library visit and receipt correctness, including delayed fake saves and queued changes. Fresh synthetic receipt tests on current main 4b583424; no actual library or installed device. Visual proof UNVERIFIED.",
+  "journey": "Synthetic study-plan active owner/visit, queued ticks, failed move and preserved replacement copy. Current Books main cedb386a; no actual private data, storage or device. Rendered UI UNVERIFIED.",
   "artifacts": [
     {
       "path": "proof-pack/study-plan-receipt-tests.txt",
