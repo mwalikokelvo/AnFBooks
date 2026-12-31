@@ -21,6 +21,7 @@
   '.declutter>summary{display:flex;align-items:center;min-height:48px;cursor:pointer;font-size:13px;font-weight:600;color:#426039;list-style-position:outside}',
   '.declutter>summary:focus-visible{outline:2px solid #789582;outline-offset:2px}',
   '.declutter:has(>section[hidden]){display:none}',
+  '.declutter:not([open])>*:not(summary){display:none}',
   '.declutter>section{margin:0 0 14px}',
   '.sidebar-bottom .declutter{border:0;background:none;padding:0;margin:0}',
   '.sidebar-bottom .declutter>summary{font-size:11px;padding:0}',
