@@ -1,8 +1,9 @@
 # Changelog
 
 ## Unreleased
+- Study plan: use local calendar dates and persist the first successful explicit progress-edit anchor, keeping date arithmetic consistent across time zones and limiting library searches to actual topic labels. Synthetic calendar regression tested; installed UI/device UNVERIFIED.
 
-- Study plan: anchor the proposed start date to the first successful local progress edit, using the local calendar date and preserving the existing plan. Covered by the synthetic calendar regression test. Installed device UNVERIFIED.
+- Reading wiki folder: one click in the sidebar downloads `reading-wiki.zip` — your reading as a plain-Markdown folder any AI can be pointed at (AGENTS.md schema with rules/why/judgment/checks/stop, index.md catalog, log.md, one page per book with your notes and highlights, good/bad examples, checks). Book files are not included; they stay in the encrypted library. The folder does not run itself — an AI or person reads it. Lazy-loaded on first use so eager JS stays inside budget. Tests `work/tests/book-wiki.cjs`. Device UNVERIFIED; no release triggered.
 
 - Free Shelf reconcile slice (Dec 30 union audit): catalogue grows from 296 to 386 entries (cap 400; books/audiobooks/learning/Spanish weighted 305/386), adding the top 90 add-Books rows (both-source, starred and high-confidence first; the candidate pool had no both/starred/high Books rows), head-checked with no 404 kept (403 bot-wall and timeout answers kept honestly as unverified reachability, not dressed as reachable), ancillary name-matches, duplicates, sideload libraries and source-aggregator readers excluded, original blurbs, and licence `verify` with cost `check` and no download claim unless open-source was evident. Desktop and Android exact-URL allowlists regenerated to match the catalogue. Covered by `work/tests/free-shelf.cjs`. Screenshots/device UNVERIFIED in this lane; no release in this change.
 

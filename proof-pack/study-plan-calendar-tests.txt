@@ -1,6 +1,6 @@
-Dec 31 07:00 UTC — refreshed on Books current main 4b583424; exact candidate a375fc95 / fixture 7ddfea71.
+2026-12-31 12:00 UTC; current Books main cedb386a. Candidate exact a375fc9573d85fc5ca2abe4f0c64c4288a9f45d3 / fixture7ddfea717c636c9589acd890e632c014b86dbdb2; direct main source unchanged. Reversible Unreleased entry. Synthetic clock, fake DOM/store only; no actual private data, device or library.
 v24.24.0
-✔ local-calendar default anchors on successful progress edit; variant label is not searched (22.315654ms)
+✔ local-calendar default anchors on successful progress edit; variant label is not searched (27.34214ms)
 ℹ tests 1
 ℹ suites 0
 ℹ pass 1
@@ -8,6 +8,4 @@ v24.24.0
 ℹ cancelled 0
 ℹ skipped 0
 ℹ todo 0
-ℹ duration_ms 300.160262
-
-Synthetic clock, fake DOM/store only. No actual library, device, installed UI or personal data.
+ℹ duration_ms 253.882366
