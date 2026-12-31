@@ -1,0 +1,3 @@
+Journey: sidebar Reading wiki folder -> lazy vendor/book-wiki.js -> ThingsBookWiki.build(books) -> zip -> downloadBlob reading-wiki.zip.
+Proof route: CI Portable tests work/tests/book-wiki.cjs (build/zip/crc/empty-library/lazy-wiring assertions) + performance-budget lazyOnly guard on this head.
+Device UNVERIFIED: no device run in this lane; install over existing, never uninstall.
