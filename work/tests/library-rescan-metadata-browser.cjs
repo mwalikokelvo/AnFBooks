@@ -48,6 +48,7 @@ async function main() {
   const shelfBefore = await page.evaluate(id => books.find(b => b.id === id).shelfId, id);
 
   assert(await page.evaluate(() => !!$('rescan-metadata')), 'library button exists');
+  await page.evaluate(() => { const box = document.querySelector('.sidebar-bottom .declutter-tools'); if (box) box.open = true; });
   await page.click('#rescan-metadata');
   await wait(page, () => /Metadata re-scanned/.test($('toast').textContent));
   const message = await page.evaluate(() => $('toast').textContent);
@@ -92,6 +93,7 @@ async function main() {
 
   // Second library run changes nothing.
   await page.evaluate(() => $('detail-dialog').close());
+  await page.evaluate(() => { const box = document.querySelector('.sidebar-bottom .declutter-tools'); if (box) box.open = true; });
   await page.click('#rescan-metadata');
   await wait(page, () => /already up to date/.test($('toast').textContent) && !busy);
   assert.match(await page.evaluate(() => $('toast').textContent), /0 updated, 1 already up to date/);
