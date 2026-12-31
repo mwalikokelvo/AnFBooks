@@ -45,6 +45,7 @@ async function journey(size) {
       JSON.stringify([{ packet: p, label: 'Synthetic Legacy Book', state: 'waiting', day: '2026-12-24' }])), legacyPacket);
     await page.locator('#unlock-button').click();
     await page.locator('#app').waitFor({ state: 'visible' });
+    await page.evaluate(() => { const b = document.querySelector('details.declutter-home'); if (b) b.open = true; });
     const panel = page.locator('#offline-share');
     console.log('share-browser step:', size, 'seeded');
     await panel.waitFor({ state: 'visible' });
