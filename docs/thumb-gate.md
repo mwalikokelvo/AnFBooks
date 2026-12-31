@@ -291,6 +291,37 @@ Rules:
   to exclude it). Fourteen seeded cases (270 total), two per
   group; census still 0 (539 declarations, 63 under 48px all
   allowlisted, 121 reported lines, identical to 82a9ed2).
+  A twelfth hostile round (on a999c9d, six generalized
+  groups) closed dataset aliases and destructuring
+  (`const d = b.dataset; d.evil = '1'`, `const {dataset: d} =
+  b`, container/Reflect.get/alias-chain spellings, and
+  `Object.assign`/`Reflect.set`/`defineProperty` on the alias,
+  computed keys included; a plain `div` and a value mismatch
+  still pass) gating an attribute selector; attribute-selector
+  namespaces (`[*|data-evil]`/`[|data-evil]` and the same
+  spellings for `role`/`tabindex`/`type`/`class` name the
+  no-namespace attribute a control carries; a named namespace
+  `[x|data-evil]` and a value mismatch still pass); classList
+  aliases and destructuring (`c.value`, `c.add`/`toggle`/
+  `replace`, `Object.assign`/`Reflect.set` on the alias, a
+  bound or destructured `add` method; a plain `div` still
+  passes); `sheet.addRule` through `call`/`apply`/`bind`
+  chains, bracket/concat member spellings, `Reflect.apply`,
+  `Function.prototype` call/apply chains, and bound/unbound/
+  destructured/`Reflect.get` aliases (a 48px rule and a
+  non-control selector still pass); SVG presented size under
+  `transform` scale/matrix lists on the shape or a `<g>`
+  ancestor and under viewBox-to-viewport scaling
+  (`preserveAspectRatio` meet/slice/none; a 48-unit rect in a
+  120-unit viewBox shown at 48px fails, a 24-unit rect scaled
+  x2 or in a 24-unit viewBox shown at 48px passes, a viewBox
+  with no provable viewport fails closed); and SVG shapes
+  inside a `role`/`onclick`/`tabindex >= 0`/`contenteditable`
+  ancestor (the shape itself included; a plain `div` and
+  `tabindex="-1"` still pass). Twelve seeded cases (282
+  total), two per group; census still 0 (539 declarations, 63
+  under 48px all allowlisted, 121 reported lines, identical
+  to a999c9d).
 - Editing the checker or its test needs independent review: both
   paths are in the correction-to-check label gate and CODEOWNERS.
 
@@ -315,7 +346,7 @@ dock categories 42px/38px, heading actions 38px, note textarea
 42px), and 9 missing floors (checkbox label rows: backup ack,
 catalog consent, import copies, free-shelf check, narrator bar,
 sanctuary tools, reader dock; plus primary/secondary buttons).
-Startup CSS stays inside the 70,000-byte budget (69,407 bytes). Full scan after the eleventh hardening round: 3 stylesheets, 2 pages, 103 JS files, 539 size declarations, 63 under 48px all allowlisted, 0 failures (121 reported lines: 67 allowlisted declarations, 4 exact reference allowlist sites, 50 exact computed-site/code-exec allowlist sites).
+Startup CSS stays inside the 70,000-byte budget (69,407 bytes). Full scan after the twelfth hardening round: 3 stylesheets, 2 pages, 103 JS files, 539 size declarations, 63 under 48px all allowlisted, 0 failures (121 reported lines: 67 allowlisted declarations, 4 exact reference allowlist sites, 50 exact computed-site/code-exec allowlist sites).
 
 ## Honest limits
 

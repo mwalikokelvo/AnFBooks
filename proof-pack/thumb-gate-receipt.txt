@@ -269,3 +269,29 @@ thumb-gate self-test: 270/270 seeded cases behave -- gate can fail
 Thumb census: 3 stylesheets, 2 pages, 103 JS files; 539 size declarations scanned, 63 under 48px (0 at the 44px floor, 63 under it), 67 allowlisted with reasons (+4 reference, +50 computed-site/code-exec sites reported; 121 reported lines, identical to 82a9ed2).
 thumb-gate: pass -- 0 failures. Census still 0; no feature deleted.
 Device UNVERIFIED.
+
+TWELFTH HARDENING (independent-review BLOCK on a999c9d, six
+generalized groups): (1) dataset alias/destructure (container,
+Reflect.get, alias-chain spellings) and Object.assign/
+Reflect.set/defineProperty on the alias, computed keys
+included, gate an attribute selector (plain div and value
+mismatch pass); (2) attribute-selector namespaces
+[*|data-]/[|data-] (and role/tabindex/type/class spellings)
+name the no-namespace attribute (named namespace and value
+mismatch pass); (3) classList alias/destructure value/add/
+toggle/replace, Object.assign/Reflect.set on the alias, and
+bound/destructured add methods gate a class cap (plain div
+passes); (4) sheet.addRule through call/apply/bind chains,
+bracket/concat members, Reflect.apply, Function.prototype
+chains, and bound/unbound/destructured/Reflect.get aliases
+(48px and non-control pass); (5) SVG presented size under
+transform scale/matrix/<g> ancestors and viewBox-to-viewport
+scaling, preserveAspectRatio meet/slice/none (scale-up and
+presented-48 viewBox pass, unprovable viewport fails closed);
+(6) SVG shapes inside a role/onclick/tabindex/contenteditable
+ancestor, shape itself included (plain div and tabindex -1
+pass). Twelve seeded cases, two per group.
+thumb-gate self-test: 282/282 seeded cases behave -- gate can fail
+Thumb census: 3 stylesheets, 2 pages, 103 JS files; 539 size declarations scanned, 63 under 48px (0 at the 44px floor, 63 under it), 67 allowlisted with reasons (+4 reference, +50 computed-site/code-exec sites reported; 121 reported lines, identical to a999c9d).
+thumb-gate: pass -- 0 failures. Census still 0; no feature deleted.
+Device UNVERIFIED.
