@@ -59,6 +59,7 @@ public class MainActivity extends Activity {
     if(url.matches("https://librivox\\.org/[a-z0-9][a-z0-9-]{0,180}-by-[a-z0-9][a-z0-9-]{0,100}/?"))return true;
     // Borrow deep-link: exactly a work page, nothing beyond it.
     if(url.matches("https://openlibrary\\.org/works/OL[1-9][0-9]{0,12}W"))return true;
+    if(BookCatalog.isFreeShelfUrl(url))return true;
     String path=url.split("[?#]",2)[0];
     for(String seg:path.split("/",-1)){String d=seg.replace("%2e",".").replace("%2E",".");if(d.equals(".")||d.equals(".."))return false;}
     for(String allowed:EXTERNAL_LINKS){
@@ -218,7 +219,7 @@ public class MainActivity extends Activity {
       @Override public WebResourceResponse shouldInterceptRequest(WebView w,WebResourceRequest r){
         Uri u=r.getUrl();
         if(!"https".equals(u.getScheme())||!"appassets.androidplatform.net".equals(u.getHost()))return blocked();
-        String path=u.getPath();if("/shared-file".equals(path))return "GET".equals(r.getMethod())&&u.getQueryParameterNames().size()==1?sharedFile(u.getQueryParameter("ticket")):blocked();if("/personal-audio".equals(path))return "GET".equals(r.getMethod())&&u.getQueryParameterNames().size()==1?personal.serve(u.getQueryParameter("ticket"),r.getRequestHeaders().get("Range")):blocked();if("/catalog".equals(path))return "GET".equals(r.getMethod())?BookCatalog.fetch(u):blocked();if("/link-media".equals(path))return "GET".equals(r.getMethod())?BookCatalog.fetchMedia(u,r.getRequestHeaders().get("Range")):blocked();if("/".equals(path))path="/index.html";
+        String path=u.getPath();if("/shared-file".equals(path))return "GET".equals(r.getMethod())&&u.getQueryParameterNames().size()==1?sharedFile(u.getQueryParameter("ticket")):blocked();if("/personal-audio".equals(path))return "GET".equals(r.getMethod())&&u.getQueryParameterNames().size()==1?personal.serve(u.getQueryParameter("ticket"),r.getRequestHeaders().get("Range")):blocked();if("/catalog".equals(path))return "GET".equals(r.getMethod())?BookCatalog.fetch(u):blocked();if("/link-media".equals(path))return "GET".equals(r.getMethod())?BookCatalog.fetchMedia(u,r.getRequestHeaders().get("Range")):blocked();if("/free-shelf-check".equals(path))return "GET".equals(r.getMethod())?BookCatalog.checkFreeShelf(u):blocked();if("/".equals(path))path="/index.html";
         if(path==null||path.contains("..")||path.contains("\\"))return blocked();
         if(!Arrays.asList("/index.html","/style.css","/app.js","/reader.js","/reader.css","/pdf.worker.mjs").contains(path)&&!path.startsWith("/vendor/")&&!path.startsWith("/cmaps/")&&!path.startsWith("/wasm/")&&!path.startsWith("/standard_fonts/"))return blocked();
         String mime=path.endsWith(".js")||path.endsWith(".mjs")?"text/javascript":path.endsWith(".css")?"text/css":path.endsWith(".wasm")?"application/wasm":path.endsWith(".html")?"text/html":path.endsWith(".mp3")?"audio/mpeg":path.endsWith(".wav")?"audio/wav":"application/octet-stream";

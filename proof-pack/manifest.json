@@ -1,5 +1,5 @@
 {
-  "journey": "Synthetic shelf form only: a pending add cannot clear a newer draft or overwrite its status, normal current save clears its own fields and failed save preserves them. Desktop/mobile visuals and installed behavior UNVERIFIED; draft held.",
+  "journey": "Synthetic Re-voice shelf Add receipt stays with current draft across edit, refresh, commit or failure. Current main cedb386a; no real media, network, account or storage; installed UI/device UNVERIFIED.",
   "artifacts": [
     {
       "path": "proof-pack/revoice-shelf-form-tests.txt",

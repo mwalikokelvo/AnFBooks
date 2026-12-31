@@ -1,4 +1,5 @@
-2026-12-30 UTC; exact original source 0b7c53f6c1f2af70ea30ec55d7d0ee73f6383fc3 and mounted synthetic fixture 499261989e8611c39ff59d54788fb1f2341a5255. node --check PASS; node work/tests/revoice-shelf-current-form.cjs (fake store, blocked fetch, no real link/media/storage):
+2026-12-31 10:00 UTC, current Books main cedb386a; exact candidate source 0b7c53f6c1f2af70ea30ec55d7d0ee73f6383fc3 and fixture 499261989e8611c39ff59d54788fb1f2341a5255, direct base unchanged. One reversible Unreleased entry. No real media, account, network or storage. Actual rendered UI/device UNVERIFIED.
+v24.24.0
 PASS: edited new draft survives pending Add success
 PASS: edited new draft survives pending Add failure
 PASS: ordinary current Add success
