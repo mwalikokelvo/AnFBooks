@@ -1,5 +1,5 @@
 {
-  "journey": "Synthetic writing-course accepted text limits and ordinary close/reopen: reject oversize edits; preserve pending accepted edits across same-library close/reopen with existing owner/reset and truthful failure handling. Actual desktop/mobile visuals and installed/device behavior UNVERIFIED; draft held.",
+  "journey": "Synthetic writing editor rejects excessive draft/note input and preserves latest accepted same-owner edits across pending-save reopen. Current Books main cedb386a. No actual coursework/manuscripts, store, model or device.",
   "artifacts": [
     {
       "path": "proof-pack/writing-course-bounds-tests.txt",
