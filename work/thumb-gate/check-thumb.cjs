@@ -20,22 +20,36 @@
  * Scope, adapted to this repo: every shipped stylesheet, page and
  * top-level JS module discovered under outputs/ThingsBook/ and
  * outputs/ThingsBook/vendor/ (a new shipped file is scanned, not
- * skipped), including <style> blocks, inline styles in every
- * attribute form, inline scripts/handlers, and size assignments in
- * JS (inline/injected styles beat the stylesheet, so they must
- * carry the size themselves). Syntax cannot evade it: case, signs,
- * exponents, absolute units (pt/cm/mm/in/...), logical properties,
- * flex-basis, quoted/spaced role selectors, CSS escapes, comments,
- * nested rules, zoom/scale shrink, @import/link to an unscanned
- * stylesheet, and JS backtick/bracket/setProperty/cssText/object/
- * concat/template/const-bound forms are all classified the same as
- * a plain px declaration; relative/var/function sizes that cannot
- * be proven >= 48px fail unless allowlisted by exact value.
- * Third-party worker/wasm bundles (pdf.worker.mjs, vendor/ocr/,
- * wasm/) ship no first-party controls and are out of scope; a
- * first-party control moving there must grow this gate in the same
- * change. Dynamic JS sizes computed at runtime (canvas/selection
- * geometry) are beyond a static gate and are not claimed.
+ * skipped), plus the first-party OCR controller, including <style>
+ * blocks, inline styles in every attribute form (entity-encoded
+ * included), inline scripts/handlers, iframe srcdoc, and size
+ * assignments in JS (inline/injected styles beat the stylesheet,
+ * so they must carry the size themselves). Syntax cannot evade
+ * it: case, signs, exponents, every unit (absolute, rem/em,
+ * %/viewport/container/ch/lh), logical properties, flex/grid/
+ * contain-intrinsic shorthand caps, content keywords, unknown or
+ * unprovable functions (var/env/attr/round/mod/hypot, min/max/
+ * clamp compositions whose floor is not proven), quoted/spaced/
+ * ~= role and type selectors, label/option/area subjects, CSS
+ * escapes, comments, @media/@supports/@layer/@container nested
+ * inside a rule, & nesting, @keyframes sizes, zoom/scale/
+ * transform/clip shrink, all:unset floor resets, and JS
+ * backtick/bracket/setProperty/cssText/object/concat/template/
+ * ternary/let-var-bound/alias/animate/attributeStyleMap/
+ * innerHTML/insertRule forms are all classified the same as a
+ * plain px declaration. A reference to unscanned code or styles
+ * (@import, stylesheet link, script src, dynamic import, .src/
+ * .href/workerSrc, external URL) fails closed; data: payloads
+ * are decoded and scanned. Relative/var/function sizes that
+ * cannot be proven >= 48px fail unless allowlisted by exact
+ * value or floored by a proven min-size in the same block.
+ * Third-party worker/wasm bundles (pdf.worker.mjs, tesseract,
+ * wasm/) ship no first-party controls and are reached only
+ * through exact reference-allowlist entries; a first-party
+ * control moving there must grow this gate in the same change.
+ * Dynamic JS sizes computed at runtime (canvas/selection
+ * geometry) and transient keyframe scale are beyond a static
+ * gate and are not claimed.
  *
  * Honest limit: this is a declaration gate. It cannot measure a
  * control sized only by padding/font, and it is not a rendered or
@@ -52,20 +66,6 @@ const path = require('path');
 const TARGET_PX = 48;
 const FLOOR_PX = 44;
 
-const CSS_FILES = [
-  'outputs/ThingsBook/style.css',
-  'outputs/ThingsBook/reader.css',
-  'outputs/ThingsBook/vendor/link.css',
-];
-const HTML_FILES = [
-  'outputs/ThingsBook/index.html',
-  'outputs/ThingsBook/tools.html',
-];
-const JS_FILES = [
-  'outputs/ThingsBook/app.js',
-  'outputs/ThingsBook/reader.js',
-];
-const JS_VENDOR_DIR = 'outputs/ThingsBook/vendor';
 
 /* Exact exceptions. kind: floor (44-47 only) | glyph (small box
  * inside a >=48px label/proxy, mechanically checked below where a
@@ -121,7 +121,6 @@ const ALLOWLIST = [
   { file: 'outputs/ThingsBook/tools.html', selectors: ['.wd .bar'], props: ['height', 'min-width'], kind: 'non-tappable', reason: 'sentence-rhythm bar in the writing desk chart, not tappable' },
   { file: 'outputs/ThingsBook/reader.css', selectors: ['.table-book .book-title'], props: ['width'], values: ['25%', '45%'], kind: 'glyph', reason: 'title text column inside the full-width table-book button; the button row is the target' },
   { file: 'outputs/ThingsBook/reader.css', selectors: ['.table-book .book-author'], props: ['width'], values: ['25%'], kind: 'glyph', reason: 'author text column inside the full-width table-book button; the button row is the target' },
-  { file: 'outputs/ThingsBook/reader.css', selectors: ['#reader-dialog[open][data-notes=true] .scratchpad textarea', '.reader-body .scratchpad textarea'], props: ['height'], values: ['75%'], kind: 'non-tappable', reason: 'note textarea fills 75% of the scratchpad panel beside its 48px actions; the panel, not a 20px cap, sets its height' },
 ];
 
 
@@ -131,6 +130,15 @@ const JS_ALLOWLIST = [
   { file: 'outputs/ThingsBook/vendor/research.js', prop: 'width', px: 24, kind: 'glyph', reason: 'spine title text column inside the 48px-wide book spine button; the button is the target' },
   { file: 'outputs/ThingsBook/vendor/listening-moments.js', prop: 'max-height', value: '46vh', kind: 'non-tappable', reason: 'listening-moments panel height cap relative to the viewport; the panel scrolls and its controls carry their own 48px floors' },
   { file: 'outputs/ThingsBook/vendor/reader-libs.js', prop: 'height', px: 10, kind: 'non-tappable', reason: 'third-party pdf.js text-layer span sizing, not a first-party control' },
+];
+
+/* Exact references to third-party bundles the gate does not scan
+ * (file + resolved target). Stale entries fail. First-party code
+ * can never be allowlisted here: it must be scanned. */
+const REFERENCE_ALLOWLIST = [
+  { file: 'outputs/ThingsBook/reader.js', target: 'outputs/ThingsBook/pdf.worker.mjs', reason: 'third-party pdf.js worker bundle; it ships no first-party controls and runs off the UI thread' },
+  { file: 'outputs/ThingsBook/vendor/pdf-photo-tools.js', target: 'outputs/ThingsBook/pdf.worker.mjs', reason: 'third-party pdf.js worker bundle; it ships no first-party controls and runs off the UI thread' },
+  { file: 'outputs/ThingsBook/vendor/reader-libs.js', target: 'outputs/ThingsBook/pdf.worker.mjs', reason: 'third-party pdf.js worker bundle; it ships no first-party controls and runs off the UI thread' },
 ];
 
 /* Floors that must exist mechanically, so a glyph allowlist reason
@@ -157,13 +165,68 @@ const REQUIRED_FLOORS = [
  * are checked on tappable selectors. Logical properties map onto
  * their physical twins (block-size = height in this horizontal app),
  * so renaming a cap cannot evade the gate. */
-const TAPPABLE_RE = /(^|[\s>+~,(])(?:[\w*]+\|)?(button|input|select|textarea|summary|a)(?=[\s.:#\[\),]|$)|label:has|\[\s*(?:role\s*=\s*["']?(?:button|tab|switch|link|checkbox|radio)["']?|type\s*=\s*["']?(?:button|submit|reset|image|checkbox|radio|range|file)["']?|tabindex|onclick|contenteditable)(?=[\s\]=~|^$*])|\.(close|nav-item|catalog-chip|catalog-borrow|free-shelf-check|free-shelf-import|primary|secondary|danger|book|view-toggle|reader-dock-toggle|clickable|cta)\b|#(pause-import|timeline-scrub|narrator-stop|narrator-play)\b|\.(btn|button|chip|toggle|tab)[-_a-z0-9]*/i;
+const TAPPABLE_RE = /(^|[\s>+~,(|])(?:[\w*]+\|)?(button|input|select|textarea|summary|details|label|option|area|a)(?=[\s.:#\[\),]|$)|\[\s*(?:role\s*[~|^$*]?=\s*["']?(?:button|tab|switch|link|checkbox|radio|menuitem|option|slider|spinbutton|searchbox|textbox|combobox|listbox|treeitem)["']?|type\s*[~|^$*]?=\s*["']?(?:button|submit|reset|image|checkbox|radio|range|file|text|search|email|password|number|date|time|color|tel|url|month|week|datetime-local)["']?|tabindex|onclick|contenteditable|href|for|draggable)(?=[\s\]=~|^$*])|\.(close|nav-item|catalog-chip|catalog-borrow|free-shelf-check|free-shelf-import|primary|secondary|danger|book|view-toggle|reader-dock-toggle|clickable|cta)\b|#(pause-import|timeline-scrub|narrator-stop|narrator-play)\b|\.(btn|button|chip|toggle|tab)[-_a-z0-9]*/i;
 
-const LOGICAL_PROPS = {
+/* :has()/:not() describe relatives/exclusions, not the styled box
+ * itself (label:has(...) is the label, already tappable as label),
+ * so their contents must not make a parent look like a control --
+ * and a control inside :is()/:where() still counts. */
+function stripRelationalPseudos(sel) {
+  let out = ''; let i = 0;
+  while (i < sel.length) {
+    const m = sel.slice(i).match(/^:(has|not)\(/i);
+    if (m) {
+      let depth = 1; let j = i + m[0].length; let quote = null;
+      while (j < sel.length && depth > 0) {
+        const ch = sel[j];
+        if (quote) { if (ch === quote) quote = null; }
+        else if (ch === '"' || ch === "'") quote = ch;
+        else if (ch === '(') depth++;
+        else if (ch === ')') depth--;
+        j++;
+      }
+      out += ':has()'; i = j; continue;
+    }
+    out += sel[i]; i++;
+  }
+  return out;
+}
+
+function isTappableSelector(selector, body) {
+  if (selector === null) return true;
+  if (selector === '@keyframes') return true;
+  /* The styled box is the subject (rightmost compound): a glyph
+   * span inside a button is not the target, the button is. */
+  const subject = (() => {
+    let depth = 0; let quote = null; let last = 0;
+    for (let i = 0; i < selector.length; i++) {
+      const ch = selector[i];
+      if (quote) { if (ch === quote) quote = null; continue; }
+      if (ch === '"' || ch === "'") quote = ch;
+      else if (ch === '(' || ch === '[') depth++;
+      else if (ch === ')' || ch === ']') depth--;
+      else if (depth === 0 && (ch === ' ' || ch === '>' || ch === '+' || ch === '~')) last = i + 1;
+    }
+    return selector.slice(last);
+  })();
+  if (TAPPABLE_RE.test(stripRelationalPseudos(subject))) return true;
+  /* cursor:pointer anywhere in the fallback list, and a cursor the
+   * gate cannot resolve (var/env), both mark a tappable box. */
+  for (const { prop, value } of parseDecls(body || '')) {
+    if (prop !== 'cursor') continue;
+    const v = decodeCssEscapes(value).toLowerCase();
+    if (/(^|[\s,])pointer\b/.test(v) || /\b(var|env)\(/.test(v)) return true;
+  }
+  return false;
+}
+
+const LOGICAL_PROPS = Object.assign(Object.create(null), {
   'block-size': 'height', 'inline-size': 'width',
   'min-block-size': 'min-height', 'min-inline-size': 'min-width',
   'max-block-size': 'max-height', 'max-inline-size': 'max-width',
-};
+  'contain-intrinsic-width': 'width', 'contain-intrinsic-height': 'height',
+  'contain-intrinsic-block-size': 'height', 'contain-intrinsic-inline-size': 'width',
+});
 const SIZE_PROPS = new Set(['min-height', 'min-width', 'max-height', 'max-width', 'height', 'width', 'flex-basis']);
 /* Absolute CSS lengths convert exactly; rem/em use the 16px root the
  * shipped CSS assumes. Relative lengths (%/viewport/ch/...) cannot
@@ -199,57 +262,87 @@ function splitTopLevel(s, sep) {
   return parts;
 }
 
-/* Brace-aware rule walk: nested rules (@media, & nesting) yield
- * their inner rules AND the parent rule's own declarations, so a
- * declaration parked beside a nested block cannot hide. */
+/* Brace-aware rule walk with parent context: @media/@supports/
+ * @layer/@container/@scope nested INSIDE a style rule carry that
+ * rule's selector, & nesting resolves against the parent, a bare
+ * nested selector is a descendant, and @keyframes frames are gated
+ * like inline styles (an animation can shrink any box). A parent
+ * rule's own declarations beside nested blocks are yielded too, so
+ * no declaration can hide behind nesting of any flavour. */
+const NON_CONTROL_AT_RULES = new Set([
+  'font-face', 'page', 'property', 'counter-style', 'font-feature-values',
+  'color-profile', 'font-palette-values', 'viewport', '-ms-viewport',
+]);
 function cssRules(css) {
   const clean = css.replace(/\/\*[\s\S]*?\*\//g, '');
   const rules = [];
-  const walk = (text) => {
-    let i = 0;
-    while (i < text.length) {
-      const open = text.indexOf('{', i);
-      if (open === -1) return;
-      const prelude = text.slice(i, open).trim();
-      let depth = 1; let j = open + 1; let quote = null;
-      while (j < text.length && depth > 0) {
-        const ch = text[j];
-        if (quote) { if (ch === quote) quote = null; }
-        else if (ch === '"' || ch === "'") quote = ch;
-        else if (ch === '{') depth++;
-        else if (ch === '}') depth--;
-        j++;
-      }
-      const inner = text.slice(open + 1, j - 1);
-      if (inner.includes('{')) {
-        /* Parent's own declarations are the segments outside nested
-         * blocks; nested blocks are walked as their own rules. */
-        let own = ''; let k = 0;
-        while (k < inner.length) {
-          const o2 = inner.indexOf('{', k);
-          if (o2 === -1) { own += inner.slice(k); break; }
-          const semi = inner.lastIndexOf(';', o2);
-          own += inner.slice(k, semi === -1 ? k : semi + 1);
-          let d2 = 1; let m = o2 + 1; let q2 = null;
-          while (m < inner.length && d2 > 0) {
-            const c2 = inner[m];
-            if (q2) { if (c2 === q2) q2 = null; }
-            else if (c2 === '"' || c2 === "'") q2 = c2;
-            else if (c2 === '{') d2++;
-            else if (c2 === '}') d2--;
-            m++;
-          }
-          k = m;
+  /* Split a block body into its own declarations and nested blocks. */
+  const splitInner = (inner) => {
+    const blocks = []; let own = ''; let segStart = 0; let i = 0; let quote = null; let paren = 0;
+    while (i < inner.length) {
+      const ch = inner[i];
+      if (quote) { if (ch === quote) quote = null; i++; continue; }
+      if (ch === '"' || ch === "'") { quote = ch; i++; continue; }
+      if (ch === '(' || ch === '[') paren++;
+      if (ch === ')' || ch === ']') paren--;
+      if (ch === '{' && paren === 0) {
+        const seg = inner.slice(segStart, i);
+        let semi = -1; { let q = null; let d = 0;
+          for (let k = 0; k < seg.length; k++) {
+            const c = seg[k];
+            if (q) { if (c === q) q = null; continue; }
+            if (c === '"' || c === "'") q = c;
+            else if (c === '(' || c === '[') d++;
+            else if (c === ')' || c === ']') d--;
+            else if (c === ';' && d === 0) semi = k;
+          } }
+        own += semi === -1 ? '' : seg.slice(0, semi + 1);
+        const prelude = (semi === -1 ? seg : seg.slice(semi + 1)).trim();
+        let depth = 1; let j = i + 1; let q2 = null;
+        while (j < inner.length && depth > 0) {
+          const c2 = inner[j];
+          if (q2) { if (c2 === q2) q2 = null; }
+          else if (c2 === '"' || c2 === "'") q2 = c2;
+          else if (c2 === '{') depth++;
+          else if (c2 === '}') depth--;
+          j++;
         }
-        if (prelude && !prelude.startsWith('@') && own.trim()) rules.push({ selector: prelude, body: own });
-        walk(inner);
-      } else if (prelude && !prelude.startsWith('@')) {
-        rules.push({ selector: prelude, body: inner });
+        blocks.push({ prelude, inner: inner.slice(i + 1, j - 1) });
+        i = j; segStart = j; continue;
       }
-      i = j;
+      i++;
     }
+    own += inner.slice(segStart);
+    return { own, blocks };
   };
-  walk(clean);
+  const process = (prelude, inner, parent) => {
+    const p = prelude.trim();
+    if (!p) return;
+    if (p.startsWith('@')) {
+      const name = (p.match(/^@(-?[a-z-]+)/i) || [])[1]?.toLowerCase() || '';
+      if (name.endsWith('keyframes')) {
+        const { blocks } = splitInner(inner);
+        for (const b of blocks) process(b.prelude, b.inner, '@keyframes');
+        return;
+      }
+      if (NON_CONTROL_AT_RULES.has(name)) return;
+      /* Grouping/conditional/unknown at-rule: declarations inside
+       * belong to the parent selector (null at top level, gated
+       * like inline), nested rules keep the same parent. */
+      const { own, blocks } = splitInner(inner);
+      if (own.trim()) rules.push({ selector: parent, body: own });
+      for (const b of blocks) process(b.prelude, b.inner, parent);
+      return;
+    }
+    let selector = p;
+    if (parent === '@keyframes') selector = '@keyframes';
+    else if (parent) selector = p.includes('&') ? p.replace(/&/g, parent) : `${parent} ${p}`;
+    const { own, blocks } = splitInner(inner);
+    if (own.trim() || !blocks.length) rules.push({ selector, body: own });
+    for (const b of blocks) process(b.prelude, b.inner, selector);
+  };
+  const { blocks } = splitInner(clean);
+  for (const b of blocks) process(b.prelude, b.inner, null);
   return rules;
 }
 
@@ -316,8 +409,19 @@ function classifyValue(prop, rawValue) {
   const important = /\!\s*important\s*$/i.test(value);
   value = value.replace(/\!\s*important\s*$/i, '').trim();
   const raw = value.toLowerCase().replace(/\s+/g, '');
-  if (/^(auto|none|normal|max-content|min-content|fit-content|stretch|fill-available|-webkit-fill-available|inherit|initial|unset|revert|revert-layer)$/i.test(value)) {
+  /* Keywords: auto/none/normal/initial/unset remove the cap/floor.
+   * Content keywords size to the content (a short label is a small
+   * target), inherit/revert take an unknown box, and stretch on a
+   * max-* cap is the container -- all unresolved, fail closed. */
+  if (/^(auto|none|normal|initial|unset)$/i.test(value)) {
     return { type: 'pass', important };
+  }
+  if (/^(max-content|min-content|fit-content|content|inherit|revert|revert-layer)$/i.test(value)) {
+    return { type: 'unresolved', raw, important };
+  }
+  if (/^(stretch|fill-available|-webkit-fill-available)$/i.test(value)) {
+    return prop.startsWith('max-')
+      ? { type: 'unresolved', raw, important } : { type: 'pass', important };
   }
   const len = value.match(LENGTH_RE);
   if (len) {
@@ -327,39 +431,55 @@ function classifyValue(prop, rawValue) {
     if (num < 0) return { type: 'ignore', important };
     if (unit in ABS_UNITS) return { type: 'px', px: num * ABS_UNITS[unit], important };
     if (unit === '%' && num >= 100) return { type: 'pass', important };
-    if (/^[sd]?(vw|vh|vmin|vmax)$/.test(unit) && num >= 50) return { type: 'pass', important };
+    if (/^[sdl]?(vw|vh|vi|vb|vmin|vmax)$/.test(unit) && num >= 50) return { type: 'pass', important };
     return { type: 'unresolved', raw, important };
   }
-  const fn = value.match(/^(var|calc|min|max|clamp|fit-content|env|attr)\(([\s\S]*)\)$/i);
+  /* Any other function (var/env/attr/round/mod/hypot/unknown) is a
+   * size the gate cannot prove: unresolved, never ignored. */
+  const fn = value.match(/^([a-z-]+)\(([\s\S]*)\)$/i);
   if (fn) {
     const name = fn[1].toLowerCase(); const inner = fn[2];
     if (name === 'calc') {
       const px = evalAbsoluteCalc(inner);
       return px === null ? { type: 'unresolved', raw, important } : { type: 'px', px, important };
     }
-    if (name === 'fit-content') return classifyValue(prop, inner);
+    if (name === 'fit-content') {
+      const arg = classifyValue(prop, inner);
+      /* fit-content(100%) is only a proven cap on max-*; as a floor
+       * or exact size it can still present small. */
+      return arg.type === 'pass' && !prop.startsWith('max-')
+        ? { type: 'unresolved', raw, important } : { ...arg, important };
+    }
     if (name === 'min' || name === 'max' || name === 'clamp') {
       const args = splitTopLevel(inner, ',').map((a) => classifyValue(prop, a));
+      const proven = (a) => a.type === 'px' && a.px >= TARGET_PX;
       if (name === 'min') {
         const small = args.find((a) => a.type === 'px' && a.px < TARGET_PX);
         if (small) return { type: 'px', px: small.px, important };
-        return args.every((a) => a.type === 'pass' || (a.type === 'px' && a.px >= TARGET_PX))
-          ? { type: 'pass', important } : { type: 'unresolved', raw, important };
+        /* min() takes the smallest: a full-bleed argument proves a
+         * responsive max-* cap (min(350px,70vw)) but never a floor
+         * or exact size -- min(48px,100%) of a small parent is
+         * small. Floors/exact sizes need every argument proven. */
+        const ok = prop.startsWith('max-')
+          ? args.every((a) => a.type === 'pass' || proven(a))
+          : args.every(proven);
+        return ok ? { type: 'pass', proven: args.every(proven), important } : { type: 'unresolved', raw, important };
       }
       if (name === 'max') {
-        if (args.some((a) => a.type === 'pass' || (a.type === 'px' && a.px >= TARGET_PX))) return { type: 'pass', important };
+        /* max() takes the largest: only a proven >=48px argument
+         * proves the result; max(20px,100%) of a small parent is
+         * 20px, so a full-bleed argument proves nothing here. */
+        if (args.some(proven)) return { type: 'pass', proven: true, important };
         if (args.every((a) => a.type === 'px')) return { type: 'px', px: Math.max(...args.map((a) => a.px)), important };
         return { type: 'unresolved', raw, important };
       }
-      /* clamp(lo, preferred, hi) */
-      const [lo, , hi] = args;
-      if (prop.startsWith('max-')) {
-        if (hi && hi.type === 'px' && hi.px < TARGET_PX) return { type: 'px', px: hi.px, important };
-        return hi && (hi.type === 'pass' || (hi.type === 'px' && hi.px >= TARGET_PX))
-          ? { type: 'pass', important } : { type: 'unresolved', raw, important };
-      }
-      return lo && (lo.type === 'pass' || (lo.type === 'px' && lo.px >= TARGET_PX))
-        ? { type: 'pass', important } : { type: 'unresolved', raw, important };
+      /* clamp(lo, preferred, hi) is at least lo and at most hi, and
+       * the preferred term decides in between: only a proven lo
+       * proves every property (clamp(0,20px,100px) as a max-height
+       * cap is 20px, whatever hi says). */
+      const [lo] = args;
+      return lo && proven(lo)
+        ? { type: 'pass', proven: true, important } : { type: 'unresolved', raw, important };
     }
     return { type: 'unresolved', raw, important };
   }
@@ -384,29 +504,41 @@ function expandAllowlist(allowlist) {
   return { map, problems };
 }
 
-function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAllowlist = JS_ALLOWLIST, requiredFloors = REQUIRED_FLOORS }) {
+function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAllowlist = JS_ALLOWLIST, requiredFloors = REQUIRED_FLOORS, referenceAllowlist = REFERENCE_ALLOWLIST }) {
   const failures = [];
   const reports = [];
   const counts = { declarations: 0, under48: 0, floor44: 0, under44: 0, allowlisted: 0 };
   const { map: allow, problems } = expandAllowlist(allowlist);
   failures.push(...problems);
   const scannedCss = new Set(css.map(({ file }) => file));
+  const scannedJs = new Set(js.map(({ file }) => file));
   const floorSeen = new Set();
+  const requiredFloorSelectors = new Set(
+    requiredFloors.map((r) => `${r.file}|${normSelector(r.selector)}`));
+  const isRequiredFloor = (file, selector) =>
+    selector !== null && requiredFloorSelectors.has(`${file}|${selector}`);
 
-  const checkDecl = ({ file, selector, body, prop, classified }) => {
+  const checkDecl = ({ file, selector, body, prop, classified, force = false }) => {
     if (classified.type === 'ignore') return;
     counts.declarations++;
-    const tappable = selector !== null &&
-      (TAPPABLE_RE.test(selector) || /cursor\s*:\s*pointer/i.test(decodeCssEscapes(body || '')));
+    const tappable = isTappableSelector(selector, body);
     const isMin = prop === 'min-height' || prop === 'min-width';
     /* min-width:0 is a flex-overflow guard, not a hit-area cap; the
      * width itself is set by flex/content and width/max-width caps
      * are checked. min-height:0 on a control is a shrink trap. */
     if (prop === 'min-width' && classified.type === 'px' && classified.px === 0) return;
-    const gated = isMin || tappable || selector === null;
-    const hit = selector ? allow.get(`${file}|${selector}|${prop}`) : null;
+    /* Required-floor selectors are gated on every size property: a
+     * height/max-height cap on the label row would defeat the floor
+     * the glyph allowlist relies on. */
+    const gated = force || isMin || tappable || isRequiredFloor(file, selector);
+    const hit = selector && selector !== '@keyframes'
+      ? allow.get(`${file}|${selector}|${prop}`) : null;
     if (classified.type === 'pass') {
-      if (prop === 'min-height' && selector) floorSeen.add(`${file}|${selector}`);
+      /* Only a proven >=48px floor counts mechanically; a
+       * full-bleed min-height:100% of a small parent proves none. */
+      if (prop === 'min-height' && selector && classified.proven) {
+        floorSeen.add(`${file}|${selector}`);
+      }
       return;
     }
     if (classified.type === 'px' && classified.px >= TARGET_PX) {
@@ -454,41 +586,145 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
     if (classified.important) failures.push(`${where} -- !important cap under ${TARGET_PX}px cannot be overridden by a later floor rule`);
   };
 
-  /* zoom/scale/transform:scale shrink the presented (and tappable)
-   * box without touching any size declaration. */
+  /* zoom/scale/transform/clip shrink or crop the presented (and
+   * tappable) box without touching any size declaration; a shrink
+   * factor the gate cannot resolve (var/env) fails closed. */
   const checkShrink = ({ file, selector, body, prop, value }) => {
-    const tappable = selector === null ||
-      TAPPABLE_RE.test(selector) || /cursor\s*:\s*pointer/i.test(decodeCssEscapes(body || ''));
-    if (!tappable) return;
+    /* A keyframe scale/zoom is a transient entrance state; size
+     * declarations in keyframes are still gated in checkDecl. */
+    if (selector === '@keyframes' && prop !== 'clip-path' && prop !== 'clip') return;
+    const gated = isTappableSelector(selector, body) || isRequiredFloor(file, selector);
+    if (!gated) return;
+    const where = `${file}: ${selector || 'inline/injected'} { ${prop}: ${value} }`;
+    const v = decodeCssEscapes(String(value)).trim()
+      .replace(/\!\s*important\s*$/i, '').trim();
+    if (prop === 'clip-path' || prop === 'clip') {
+      if (/^(none|auto)$/i.test(v)) return;
+      failures.push(`${where} -- clipping crops the tappable box the size declarations promise; keep tappable boxes unclipped or allowlist the exact selector in a reviewed change`);
+      return;
+    }
+    if (/\b(var|env|attr)\(/i.test(v)) {
+      failures.push(`${where} -- shrink factor the gate cannot verify; declare a plain scale/zoom >= 1 on tappable boxes`);
+      return;
+    }
+    const factorOf = (token) => {
+      const t = token.trim();
+      const calc = t.match(/^calc\(([\s\S]*)\)$/i);
+      if (calc) return evalAbsoluteCalc(calc[1]);
+      const m = t.match(/^([+-]?(?:[0-9]+\.?[0-9]*|\.[0-9]+))(%?)$/);
+      return m ? Number(m[1]) * (m[2] ? 0.01 : 1) : null;
+    };
     let factor = null;
     if (prop === 'transform') {
-      const m = String(value).match(/scale[xy]?\s*\(\s*([0-9]*\.?[0-9]+)(%?)/i);
-      if (m) factor = Number(m[1]) * (m[2] ? 0.01 : 1);
+      for (const m of v.matchAll(/\b(scale[xy]?|scale3d|matrix|matrix3d)\s*\(([^)]*)\)/gi)) {
+        const args = splitTopLevel(m[2], ',').map(factorOf);
+        const name = m[1].toLowerCase();
+        const factors = name === 'matrix' ? [args[0], args[3]]
+          : name === 'matrix3d' ? [args[0], args[5]]
+          : name === 'scale' || name === 'scale3d' ? args.slice(0, 2) : args.slice(0, 1);
+        for (const f of factors) {
+          if (f === null || f === undefined) {
+            failures.push(`${where} -- transform shrink factor the gate cannot verify; declare a plain scale >= 1 on tappable boxes`);
+            return;
+          }
+          factor = factor === null ? f : Math.min(factor, f);
+        }
+      }
     } else {
-      const nums = String(value).match(/[0-9]*\.?[0-9]+%?/g) || [];
-      if (nums.length) factor = Math.min(...nums.map((n) => parseFloat(n) * (n.endsWith('%') ? 0.01 : 1)));
+      const tokens = v.split(/\s+/).filter(Boolean);
+      const factors = tokens.map(factorOf);
+      if (factors.some((f) => f === null)) {
+        failures.push(`${where} -- shrink factor the gate cannot verify; declare a plain scale/zoom >= 1 on tappable boxes`);
+        return;
+      }
+      if (factors.length) factor = Math.min(...factors);
     }
-    if (factor !== null && factor < 1) {
-      failures.push(`${file}: ${selector || 'inline/injected'} { ${prop}: ${value} } -- shrink factor ${factor} presents a smaller hit area than declared; keep tappable boxes at scale/zoom >= 1`);
+    if (factor !== null && Math.abs(factor) < 1) {
+      failures.push(`${where} -- shrink factor ${factor} presents a smaller hit area than declared; keep tappable boxes at scale/zoom >= 1`);
     }
   };
 
-  const scanDeclList = (file, selector, body, { skipMin = false } = {}) => {
-    for (const { prop, value } of parseDecls(body)) {
-      if (SIZE_PROPS.has(prop)) {
-        if (skipMin && (prop === 'min-height' || prop === 'min-width')) continue;
-        checkDecl({ file, selector, body, prop, classified: classifyValue(prop, value) });
-      } else if (prop === 'flex') {
-        /* flex: <grow> <shrink> <basis> -- a small absolute basis caps
-         * the main size of a tappable flex item. */
-        const basis = value.trim().split(/\s+/).pop();
-        if (basis && basis !== value.trim()) {
-          checkDecl({ file, selector, body, prop: 'flex-basis', classified: classifyValue('flex-basis', basis) });
-        }
-      } else if (prop === 'zoom' || prop === 'scale' || prop === 'transform') {
-        checkShrink({ file, selector, body, prop, value });
+  /* One declaration list (stylesheet rule, inline style, cssText,
+   * setAttribute style): every size spelling is classified the
+   * same. emit(prop, classified) defaults to the CSS checker; the
+   * JS path passes its allowlist-aware emitter. A proven >=48px
+   * min-size in the SAME block mechanically floors that axis, so a
+   * content/responsive exact size beside it (width:max-content;
+   * min-width:48px) is proven, not an evasion. */
+  const scanDeclList = (file, selector, body, { skipMin = false, emit = null } = {}) => {
+    const decls = parseDecls(body);
+    const provenFloor = { 'min-height': false, 'min-width': false };
+    for (const { prop, value } of decls) {
+      if (!(prop in provenFloor)) continue;
+      const c = classifyValue(prop, value);
+      if ((c.type === 'px' && c.px >= TARGET_PX) || (c.type === 'pass' && c.proven)) {
+        provenFloor[prop] = true;
       }
     }
+    const axisFloor = (prop) => prop === 'height' || prop === 'max-height'
+      ? provenFloor['min-height']
+      : prop === 'width' || prop === 'max-width' || prop === 'flex-basis'
+        ? provenFloor['min-width'] : false;
+    const send = (prop, value, { force = false } = {}) => {
+      const classified = classifyValue(prop, value);
+      if (axisFloor(prop) && classified.type !== 'pass') {
+        counts.declarations++;
+        return;
+      }
+      if (emit) emit(prop, classified);
+      else checkDecl({ file, selector, body, prop, classified, force });
+    };
+    const gatedBox = isTappableSelector(selector, body) || isRequiredFloor(file, selector);
+    decls.forEach(({ prop, value }, index) => {
+      if (SIZE_PROPS.has(prop)) {
+        if (skipMin && (prop === 'min-height' || prop === 'min-width')) return;
+        send(prop, value);
+      } else if (prop === 'flex') {
+        /* flex shorthand: a length/%/function token is the basis
+         * (flex:20px, flex:1 20px, flex:0 0 20px all cap the main
+         * size); pure numbers are grow/shrink and basis keywords
+         * (auto/content) size to content. */
+        const tokens = value.trim().split(/\s+(?![^()]*\))/).filter(Boolean);
+        const basis = [...tokens].reverse().find((t) =>
+          !/^[+-]?[0-9]*\.?[0-9]+$/.test(t) && !/^(none|initial|inherit|unset|revert|revert-layer)$/i.test(t));
+        if (basis) send('flex-basis', basis);
+      } else if (prop === 'contain-intrinsic-size') {
+        for (const token of value.trim().split(/\s+(?![^()]*\))/).filter(Boolean)) {
+          if (!/^auto$/i.test(token)) send('height', token);
+        }
+      } else if (/^grid-(template|auto)-(rows|columns)$/.test(prop)) {
+        /* A small absolute/%/function track caps whatever tappable
+         * box lands in that row/column, on any container selector;
+         * fr/auto/content tracks are relative layout. */
+        const axis = prop.endsWith('rows') ? 'height' : 'width';
+        const checkTrack = (track) => {
+          const t = track.trim();
+          const repeat = t.match(/^repeat\(\s*[^,]+,([\s\S]*)\)$/i);
+          if (repeat) { splitTopLevel(repeat[1], ' ').forEach(checkTrack); return; }
+          const minmax = t.match(/^minmax\(\s*[^,]+,([\s\S]*)\)$/i);
+          if (minmax) { checkTrack(minmax[1]); return; }
+          if (/^(auto|min-content|max-content|fit-content|[0-9]*\.?[0-9]+fr|\[.*\])$/i.test(t)) return;
+          send(axis, t, { force: true });
+        };
+        value.trim().split(/\s+(?![^()[\]]*[)\]])/).filter(Boolean).forEach(checkTrack);
+      } else if (prop === 'all') {
+        /* all:unset/initial/revert resets the min-size floors; it
+         * passes only when the same block redeclares a proven
+         * min-height after it. */
+        if (!gatedBox) return;
+        if (!/^(unset|initial|revert|revert-layer)$/i.test(value.trim())) return;
+        const redeclared = decls.slice(index + 1).some(({ prop: p, value: val }) => {
+          if (p !== 'min-height') return false;
+          const c = classifyValue(p, val);
+          return (c.type === 'px' && c.px >= TARGET_PX) || (c.type === 'pass' && c.proven);
+        });
+        if (!redeclared) {
+          failures.push(`${file}: ${selector || 'inline/injected'} { all: ${value} } -- resets the 48px min-size floors with no proven min-height redeclared after it in the same block`);
+        }
+      } else if (['zoom', 'scale', 'transform', 'clip-path', 'clip'].includes(prop)) {
+        checkShrink({ file, selector, body, prop, value });
+      }
+    });
   };
 
   const resolveRelative = (fromFile, href) => {
@@ -503,13 +739,11 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
   };
 
   const scanCssText = (file, text) => {
-    for (const m of text.matchAll(/@import\s+(?:url\(\s*)?["']?([^"')\s]+)/gi)) {
-      const target = resolveRelative(file, m[1]);
-      if (target && !scannedCss.has(target)) {
-        failures.push(`${file}: @import "${m[1]}" pulls in unscanned stylesheet ${target}; the gate must scan every shipped stylesheet in the same change`);
-      }
+    for (const m of text.matchAll(/@import(?:\s|\/\*[\s\S]*?\*\/)*(?:url\(\s*)?["']?([^"')\s]+)/gi)) {
+      checkReference(file, decodeCssEscapes(m[1]), 'stylesheet');
     }
     for (const rule of cssRules(text)) {
+      if (rule.selector === null) { scanDeclList(file, null, rule.body); continue; }
       for (const part of splitTopLevel(rule.selector, ',')) {
         const selector = normSelector(part);
         if (!selector) continue;
@@ -517,8 +751,6 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
       }
     }
   };
-
-  for (const { file, text } of css) scanCssText(file, text);
 
   const jsAllow = new Map(jsAllowlist.map((e) => [
     `${e.file}|${e.prop}|${e.value !== undefined ? e.value : e.px}`, { ...e, used: false },
@@ -539,165 +771,528 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
   };
 
   /* JS literal value expressions: '20px', "20px", `20px`, `${20}px`,
-   * '20'+'px', 20+'px', and identifiers bound to such literals by a
-   * const in the same file. Dynamic expressions (runtime
-   * geometry) are the static gate's honest limit, named in docs. */
-  const LITERAL = String.raw`(?:'(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*"|` + '`(?:[^`\\\\]|\\\\.)*`' + String.raw`|[0-9]*\.?[0-9]+|[A-Za-z_$][\w$]*)`;
-  const VALUE_EXPR = `${LITERAL}(?:\\s*\\+\\s*${LITERAL})*`;
-  const literalString = (expr, consts) => {
-    const parts = splitTopLevel(expr, '+').map((p) => p.trim());
-    let out = '';
-    for (const part of parts) {
-      const q = part.match(/^(['"`])([\s\S]*)\1$/);
-      if (q) {
-        let inner = q[2];
-        if (q[1] === '`') {
-          let ok = true;
-          inner = inner.replace(/\$\{([^}]*)\}/g, (_, e) => {
-            const v = literalString(e.trim(), consts);
-            if (v === null) { ok = false; return ''; }
-            return v;
-          });
-          if (!ok) return null;
+   * '20'+'px', 20+'px', ('20px'), String('20px'), ['20px'][0],
+   * sizes.h, a ternary/logical of literals, and identifiers bound
+   * to such literals by const/let/var in the same file (every
+   * binding value is kept, so reassignment cannot launder a small
+   * literal). String escapes (\x32, \u0070) decode. A value that
+   * is genuinely computed at runtime (canvas/selection geometry)
+   * is the static gate's honest limit, named in docs -- but every
+   * literal-provable spelling classifies like the plain string. */
+  const WS = String.raw`(?:\s|\/\*[\s\S]*?\*\/)*`;
+  const IDENT = String.raw`[A-Za-z_$][\w$]*(?:\\u[0-9a-fA-F]{4}[\w$]*)*`;
+  const LIT0 = String.raw`(?:'(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*"|` + '`(?:[^`\\\\]|\\\\.)*`' +
+    String.raw`|[0-9]*\.?[0-9]+|${IDENT}(?:\s*\.\s*(?!(?:style|cssText)\b)${IDENT}|\s*\[\s*(?:'(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*")\s*\])?)`;
+  const LIT1 = String.raw`(?:String\(\s*${LIT0}\s*\)|\(\s*${LIT0}(?:\s*\+\s*${LIT0})*\s*\)|\[\s*${LIT0}\s*\]\s*\[\s*0\s*\]|${LIT0}(?:\.toString\(\s*\))?)`;
+  const VALUE_EXPR = `${LIT1}(?:\\s*\\+\\s*${LIT1})*` +
+    `(?:\\s*(?:\\?|\\|\\||&&|\\?\\?)\\s*${LIT1}(?:\\s*\\+\\s*${LIT1})*(?:\\s*:\\s*${LIT1}(?:\\s*\\+\\s*${LIT1})*)?)?`;
+  const decodeJsString = (inner) => inner
+    .replace(/\\x([0-9a-fA-F]{2})/g, (_, h) => String.fromCharCode(parseInt(h, 16)))
+    .replace(/\\u\{([0-9a-fA-F]+)\}/g, (_, h) => String.fromCodePoint(parseInt(h, 16)))
+    .replace(/\\u([0-9a-fA-F]{4})/g, (_, h) => String.fromCharCode(parseInt(h, 16)))
+    .replace(/\\n/g, '\n').replace(/\\t/g, '\t').replace(/\\r/g, '\r')
+    .replace(/\\\r?\n/g, '')
+    .replace(/\\(.)/g, '$1');
+  const decodeIdent = (name) => name
+    .replace(/\\u\{([0-9a-fA-F]+)\}/g, (_, h) => String.fromCodePoint(parseInt(h, 16)))
+    .replace(/\\u([0-9a-fA-F]{4})/g, (_, h) => String.fromCharCode(parseInt(h, 16)));
+  /* Possible literal values of an expression, or null when any
+   * part is not literal-provable. Ternary/logical branches each
+   * contribute their values: any small branch fails. */
+  const literalValues = (expr, consts, objects) => {
+    expr = expr.trim();
+    for (const op of ['||', '&&', '??']) {
+      if (!expr.includes(op)) continue;
+      const segs = [];
+      let depth = 0; let quote = null; let cur = '';
+      for (let i = 0; i < expr.length; i++) {
+        const ch = expr[i];
+        if (quote) { cur += ch; if (ch === quote) quote = null; continue; }
+        if (ch === '"' || ch === "'" || ch === '`') { quote = ch; cur += ch; continue; }
+        if (ch === '(' || ch === '[' || ch === '{') depth++;
+        if (ch === ')' || ch === ']' || ch === '}') depth--;
+        if (depth === 0 && expr.startsWith(op, i)) { segs.push(cur); cur = ''; i++; continue; }
+        cur += ch;
+      }
+      segs.push(cur);
+      if (segs.length > 1) {
+        const out = [];
+        for (const seg of segs) {
+          const vals = literalValues(seg, consts, objects);
+          if (vals === null) return null;
+          out.push(...vals);
         }
-        out += inner.replace(/\\(.)/g, '$1');
-      } else if (/^[0-9]*\.?[0-9]+$/.test(part)) {
-        out += part;
-      } else if (/^[A-Za-z_$][\w$]*$/.test(part) && consts.has(part)) {
-        out += consts.get(part);
-      } else return null;
+        return [...new Set(out)];
+      }
     }
-    return out;
+    /* Ternary: a top-level ? that is not ?. or ?? ; both branches
+     * contribute values, the condition does not. */
+    {
+      let depth = 0; let quote = null; let qAt = -1;
+      for (let i = 0; i < expr.length; i++) {
+        const ch = expr[i];
+        if (quote) { if (ch === quote) quote = null; continue; }
+        if (ch === '"' || ch === "'" || ch === '`') { quote = ch; continue; }
+        if (ch === '(' || ch === '[' || ch === '{') depth++;
+        if (ch === ')' || ch === ']' || ch === '}') depth--;
+        if (depth === 0 && ch === '?' && expr[i + 1] !== '.' && expr[i + 1] !== '?') { qAt = i; break; }
+      }
+      if (qAt !== -1) {
+        const rest = expr.slice(qAt + 1);
+        const colon = splitTopLevel(rest, ':');
+        const branches = colon.length > 1 ? [colon[0], colon.slice(1).join(':')] : [rest];
+        const out = [];
+        for (const b of branches) {
+          const vals = literalValues(b, consts, objects);
+          if (vals === null) return null;
+          out.push(...vals);
+        }
+        return [...new Set(out)];
+      }
+    }
+    let combos = [''];
+    for (const part of splitTopLevel(expr, '+').map((p) => p.trim())) {
+      const vals = literalAtom(part, consts, objects);
+      if (vals === null) return null;
+      combos = combos.flatMap((c) => vals.map((v) => c + v));
+      if (combos.length > 16) return null;
+    }
+    return [...new Set(combos)];
+  };
+  const literalAtom = (part, consts, objects) => {
+    let m;
+    if ((m = part.match(/^\(\s*([\s\S]*)\s*\)$/)) && splitTopLevel(part, '+').length === 1) {
+      return literalValues(m[1], consts, objects);
+    }
+    if ((m = part.match(/^String\(\s*([\s\S]*)\s*\)$/))) return literalValues(m[1], consts, objects);
+    if ((m = part.match(/^\[\s*([\s\S]*)\s*\]\s*\[\s*0\s*\]$/))) return literalValues(m[1], consts, objects);
+    if ((m = part.match(/^([\s\S]*)\.toString\(\s*\)$/))) return literalAtom(m[1].trim(), consts, objects);
+    const q = part.match(/^(['"`])([\s\S]*)\1$/);
+    if (q) {
+      let inner = q[2];
+      if (q[1] === '`' && inner.includes('${')) {
+        let combos = [''];
+        const pieces = inner.split(/\$\{([^}]*)\}/);
+        for (let i = 0; i < pieces.length; i++) {
+          if (i % 2 === 0) {
+            combos = combos.map((c) => c + decodeJsString(pieces[i]));
+          } else {
+            const vals = literalValues(pieces[i].trim(), consts, objects);
+            if (vals === null) return null;
+            combos = combos.flatMap((c) => vals.map((v) => c + v));
+          }
+        }
+        return [...new Set(combos)];
+      }
+      return [decodeJsString(inner)];
+    }
+    if (/^[0-9]*\.?[0-9]+$/.test(part)) return [part];
+    if ((m = part.match(new RegExp(`^(${IDENT})\\s*\\.\\s*(${IDENT})$`)))) {
+      const obj = objects.get(decodeIdent(m[1]));
+      const vals = obj && obj.get(decodeIdent(m[2]));
+      return vals && vals.size <= 2 ? [...vals] : null;
+    }
+    if ((m = part.match(new RegExp(`^(${IDENT})\\s*\\[\\s*(['"])((?:[^\\\\]|\\\\.)*)\\2\\s*\\]$`)))) {
+      const obj = objects.get(decodeIdent(m[1]));
+      const vals = obj && obj.get(decodeJsString(m[3]));
+      return vals && vals.size <= 2 ? [...vals] : null;
+    }
+    if (new RegExp(`^${IDENT}$`).test(part)) {
+      const entry = consts.get(decodeIdent(part));
+      return entry && entry.sites.size <= 3 && entry.vals.size <= 2
+        ? [...entry.vals] : null;
+    }
+    return null;
   };
 
-  const CAMEL_PROPS = {
+  const CAMEL_PROPS = Object.assign(Object.create(null), {
     minHeight: 'min-height', minWidth: 'min-width', maxHeight: 'max-height', maxWidth: 'max-width',
     height: 'height', width: 'width', blockSize: 'height', inlineSize: 'width',
     minBlockSize: 'min-height', minInlineSize: 'min-width',
     maxBlockSize: 'max-height', maxInlineSize: 'max-width', flexBasis: 'flex-basis',
+  });
+  const propFromName = (name) => {
+    const n = decodeIdent(String(name)).trim();
+    return CAMEL_PROPS[n] || LOGICAL_PROPS[n.toLowerCase()] ||
+      (SIZE_PROPS.has(n.toLowerCase()) ? n.toLowerCase() : null);
   };
+  const SHRINK_PROPS = ['zoom', 'scale', 'transform', 'clip-path', 'clip'];
 
   const scanJsText = (file, text) => {
-    const consts = new Map();
-    for (const m of text.matchAll(new RegExp(String.raw`\bconst\s+([A-Za-z_$][\w$]*)\s*=\s*(${VALUE_EXPR})\s*;`, 'g'))) {
-      const v = literalString(m[2], consts);
-      if (v === null) continue;
-      if (consts.has(m[1]) && consts.get(m[1]) !== v) consts.delete(m[1]);
-      else consts.set(m[1], v);
-    }
-    const declFromValue = (prop, expr) => {
-      const v = literalString(expr, consts);
-      if (v === null) return;
-      if (prop === 'zoom' || prop === 'scale' || prop === 'transform') {
-        checkShrink({ file, selector: null, body: '', prop, value: v });
-        return;
-      }
-      checkJsDecl(file, prop, classifyValue(prop, v));
+    const consts = new Map();   /* name -> {vals:Set, sites:Set} */
+    const objects = new Map();  /* name -> Map key -> Set of values */
+    const styleAliases = new Set();
+    const aliasSites = new Map();
+    /* Scope-blind binding is only sound for a name bound a few
+     * times to a few values; a minified bundle reuses one-letter
+     * names in dozens of scopes, so a heavily rebound name is
+     * poisoned (unknown) rather than a false literal. */
+    const addBinding = (name, vals, site) => {
+      if (!consts.has(name)) consts.set(name, { vals: new Set(), sites: new Set() });
+      const entry = consts.get(name);
+      entry.sites.add(site);
+      vals.forEach((v) => entry.vals.add(v));
     };
-    const declListFromValue = (expr) => {
-      const v = literalString(expr, consts);
-      if (v === null) return;
-      /* min-* in the same string is caught by the bare-declaration
-       * scan below; skip it here so one declaration counts once. */
-      for (const { prop, value } of parseDecls(v)) {
-        if (prop === 'min-height' || prop === 'min-width') continue;
-        if (SIZE_PROPS.has(prop)) checkJsDecl(file, prop, classifyValue(prop, value));
-        else if (prop === 'zoom' || prop === 'scale' || prop === 'transform') {
-          checkShrink({ file, selector: null, body: '', prop, value });
+    /* Bindings first (two passes so forward references resolve):
+     * const/let/var, multi-declarator, ASI without semicolon,
+     * object literals, and style aliases (const s = el.style,
+     * const {style} = el, const {style: s} = el). */
+    const collectBindings = () => {
+      const declRe = /\b(?:const|let|var)\s+([\s\S]*?)(?:;|\n(?=\s*(?:const|let|var|function|return|if|for|while|[A-Za-z_$][\w$]*\s*[.(=]))|$)/g;
+      for (const m of text.matchAll(declRe)) {
+        for (const decl of splitTopLevel(m[1], ',')) {
+          const d = decl.trim();
+          let mm;
+          if ((mm = d.match(new RegExp(`^\\{([^{}]*)\\}\\s*=\\s*[\\s\\S]*$`)))) {
+            for (const entry of splitTopLevel(mm[1], ',')) {
+              const kv = entry.trim().match(new RegExp(`^(${IDENT})\\s*(?::\\s*(${IDENT}))?`));
+              if (kv && decodeIdent(kv[1]) === 'style') {
+                const alias = decodeIdent(kv[2] || kv[1]);
+                styleAliases.add(alias);
+                if (!aliasSites.has(alias)) aliasSites.set(alias, new Set());
+                aliasSites.get(alias).add(m.index);
+              }
+            }
+            continue;
+          }
+          if (!(mm = d.match(new RegExp(`^(${IDENT})\\s*=\\s*([\\s\\S]*)$`)))) continue;
+          const name = decodeIdent(mm[1]); const rhs = mm[2].trim();
+          if (/\.style\s*$/.test(rhs) || styleAliases.has(rhs)) {
+            styleAliases.add(name);
+            if (!aliasSites.has(name)) aliasSites.set(name, new Set());
+            aliasSites.get(name).add(m.index);
+            continue;
+          }
+          if (rhs.startsWith('{') && rhs.endsWith('}')) {
+            if (!objects.has(name)) objects.set(name, new Map());
+            for (const entry of splitTopLevel(rhs.slice(1, -1), ',')) {
+              const kv = entry.match(new RegExp(`^\\s*['"]?(${IDENT}|[a-z-]+)['"]?\\s*:\\s*([\\s\\S]*)$`));
+              if (!kv) continue;
+              const vals = literalValues(kv[2].trim(), consts, objects);
+              if (vals === null) continue;
+              const key = decodeIdent(kv[1]);
+              if (!objects.get(name).has(key)) objects.get(name).set(key, new Set());
+              vals.forEach((v) => objects.get(name).get(key).add(v));
+            }
+            continue;
+          }
+          const vals = literalValues(rhs, consts, objects);
+          if (vals !== null) addBinding(name, vals, `decl@${m.index}:${name}`);
+        }
+      }
+      /* Plain reassignment to a literal also binds (all values kept). */
+      const assignRe = new RegExp(String.raw`(?<![\w$.])(${IDENT})\s*=(?![=>])\s*(${VALUE_EXPR})(?=\s*(?:;|,|\)|\n|$))`, 'g');
+      for (const m of text.matchAll(assignRe)) {
+        const vals = literalValues(m[2], consts, objects);
+        if (vals !== null) addBinding(decodeIdent(m[1]), vals, `assign@${m.index}`);
+      }
+    };
+    collectBindings(); collectBindings();
+    for (const alias of [...styleAliases]) {
+      if ((aliasSites.get(alias)?.size || 0) > 3) styleAliases.delete(alias);
+    }
+
+    const declFromValue = (prop, expr, { numericPx = false } = {}) => {
+      const vals = literalValues(expr, consts, objects);
+      if (vals === null) return;
+      for (const v of vals) {
+        if (SHRINK_PROPS.includes(prop)) {
+          checkShrink({ file, selector: null, body: '', prop, value: v });
+        } else if (prop === 'flex') {
+          scanDeclList(file, null, `flex:${v}`, { emit: (p, c) => checkJsDecl(file, p, c) });
+        } else {
+          const value = numericPx && /^[0-9]*\.?[0-9]+$/.test(v.trim()) ? `${v.trim()}px` : v;
+          checkJsDecl(file, prop, classifyValue(prop, value));
         }
       }
     };
-    /* el.style.minHeight = ... / el.style['min-height'] = ... /
-     * el.style.cssText = ... (any quotes, spacing, concat, template) */
+    const declListFromValue = (expr) => {
+      const vals = literalValues(expr, consts, objects);
+      if (vals === null) return;
+      for (const v of vals) {
+        /* min-* in a string that appears verbatim in the source is
+         * caught by the bare-declaration scan below; skip it here
+         * so one declaration counts once. A concat/template/bound
+         * string the bare scan cannot see is emitted in full. */
+        scanDeclList(file, null, v, {
+          skipMin: text.includes(v), emit: (p, c) => checkJsDecl(file, p, c),
+        });
+      }
+    };
+    const stylePropAssign = (name, expr) => {
+      const n = decodeIdent(String(name)).trim();
+      if (n === 'cssText') { declListFromValue(expr); return; }
+      const prop = propFromName(n);
+      if (prop) declFromValue(prop, expr);
+      else if (SHRINK_PROPS.includes(n.toLowerCase())) declFromValue(n.toLowerCase(), expr);
+      else if (n.toLowerCase() === 'flex') declFromValue('flex', expr);
+    };
+
+    /* el.style.minHeight = ... in every spelling: optional chaining,
+     * comments between tokens, bracket access with a literal/concat/
+     * template property name, ||= / &&= / ??= / += assignment, and
+     * through a style alias (const s = el.style; s.minHeight = ...). */
+    const ASSIGN = String.raw`(?:\+=|\|\|=|&&=|\?\?=|=)`;
     const styleRe = new RegExp(
-      String.raw`\.style\s*(?:\.\s*([A-Za-z]+)|\[\s*(['"\x60])([A-Za-z-]+)\2\s*\])\s*\+?=\s*(${VALUE_EXPR})`, 'g');
+      String.raw`\.${WS}style${WS}(?:\?\.|\.)${WS}(${IDENT})${WS}${ASSIGN}${WS}(${VALUE_EXPR})` +
+      String.raw`|\.${WS}style${WS}(?:\?\.)?${WS}\[${WS}(${VALUE_EXPR})${WS}\]${WS}${ASSIGN}${WS}(${VALUE_EXPR})`, 'g');
     for (const m of text.matchAll(styleRe)) {
-      const name = m[1] || m[3];
-      if (name === 'cssText') { declListFromValue(m[4]); continue; }
-      const prop = CAMEL_PROPS[name] || LOGICAL_PROPS[name] || (SIZE_PROPS.has(name) ? name : null);
-      if (prop) declFromValue(prop, m[4]);
-      else if (name === 'zoom' || name === 'scale' || name === 'transform') declFromValue(name, m[4]);
+      if (m[1]) { stylePropAssign(m[1], m[2]); continue; }
+      const names = literalValues(m[3], consts, objects);
+      if (names) names.forEach((n) => stylePropAssign(n, m[4]));
     }
-    /* style.setProperty('min-height', '20px') / .css('height','20px') */
-    const setPropRe = new RegExp(
-      String.raw`\.(?:setProperty|css)\(\s*(['"\x60])([a-z-]+)\1\s*,\s*(${VALUE_EXPR})`, 'g');
-    for (const m of text.matchAll(setPropRe)) {
-      const prop = LOGICAL_PROPS[m[2]] || (SIZE_PROPS.has(m[2]) ? m[2] : null);
-      if (prop) declFromValue(prop, m[3]);
-      else if (m[2] === 'zoom' || m[2] === 'scale' || m[2] === 'transform') declFromValue(m[2], m[3]);
-    }
-    /* setAttribute('style', 'height:20px') */
-    const setAttrRe = new RegExp(
-      String.raw`\.setAttribute\(\s*(['"\x60])style\1\s*,\s*(${VALUE_EXPR})`, 'g');
-    for (const m of text.matchAll(setAttrRe)) declListFromValue(m[2]);
-    /* Object.assign(el.style, {minHeight:'20px'}) / .css({height:'20px'}) */
-    const objectRe = /(?:Object\.assign\([^)]*\.style[^)]*?|\.css\()\s*\{([^{}]*)\}/g;
-    for (const m of text.matchAll(objectRe)) {
-      for (const entry of splitTopLevel(m[1], ',')) {
-        const kv = entry.match(new RegExp(String.raw`^\s*['"]?([A-Za-z-]+)['"]?\s*:\s*(${VALUE_EXPR})\s*$`));
-        if (!kv) continue;
-        const prop = CAMEL_PROPS[kv[1]] || LOGICAL_PROPS[kv[1]] || (SIZE_PROPS.has(kv[1]) ? kv[1] : null);
-        if (prop) declFromValue(prop, kv[2]);
+    for (const alias of styleAliases) {
+      const aliasRe = new RegExp(
+        String.raw`(?<![\w$.])${alias}${WS}(?:\?\.|\.)${WS}(${IDENT})${WS}${ASSIGN}${WS}(${VALUE_EXPR})` +
+        String.raw`|(?<![\w$.])${alias}${WS}(?:\?\.)?${WS}\[${WS}(${VALUE_EXPR})${WS}\]${WS}${ASSIGN}${WS}(${VALUE_EXPR})`, 'g');
+      for (const m of text.matchAll(aliasRe)) {
+        if (m[1]) { stylePropAssign(m[1], m[2]); continue; }
+        const names = literalValues(m[3], consts, objects);
+        if (names) names.forEach((n) => stylePropAssign(n, m[4]));
       }
     }
-    /* Camel-case min/max keys in any style object. Bare height/width
-     * keys stay ungated: in JS they are usually canvas/object
-     * geometry, and style-context height/width is gated above. */
+    /* style.setProperty('min-height', '20px') / .css('height','20px'):
+     * property name is a literal expression too (case, surrounding
+     * space, concat, template), value likewise. jQuery .css() adds
+     * px to a numeric value; setProperty does not. */
+    const setPropRe = new RegExp(
+      String.raw`\.(setProperty|css)${WS}\(${WS}(${VALUE_EXPR})${WS},${WS}(${VALUE_EXPR})`, 'g');
+    for (const m of text.matchAll(setPropRe)) {
+      const names = literalValues(m[2], consts, objects);
+      if (!names) continue;
+      for (const n of names) {
+        const prop = propFromName(n);
+        if (prop) declFromValue(prop, m[3], { numericPx: m[1] === 'css' });
+        else if (SHRINK_PROPS.includes(n.trim().toLowerCase())) declFromValue(n.trim().toLowerCase(), m[3]);
+        else if (n.trim().toLowerCase() === 'flex') declFromValue('flex', m[3]);
+      }
+    }
+    /* setAttribute('style', ...) / setAttributeNS(ns,'style',...),
+     * any case/concat/template for the attribute name. */
+    const setAttrRe = new RegExp(
+      String.raw`\.setAttribute(?:NS)?${WS}\(${WS}(?:${VALUE_EXPR}${WS},${WS})?(${VALUE_EXPR})${WS},${WS}(${VALUE_EXPR})`, 'g');
+    for (const m of text.matchAll(setAttrRe)) {
+      const names = literalValues(m[1], consts, objects);
+      if (names && names.some((n) => n.trim().toLowerCase() === 'style')) declListFromValue(m[2]);
+    }
+    /* Object.assign(el.style, {...}) / .css({...}) / .animate([{...}]):
+     * size keys in a style/keyframe object, numeric px for .css(). */
+    const objectContexts = [
+      { re: /Object\.assign\([^)]*\.style[^)]*?\)?\s*,\s*\{([^{}]*)\}/g, numericPx: false },
+      { re: /\.css\(\s*\{([^{}]*)\}/g, numericPx: true },
+      { re: /\.animate\(\s*(\[[\s\S]*?\]|\{[^{}]*\})/g, numericPx: false, multi: true },
+    ];
+    for (const { re, numericPx, multi } of objectContexts) {
+      for (const m of text.matchAll(re)) {
+        const bodies = multi
+          ? [...m[1].matchAll(/\{([^{}]*)\}/g)].map((x) => x[1]) : [m[1]];
+        for (const body of bodies) for (const entry of splitTopLevel(body, ',')) {
+          const kv = entry.match(new RegExp(String.raw`^\s*['"]?([A-Za-z-]+)['"]?\s*:\s*(${VALUE_EXPR})\s*$`));
+          if (!kv) continue;
+          const prop = propFromName(kv[1]);
+          if (prop) declFromValue(prop, kv[2], { numericPx });
+          else if (SHRINK_PROPS.includes(kv[1].toLowerCase())) declFromValue(kv[1].toLowerCase(), kv[2]);
+        }
+      }
+    }
+    /* attributeStyleMap.set('height', CSS.px(20)) / Reflect.set(
+     * el.style,'minHeight','20px') / Object.defineProperty(el.style,
+     * 'minHeight',{value:'20px'}) */
+    const typedRe = new RegExp(
+      String.raw`\.attributeStyleMap${WS}\.${WS}set${WS}\(${WS}(${VALUE_EXPR})${WS},${WS}(?:CSS\.px\(\s*([0-9]*\.?[0-9]+)\s*\)|new\s+CSSUnitValue\(\s*([0-9]*\.?[0-9]+)\s*,\s*['"]([a-z%]+)['"]\s*\)|(${VALUE_EXPR}))`, 'g');
+    for (const m of text.matchAll(typedRe)) {
+      const names = literalValues(m[1], consts, objects);
+      if (!names) continue;
+      const value = m[2] ? `${m[2]}px` : m[3] ? `${m[3]}${m[4]}` : null;
+      for (const n of names) {
+        const prop = propFromName(n);
+        if (!prop) continue;
+        if (value) checkJsDecl(file, prop, classifyValue(prop, value));
+        else if (m[5]) declFromValue(prop, m[5]);
+      }
+    }
+    const reflectRe = new RegExp(
+      String.raw`Reflect\.set\([^,]*\.style\s*,\s*(${VALUE_EXPR})\s*,\s*(${VALUE_EXPR})`, 'g');
+    for (const m of text.matchAll(reflectRe)) {
+      const names = literalValues(m[1], consts, objects);
+      if (names) names.forEach((n) => stylePropAssign(n, m[2]));
+    }
+    const defineRe = new RegExp(
+      String.raw`Object\.defineProperty\([^,]*\.style\s*,\s*(${VALUE_EXPR})\s*,\s*\{[^{}]*?\bvalue\s*:\s*(${VALUE_EXPR})`, 'g');
+    for (const m of text.matchAll(defineRe)) {
+      const names = literalValues(m[1], consts, objects);
+      if (names) names.forEach((n) => stylePropAssign(n, m[2]));
+    }
+    /* Camel-case min/max keys in any style object (React-style
+     * numeric values are px). Bare height/width keys stay ungated:
+     * in JS they are usually canvas/object geometry, and
+     * style-context height/width is gated above. */
     const camelRe = new RegExp(
       String.raw`\b(minHeight|minWidth|maxHeight|maxWidth|minBlockSize|minInlineSize|maxBlockSize|maxInlineSize)\s*:\s*(${VALUE_EXPR})(?=\s*(?:,|}|;|\n|$))`, 'g');
     for (const m of text.matchAll(camelRe)) {
-      const v = literalString(m[2], consts);
-      if (v === null) continue;
       const prop = CAMEL_PROPS[m[1]];
-      checkJsDecl(file, prop, classifyValue(prop, /^[0-9]*\.?[0-9]+$/.test(v.trim()) ? `${v.trim()}px` : v));
+      declFromValue(prop, m[2], { numericPx: true });
     }
     /* Bare kebab min-size declarations anywhere in JS strings
      * (cssText, injected <style> text, style objects): any case,
      * sign, exponent, absolute/relative unit, or function form. */
-    const bareRe = /(?<![-\w])(min-height|min-width|min-block-size|min-inline-size)\s*:\s*([+-]?(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:e[+-]?[0-9]+)?[a-z%]+|(?:var|calc|clamp|min|max)\([^)]*\)|0(?![0-9a-z%]))/gi;
+    const bareRe = /(?<![-\w])(min-height|min-width|min-block-size|min-inline-size)\s*:\s*([+-]?(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:e[+-]?[0-9]+)?[a-z%]+|(?:var|calc|clamp|min|max|round|mod|hypot|fit-content)\([^)]*\)|0(?![0-9a-z%]))/gi;
     for (const m of text.matchAll(bareRe)) {
       const prop = LOGICAL_PROPS[m[1].toLowerCase()] || m[1].toLowerCase();
       checkJsDecl(file, prop, classifyValue(prop, m[2]));
     }
-    /* Injected stylesheet text: el.textContent = '.x button{height:20px}' */
-    const injectRe = new RegExp(
-      String.raw`\.(?:textContent|innerHTML)\s*\+?=\s*(${VALUE_EXPR})|\.insertAdjacentHTML\(\s*['"][^'"]*['"]\s*,\s*(${VALUE_EXPR})`, 'g');
-    for (const m of text.matchAll(injectRe)) {
-      const v = literalString(m[1] || m[2], consts);
-      if (v && v.includes('{')) scanCssText(file, v);
+    /* Injected markup/stylesheet text: innerHTML/outerHTML/
+     * insertAdjacentHTML/document.write carry inline styles and
+     * <style> blocks; textContent/createTextNode/insertRule/
+     * replace/replaceSync carry stylesheet text. */
+    const injectHtmlRe = new RegExp(
+      String.raw`\.(?:innerHTML|outerHTML)${WS}${ASSIGN}${WS}(${VALUE_EXPR})` +
+      String.raw`|\.insertAdjacentHTML${WS}\(${WS}['"][^'"]*['"]${WS},${WS}(${VALUE_EXPR})` +
+      String.raw`|document\.write(?:ln)?${WS}\(${WS}(${VALUE_EXPR})`, 'g');
+    for (const m of text.matchAll(injectHtmlRe)) {
+      const vals = literalValues(m[1] || m[2] || m[3], consts, objects);
+      if (vals) vals.forEach((v) => scanHtmlText(file, v));
+    }
+    const injectCssRe = new RegExp(
+      String.raw`\.(?:textContent)${WS}${ASSIGN}${WS}(${VALUE_EXPR})` +
+      String.raw`|\.(?:insertRule|replace|replaceSync)${WS}\(${WS}(${VALUE_EXPR})` +
+      String.raw`|document\.createTextNode${WS}\(${WS}(${VALUE_EXPR})`, 'g');
+    for (const m of text.matchAll(injectCssRe)) {
+      const vals = literalValues(m[1] || m[2] || m[3], consts, objects);
+      if (vals) vals.forEach((v) => { if (v.includes('{')) scanCssText(file, v); });
+    }
+    /* Loading unscanned code/styles at runtime is the same evasion
+     * as a <script src>/<link> to an unscanned file: literal
+     * import(), .src/.href to a .js/.mjs/.css file, and workerSrc
+     * must resolve to a scanned file (or an exact reference
+     * allowlist entry for a third-party worker bundle). */
+    const importRe = new RegExp(String.raw`\bimport${WS}\(${WS}(${VALUE_EXPR})`, 'g');
+    for (const m of text.matchAll(importRe)) {
+      const vals = literalValues(m[1], consts, objects);
+      if (vals) vals.forEach((v) => checkReference(file, v, 'script'));
+    }
+    const srcRe = new RegExp(
+      String.raw`\.(src|href|workerSrc)${WS}=${WS}(${VALUE_EXPR})(?=\s*(?:;|,|\)|\n|$))`, 'g');
+    for (const m of text.matchAll(srcRe)) {
+      const vals = literalValues(m[2], consts, objects);
+      if (!vals) continue;
+      for (const v of vals) {
+        if (/\.css(?:[?#]|$)/i.test(v)) checkReference(file, v, 'stylesheet', { documentBase: true });
+        else if (/\.(?:js|mjs|cjs)(?:[?#]|$)/i.test(v)) checkReference(file, v, 'script', { documentBase: true });
+      }
     }
   };
 
-  for (const { file, text } of html) {
-    for (const m of text.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/gi)) scanCssText(file, m[1]);
-    for (const m of text.matchAll(/<link\b[^>]*>/gi)) {
-      if (!/rel\s*=\s*["']?stylesheet/i.test(m[0])) continue;
-      const href = m[0].match(/href\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i);
-      if (!href) continue;
-      const target = resolveRelative(file, href[1] || href[2] || href[3]);
-      if (target && !scannedCss.has(target)) {
-        failures.push(`${file}: stylesheet link "${href[1] || href[2] || href[3]}" is not scanned by the gate (${target}); add it to the scanned set in the same change`);
+  /* A reference to code/styles the gate does not scan -- local
+   * unscanned file, external URL, or a data: payload it cannot
+   * decode -- fails closed. data: payloads are decoded and
+   * scanned. Exact third-party worker bundles are allowlisted by
+   * file+target with a reason and stale-checked. */
+  const refAllow = new Map(referenceAllowlist.map((e) => [
+    `${e.file}|${e.target}`, { ...e, used: false },
+  ]));
+  const checkReference = (file, href, kind, { documentBase = false } = {}) => {
+    const clean = String(href).trim();
+    if (!clean || clean.startsWith('#')) return;
+    if (/^data:/i.test(clean)) {
+      const comma = clean.indexOf(',');
+      if (comma === -1) return;
+      let payload = clean.slice(comma + 1);
+      try {
+        payload = /;base64/i.test(clean.slice(0, comma))
+          ? Buffer.from(payload, 'base64').toString('utf8')
+          : decodeURIComponent(payload);
+      } catch {
+        failures.push(`${file}: data: ${kind} reference cannot be decoded for scanning; the gate must scan every shipped ${kind}`);
+        return;
+      }
+      if (kind === 'stylesheet') scanCssText(file, payload);
+      else scanJsText(file, payload);
+      return;
+    }
+    /* A value still carrying template/quote debris is a pattern
+     * match inside a string literal, not a reference. */
+    if (/[\s${}'"<>]/.test(clean)) return;
+    const targets = [];
+    const local = resolveRelative(file, clean);
+    if (local) targets.push(local);
+    if (documentBase) {
+      const fromRoot = resolveRelative('outputs/ThingsBook/index.html', clean);
+      if (fromRoot && !targets.includes(fromRoot)) targets.push(fromRoot);
+    }
+    const scanned = kind === 'stylesheet' ? scannedCss : scannedJs;
+    if (targets.some((t) => scanned.has(t))) return;
+    for (const t of targets) {
+      const hit = refAllow.get(`${file}|${t}`);
+      if (hit) {
+        hit.used = true;
+        reports.push(`${file}: ${kind} reference ${clean} -- allowlisted: ${hit.reason}`);
+        return;
       }
     }
+    failures.push(`${file}: ${kind} reference "${clean}" is not scanned by the gate` +
+      `${targets.length ? ` (${targets.join(' or ')})` : ' (external)'}; ` +
+      `add it to the scanned set in the same change or allowlist the exact third-party bundle with its reason`);
+  };
+
+  const decodeEntities = (s) => String(s)
+    .replace(/&#x([0-9a-fA-F]+);?/g, (_, h) => String.fromCodePoint(parseInt(h, 16)))
+    .replace(/&#([0-9]+);?/g, (_, d) => String.fromCodePoint(parseInt(d, 10)))
+    .replace(/&(colon|quot|apos|amp|lt|gt|Tab|NewLine);/g, (_, n) =>
+      ({ colon: ':', quot: '"', apos: "'", amp: '&', lt: '<', gt: '>', Tab: '\t', NewLine: '\n' }[n]));
+
+  const scanHtmlText = (file, text) => {
+    for (const m of text.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/gi)) scanCssText(file, m[1]);
+    for (const m of text.matchAll(/<link\b[^>]*>/gi)) {
+      const rel = m[0].match(/\brel\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i);
+      const as = m[0].match(/\bas\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i);
+      const relTokens = decodeEntities(rel ? rel[1] || rel[2] || rel[3] : '').toLowerCase().split(/\s+/);
+      const asValue = decodeEntities(as ? as[1] || as[2] || as[3] : '').toLowerCase();
+      if (!relTokens.includes('stylesheet') && asValue !== 'style') continue;
+      const href = m[0].match(/\bhref\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i);
+      if (href) checkReference(file, decodeEntities(href[1] || href[2] || href[3]), 'stylesheet');
+    }
+    for (const m of text.matchAll(/<script\b[^>]*>/gi)) {
+      const src = m[0].match(/\bsrc\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i);
+      if (src) checkReference(file, decodeEntities(src[1] || src[2] || src[3]), 'script');
+    }
     /* Inline styles in every attribute form: double, single,
-     * unquoted, spaced around the equals sign. */
+     * unquoted, spaced, entity-encoded. */
     for (const m of text.matchAll(/\bstyle\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/gi)) {
-      scanDeclList(file, null, m[1] || m[2] || m[3]);
+      scanDeclList(file, null, decodeEntities(m[1] || m[2] || m[3]));
     }
     /* height/width attributes on control elements. */
-    for (const m of text.matchAll(/<(button|input|select|textarea|a)\b[^>]*?\b(height|width)\s*=\s*["']?([0-9]+)/gi)) {
-      checkDecl({ file, selector: null, body: '', prop: m[2].toLowerCase(),
-        classified: { type: 'px', px: Number(m[3]), important: false } });
+    for (const m of text.matchAll(/<(button|input|select|textarea|summary|a)\b[^>]*?\b(height|width)\s*=\s*["']?\s*([0-9]+(?:\.[0-9]+)?)(%|px)?/gi)) {
+      const classified = m[4] === '%'
+        ? (Number(m[3]) >= 100 ? { type: 'pass', important: false }
+          : { type: 'unresolved', raw: `${m[3]}%`, important: false })
+        : { type: 'px', px: Number(m[3]), important: false };
+      checkDecl({ file, selector: null, body: '', prop: m[2].toLowerCase(), classified });
+    }
+    /* iframe srcdoc is a nested page with its own styles. */
+    for (const m of text.matchAll(/\bsrcdoc\s*=\s*(?:"([^"]*)"|'([^']*)')/gi)) {
+      scanHtmlText(file, decodeEntities(m[1] || m[2]));
     }
     /* Inline scripts and event handlers are JS like any other. */
     for (const m of text.matchAll(/<script(?![^>]*\bsrc\s*=)[^>]*>([\s\S]*?)<\/script>/gi)) {
       scanJsText(file, m[1]);
     }
     for (const m of text.matchAll(/\bon[a-z]+\s*=\s*(?:"([^"]*)"|'([^']*)')/gi)) {
-      scanJsText(file, m[1] || m[2]);
+      scanJsText(file, decodeEntities(m[1] || m[2]));
+    }
+  };
+
+  for (const { file, text } of css) scanCssText(file, text);
+  for (const { file, text } of html) scanHtmlText(file, text);
+  for (const { file, text } of js) scanJsText(file, text);
+
+  for (const entry of refAllow.values()) {
+    if (!entry.used && (js.some(({ file }) => file === entry.file) ||
+        html.some(({ file }) => file === entry.file) ||
+        css.some(({ file }) => file === entry.file))) {
+      failures.push(`stale reference allowlist entry ${entry.file}: ${entry.target} matches no reference; remove it so exceptions cannot rot into a blanket pass`);
     }
   }
-  for (const { file, text } of js) scanJsText(file, text);
 
   for (const entry of jsAllow.values()) {
     if (!entry.used && js.some(({ file }) => file === entry.file)) {
@@ -722,7 +1317,7 @@ function selfTest() {
   const css = (text) => [{ file: 'outputs/ThingsBook/style.css', text }];
   const html = (text) => [{ file: 'outputs/ThingsBook/index.html', text }];
   const js = (text) => [{ file: 'outputs/ThingsBook/app.js', text }];
-  const noAllow = { allowlist: [], jsAllowlist: [], requiredFloors: [] };
+  const noAllow = { allowlist: [], jsAllowlist: [], requiredFloors: [], referenceAllowlist: [] };
   const failsCss = (text) => scanSources({ css: css(text), ...noAllow }).failures.length >= 1;
   const failsHtml = (text) => scanSources({ html: html(text), ...noAllow }).failures.length >= 1;
   const failsJs = (text) => scanSources({ js: js(text), ...noAllow }).failures.length >= 1;
@@ -829,6 +1424,151 @@ function selfTest() {
     ['JS camel-case minHeight key fails', failsJs("const s={minHeight:'20px'};")],
     ['JS logical blockSize assignment fails', failsJs("b.style.blockSize='20px'")],
     ['JS zoom shrink fails', failsJs("b.style.zoom='0.4'")],
+    /* Second hostile round (review BLOCK on c0d2a16): composition,
+     * nesting, shorthand, alias and reference evasions. */
+    ['rem floor fails', failsCss('.x button{min-height:2.75rem}')],
+    ['em small fails', failsCss('.x button{min-height:1.25em}')],
+    ['svh small fails', failsCss('.x button{min-height:3svh}')],
+    ['cqw small fails', failsCss('.x button{min-width:3cqw}')],
+    ['ch/lh small fail', failsCss('.x button{min-width:3ch}') && failsCss('.x button{min-height:1lh}')],
+    ['calc nested/subtract fails', failsCss('.x button{min-height:calc(48px - 2rem)}')],
+    ['var fallback fails closed', failsCss('.x button{min-height:var(--h,48px)}')],
+    ['min(48px,100%) floor fails', failsCss('.x button{min-height:min(48px,100%)}')],
+    ['max(20px,100%) cap fails', failsCss('.x button{max-height:max(20px,100%)}')],
+    ['clamp preferred-small cap fails', failsCss('.x button{max-height:clamp(0px,20px,100px)}')],
+    ['round/mod/hypot fail closed', failsCss('.x button{min-height:round(20px,1px)}') &&
+      failsCss('.x button{min-height:mod(68px,48px)}') && failsCss('.x button{min-height:hypot(12px,16px)}')],
+    ['unknown function fails closed', failsCss('.x button{min-height:foo(20px)}')],
+    ['content keywords fail', failsCss('.x button{width:max-content}') &&
+      failsCss('.x button{max-height:fit-content}') && failsCss('.x button{flex-basis:content}')],
+    ['inherit fails closed', failsCss('.x button{min-height:inherit}')],
+    ['content size beside proven floor passes',
+      passesCss('.x button{width:max-content;min-width:48px}')],
+    ['small height beside proven floor passes',
+      passesCss('.x button{height:20px;min-height:48px}')],
+    ['logical inline-size fails', failsCss('.x button{inline-size:20px}')],
+    ['contain-intrinsic fails', failsCss('.x button{contain-intrinsic-size:auto 20px}')],
+    ['flex single-token basis fails', failsCss('.x button{flex:20px}')],
+    ['flex grow+basis fails', failsCss('.x button{flex:1 20px}')],
+    ['grid small track fails on any container',
+      failsCss('.x{display:grid;grid-auto-rows:20px}')],
+    ['grid repeat/minmax small tracks fail',
+      failsCss('.x{display:grid;grid-template-rows:repeat(2,20px)}') &&
+      failsCss('.x{display:grid;grid-template-rows:minmax(0,20px)}')],
+    ['grid fr tracks pass', passesCss('.x{display:grid;grid-template-columns:1fr 2fr auto}')],
+    ['all:unset reset fails', failsCss('.x button{min-height:48px;all:unset}')],
+    ['all:unset redeclared floor passes', passesCss('.x button{all:unset;min-height:48px}')],
+    ['!important spaced/caps/comment fails',
+      failsCss('.x button{min-height:20px ! IMPORTANT}') &&
+      failsCss('.x button{min-height:20px !/**/important}')],
+    ['comment in property fails', failsCss('.x button{min-/**/height:20px}')],
+    ['@media inside rule fails', failsCss('.x button{@media (max-width:600px){min-height:20px}}')],
+    ['@supports inside rule fails', failsCss('.x button{@supports (display:grid){height:20px}}')],
+    ['@layer/@container inside rule fail',
+      failsCss('.x button{@layer a{height:20px}}') &&
+      failsCss('.x button{@container (max-width:600px){height:20px}}')],
+    ['nested @media in @media in rule fails',
+      failsCss('.x button{@media (a){@media (b){height:20px}}}')],
+    ['nested & height in button fails', failsCss('button{&:hover{height:20px}}')],
+    ['glyph span inside button passes', passesCss('button span{height:20px}')],
+    ['@keyframes height fails', failsCss('@keyframes k{from{height:20px}}')],
+    ['label/option/area caps fail', failsCss('label{height:20px}') &&
+      failsCss('option{height:20px}') && failsCss('area{height:20px}')],
+    ['namespace-less |button fails', failsCss('|button{height:20px}')],
+    ['role~= / type~= selectors fail', failsCss('[role~=button]{height:20px}') &&
+      failsCss('[type~=submit]{height:20px}')],
+    ['cursor fallback-list pointer fails', failsCss('.x{cursor:url(a.cur),pointer;height:20px}')],
+    ['cursor var fails closed', failsCss('.x{cursor:var(--c);height:20px}')],
+    [':has parent is not the control', passesCss('.x:has(>button){height:20px}')],
+    ['scale3d/matrix shrink fail', failsCss('.x button{transform:scale3d(.4,.4,1)}') &&
+      failsCss('.x button{transform:matrix(.4,0,0,.4,0,0)}')],
+    ['transform/zoom var fail closed', failsCss('.x button{transform:var(--t)}') &&
+      failsCss('.x button{zoom:var(--z)}')],
+    ['clip-path/clip crop fails', failsCss('.x button{clip-path:inset(40%)}') &&
+      failsCss('.x button{clip:rect(0,20px,20px,0)}')],
+    ['@import comment/external/data fail', failsCss('@import /*c*/ "small.css";') &&
+      failsCss('@import "https://example.com/x.css";') &&
+      failsCss('@import "data:text/css,button{height:20px}";')],
+    ['required floor cap in another rule fails',
+      scanSources({ css: css('.primary{min-height:48px}.primary{max-height:20px}'),
+        allowlist: [], jsAllowlist: [], referenceAllowlist: [],
+        requiredFloors: [{ file: 'outputs/ThingsBook/style.css', selector: '.primary', why: 'primary buttons' }] }).failures.length >= 1],
+    ['required floor full-bleed only fails',
+      scanSources({ css: css('.primary{min-height:100%}'),
+        allowlist: [], jsAllowlist: [], referenceAllowlist: [],
+        requiredFloors: [{ file: 'outputs/ThingsBook/style.css', selector: '.primary', why: 'primary buttons' }] }).failures.length >= 1],
+    ['JS setProperty upper/spaced/concat prop fails',
+      failsJs("b.style.setProperty('MIN-HEIGHT','20px')") &&
+      failsJs("b.style.setProperty(' min-height ','20px')") &&
+      failsJs("b.style.setProperty('min-'+'height','20px')")],
+    ['JS bracket concat/template prop fails',
+      failsJs("b.style['min'+'Height']='20px'") &&
+      failsJs("b.style[`min${'Height'}`]='20px'")],
+    ['JS optional chaining fails', failsJs("b.style?.minHeight='20px'")],
+    ['JS logical assignment fails', failsJs("b.style.minHeight ||= '20px'") &&
+      failsJs("b.style.minHeight &&= '20px'") && failsJs("b.style.minHeight ??= '20px'")],
+    ['JS style alias fails', failsJs("const s=b.style;s.minHeight='20px'") &&
+      failsJs("const {style:s}=b;s['minHeight']='20px'")],
+    ['JS comment between tokens fails', failsJs("b/*x*/.style/*x*/.minHeight/*x*/=/*x*/'20px'")],
+    ['JS let/var/multi/no-semicolon bindings fail',
+      failsJs("let h='20px';b.style.minHeight=h;") &&
+      failsJs("var h='20px';b.style.minHeight=h;") &&
+      failsJs("const a=1,h='20px';b.style.minHeight=h;") &&
+      failsJs("const h='20px'\nb.style.minHeight=h")],
+    ['JS reassigned small literal fails', failsJs("let h='48px';h='20px';b.style.minHeight=h;")],
+    ['JS object/array member fails', failsJs("const s={h:'20px'};b.style.minHeight=s.h;") &&
+      failsJs("const s={h:'20px'};b.style.minHeight=s['h'];") &&
+      failsJs("b.style.minHeight=['20px'][0];")],
+    ['JS ternary/paren/String fails', failsJs("b.style.minHeight=c?'20px':'48px';") &&
+      failsJs("b.style.minHeight=('20px');") && failsJs("b.style.minHeight=String('20px');")],
+    ['JS string escapes fail', failsJs(String.raw`b.style.minHeight='\x32\x30px'`) &&
+      failsJs(String.raw`b.style.minHeight='20\u0070x'`)],
+    ['JS identifier escape fails', failsJs(String.raw`b.style.min\u0048eight='20px'`)],
+    ['JS chained assignment fails', failsJs('b.style.width=b.style.height="10px"')],
+    ['JS cssText flex/grid/clip fails', failsJs("b.style.cssText='flex:0 0 20px'") &&
+      failsJs("b.style.cssText='display:grid;grid-template-rows:20px'") &&
+      failsJs("b.style.cssText='clip-path:inset(40%)'")],
+    ['JS cssText concat min fails', failsJs("b.style.cssText='min-'+'height:20px'")],
+    ['JS setAttribute upper/concat/NS fails',
+      failsJs("b.setAttribute('STYLE','height:20px')") &&
+      failsJs("b.setAttribute('sty'+'le','height:20px')") &&
+      failsJs("b.setAttributeNS(null,'style','height:20px')")],
+    ['JS innerHTML/outerHTML/insertAdjacentHTML style fails',
+      failsJs(`b.innerHTML='<button style="height:20px">x</button>'`) &&
+      failsJs(`b.outerHTML='<button style="height:20px">x</button>'`) &&
+      failsJs(`b.insertAdjacentHTML('beforeend','<button style="height:20px">x</button>')`)],
+    ['JS insertRule/replaceSync/createTextNode fails',
+      failsJs("sheet.insertRule('button{height:20px}',0)") &&
+      failsJs("sheet.replaceSync('button{height:20px}')") &&
+      failsJs("s.appendChild(document.createTextNode('button{height:20px}'))")],
+    ['JS .css numeric fails', failsJs("$(b).css('height',20)") && failsJs('$(b).css({height:20})')],
+    ['JS animate keyframes fail', failsJs("b.animate([{height:'48px'},{height:'20px'}],100)") &&
+      failsJs("b.animate([{transform:'scale(.4)'}],100)")],
+    ['JS attributeStyleMap fails', failsJs("b.attributeStyleMap.set('height',CSS.px(20))")],
+    ['JS Reflect/defineProperty fails',
+      failsJs("Reflect.set(b.style,'minHeight','20px')") &&
+      failsJs("Object.defineProperty(b.style,'minHeight',{value:'20px'})")],
+    ['JS dynamic import unscanned fails', failsJs("import('./sub/evil.js')") &&
+      failsJs('import(`./sub/evil.js`)')],
+    ['JS script src unscanned/external fails',
+      failsJs("const s=document.createElement('script');s.src='sub/evil.js';") &&
+      failsJs("s.src='https://example.com/x.js';")],
+    ['JS link href unscanned fails', failsJs("l.href='small.css';")],
+    ['HTML entity-encoded style fails', failsHtml('<button style="min-height&#58;20px">x</button>') &&
+      failsHtml('<button style="height:&#50;0px">x</button>')],
+    ['HTML alternate/preload stylesheet fails',
+      failsHtml('<link rel="alternate stylesheet" href="small.css">') &&
+      failsHtml('<link rel="preload" as="style" href="small.css">')],
+    ['HTML script src unscanned/external/data fails',
+      failsHtml('<script src="sub/evil.js"></script>') &&
+      failsHtml('<script src="https://example.com/x.js"></script>') &&
+      failsHtml("<script src=\"data:text/javascript,b.style.minHeight='20px'\"></script>")],
+    ['HTML srcdoc style fails',
+      failsHtml('<iframe srcdoc="<button style=&quot;height:20px&quot;>x</button>"></iframe>')],
+    ['HTML handler entity quote fails',
+      failsHtml('<button onclick="this.style.height=&#39;20px&#39;">x</button>')],
+    ['HTML height attribute space/percent fails',
+      failsHtml('<input type="image" height=" 20">') && failsHtml('<button width="10%">x</button>')],
   ];
   const failed = cases.filter(([, ok]) => !ok).map(([name]) => name);
   console.log(`thumb-gate self-test: ${cases.length - failed.length}/${cases.length} seeded cases behave` +
@@ -845,16 +1585,23 @@ function loadSources(root) {
   /* Discover shipped files instead of listing them: a new top-level
    * stylesheet, page or JS module is scanned automatically, so
    * moving a control into a fresh file cannot evade the gate.
-   * pdf.worker.mjs is the third-party worker bundle named above. */
+   * Extensions match case-insensitively. The first-party OCR
+   * controller under vendor/ocr/ is scanned explicitly; the
+   * third-party bundles beside it (tesseract, pdf.worker.mjs) are
+   * reached only through exact reference-allowlist entries, and
+   * any other reference to an unscanned file fails. */
   const discover = (dir, exts) => fs.readdirSync(path.join(root, dir)).sort()
-    .filter((name) => exts.some((ext) => name.endsWith(ext)) && name !== 'pdf.worker.mjs')
+    .filter((name) => exts.some((ext) => name.toLowerCase().endsWith(ext)) &&
+      name.toLowerCase() !== 'pdf.worker.mjs')
     .map((name) => `${dir}/${name}`);
   const top = 'outputs/ThingsBook';
   const vendor = 'outputs/ThingsBook/vendor';
   return {
     css: [...discover(top, ['.css']), ...discover(vendor, ['.css'])].map(read),
-    html: discover(top, ['.html']).map(read),
-    js: [...discover(top, ['.js', '.mjs', '.cjs']), ...discover(vendor, ['.js', '.mjs', '.cjs'])].map(read),
+    html: discover(top, ['.html', '.htm']).map(read),
+    js: [...discover(top, ['.js', '.mjs', '.cjs']),
+      ...discover(vendor, ['.js', '.mjs', '.cjs']),
+      'outputs/ThingsBook/vendor/ocr/controller.js'].map(read),
   };
 }
 

@@ -30,3 +30,28 @@ thumb-gate self-test: 81/81 seeded cases behave -- gate can fail
 Thumb census: 3 stylesheets, 2 pages, 102 JS files; 535 size declarations scanned, 63 under 48px (0 at the 44px floor, 63 under it), 69 allowlisted with reasons.
 thumb-gate: pass -- 0 failures. Census still 0; no feature deleted.
 Device UNVERIFIED.
+
+SECOND HARDENING (independent-review BLOCK on c0d2a16: fresh evasions):
+Hostile probe battery re-derived against the hardened checker (264 probes:
+units rem/em/%/viewport/container/ch/lh, logical properties, flex/grid/
+contain-intrinsic shorthand, !important/case/whitespace/comments,
+@media/@supports/@layer/@container nested in a rule, & nesting, @keyframes,
+min/max/clamp/var/calc/round/mod/hypot composition, content keywords,
+label/option/area and ~= selectors, cursor fallback lists, scale3d/matrix/
+clip shrink, all:unset resets, JS setProperty/cssText/style assignments in
+concat/template/ternary/let-var-bound/alias/animate/attributeStyleMap/
+innerHTML/insertRule spellings, entity-encoded inline styles, srcdoc, and
+references to unscanned code/styles). 99 of the first 194 probes evaded
+c0d2a16; after the patch 264/264 probes behave and each class is seeded in
+the checker self-test. Checker now fails closed on unresolved/small sizes
+in the claimed scope, scans the first-party OCR controller, and gates
+references to unscanned files (exact third-party worker entries only).
+Two real declarations grew instead of being allowlisted: narration button
+min-width:48px beside width:max-content, listening waveform min-width:48px
+beside width:min(480px,100%). Scratchpad textarea height:75% no longer
+needs an allowlist entry: its same-block min-height floors it mechanically.
+thumb-gate self-test: 158/158 seeded cases behave -- gate can fail
+Thumb census: 3 stylesheets, 2 pages, 103 JS files; 539 size declarations scanned, 63 under 48px (0 at the 44px floor, 63 under it), 67 allowlisted with reasons (+3 exact third-party worker references reported).
+thumb-gate: pass -- 0 failures. Census still 0; no feature deleted.
+Startup CSS 69,407 of 70,000 budget bytes.
+Device UNVERIFIED.
