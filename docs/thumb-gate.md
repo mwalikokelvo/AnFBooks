@@ -19,13 +19,14 @@ Portable tests workflow before the browser suite, and covered by
 
 Scope, adapted to this repo's structure:
 
-- Shipped stylesheets: `outputs/ThingsBook/style.css`, `reader.css`,
-  `vendor/link.css`.
-- Pages: `<style>` block and inline styles in `index.html` and
-  `tools.html`.
-- JS: `min-height`/`min-width` declarations in `app.js`, `reader.js`
-  and the top-level `vendor/` modules — inline and injected styles
-  beat the stylesheet, so they must carry the size themselves.
+- Every shipped stylesheet, page and top-level JS module discovered
+  under `outputs/ThingsBook/` and `outputs/ThingsBook/vendor/` — a
+  new shipped file is scanned automatically, not skipped. Pages
+  include `<style>` blocks, inline styles in every attribute form
+  (double/single/unquoted, spaced), inline scripts and event
+  handlers; JS includes size assignments in every literal form
+  (below) — inline and injected styles beat the stylesheet, so they
+  must carry the size themselves.
   Third-party worker/wasm bundles (`pdf.worker.mjs`, `vendor/ocr/`,
   `wasm/`) ship no first-party controls and are out of scope; a
   first-party control moving there must grow this gate in the same
@@ -47,6 +48,21 @@ Rules:
 - `max-height`/`max-width` caps and `min-height:0` shrink traps on
   controls fail the same way. `min-width:0` is a flex-overflow
   guard, not a cap, and is not flagged.
+- Syntax cannot evade the gate (independent-review BLOCK, Dec 31):
+  case (`MIN-HEIGHT:20PX`), signs, exponents (`2e1px`), absolute
+  units (`15pt`, `0.5cm`, `5mm`, `0.25in`), logical properties
+  (`min-block-size`), `flex-basis`/`flex` shorthand caps, quoted or
+  spaced role/type selectors, CSS escapes, comments, nested rules,
+  `zoom`/`scale` shrink, `@import` or a stylesheet `<link>` to an
+  unscanned file, and JS backtick/bracket/`setProperty`/`cssText`/
+  object/concat/template/const-bound forms are classified exactly
+  like a plain px declaration. Relative, `var()` and function sizes
+  that cannot be proven >= 48px fail unless allowlisted by exact
+  file+selector+property+value (full-bleed >= 100% and >= 50vw/vh
+  forms pass; `clamp(48px,...)` passes, `clamp(20px,...)` fails).
+  A glyph/non-tappable allowlist entry cannot cover the 44-47px
+  band — that band needs a `floor` entry. 81 seeded self-test cases
+  cover each spelling.
 - Editing the checker or its test needs independent review: both
   paths are in the correction-to-check label gate and CODEOWNERS.
 
@@ -55,7 +71,7 @@ Rules:
 | | failures | at 44px floor | under-floor tappable | missing required floors | allowlisted |
 |---|---|---|---|---|---|
 | before | 72 | 51 | 12 | 9 | 61 reported (63 in full CI scan) |
-| after | 0 | 0 | 0 | 0 | 61 reported (63 in full CI scan) |
+| after | 0 | 0 | 0 | 0 | 69 reported in full scan (63 under-48px + 6 exact-value relative exceptions) |
 
 Fixed by growing, never deleting: all 51 declared 44px hit areas to
 48px (sidebar/library nav, dialog close, reader dock bar/categories/
@@ -76,7 +92,10 @@ Startup CSS stays inside the 70,000-byte budget (69,392 bytes).
 ## Honest limits
 
 This is a static declaration gate. It cannot measure a control sized
-only by padding/font, and it is not a rendered or device audit.
+only by padding/font, a generic class applied to a control in markup
+with no control selector/cursor signal, or a JS size computed at
+runtime (canvas/selection geometry), and it is not a rendered or
+device audit.
 Rendered rects, neighbour overlap and the installed-app thumb remain
 **device UNVERIFIED**. The earlier rendered-floor attempt is PR #248
 (conflicting, not on main); this gate is the enforcement half that

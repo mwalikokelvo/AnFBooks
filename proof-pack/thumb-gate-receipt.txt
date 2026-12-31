@@ -15,3 +15,18 @@ Thumb census: 3 stylesheets, 2 pages, 4 JS files; 305 size declarations scanned,
 thumb-gate: pass -- 0 failures, 0 declarations at the 44px floor, 61 allowlisted reported with reasons (63 in the full CI scan with the two JS entries).
 Startup CSS 69,392 of 70,000 budget bytes.
 Static gate only: padding-sized controls are not measured here and no device thumb has verified the installed app. Device UNVERIFIED.
+
+HARDENING (independent-review BLOCK: trivial syntax evasions + CI not green):
+Re-derived evasions hostilely and seeded each one; checker now classifies
+case/sign/exponent/absolute-unit (pt/cm/mm/in), logical-property, flex-basis,
+quoted/spaced role, escape, comment, nested-rule, zoom/scale, @import/link,
+HTML attribute-form, inline-script/handler, and JS backtick/bracket/
+setProperty/cssText/object/concat/template/const-bound spellings exactly like
+plain px. Relative/var/function sizes not provably >=48px fail unless
+allowlisted by exact value (6 such entries: table-book title/author columns,
+scratchpad textarea 75%, listening-moments panel max-height 46vh). Shipped
+files are discovered, so a new top-level CSS/HTML/JS file is scanned.
+thumb-gate self-test: 81/81 seeded cases behave -- gate can fail
+Thumb census: 3 stylesheets, 2 pages, 102 JS files; 535 size declarations scanned, 63 under 48px (0 at the 44px floor, 63 under it), 69 allowlisted with reasons.
+thumb-gate: pass -- 0 failures. Census still 0; no feature deleted.
+Device UNVERIFIED.
