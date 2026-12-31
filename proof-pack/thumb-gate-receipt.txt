@@ -83,3 +83,33 @@ thumb-gate self-test: 181/181 seeded cases behave -- gate can fail
 Thumb census: 3 stylesheets, 2 pages, 103 JS files; 539 size declarations scanned, 63 under 48px (0 at the 44px floor, 63 under it), 67 allowlisted with reasons (+3 worker references, +14 computed-site/code-exec sites reported).
 thumb-gate: pass -- 0 failures. Census still 0; no feature deleted.
 Device UNVERIFIED.
+
+FOURTH HARDENING (independent-review BLOCK on 67a3e3f: nine groups):
+(1) ancestor/universal shrink/clip -- zoom/scale/transform/
+clip-path on a wrapper compound, body/*/:root, an ancestor
+overflow:hidden cap (split across rules included), rotateX/
+rotateY foreshortening; (2) bracket style access el['style'],
+concat/optional forms, attributes.style.value; (3) static
+import/export-from (and require) unscanned references; (4)
+JS-created control classes via innerHTML/createElement+
+className/classList and JS-assigned cursor:pointer gating CSS
+caps; (5) animation persistence split across rules (name/fill/
+iteration-count) or behind var(); (6) literal-provable JS
+values -- arithmetic (10+10)+'px', at(0), String.raw, Number/
+parseInt, spread setProperty, bound setProperty alias,
+Object.assign computed key in any position, getters; (7) floor
+removal -- removeProperty, cssText='', min-size clearing,
+stylesheet disabled, deleteRule, removeAttribute('style');
+(8) computed loaders -- fetch(name), XMLHttpRequest,
+setAttribute src/href computed, bracket serviceWorker/eval,
+eval alias, setTimeout(code); (9) base href, SVG circle/
+ellipse diameters in a link, iframe height attribute, Blob
+concat/items/bound payloads, viewport initial-scale and
+@viewport zoom. Every group fails closed and is seeded.
+Exact computed-site allowlist entries cover only reviewed data
+fetches, Promise-resolve timer callbacks, bundle-internal
+loaders and book-content attribute writes; stale entries fail.
+thumb-gate self-test: 206/206 seeded cases behave -- gate can fail
+Thumb census: 3 stylesheets, 2 pages, 103 JS files; 539 size declarations scanned, 63 under 48px (0 at the 44px floor, 63 under it), 67 allowlisted with reasons (+4 reference, +50 computed-site/code-exec sites reported).
+thumb-gate: pass -- 0 failures. Census still 0; no feature deleted.
+Device UNVERIFIED.

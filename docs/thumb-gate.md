@@ -104,6 +104,32 @@ Rules:
   bar number `min-width:3em` → `48px`, reader passage panel
   `max-width:min(24rem,90vw)` → `min(384px,90vw)`).
   181 seeded self-test cases cover each spelling.
+  A fourth hostile round (on 67a3e3f) closed ancestor/universal
+  shrink and clip (`body{zoom:.4}`, a wrapper's
+  `transform:scale(.4)`/`clip-path`, an ancestor
+  `overflow:hidden` cap, `rotateX` foreshortening), bracket
+  style access (`el['style']`, concat/optional forms,
+  `attributes.style.value`), static `import`/`export ... from`
+  references, JS-created control classes (`innerHTML`,
+  `createElement` + `className`/`classList`) and JS-assigned
+  `cursor:pointer`, animation persistence split across rules or
+  behind `var()`, literal-provable JS values (`(10+10)+'px'`,
+  `at(0)`, `String.raw`, `Number()`, spread `setProperty`, a
+  bound `setProperty` alias, `Object.assign` computed keys in
+  any position and getters), floor removal
+  (`removeProperty`, `cssText=''`, stylesheet `disabled`,
+  `deleteRule`), computed loaders (`fetch(name)`, XHR,
+  `setAttribute('src', name)`, bracket `serviceWorker`/`eval`,
+  an `eval` alias, `setTimeout(code)`), and `<base href>`, SVG
+  circle/ellipse diameters in a link, iframe height attributes,
+  Blob concat payloads and viewport `initial-scale` shrink.
+  Exact computed-site allowlist entries now also cover reviewed
+  data fetches (catalog/dictionary/model/cover), Promise-resolve
+  timer callbacks, and book-content attribute writes in the
+  EPUB/FB2/ODT/web-document sanitiser paths; stale entries
+  fail. 206 seeded self-test cases cover each spelling; census
+  still 0 (539 declarations, 63 under 48px all allowlisted,
+  121 reported lines).
 - Editing the checker or its test needs independent review: both
   paths are in the correction-to-check label gate and CODEOWNERS.
 
@@ -128,7 +154,7 @@ dock categories 42px/38px, heading actions 38px, note textarea
 42px), and 9 missing floors (checkbox label rows: backup ack,
 catalog consent, import copies, free-shelf check, narrator bar,
 sanctuary tools, reader dock; plus primary/secondary buttons).
-Startup CSS stays inside the 70,000-byte budget (69,407 bytes). Full scan after the third hardening round: 3 stylesheets, 2 pages, 103 JS files, 539 size declarations, 63 under 48px all allowlisted, 0 failures (84 reported lines: 67 allowlisted declarations, 3 third-party worker references, 14 exact computed-site/code-exec allowlist sites).
+Startup CSS stays inside the 70,000-byte budget (69,407 bytes). Full scan after the fourth hardening round: 3 stylesheets, 2 pages, 103 JS files, 539 size declarations, 63 under 48px all allowlisted, 0 failures (121 reported lines: 67 allowlisted declarations, 4 exact reference allowlist sites, 50 exact computed-site/code-exec allowlist sites).
 
 ## Honest limits
 
