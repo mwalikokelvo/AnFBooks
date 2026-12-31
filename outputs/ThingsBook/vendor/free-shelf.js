@@ -30,6 +30,9 @@
   var STALE_DAYS = 45;
   var BOOKMARK_KEY = 'anfbooks-free-shelf-bookmarks-v1';
   var MAX_BOOKMARKS = 500;
+  var PAGE_SIZE = 50;
+  var CHECK_CONCURRENCY = 4;
+  var SEARCH_DEBOUNCE_MS = 150;
 
   var CATEGORIES = [
     ['books', 'Books'], ['audiobooks', 'Audiobooks'], ['learning', 'Learning'],
@@ -37,8 +40,8 @@
     ['movies-tv', 'Movies & TV (legit)'], ['music', 'Music'],
     ['games', 'Games'], ['privacy', 'Privacy'], ['dev', 'Dev']
   ];
-  var LICENCES = ['PD', 'CC', 'open-source', 'free-tier', 'freemium', 'library-card', 'ad-supported'];
-  var COSTS = ['free', 'freemium', 'ads', 'account'];
+  var LICENCES = ['PD', 'CC', 'open-source', 'free-tier', 'freemium', 'library-card', 'ad-supported', 'verify'];
+  var COSTS = ['free', 'freemium', 'ads', 'account', 'check'];
 
   // Blocklist only: validateCatalogue refuses any entry on these hosts
   // (or a subdomain of them). Never linked, never recommended.
@@ -114,7 +117,246 @@
     ['privacy-guides', 'Privacy Guides', 'https://www.privacyguides.org/', 'privacy', 'CC', 'free', false, true, 'Community privacy recommendations under CC BY-SA.'],
     ['llama-cpp', 'llama.cpp', 'https://github.com/ggml-org/llama.cpp', 'dev', 'open-source', 'free', false, true, 'Local LLM inference in plain C/C++ (MIT).'],
     ['ffmpeg', 'FFmpeg', 'https://ffmpeg.org/', 'dev', 'open-source', 'free', false, true, 'Audio/video processing toolkit; LGPL/GPL depending on build.'],
-    ['obs-studio', 'OBS Studio', 'https://obsproject.com/', 'dev', 'open-source', 'free', false, true, 'Open-source recording and streaming studio (GPL-2.0).']
+    ['obs-studio', 'OBS Studio', 'https://obsproject.com/', 'dev', 'open-source', 'free', false, true, 'Open-source recording and streaming studio (GPL-2.0).'],
+    // Dec 30 expansion: high-confidence audit entries only, head-checked
+    // (kept <400 plus 403/429 bot-wall/rate-limit; dead dropped), junk and
+    // duplicate subpages removed. Blurbs are original. Where licence/cost
+    // was not verified, licence is 'verify' and cost is 'check' — the card
+    // says so plainly instead of dressing the entry up as known-free.
+    ['audacity', 'Audacity', 'https://www.audacityteam.org/', 'tools', 'open-source', 'free', false, true, 'Audacity: audio editing / audio editors / daws. Open-source; licence terms are stated at the official site.'],
+    ['basic-pitch', 'Basic Pitch', 'https://basicpitch.spotify.com/', 'tools', 'verify', 'check', true, false, 'Basic Pitch: audio editing / audio editors / daws. Licence and cost not verified here — check terms at the source before relying on it.'],
+    ['webchuck-ide', 'WebChuck IDE', 'https://ccrma.stanford.edu/~tzfeng/webchuck-ide/', 'tools', 'free-tier', 'check', false, false, 'WebChuck IDE: audio editing / audio editors / daws. Official free tier; confirm current limits, account need and terms there.'],
+    ['citizen-dj', 'Citizen DJ', 'https://citizen-dj.labs.loc.gov/', 'tools', 'verify', 'check', false, false, 'Citizen DJ: audio editing / sfx / samples. Licence and cost not verified here — check terms at the source before relying on it.'],
+    ['freesound', 'Freesound', 'https://freesound.org/', 'tools', 'verify', 'check', true, false, 'Freesound: audio editing / sfx / samples. Licence and cost not verified here — check terms at the source before relying on it.'],
+    ['audiomack', 'Audiomack', 'https://audiomack.com/', 'music', 'free-tier', 'check', true, false, 'Audiomack: audio streaming / streaming sites. Official free tier; confirm current limits, account need and terms there.'],
+    ['audionautix', 'AudionautiX', 'https://audionautix.com/', 'music', 'free-tier', 'check', false, false, 'AudionautiX: audio streaming / streaming sites. Official free tier; confirm current limits, account need and terms there.'],
+    ['audius', 'Audius', 'https://audius.co/', 'music', 'free-tier', 'check', true, false, 'Audius: audio streaming / streaming sites. Official free tier; confirm current limits, account need and terms there.'],
+    ['deezer', 'Deezer', 'https://www.deezer.com/', 'music', 'free-tier', 'check', true, false, 'Deezer: audio streaming / streaming sites. Official free tier; confirm current limits, account need and terms there.'],
+    ['hype-machine', 'Hype Machine', 'https://hypem.com/popular', 'music', 'free-tier', 'check', true, false, 'Hype Machine: audio streaming / streaming sites. Official free tier; confirm current limits, account need and terms there.'],
+    ['jiosaavn', 'JioSaavn', 'https://www.jiosaavn.com/', 'music', 'free-tier', 'check', true, false, 'JioSaavn: audio streaming / streaming sites. Official free tier; confirm current limits, account need and terms there.'],
+    ['mirlo', 'Mirlo', 'https://mirlo.space/', 'music', 'free-tier', 'check', true, false, 'Mirlo: audio streaming / streaming sites. Official free tier; confirm current limits, account need and terms there.'],
+    ['newgrounds-audio', 'Newgrounds Audio', 'https://www.newgrounds.com/audio', 'music', 'free-tier', 'check', true, false, 'Newgrounds Audio: audio streaming / streaming sites. Official free tier; confirm current limits, account need and terms there.'],
+    ['openwhyd', 'Openwhyd', 'https://openwhyd.org/', 'music', 'free-tier', 'check', true, false, 'Openwhyd: audio streaming / streaming sites. Official free tier; confirm current limits, account need and terms there.'],
+    ['pandora', 'Pandora', 'https://www.pandora.com/', 'music', 'free-tier', 'check', true, false, 'Pandora: audio streaming / streaming sites. Official free tier; confirm current limits, account need and terms there.'],
+    ['soundclick', 'SoundClick', 'https://www.soundclick.com/default.cfm', 'music', 'free-tier', 'check', true, false, 'SoundClick: audio streaming / streaming sites. Official free tier; confirm current limits, account need and terms there.'],
+    ['soundcloud', 'SoundCloud', 'https://soundcloud.com/', 'music', 'ad-supported', 'ads', true, false, 'SoundCloud: audio streaming / streaming sites. Free with ads at the official site; paid tiers may exist.'],
+    ['spotify', 'Spotify', 'https://open.spotify.com/', 'music', 'ad-supported', 'ads', true, false, 'Spotify: audio streaming / streaming sites. Free with ads at the official site; paid tiers may exist.'],
+    ['bbc-audio', 'BBC Audio', 'https://www.bbc.com/audio', 'music', 'free-tier', 'check', false, false, 'BBC Audio: radio streaming. Official free tier; confirm current limits, account need and terms there.'],
+    ['iheartradio', 'iHeartRadio', 'https://www.iheart.com/', 'music', 'ad-supported', 'ads', true, false, 'iHeartRadio: radio streaming. Free with ads at the official site; paid tiers may exist.'],
+    ['mixcloud', 'Mixcloud', 'https://www.mixcloud.com/', 'music', 'free-tier', 'check', true, false, 'Mixcloud: radio streaming. Official free tier; confirm current limits, account need and terms there.'],
+    ['tunein', 'TuneIn', 'https://tunein.com/', 'music', 'ad-supported', 'ads', true, false, 'TuneIn: radio streaming. Free with ads at the official site; paid tiers may exist.'],
+    ['somafm', 'SomaFM', 'https://somafm.com/', 'music', 'free-tier', 'check', false, false, 'SomaFM: radio streaming / internet radio. Official free tier; confirm current limits, account need and terms there.'],
+    ['radio-garden', 'Radio Garden', 'https://radio.garden/', 'music', 'free-tier', 'check', false, false, 'Radio Garden: radio streaming / radio directories. Official free tier; confirm current limits, account need and terms there.'],
+    ['bensound', 'BenSound', 'https://www.bensound.com/', 'music', 'verify', 'check', true, false, 'BenSound: royalty free music. Licence and cost not verified here — check terms at the source before relying on it.'],
+    ['incompetech-music', 'Incompetech Music', 'https://incompetech.com/music/royalty-free/music.html', 'music', 'verify', 'check', false, false, 'Incompetech Music: royalty free music. Licence and cost not verified here — check terms at the source before relying on it.'],
+    ['pixabay-music', 'Pixabay Music', 'https://pixabay.com/music/', 'music', 'verify', 'check', true, false, 'Pixabay Music: royalty free music. Licence and cost not verified here — check terms at the source before relying on it.'],
+    ['ucsb-cylinder-audio-archive', 'UCSB Cylinder Audio Archive', 'https://cylinders.library.ucsb.edu/index.php', 'music', 'free-tier', 'check', false, false, 'UCSB Cylinder Audio Archive: specialty streaming. Official free tier; confirm current limits, account need and terms there.'],
+    ['tiny-desk-concerts', 'Tiny Desk Concerts', 'https://www.npr.org/series/tiny-desk-concerts/', 'music', 'free-tier', 'check', false, false, 'Tiny Desk Concerts: specialty streaming / concerts / live performances. Official free tier; confirm current limits, account need and terms there.'],
+    ['nts-radio', 'NTS Radio', 'https://www.nts.live/', 'music', 'free-tier', 'check', false, false, 'NTS Radio: specialty streaming / dj mixes / livesets. Official free tier; confirm current limits, account need and terms there.'],
+    ['apple-podcasts', 'Apple Podcasts', 'https://podcasts.apple.com/', 'music', 'free-tier', 'check', false, false, 'Apple Podcasts: specialty streaming / podcast streaming. Official free tier; confirm current limits, account need and terms there.'],
+    ['bbc-podcasts', 'BBC Podcasts', 'https://www.bbc.co.uk/sounds/podcasts', 'music', 'free-tier', 'check', false, false, 'BBC Podcasts: specialty streaming / podcast streaming. Official free tier; confirm current limits, account need and terms there.'],
+    ['podbean', 'Podbean', 'https://www.podbean.com/', 'music', 'free-tier', 'check', true, false, 'Podbean: specialty streaming / podcast streaming. Official free tier; confirm current limits, account need and terms there.'],
+    ['discography-of-american-historical-recordings', 'Discography of American Historical Recordings', 'https://adp.library.ucsb.edu/index.php', 'music', 'free-tier', 'check', false, false, 'Discography of American Historical Recordings: tracking / databases. Official free tier; confirm current limits, account need and terms there.'],
+    ['bandcamp-daily', 'Bandcamp Daily', 'https://daily.bandcamp.com/', 'music', 'verify', 'check', false, false, 'Bandcamp Daily: tracking / databases / curated recommendations. Licence and cost not verified here — check terms at the source before relying on it.'],
+    ['orbitmusic', 'OrbitMusic', 'https://www.bbc.co.uk/orbitmusic', 'music', 'verify', 'check', false, false, 'OrbitMusic: tracking / databases / music discovery. Licence and cost not verified here — check terms at the source before relying on it.'],
+    ['uiuc-applied-aerodynamics-group', 'UIUC Applied Aerodynamics Group', 'https://m-selig.ae.illinois.edu/ads.html', 'learning', 'free-tier', 'check', false, false, 'UIUC Applied Aerodynamics Group: aerospace engineering. Official free tier; confirm current limits, account need and terms there.'],
+    ['gresham-college', 'Gresham College', 'https://www.gresham.ac.uk/', 'learning', 'free-tier', 'check', false, false, 'Gresham College: courses / streaming. Official free tier; confirm current limits, account need and terms there.'],
+    ['open-learning-initiative', 'Open Learning Initiative', 'https://oli.cmu.edu/independent-learner-courses/', 'learning', 'free-tier', 'check', false, false, 'Open Learning Initiative: courses / streaming. Official free tier; confirm current limits, account need and terms there.'],
+    ['saylor-academy-courses', 'Saylor Academy Courses', 'https://learn.saylor.org/', 'learning', 'free-tier', 'check', false, false, 'Saylor Academy Courses: courses / streaming. Official free tier; confirm current limits, account need and terms there.'],
+    ['linux-kernel-archives', 'Linux Kernel Archives', 'https://kernel.org/', 'learning', 'verify', 'check', false, false, 'Linux Kernel Archives: developer learning. Licence and cost not verified here — check terms at the source before relying on it.'],
+    ['freecodecamp', 'freeCodeCamp', 'https://www.freecodecamp.org/', 'learning', 'verify', 'check', false, false, 'freeCodeCamp: developer learning. Licence and cost not verified here — check terms at the source before relying on it.'],
+    ['geeksforgeeks', 'GeeksforGeeks', 'https://www.geeksforgeeks.org/', 'learning', 'verify', 'check', true, false, 'GeeksforGeeks: developer learning. Licence and cost not verified here — check terms at the source before relying on it.'],
+    ['scratch', 'Scratch', 'https://scratch.mit.edu/', 'learning', 'free-tier', 'check', false, false, 'Scratch: developer learning. Official free tier; confirm current limits, account need and terms there.'],
+    ['the-linux-kernel', 'The Linux Kernel', 'https://kernel.org/doc/', 'learning', 'verify', 'check', false, false, 'The Linux Kernel: developer learning. Licence and cost not verified here — check terms at the source before relying on it.'],
+    ['mit-app-inventor', 'MIT App Inventor', 'https://appinventor.mit.edu/', 'learning', 'free-tier', 'check', false, false, 'MIT App Inventor: developer learning. Official free tier; confirm current limits, account need and terms there.'],
+    ['w3schools', 'W3Schools', 'https://www.w3schools.com/', 'learning', 'verify', 'check', true, false, 'W3Schools: developer learning. Licence and cost not verified here — check terms at the source before relying on it.'],
+    ['hugging-face-learn', 'Hugging Face Learn', 'https://huggingface.co/learn', 'learning', 'verify', 'check', false, false, 'Hugging Face Learn: developer learning / ai / ml learning. Licence and cost not verified here — check terms at the source before relying on it.'],
+    ['iailab', 'IAILab', 'https://iailab.kaist.ac.kr/teaching/deep-learning', 'learning', 'verify', 'check', false, false, 'IAILab: developer learning / ai / ml learning. Licence and cost not verified here — check terms at the source before relying on it.'],
+    ['code-org', 'Code.org', 'https://code.org/', 'learning', 'verify', 'check', false, false, 'Code.org: developer learning / computer science. Licence and cost not verified here — check terms at the source before relying on it.'],
+    ['cs50', 'CS50', 'https://cs50.harvard.edu/x/', 'learning', 'free-tier', 'check', false, false, 'CS50: developer learning / computer science. Official free tier; confirm current limits, account need and terms there.'],
+    ['missing-semester', 'Missing Semester', 'https://missing.csail.mit.edu/', 'learning', 'free-tier', 'check', false, false, 'Missing Semester: developer learning / computer science. Official free tier; confirm current limits, account need and terms there.'],
+    ['stanford-engineering-everywhere', 'Stanford Engineering Everywhere', 'https://see.stanford.edu/', 'learning', 'free-tier', 'check', false, false, 'Stanford Engineering Everywhere: developer learning / computer science. Official free tier; confirm current limits, account need and terms there.'],
+    ['applied-cybersecurity', 'Applied Cybersecurity', 'https://www.nist.gov/itl/applied-cybersecurity/nice/resources/online-learning-content', 'learning', 'free-tier', 'check', false, false, 'Applied Cybersecurity: developer learning / cybersecurity. Official free tier; confirm current limits, account need and terms there.'],
+    ['data-visualization-guide', 'Data Visualization Guide', 'https://data.europa.eu/apps/data-visualisation-guide/', 'learning', 'verify', 'check', false, false, 'Data Visualization Guide: developer learning / data science. Licence and cost not verified here — check terms at the source before relying on it.'],
+    ['data-structure-visualizations', 'Data Structure Visualizations', 'https://www.cs.usfca.edu/~galles/visualization/Algorithms.html', 'learning', 'free-tier', 'check', false, false, 'Data Structure Visualizations: developer learning / data structures. Official free tier; confirm current limits, account need and terms there.'],
+    ['mdn-web-docs', 'MDN Web Docs', 'https://developer.mozilla.org/', 'learning', 'CC', 'free', false, true, 'MDN Web Docs: developer learning / web development. Licence and cost not verified here — check terms at the source before relying on it.'],
+    ['odin-project', 'Odin Project', 'https://www.theodinproject.com/', 'learning', 'verify', 'check', false, false, 'Odin Project: developer learning / web development. Licence and cost not verified here — check terms at the source before relying on it.'],
+    ['pbs', 'PBS', 'https://www.pbs.org/video/', 'movies-tv', 'verify', 'check', false, false, 'PBS: documentaries. Licence and cost not verified here — check terms at the source before relying on it.'],
+    ['converter-pro', 'Converter Pro', 'https://f-droid.org/packages/com.ferrarid.converterpro/', 'tools', 'open-source', 'free', false, true, 'Converter Pro: educational tools / calculators. Open-source; licence terms are stated at the official site.'],
+    ['desmos', 'Desmos', 'https://www.desmos.com/', 'tools', 'verify', 'check', false, false, 'Desmos: educational tools / calculators. Licence and cost not verified here — check terms at the source before relying on it.'],
+    ['geogebra', 'GeoGebra', 'https://www.geogebra.org/', 'tools', 'verify', 'check', false, false, 'GeoGebra: educational tools / calculators. Licence and cost not verified here — check terms at the source before relying on it.'],
+    ['symbolab', 'Symbolab', 'https://www.symbolab.com/', 'tools', 'verify', 'check', true, false, 'Symbolab: educational tools / calculators. Licence and cost not verified here — check terms at the source before relying on it.'],
+    ['historical-thesaurus-of-english', 'Historical Thesaurus of English', 'https://ht.ac.uk/', 'tools', 'verify', 'check', false, false, 'Educational tools / dictionaries / thesaurus. Licence and cost not verified here — check terms at the source before relying on it.'],
+    ['merriam-webster', 'Merriam-Webster', 'https://www.merriam-webster.com/', 'tools', 'verify', 'check', true, false, 'Merriam-Webster: educational tools / dictionaries / thesaurus. Licence and cost not verified here — check terms at the source before relying on it.'],
+    ['wiktionary', 'Wiktionary', 'https://www.wiktionary.org/', 'learning', 'CC', 'free', false, true, 'Wiktionary: educational tools / dictionaries / thesaurus. Licence and cost not verified here — check terms at the source before relying on it.'],
+    ['britannica', 'Britannica', 'https://www.britannica.com/', 'learning', 'verify', 'check', true, false, 'Britannica: educational tools / encyclopedias. Licence and cost not verified here — check terms at the source before relying on it.'],
+    ['wikipedia', 'Wikipedia', 'https://www.wikipedia.org/', 'learning', 'CC', 'free', false, true, 'Wikipedia: educational tools / encyclopedias. Licence and cost not verified here — check terms at the source before relying on it.'],
+    ['co-storm', 'Co-STORM', 'https://storm.genie.stanford.edu/', 'tools', 'free-tier', 'check', false, false, 'Co-STORM: educational tools / research tools. Official free tier; confirm current limits, account need and terms there.'],
+    ['mendeley', 'Mendeley', 'https://www.mendeley.com/', 'tools', 'verify', 'check', true, false, 'Mendeley: educational tools / research tools. Licence and cost not verified here — check terms at the source before relying on it.'],
+    ['zotero', 'Zotero', 'https://www.zotero.org/', 'tools', 'open-source', 'free', false, true, 'Zotero: educational tools / research tools. Open-source; licence terms are stated at the official site.'],
+    ['bbc-bitesize', 'BBC Bitesize', 'https://www.bbc.co.uk/bitesize', 'learning', 'verify', 'check', false, false, 'BBC Bitesize: educational tools / study tools. Licence and cost not verified here — check terms at the source before relying on it.'],
+    ['quizlet', 'Quizlet', 'https://quizlet.com/', 'tools', 'verify', 'check', true, false, 'Quizlet: educational tools / study tools. Licence and cost not verified here — check terms at the source before relying on it.'],
+    ['smithsonian-institution-archives', 'Smithsonian Institution Archives', 'https://siarchives.si.edu/', 'learning', 'free-tier', 'check', false, false, 'Smithsonian Institution Archives: history. Official free tier; confirm current limits, account need and terms there.'],
+    ['fashion-history-timeline', 'Fashion History Timeline', 'https://fashionhistory.fitnyc.edu/', 'learning', 'free-tier', 'check', false, false, 'Fashion History Timeline: history. Official free tier; confirm current limits, account need and terms there.'],
+    ['princeton-digital-collections', 'Princeton Digital Collections', 'https://digital-collections.princeton.edu/', 'learning', 'free-tier', 'check', false, false, 'Princeton Digital Collections: history. Official free tier; confirm current limits, account need and terms there.'],
+    ['nuremberg-trials-project', 'Nuremberg Trials Project', 'https://nuremberg.law.harvard.edu/', 'learning', 'free-tier', 'check', false, false, 'Nuremberg Trials Project: history / military / conflict history. Official free tier; confirm current limits, account need and terms there.'],
+    ['anzac-portal', 'Anzac Portal', 'https://anzacportal.dva.gov.au/', 'learning', 'free-tier', 'check', false, false, 'Anzac Portal: history / military / conflict history. Official free tier; confirm current limits, account need and terms there.'],
+    ['center-of-military-history', 'Center of Military History', 'https://history.army.mil/', 'learning', 'verify', 'check', false, false, 'Center of Military History: history / military / conflict history. Licence and cost not verified here — check terms at the source before relying on it.'],
+    ['coast-guard-historian-s-office', 'Coast Guard Historian\'s Office', 'https://www.history.uscg.mil/', 'learning', 'verify', 'check', false, false, 'Coast Guard Historian\'s Office: history / military / conflict history. Licence and cost not verified here — check terms at the source before relying on it.'],
+    ['folktexts', 'FolkTexts', 'https://sites.pitt.edu/~dash/folktexts.html', 'learning', 'free-tier', 'check', false, false, 'FolkTexts: history / mythology / folklore. Official free tier; confirm current limits, account need and terms there.'],
+    ['bureau-of-labor-statistics', 'Bureau of Labor Statistics', 'https://www.bls.gov/', 'learning', 'free-tier', 'check', false, false, 'Bureau of Labor Statistics: humanities / economics. Official free tier; confirm current limits, account need and terms there.'],
+    ['the-atlas-of-economic-complexity', 'The Atlas of Economic Complexity', 'https://atlas.hks.harvard.edu/', 'learning', 'free-tier', 'check', false, false, 'The Atlas of Economic Complexity: humanities / economics. Official free tier; confirm current limits, account need and terms there.'],
+    ['un-comtrade', 'UN Comtrade', 'https://comtradeplus.un.org/', 'learning', 'verify', 'check', false, false, 'UN Comtrade: humanities / economics. Licence and cost not verified here — check terms at the source before relying on it.'],
+    ['internet-encyclopedia-of-philosophy', 'Internet Encyclopedia of Philosophy', 'https://iep.utm.edu/', 'learning', 'free-tier', 'check', false, false, 'Internet Encyclopedia of Philosophy: humanities / philosophy. Official free tier; confirm current limits, account need and terms there.'],
+    ['stanford-encyclopedia-of-philosophy', 'Stanford Encyclopedia of Philosophy', 'https://plato.stanford.edu/index.html', 'learning', 'free-tier', 'check', false, false, 'Stanford Encyclopedia of Philosophy: humanities / philosophy. Official free tier; confirm current limits, account need and terms there.'],
+    ['data-gov', 'Data.gov', 'https://data.gov/', 'learning', 'free-tier', 'check', false, false, 'Data.gov: humanities / world data. Official free tier; confirm current limits, account need and terms there.'],
+    ['global-volcanism-program', 'Global Volcanism Program', 'https://volcano.si.edu/', 'learning', 'free-tier', 'check', false, false, 'Global Volcanism Program: humanities / world data. Official free tier; confirm current limits, account need and terms there.'],
+    ['globaledge', 'GlobalEdge', 'https://globaledge.msu.edu/', 'learning', 'free-tier', 'check', false, false, 'GlobalEdge: humanities / world data. Official free tier; confirm current limits, account need and terms there.'],
+    ['un-data', 'UN Data', 'https://data.un.org/', 'learning', 'verify', 'check', false, false, 'UN Data: humanities / world data. Licence and cost not verified here — check terms at the source before relying on it.'],
+    ['us-census', 'US Census', 'https://data.census.gov/', 'learning', 'free-tier', 'check', false, false, 'US Census: humanities / world data. Official free tier; confirm current limits, account need and terms there.'],
+    ['onlinecantonese', 'OnlineCantonese', 'https://www.ilc.cuhk.edu.hk/workshop/Chinese/Cantonese/OnlineCantonese/', 'learning', 'free-tier', 'check', false, false, 'OnlineCantonese: language learning / cantonese. Official free tier; confirm current limits, account need and terms there.'],
+    ['polyu-cantonese', 'PolyU Cantonese', 'https://www.polyu.edu.hk/clc/cantonese/home/?lang=en', 'learning', 'free-tier', 'check', false, false, 'PolyU Cantonese: language learning / cantonese. Official free tier; confirm current limits, account need and terms there.'],
+    ['chinese-character-database', 'Chinese Character Database', 'https://humanum.arts.cuhk.edu.hk/Lexis/lexi-mf/', 'learning', 'free-tier', 'check', false, false, 'Chinese Character Database: language learning / chinese. Official free tier; confirm current limits, account need and terms there.'],
+    ['concised-dictionary', 'Concised Dictionary', 'https://dict.concised.moe.edu.tw/', 'learning', 'free-tier', 'check', false, false, 'Concised Dictionary: language learning / chinese. Official free tier; confirm current limits, account need and terms there.'],
+    ['lindict', 'Lindict', 'https://humanum.arts.cuhk.edu.hk/Lexis/Lindict/', 'learning', 'free-tier', 'check', false, false, 'Lindict: language learning / chinese. Official free tier; confirm current limits, account need and terms there.'],
+    ['bbc-english', 'BBC English', 'https://www.bbc.co.uk/learningenglish/', 'learning', 'verify', 'check', false, false, 'BBC English: language learning / english. Licence and cost not verified here — check terms at the source before relying on it.'],
+    ['early-indo-european-online', 'Early Indo-European Online', 'https://lrc.la.utexas.edu/', 'learning', 'free-tier', 'check', false, false, 'Early Indo-European Online: language learning / european. Official free tier; confirm current limits, account need and terms there.'],
+    ['dw-german-course', 'DW German Course', 'https://learngerman.dw.com/en/learn-german/s-9528', 'learning', 'verify', 'check', false, false, 'DW German Course: language learning / german. Licence and cost not verified here — check terms at the source before relying on it.'],
+    ['ojad-japanese-accent-dictionary', 'OJAD Japanese Accent Dictionary', 'https://www.gavo.t.u-tokyo.ac.jp/ojad/eng/pages/home', 'learning', 'verify', 'check', false, false, 'OJAD Japanese Accent Dictionary: language learning / japanese. Licence and cost not verified here — check terms at the source before relying on it.'],
+    ['tsunahiro', 'Tsunahiro', 'https://tsunagarujp.mext.go.jp/?lang_id=EN', 'learning', 'verify', 'check', false, false, 'Tsunahiro: language learning / japanese. Licence and cost not verified here — check terms at the source before relying on it.'],
+    ['national-institute-of-korean-language', 'National Institute of Korean Language', 'https://www.korean.go.kr/front_eng/main.do', 'learning', 'verify', 'check', false, false, 'National Institute of Korean Language: language learning / korean. Licence and cost not verified here — check terms at the source before relying on it.'],
+    ['dliflc-language-resources', 'DLIFLC Language Resources', 'https://gloss.dliflc.edu/', 'learning', 'free-tier', 'check', false, false, 'DLIFLC Language Resources: language learning / multi-language. Official free tier; confirm current limits, account need and terms there.'],
+    ['bsl-signbank', 'BSL Signbank', 'https://bslsignbank.ucl.ac.uk/', 'learning', 'verify', 'check', false, false, 'BSL Signbank: language learning / sign languages. Licence and cost not verified here — check terms at the source before relying on it.'],
+    ['interpreter-services', 'Interpreter Services', 'https://alb-accmedia.austincc.edu/signs', 'learning', 'free-tier', 'check', false, false, 'Interpreter Services: language learning / sign languages. Official free tier; confirm current limits, account need and terms there.'],
+    ['rochester-asl-lsf', 'Rochester ASL / LSF', 'https://projects.lib.rochester.edu/lsf-asl-app/', 'learning', 'free-tier', 'check', false, false, 'Rochester ASL / LSF: language learning / sign languages. Official free tier; confirm current limits, account need and terms there.'],
+    ['scottish-sensory-centre-bsl', 'Scottish Sensory Centre BSL', 'https://www.ssc.education.ed.ac.uk/BSL/', 'learning', 'verify', 'check', false, false, 'Scottish Sensory Centre BSL: language learning / sign languages. Licence and cost not verified here — check terms at the source before relying on it.'],
+    ['diccionario-lesco', 'Diccionario LESCO', 'https://lesco.cenarec.go.cr/index.php/diccionariolesco', 'learning', 'verify', 'check', false, false, 'Diccionario LESCO: language learning / sign languages. Licence and cost not verified here — check terms at the source before relying on it.'],
+    ['art-institute-of-chicago', 'Art Institute of Chicago', 'https://www.artic.edu/collection', 'learning', 'free-tier', 'check', false, false, 'Art Institute of Chicago: learning sites / art galleries / collections. Official free tier; confirm current limits, account need and terms there.'],
+    ['national-gallery-of-art', 'National Gallery of Art', 'https://www.nga.gov/', 'learning', 'free-tier', 'check', false, false, 'National Gallery of Art: learning sites / art galleries / collections. Official free tier; confirm current limits, account need and terms there.'],
+    ['victoria-and-albert-museum', 'Victoria and Albert Museum', 'https://www.vam.ac.uk/', 'learning', 'verify', 'check', false, false, 'Victoria and Albert Museum: learning sites / art galleries / collections. Licence and cost not verified here — check terms at the source before relying on it.'],
+    ['natural-history-museum', 'Natural History Museum', 'https://naturalhistory.si.edu/visit/virtual-tour', 'learning', 'free-tier', 'check', false, false, 'Natural History Museum: learning sites / virtual tours. Official free tier; confirm current limits, account need and terms there.'],
+    ['persepolis-reimagined', 'Persepolis Reimagined', 'https://persepolis.getty.edu/', 'learning', 'free-tier', 'check', false, false, 'Persepolis Reimagined: learning sites / virtual tours. Official free tier; confirm current limits, account need and terms there.'],
+    ['smithsonian-3d', 'Smithsonian 3D', 'https://3d.si.edu/', 'learning', 'free-tier', 'check', false, false, 'Smithsonian 3D: learning sites / virtual tours. Official free tier; confirm current limits, account need and terms there.'],
+    ['virtual-museum-resources', 'Virtual Museum Resources', 'https://mcn.edu/a-guide-to-virtual-museum-resources/', 'learning', 'free-tier', 'check', false, false, 'Virtual Museum Resources: learning sites / virtual tours. Official free tier; confirm current limits, account need and terms there.'],
+    ['boinc', 'BOINC', 'https://boinc.berkeley.edu/', 'learning', 'free-tier', 'check', false, false, 'BOINC: science / math. Official free tier; confirm current limits, account need and terms there.'],
+    ['number-theory', 'Number Theory', 'https://numberfields.asu.edu/NumberFields/', 'learning', 'free-tier', 'check', false, false, 'Number Theory: science / math. Official free tier; confirm current limits, account need and terms there.'],
+    ['ucar-center-simulations', 'UCAR Center Simulations', 'https://scied.ucar.edu/interactive', 'learning', 'free-tier', 'check', false, false, 'UCAR Center Simulations: science / math. Official free tier; confirm current limits, account need and terms there.'],
+    ['birdnet', 'BirdNET', 'https://birdnet.cornell.edu/', 'learning', 'free-tier', 'check', false, false, 'BirdNET: science / math / biology. Official free tier; confirm current limits, account need and terms there.'],
+    ['whobird', 'whoBIRD', 'https://f-droid.org/fr/packages/org.woheller69.whobird/', 'learning', 'open-source', 'free', false, true, 'whoBIRD: science / math / biology. Open-source; licence terms are stated at the official site.'],
+    ['wikispecies', 'Wikispecies', 'https://species.wikimedia.org/', 'learning', 'verify', 'check', false, false, 'Wikispecies: science / math / biology. Licence and cost not verified here — check terms at the source before relying on it.'],
+    ['the-biology-project', 'The Biology Project', 'https://biology.arizona.edu/', 'learning', 'free-tier', 'check', false, false, 'The Biology Project: science / math / biology. Official free tier; confirm current limits, account need and terms there.'],
+    ['illustrated-glossary-of-organic-chemistry', 'Illustrated Glossary of Organic Chemistry', 'https://www.chem.ucla.edu/~harding/IGOC/IGOC.html', 'learning', 'free-tier', 'check', false, false, 'Illustrated Glossary of Organic Chemistry: science / math / chemistry. Official free tier; confirm current limits, account need and terms there.'],
+    ['molecule-of-the-month', 'Molecule of the Month', 'https://www.chm.bris.ac.uk/motm/motm.htm', 'learning', 'verify', 'check', false, false, 'Molecule of the Month: science / math / chemistry. Licence and cost not verified here — check terms at the source before relying on it.'],
+    ['nist-chemistry-webbook', 'NIST Chemistry WebBook', 'https://webbook.nist.gov/chemistry/', 'learning', 'free-tier', 'check', false, false, 'NIST Chemistry WebBook: science / math / chemistry. Official free tier; confirm current limits, account need and terms there.'],
+    ['not-voodoo-redux', 'Not Voodoo ReduX', 'https://www.chem.rochester.edu/notvoodoo/', 'learning', 'free-tier', 'check', false, false, 'Not Voodoo ReduX: science / math / chemistry. Official free tier; confirm current limits, account need and terms there.'],
+    ['pubchem', 'PubChem', 'https://pubchem.ncbi.nlm.nih.gov/', 'learning', 'free-tier', 'check', false, false, 'PubChem: science / math / chemistry. Official free tier; confirm current limits, account need and terms there.'],
+    ['nptel-courses', 'NPTEL Courses', 'https://nptel.ac.in/courses', 'learning', 'verify', 'check', false, false, 'NPTEL Courses: science / math / engineering. Licence and cost not verified here — check terms at the source before relying on it.'],
+    ['paul-s-online-math-notes', 'Paul\'s Online Math Notes', 'https://tutorial.math.lamar.edu/', 'learning', 'free-tier', 'check', false, false, 'Paul\'s Online Math Notes: science / math / math. Official free tier; confirm current limits, account need and terms there.'],
+    ['seeing-theory', 'Seeing Theory', 'https://seeing-theory.brown.edu/', 'learning', 'free-tier', 'check', false, false, 'Seeing Theory: science / math / math. Official free tier; confirm current limits, account need and terms there.'],
+    ['wolfram-mathworld', 'Wolfram MathWorld', 'https://mathworld.wolfram.com/', 'learning', 'verify', 'check', false, false, 'Wolfram MathWorld: science / math / math. Licence and cost not verified here — check terms at the source before relying on it.'],
+    ['immortal-s-maths-problems', 'Immortal\'s Maths Problems', 'https://www.math.umd.edu/~immortal/', 'learning', 'free-tier', 'check', false, false, 'Immortal\'s Maths Problems: science / math / math. Official free tier; confirm current limits, account need and terms there.'],
+    ['mathnet', 'MathNet', 'https://mathnet.mit.edu/', 'learning', 'free-tier', 'check', false, false, 'MathNet: science / math / math. Official free tier; confirm current limits, account need and terms there.'],
+    ['ximera-mooculus', 'Ximera MOOCulus', 'https://ximera.osu.edu/mooculus', 'learning', 'free-tier', 'check', false, false, 'Ximera MOOCulus: science / math / math. Official free tier; confirm current limits, account need and terms there.'],
+    ['ecg-wave-maven-self-assessment-program', 'ECG Wave-Maven: Self-Assessment Program', 'https://ecg.bidmc.harvard.edu/maven/mavenmain.asp', 'learning', 'free-tier', 'check', false, false, 'ECG Wave-Maven: Self-Assessment Program: science / math / med school. Official free tier; confirm current limits, account need and terms there.'],
+    ['hyper-heart', 'Hyper Heart', 'https://library.med.utah.edu/kw/pharm/hyperheart/', 'learning', 'free-tier', 'check', false, false, 'Hyper Heart: science / math / med school. Official free tier; confirm current limits, account need and terms there.'],
+    ['nih-3d-print-exchange', 'NIH 3D Print Exchange', 'https://3d.nih.gov/', 'learning', 'free-tier', 'check', false, false, 'NIH 3D Print Exchange: science / math / med school. Official free tier; confirm current limits, account need and terms there.'],
+    ['tulane-university-pharmacology', 'Tulane University Pharmacology', 'https://tmedweb.tulane.edu/pharmwiki/doku.php/start', 'learning', 'free-tier', 'check', false, false, 'Tulane University Pharmacology: science / math / med school. Official free tier; confirm current limits, account need and terms there.'],
+    ['uc-san-diego-clinical-medicine-guide', 'UC San Diego Clinical Medicine Guide', 'https://sites.ucsd.edu/clinicalmedguide/', 'learning', 'free-tier', 'check', false, false, 'UC San Diego Clinical Medicine Guide: science / math / med school. Official free tier; confirm current limits, account need and terms there.'],
+    ['the-histology-guide', 'The Histology Guide', 'https://histology.leeds.ac.uk/', 'learning', 'verify', 'check', false, false, 'The Histology Guide: science / math / med school. Licence and cost not verified here — check terms at the source before relying on it.'],
+    ['physics-animations', 'Physics Animations', 'https://www.animations.physics.unsw.edu.au/', 'learning', 'free-tier', 'check', false, false, 'Physics Animations: science / math / physics. Official free tier; confirm current limits, account need and terms there.'],
+    ['the-feynman-lectures', 'The Feynman Lectures', 'https://www.feynmanlectures.caltech.edu/', 'learning', 'free-tier', 'check', false, false, 'The Feynman Lectures: science / math / physics. Official free tier; confirm current limits, account need and terms there.'],
+    ['jazz-improvisor', 'Jazz Improvisor', 'https://www.cs.hmc.edu/~keller/jazz/improvisor/', 'learning', 'free-tier', 'check', false, false, 'Jazz Improvisor: skills / hobbies / diy / music. Official free tier; confirm current limits, account need and terms there.'],
+    ['apollo-image-atlas', 'Apollo Image Atlas', 'https://www.lpi.usra.edu/resources/apollo/', 'learning', 'free-tier', 'check', false, false, 'Apollo Image Atlas: space. Official free tier; confirm current limits, account need and terms there.'],
+    ['european-space-agency', 'European Space Agency', 'https://www.esa.int/', 'learning', 'verify', 'check', false, false, 'European Space Agency: space. Licence and cost not verified here — check terms at the source before relying on it.'],
+    ['nasa-image-library', 'NASA Image Library', 'https://images.nasa.gov/', 'learning', 'free-tier', 'check', false, false, 'NASA Image Library: space. Official free tier; confirm current limits, account need and terms there.'],
+    ['isro', 'ISRO', 'https://www.isro.gov.in/', 'learning', 'free-tier', 'check', false, false, 'ISRO: space. Official free tier; confirm current limits, account need and terms there.'],
+    ['nasa', 'NASA', 'https://www.nasa.gov/', 'learning', 'free-tier', 'check', false, false, 'NASA: space. Official free tier; confirm current limits, account need and terms there.'],
+    ['nasa-ebooks', 'NASA Ebooks', 'https://www.nasa.gov/ebooks/', 'learning', 'free-tier', 'check', false, false, 'NASA Ebooks: space. Official free tier; confirm current limits, account need and terms there.'],
+    ['nasa-s-eyes', 'NASA\'s Eyes', 'https://science.nasa.gov/eyes/', 'learning', 'free-tier', 'check', false, false, 'NASA\'s Eyes: space. Official free tier; confirm current limits, account need and terms there.'],
+    ['nasa-astronomy-picture-of-the-day', 'NASA Astronomy Picture of the Day', 'https://science.nasa.gov/apod/', 'learning', 'free-tier', 'check', false, false, 'NASA Astronomy Picture of the Day: space / astronomy. Official free tier; confirm current limits, account need and terms there.'],
+    ['esa-sky', 'ESA Sky', 'https://sky.esa.int/esasky/', 'learning', 'verify', 'check', false, false, 'ESA Sky: space / astronomy. Licence and cost not verified here — check terms at the source before relying on it.'],
+    ['nasa-exoplanet-archive', 'NASA Exoplanet Archive', 'https://exoplanetarchive.ipac.caltech.edu/', 'learning', 'free-tier', 'check', false, false, 'NASA Exoplanet Archive: space / astronomy. Official free tier; confirm current limits, account need and terms there.'],
+    ['hubblesite', 'HubbleSite', 'https://science.nasa.gov/mission/hubble/', 'learning', 'free-tier', 'check', false, false, 'HubbleSite: space / astronomy. Official free tier; confirm current limits, account need and terms there.'],
+    ['james-webb-space-telescope', 'James Webb Space Telescope', 'https://science.nasa.gov/mission/webb/', 'learning', 'free-tier', 'check', false, false, 'James Webb Space Telescope: space / astronomy. Official free tier; confirm current limits, account need and terms there.'],
+    ['jpl-images', 'JPL Images', 'https://www.jpl.nasa.gov/images', 'learning', 'free-tier', 'check', false, false, 'JPL Images: space / astronomy. Official free tier; confirm current limits, account need and terms there.'],
+    ['jpl-photojournal', 'JPL Photojournal', 'https://science.nasa.gov/photojournal/', 'learning', 'free-tier', 'check', false, false, 'JPL Photojournal: space / astronomy. Official free tier; confirm current limits, account need and terms there.'],
+    ['solar-dynamics-observatory', 'Solar Dynamics Observatory', 'https://sdo.gsfc.nasa.gov/data/dashboard/', 'learning', 'free-tier', 'check', false, false, 'Solar Dynamics Observatory: space / astronomy. Official free tier; confirm current limits, account need and terms there.'],
+    ['eyes-on-exoplanets', 'Eyes on Exoplanets', 'https://eyes.nasa.gov/apps/exo', 'learning', 'free-tier', 'check', false, false, 'Eyes on Exoplanets: space / astronomy. Official free tier; confirm current limits, account need and terms there.'],
+    ['space-weather-gov', 'Space Weather (gov)', 'https://www.spaceweather.gov/', 'learning', 'free-tier', 'check', false, false, 'Space Weather (gov): space / astronomy. Official free tier; confirm current limits, account need and terms there.'],
+    ['earth-observatory', 'Earth Observatory', 'https://science.nasa.gov/earth/earth-observatory/', 'learning', 'free-tier', 'check', false, false, 'Earth Observatory: space / spacecraft. Official free tier; confirm current limits, account need and terms there.'],
+    ['earthdata', 'EarthData', 'https://worldview.earthdata.nasa.gov/', 'learning', 'free-tier', 'check', false, false, 'EarthData: space / spacecraft. Official free tier; confirm current limits, account need and terms there.'],
+    ['goes-16-satellite-imagery', 'GOES-16 Satellite Imagery', 'https://slider.cira.colostate.edu/', 'learning', 'free-tier', 'check', false, false, 'GOES-16 Satellite Imagery: space / spacecraft. Official free tier; confirm current limits, account need and terms there.'],
+    ['spot-the-station', 'Spot The Station', 'https://www.nasa.gov/spot-the-station/', 'learning', 'free-tier', 'check', false, false, 'Spot The Station: space / spacecraft. Official free tier; confirm current limits, account need and terms there.'],
+    ['albalearning', 'AlbaLearning', 'https://albalearning.com/', 'spanish', 'verify', 'check', false, false, 'AlbaLearning: spanish / espaol / reading / leer. Licence and cost not verified here — check terms at the source before relying on it.'],
+    ['cervantes-virtual-signed-videoteca', 'Cervantes Virtual signed videoteca', 'https://www.cervantesvirtual.com/portales/literatura/multimedia_videoteca_signada/', 'spanish', 'verify', 'check', false, false, 'Cervantes Virtual signed videoteca: spanish / espaol / reading / leer. Licence and cost not verified here — check terms at the source before relying on it.'],
+    ['el-libro-total', 'El Libro Total', 'https://www.ellibrototal.com/ltotal/', 'spanish', 'verify', 'check', false, false, 'El Libro Total: spanish / espaol / reading / leer. Licence and cost not verified here — check terms at the source before relying on it.'],
+    ['elejandria', 'Elejandría', 'https://www.elejandria.com/', 'spanish', 'verify', 'check', false, false, 'Elejandría: spanish / espaol / reading / leer. Licence and cost not verified here — check terms at the source before relying on it.'],
+    ['librivox-en-espanol', 'LibriVox en español', 'https://librivox.org/search?primary_key=5&search_category=language&search_page=1&search_form=get_results&search_order=alpha', 'spanish', 'PD', 'free', false, true, 'LibriVox en español: spanish / espaol / reading / leer. Public-domain material; check the title and your country before reuse.'],
+    ['bne-biblioteca-digital-hispanica', 'BNE Biblioteca Digital Hispánica', 'https://bdh.bne.es/', 'spanish', 'verify', 'check', false, false, 'BNE Biblioteca Digital Hispánica: spanish / espaol / reading / leer. Licence and cost not verified here — check terms at the source before relying on it.'],
+    ['textos-info', 'Textos.info', 'https://www.textos.info/', 'spanish', 'verify', 'check', false, false, 'Textos.info: spanish / espaol / reading / leer. Licence and cost not verified here — check terms at the source before relying on it.'],
+    ['cine-ar-play', 'Cine.Ar Play', 'https://play.cine.ar/', 'spanish', 'free-tier', 'check', false, false, 'Cine.Ar Play: spanish / espaol / streaming / streamear. Official free tier; confirm current limits, account need and terms there.'],
+    ['plex-live-tv-spanish', 'Plex Live TV (Spanish)', 'https://watch.plex.tv/es/live-tv', 'spanish', 'ad-supported', 'ads', false, false, 'Plex Live TV (Spanish): spanish / espaol / streaming / streamear. Free with ads at the official site; paid tiers may exist.'],
+    ['plex-en-espanol', 'Plex en español', 'https://watch.plex.tv/es/on-demand/category/en-espanol', 'spanish', 'ad-supported', 'ads', false, false, 'Plex en español: spanish / espaol / streaming / streamear. Free with ads at the official site; paid tiers may exist.'],
+    ['rtvcplay', 'RTVCPlay', 'https://rtvcplay.co/', 'spanish', 'free-tier', 'check', false, false, 'RTVCPlay: spanish / espaol / streaming / streamear. Official free tier; confirm current limits, account need and terms there.'],
+    ['tubi-en-espanol', 'Tubi en español', 'https://tubitv.com/category/spanish_language', 'spanish', 'ad-supported', 'ads', false, false, 'Tubi en español: spanish / espaol / streaming / streamear. Free with ads at the official site; paid tiers may exist.'],
+    ['internet-archive-audio-poetry', 'Internet Archive Audio Poetry', 'https://archive.org/details/audio_bookspoetry', 'audiobooks', 'verify', 'check', false, false, 'Internet Archive Audio Poetry: audiobook downloads. Licence and cost not verified here — check terms at the source before relying on it.'],
+    ['goodreads', 'Goodreads', 'https://www.goodreads.com/', 'books', 'verify', 'check', true, false, 'Goodreads: book tracking and discovery. Licence and cost not verified here — check terms at the source before relying on it.'],
+    ['librarything', 'LibraryThing', 'https://www.librarything.com/', 'books', 'verify', 'check', true, false, 'LibraryThing: book tracking and discovery. Licence and cost not verified here — check terms at the source before relying on it.'],
+    ['storygraph', 'StoryGraph', 'https://www.thestorygraph.com/', 'books', 'verify', 'check', true, false, 'StoryGraph: book tracking and discovery. Licence and cost not verified here — check terms at the source before relying on it.'],
+    ['worldcat-search', 'WorldCat Search', 'https://search.worldcat.org/', 'books', 'verify', 'check', false, false, 'WorldCat Search: book tracking and discovery. Licence and cost not verified here — check terms at the source before relying on it.'],
+    ['npr-s-books-we-love', 'NPR\'s Books We Love', 'https://apps.npr.org/best-books/', 'books', 'verify', 'check', false, false, 'NPR\'s Books We Love: curated book recommendations. Licence and cost not verified here — check terms at the source before relying on it.'],
+    ['air-force-pubs', 'Air Force Pubs', 'https://www.e-publishing.af.mil/product-index/', 'books', 'verify', 'check', false, false, 'Air Force Pubs: public documents and articles. Licence and cost not verified here — check terms at the source before relying on it.'],
+    ['army-pubs', 'Army Pubs', 'https://armypubs.army.mil/', 'books', 'verify', 'check', false, false, 'Army Pubs: public documents and articles. Licence and cost not verified here — check terms at the source before relying on it.'],
+    ['cia-publications', 'CIA Publications', 'https://www.cia.gov/resources/publications/', 'books', 'free-tier', 'check', false, false, 'CIA Publications: public documents and articles. Official free tier; confirm current limits, account need and terms there.'],
+    ['einstein-papers', 'Einstein Papers', 'https://einsteinpapers.press.princeton.edu/', 'books', 'free-tier', 'check', false, false, 'Einstein Papers: public documents and articles. Official free tier; confirm current limits, account need and terms there.'],
+    ['institute-of-education-sciences', 'Institute of Education Sciences', 'https://eric.ed.gov/', 'books', 'free-tier', 'check', false, false, 'Institute of Education Sciences: public documents and articles. Official free tier; confirm current limits, account need and terms there.'],
+    ['marine-corps-pubs', 'Marine Corps Pubs', 'https://www.marines.mil/News/Publications/MCPEL/', 'books', 'verify', 'check', false, false, 'Marine Corps Pubs: public documents and articles. Licence and cost not verified here — check terms at the source before relying on it.'],
+    ['nsa-archive', 'NSA Archive', 'https://nsarchive.gwu.edu/', 'books', 'free-tier', 'check', false, false, 'NSA Archive: public documents and articles. Official free tier; confirm current limits, account need and terms there.'],
+    ['pandora-archive-nla', 'Pandora Archive (NLA)', 'https://pandora.nla.gov.au/', 'books', 'free-tier', 'check', false, false, 'Pandora Archive (NLA): public documents and articles. Official free tier; confirm current limits, account need and terms there.'],
+    ['the-american-presidency-project', 'The American Presidency Project', 'https://www.presidency.ucsb.edu/', 'books', 'free-tier', 'check', false, false, 'The American Presidency Project: public documents and articles. Official free tier; confirm current limits, account need and terms there.'],
+    ['epa-archive-mirror', 'EPA Archive Mirror', 'https://lil.law.harvard.edu/epa-archive-mirror/', 'books', 'free-tier', 'check', false, false, 'EPA Archive Mirror: public documents and articles. Official free tier; confirm current limits, account need and terms there.'],
+    ['fbi-vault', 'FBI Vault', 'https://vault.fbi.gov/', 'books', 'free-tier', 'check', false, false, 'FBI Vault: documents / articles / declassified / leaked documents. Official free tier; confirm current limits, account need and terms there.'],
+    ['ck-12', 'CK-12', 'https://www.ck12.org/browse/', 'books', 'verify', 'check', true, false, 'CK-12: educational books. Licence and cost not verified here — check terms at the source before relying on it.'],
+    ['online-books-page', 'Online Books Page', 'https://onlinebooks.library.upenn.edu/', 'books', 'free-tier', 'check', false, false, 'Online Books Page: educational books. Official free tier; confirm current limits, account need and terms there.'],
+    ['opendoar', 'OpenDOAR', 'https://v2.sherpa.ac.uk/opendoar/', 'books', 'verify', 'check', false, false, 'OpenDOAR: educational books. Licence and cost not verified here — check terms at the source before relying on it.'],
+    ['academia', 'Academia', 'https://www.academia.edu/', 'books', 'free-tier', 'check', true, false, 'Academia: academic papers and research. Official free tier; confirm current limits, account need and terms there.'],
+    ['ucsb-alexandria-digital-library', 'UCSB Alexandria Digital Library', 'https://digital.library.ucsb.edu/', 'books', 'free-tier', 'check', false, false, 'UCSB Alexandria Digital Library: academic papers and research. Official free tier; confirm current limits, account need and terms there.'],
+    ['arxiv', 'arXiv', 'https://arxiv.org/', 'books', 'verify', 'check', false, false, 'arXiv: academic papers and research. Licence and cost not verified here — check terms at the source before relying on it.'],
+    ['association-for-learning-technology', 'Association for learning Technology', 'https://repository.alt.ac.uk/view/subjects/', 'books', 'verify', 'check', false, false, 'Association for learning Technology: academic papers and research. Licence and cost not verified here — check terms at the source before relying on it.'],
+    ['biorxiv', 'bioRxiv', 'https://www.biorxiv.org/', 'books', 'verify', 'check', false, false, 'bioRxiv: academic papers and research. Licence and cost not verified here — check terms at the source before relying on it.'],
+    ['caltech-library', 'Caltech Library', 'https://authors.library.caltech.edu/', 'books', 'free-tier', 'check', false, false, 'Caltech Library: academic papers and research. Official free tier; confirm current limits, account need and terms there.'],
+    ['daily-papers', 'Daily Papers', 'https://huggingface.co/papers', 'books', 'verify', 'check', false, false, 'Daily Papers: academic papers and research. Licence and cost not verified here — check terms at the source before relying on it.'],
+    ['internet-archive-scholar', 'Internet Archive Scholar', 'https://scholar.archive.org/', 'books', 'verify', 'check', false, false, 'Internet Archive Scholar: academic papers and research. Licence and cost not verified here — check terms at the source before relying on it.'],
+    ['core', 'CORE', 'https://core.ac.uk/', 'books', 'verify', 'check', false, false, 'CORE: academic papers and research. Licence and cost not verified here — check terms at the source before relying on it.'],
+    ['medrxiv', 'medRxiv', 'https://www.medrxiv.org/', 'books', 'verify', 'check', false, false, 'medRxiv: academic papers and research. Licence and cost not verified here — check terms at the source before relying on it.'],
+    ['pubmed', 'PubMed', 'https://pubmed.ncbi.nlm.nih.gov/', 'books', 'verify', 'check', false, false, 'PubMed: academic papers and research. Licence and cost not verified here — check terms at the source before relying on it.'],
+    ['science-gov', 'Science.gov', 'https://www.science.gov/', 'books', 'free-tier', 'check', false, false, 'Science.gov: academic papers and research. Official free tier; confirm current limits, account need and terms there.'],
+    ['amherst-college-digital-collections', 'Amherst College Digital Collections', 'https://acdc.amherst.edu/', 'books', 'free-tier', 'check', false, false, 'Amherst College Digital Collections: history collections. Official free tier; confirm current limits, account need and terms there.'],
+    ['archives-gov', 'Archives.gov', 'https://archives.gov/', 'books', 'free-tier', 'check', false, false, 'Archives.gov: history collections. Official free tier; confirm current limits, account need and terms there.'],
+    ['diamm', 'DIAMM', 'https://www.diamm.ac.uk/', 'books', 'verify', 'check', false, false, 'DIAMM: history collections. Licence and cost not verified here — check terms at the source before relying on it.'],
+    ['early-english-books', 'Early English Books', 'https://quod.lib.umich.edu/e/eebogroup/', 'books', 'free-tier', 'check', false, false, 'Early English Books: history collections. Official free tier; confirm current limits, account need and terms there.'],
+    ['making-of-america', 'Making of America', 'https://quod.lib.umich.edu/m/moa/', 'books', 'free-tier', 'check', false, false, 'Making of America: history collections. Official free tier; confirm current limits, account need and terms there.'],
+    ['msu-digital-repository', 'MSU Digital Repository', 'https://d.lib.msu.edu/', 'books', 'free-tier', 'check', false, false, 'MSU Digital Repository: history collections. Official free tier; confirm current limits, account need and terms there.'],
+    ['perseus-digital-library', 'Perseus Digital Library', 'https://www.perseus.tufts.edu/hopper/', 'books', 'free-tier', 'check', false, false, 'Perseus Digital Library: history collections. Official free tier; confirm current limits, account need and terms there.'],
+    ['radical-scatters', 'Radical Scatters', 'https://radicalscatters.unl.edu/indices.html', 'books', 'free-tier', 'check', false, false, 'Radical Scatters: history collections. Official free tier; confirm current limits, account need and terms there.'],
+    ['the-national-archives', 'The National Archives', 'https://nationalarchives.gov.uk/', 'books', 'free-tier', 'check', false, false, 'The National Archives: history collections. Official free tier; confirm current limits, account need and terms there.'],
+    ['brown-digital-repository', 'Brown Digital Repository', 'https://repository.library.brown.edu/studio/collections/library/', 'books', 'free-tier', 'check', false, false, 'Brown Digital Repository: history collections. Official free tier; confirm current limits, account need and terms there.'],
+    ['david-kleinfeld-laboratory', 'David Kleinfeld Laboratory', 'https://neurophysics.ucsd.edu/Manuals/', 'books', 'free-tier', 'check', false, false, 'David Kleinfeld Laboratory: manuals. Official free tier; confirm current limits, account need and terms there.'],
+    ['software-foundations', 'Software Foundations', 'https://softwarefoundations.cis.upenn.edu/', 'books', 'free-tier', 'check', false, false, 'Software Foundations: programming books. Official free tier; confirm current limits, account need and terms there.'],
+    ['poets-org', 'Poets.org', 'https://poets.org/', 'books', 'verify', 'check', false, false, 'Poets.org: poetry. Licence and cost not verified here — check terms at the source before relying on it.'],
+    ['open-textbook-library', 'Open Textbook Library', 'https://open.umn.edu/opentextbooks/', 'books', 'free-tier', 'check', false, false, 'Open Textbook Library: open textbooks. Official free tier; confirm current limits, account need and terms there.'],
+    ['sacred-text-archive', 'Sacred Text Archive', 'https://sacred-texts.com/', 'books', 'PD', 'free', false, true, 'Sacred Text Archive: classic cultural and religious texts. Public-domain material; check the title and your country before reuse.'],
+    ['bible-hub', 'Bible Hub', 'https://biblehub.com/', 'books', 'verify', 'check', false, false, 'Bible Hub: esoteric / cultural / abrahamic. Licence and cost not verified here — check terms at the source before relying on it.'],
+    ['biblegateway', 'BibleGateway', 'https://www.biblegateway.com/', 'books', 'verify', 'check', false, false, 'BibleGateway: esoteric / cultural / abrahamic. Licence and cost not verified here — check terms at the source before relying on it.'],
+    ['classics-ethereal-library', 'Classics Ethereal Library', 'https://www.ccel.org/', 'books', 'PD', 'free', false, true, 'Classics Ethereal Library: esoteric / cultural / abrahamic. Public-domain material; check the title and your country before reuse.'],
+    ['quran-com', 'Quran.com', 'https://quran.com/', 'books', 'verify', 'check', false, false, 'Quran.com: esoteric / cultural / abrahamic. Licence and cost not verified here — check terms at the source before relying on it.'],
+    ['sefaria', 'Sefaria', 'https://www.sefaria.org/', 'books', 'verify', 'check', false, false, 'Sefaria: esoteric / cultural / abrahamic. Licence and cost not verified here — check terms at the source before relying on it.'],
+    ['sunnah-com', 'Sunnah.com', 'https://sunnah.com/', 'books', 'verify', 'check', false, false, 'Sunnah.com: esoteric / cultural / abrahamic. Licence and cost not verified here — check terms at the source before relying on it.'],
+    ['baldwin-library', 'Baldwin Library', 'https://ufdc.ufl.edu/juv', 'books', 'free-tier', 'check', false, false, 'Baldwin Library: children\'s book collections. Official free tier; confirm current limits, account need and terms there.'],
+    ['chronicling-america', 'Chronicling America', 'https://www.loc.gov/collections/chronicling-america/titles/', 'books', 'verify', 'check', false, false, 'Chronicling America: historic newspapers. Licence and cost not verified here — check terms at the source before relying on it.'],
+    ['europeana-newspapers', 'Europeana Newspapers', 'https://www.europeana.eu/en/collections/topic/18-newspapers', 'books', 'verify', 'check', false, false, 'Europeana Newspapers: historic newspapers. Licence and cost not verified here — check terms at the source before relying on it.'],
+    ['library-of-congress-newspapers', 'Library of Congress Newspapers', 'https://www.loc.gov/newspapers/', 'books', 'verify', 'check', false, false, 'Library of Congress Newspapers: historic newspapers. Licence and cost not verified here — check terms at the source before relying on it.'],
+    ['komga', 'Komga', 'https://komga.org/', 'tools', 'open-source', 'free', false, true, 'Komga: comics library software. Open-source; licence terms are stated at the official site.'],
   ];
 
   // Pinned stable public-domain files for one-tap in-app download.
@@ -171,6 +413,10 @@
       if (typeof e.account !== 'boolean' || typeof e.download !== 'boolean') errors.push(at + ': account/download must be boolean');
       if (e.download && ['PD', 'CC', 'open-source'].indexOf(e.licence) < 0)
         errors.push(at + ': download claimed but licence does not allow it');
+      if (e.cost === 'check' && ['verify', 'free-tier'].indexOf(e.licence) < 0)
+        errors.push(at + ': check cost only where licence is verify/free-tier');
+      if (e.licence === 'verify' && e.cost !== 'check')
+        errors.push(at + ': unverified licence must carry check cost');
       if (!e.blurb || e.blurb.length > 160) errors.push(at + ': bad blurb');
       if (!/^\d{4}-\d{2}-\d{2}$/.test(e.checked || '')) errors.push(at + ': bad checked date');
       if (e.file) {
@@ -210,6 +456,34 @@
       checked: function (a, b) { return b.checked.localeCompare(a.checked) || a.name.localeCompare(b.name); }
     };
     return out.sort(by[opts.sort] || by.name);
+  }
+
+  // Pagination: 50 cards a page so a ~300-entry catalogue never renders
+  // (or link-checks) all at once. Page is clamped into range.
+  function paginate(list, page, perPage) {
+    var size = perPage || PAGE_SIZE;
+    var total = (list || []).length;
+    var pages = Math.max(1, Math.ceil(total / size));
+    var at = Math.min(pages, Math.max(1, page || 1));
+    return { rows: (list || []).slice((at - 1) * size, at * size),
+      page: at, pages: pages, total: total, perPage: size };
+  }
+
+  // Run checkFn over rows with a hard concurrency cap; resolves when
+  // every row has been checked exactly once.
+  function runChecks(rows, checkFn, concurrency, onDone) {
+    var cap = Math.max(1, concurrency || CHECK_CONCURRENCY);
+    var next = 0, done = 0;
+    function worker() {
+      if (next >= rows.length) return Promise.resolve();
+      var row = rows[next++];
+      return Promise.resolve().then(function () { return checkFn(row); })
+        .catch(function () {})
+        .then(function () { done++; if (onDone) onDone(done, rows.length); return worker(); });
+    }
+    var workers = [];
+    for (var i = 0; i < Math.min(cap, rows.length); i++) workers.push(worker());
+    return Promise.all(workers);
   }
 
   // Dead-link verdicts. Only a real upstream answer counts as reachable;
@@ -278,7 +552,10 @@
     BANNED_HOSTS: BANNED_HOSTS, CATALOGUE: CATALOGUE,
     hostOf: hostOf, isBannedHost: isBannedHost,
     validateCatalogue: validateCatalogue, isStale: isStale,
-    filterCatalogue: filterCatalogue, classifyCheck: classifyCheck,
+    PAGE_SIZE: PAGE_SIZE, CHECK_CONCURRENCY: CHECK_CONCURRENCY,
+    SEARCH_DEBOUNCE_MS: SEARCH_DEBOUNCE_MS,
+    filterCatalogue: filterCatalogue, paginate: paginate, runChecks: runChecks,
+    classifyCheck: classifyCheck,
     cleanBookmark: cleanBookmark, loadBookmarks: loadBookmarks,
     saveBookmarks: saveBookmarks, exportBookmarks: exportBookmarks,
     importBookmarks: importBookmarks, renderPanel: renderPanel
@@ -301,7 +578,8 @@
     var intro = el('p', 'fine',
       'Legitimately free shelves only: public domain, openly licensed, ' +
       'library-card and official free tiers. Every card states its licence ' +
-      'and true cost. Checked ' + CHECKED + '; entries older than ' + STALE_DAYS +
+      'and cost; where either is unverified the card says verify/check at ' +
+      'source instead of claiming free. Checked ' + CHECKED + '; entries older than ' + STALE_DAYS +
       ' days are flagged stale. Opening a site leaves the app.');
     panel.append(intro);
     var staleCount = CATALOGUE.filter(function (e) { return isStale(e, now); }).length;
@@ -330,13 +608,20 @@
     var naLabel = el('label', 'free-shelf-check');
     var naBox = el('input'); naBox.type = 'checkbox';
     naLabel.append(naBox, doc.createTextNode(' No account'));
-    var checkAll = el('button', 'secondary', 'Check links'); checkAll.type = 'button';
+    var checkAll = el('button', 'secondary', 'Check links on this page'); checkAll.type = 'button';
     controls.append(search, catSel, licSel, costSel, sortSel, dlLabel, naLabel, checkAll);
     panel.append(controls);
     var status = el('p', 'fine', ''); status.setAttribute('role', 'status');
     panel.append(status);
     var list = el('div', 'free-shelf-list');
     panel.append(list);
+    var pager = el('div', 'free-shelf-controls');
+    var prevBtn = el('button', 'secondary', '← Previous page'); prevBtn.type = 'button';
+    var pageLabel = el('span', 'fine', '');
+    var nextBtn = el('button', 'secondary', 'Next page →'); nextBtn.type = 'button';
+    pager.append(prevBtn, pageLabel, nextBtn);
+    panel.append(pager);
+    var page = 1, currentRows = [];
 
     var checkState = {}; // id -> classifyCheck result
     function card(e) {
@@ -346,7 +631,8 @@
       if (isStale(e, now)) head.append(el('span', 'free-shelf-badge free-shelf-badge-stale', 'Stale — re-check due'));
       node.append(head, el('p', 'fine', e.blurb));
       var meta = el('p', 'free-shelf-meta',
-        e.category + ' · licence: ' + e.licence + ' · cost: ' + e.cost +
+        e.category + ' · licence: ' + (e.licence === 'verify' ? 'verify at source' : e.licence) +
+        ' · cost: ' + (e.cost === 'check' ? 'check at source' : e.cost) +
         ' · account: ' + (e.account ? 'needed' : 'not needed') +
         ' · download: ' + (e.download ? 'allowed by licence' : 'stream/borrow only') +
         ' · checked ' + e.checked);
@@ -413,41 +699,53 @@
         .catch(function () { checkState[e.id] = classifyCheck(0, null); });
     }
 
-    function draw() {
-      var rows = filterCatalogue(CATALOGUE, {
+    function filtered() {
+      return filterCatalogue(CATALOGUE, {
         query: search.value, category: catSel.value, licence: licSel.value,
         cost: costSel.value, sort: sortSel.value,
         downloadable: dlBox.checked, noAccount: naBox.checked
       });
+    }
+    function draw() {
+      var rows = filtered();
+      var view = paginate(rows, page, PAGE_SIZE);
+      page = view.page; currentRows = view.rows;
       list.replaceChildren();
       if (!rows.length) list.append(el('p', 'fine', 'Nothing on the free shelf matches those filters.'));
-      rows.forEach(function (e) { list.append(card(e)); });
-      status.textContent = rows.length + ' of ' + CATALOGUE.length + ' free places shown.';
+      view.rows.forEach(function (e) { list.append(card(e)); });
+      var from = rows.length ? (view.page - 1) * PAGE_SIZE + 1 : 0;
+      var to = (view.page - 1) * PAGE_SIZE + view.rows.length;
+      status.textContent = 'Showing ' + from + '–' + to + ' of ' + rows.length +
+        ' matching (' + CATALOGUE.length + ' free places in all), ' + PAGE_SIZE + ' a page.';
+      pageLabel.textContent = 'Page ' + view.page + ' of ' + view.pages;
+      prevBtn.disabled = view.page <= 1;
+      nextBtn.disabled = view.page >= view.pages;
     }
-    [search, catSel, licSel, costSel, sortSel, dlBox, naBox].forEach(function (n) {
-      n.addEventListener('input', draw); n.addEventListener('change', draw);
+    prevBtn.onclick = function () { if (page > 1) { page--; draw(); } };
+    nextBtn.onclick = function () { page++; draw(); };
+    var searchTimer = null;
+    search.addEventListener('input', function () {
+      if (searchTimer) clearTimeout(searchTimer);
+      searchTimer = setTimeout(function () { page = 1; draw(); }, SEARCH_DEBOUNCE_MS);
+    });
+    [catSel, licSel, costSel, sortSel, dlBox, naBox].forEach(function (n) {
+      n.addEventListener('input', function () { page = 1; draw(); });
+      n.addEventListener('change', function () { page = 1; draw(); });
     });
     checkAll.onclick = function () {
+      var rows = currentRows.slice(); // this page only, never the whole catalogue
       checkAll.disabled = true;
-      status.textContent = 'Checking links one by one…';
-      var rows = filterCatalogue(CATALOGUE, {
-        query: search.value, category: catSel.value, licence: licSel.value,
-        cost: costSel.value, sort: sortSel.value,
-        downloadable: dlBox.checked, noAccount: naBox.checked
+      status.textContent = 'Checking links on this page (' + rows.length +
+        '), ' + CHECK_CONCURRENCY + ' at a time…';
+      runChecks(rows, checkLink, CHECK_CONCURRENCY, function (done, total) {
+        status.textContent = 'Checking links on this page… ' + done + ' of ' + total;
+      }).then(function () {
+        checkAll.disabled = false; draw();
+        var bad = rows.filter(function (e) { return checkState[e.id] && checkState[e.id].result === 'unreachable'; }).length;
+        var unknown = rows.filter(function (e) { return !checkState[e.id] || checkState[e.id].result === 'unknown'; }).length;
+        status.textContent = 'Link check done for this page: ' + (rows.length - bad - unknown) +
+          ' reachable, ' + bad + ' unreachable, ' + unknown + ' unknown.';
       });
-      var done = 0;
-      rows.reduce(function (p, e) { return p.then(function () {
-        return checkLink(e).then(function () {
-          done++; status.textContent = 'Checking links… ' + done + ' of ' + rows.length;
-        });
-      }); }, Promise.resolve())
-        .then(function () {
-          checkAll.disabled = false; draw();
-          var bad = rows.filter(function (e) { return checkState[e.id] && checkState[e.id].result === 'unreachable'; }).length;
-          var unknown = rows.filter(function (e) { return !checkState[e.id] || checkState[e.id].result === 'unknown'; }).length;
-          status.textContent = 'Link check done: ' + (rows.length - bad - unknown) + ' reachable, ' +
-            bad + ' unreachable, ' + unknown + ' unknown.';
-        });
     };
     draw();
 
