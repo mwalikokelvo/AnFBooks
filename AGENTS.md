@@ -12,7 +12,8 @@ commit/PR text; this rule and its checks state the ban generically without
 spelling any banned variant. Refer to the owner as "the user" (or "User" at
 the start of a sentence). The signature is AnF only. Exceptions: dictionary
 and temperature-unit entries, the unavoidable account username inside repo
-URLs/API paths and CODEOWNERS, and signing identity. History is not
+URLs/API paths and CODEOWNERS, stable sync/storage identifiers already
+in use (renaming them would orphan existing data), and signing identity. History is not
 rewritten. `work/tests/name-scrub.cjs` enforces this.
 
 Update rule (every app): check for updates automatically on start and on

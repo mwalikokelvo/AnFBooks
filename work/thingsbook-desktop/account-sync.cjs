@@ -7,7 +7,7 @@
    already-encrypted JSON; the shell never sees plaintext or keys. */
 'use strict';
 const LIMIT = 16 * 1024 * 1024, TIMEOUT = 60000;
-const NAMESPACES = ['anf', 'books', 'spanish', 'anfroom'];
+const NAMESPACES = ['anf', 'books', 'spanish', 'kevoroom'];
 
 function server(value) {
   try {

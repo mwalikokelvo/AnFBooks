@@ -54,7 +54,7 @@ final class AccountSync {
   if(method.equals("GET")&&(path.equals("/api/account/devices")||path.equals("/api/account/export")))return true;
   if(method.equals("DELETE")&&path.equals("/api/account"))return true;
   // Reads span namespaces (proof/reset); this app writes only its own.
-  if(method.equals("GET")&&path.matches("/api/sync/(anf|books|spanish|anfroom)"))return true;
+  if(method.equals("GET")&&path.matches("/api/sync/(anf|books|spanish|kevoroom)"))return true;
   if(method.equals("PUT")&&path.equals("/api/sync/books"))return true;
   return false;
  }

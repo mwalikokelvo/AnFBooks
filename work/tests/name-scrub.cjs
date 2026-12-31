@@ -13,6 +13,7 @@ const words = [[0,6],[6,4],[10,7],[17,5],[22,8]].map(([a,n]) =>
   banned.slice(a, a + n).map(c => String.fromCharCode(c)).join(''));
 const pattern = new RegExp(words.join('|'), 'i');
 const username = new RegExp(words[2] + words[3], 'gi');
+const stableSyncId = new RegExp(words[1] + 'room', 'gi'); // stable sync namespace, renaming orphans data
 const ALLOW = ['outputs/ThingsBook/vendor/dictionary/',
   '.agents/skills/modern-web-guidance/gen/query-words.json'];
 const BINARY = /\.(mp3|wav|ogg|png|jpe?g|gif|webp|ico|pdf|zip|gz|xz|woff2?|ttf|otf|eot|wasm|bin|exe|dll|so|dylib|apk|jar|class|pyc|node|onnx|gguf|pt|pth|npy|npz)$/i;
@@ -21,11 +22,11 @@ const bad = [];
   for (const name of fs.readdirSync(dir)) {
     if (name === '.git' || name === 'node_modules') continue;
     const full = path.join(dir, name), r = rel ? rel + '/' + name : name;
-    if (pattern.test(name.replace(username, ''))) bad.push(r + ' (filename)');
+    if (pattern.test(name.replace(username, '').replace(stableSyncId, ''))) bad.push(r + ' (filename)');
     if (fs.statSync(full).isDirectory()) walk(full, r);
     else if (!BINARY.test(name) && !ALLOW.some(a => r.startsWith(a)) &&
         fs.statSync(full).size < 2 * 1024 * 1024) {
-      const text = fs.readFileSync(full, 'utf8').replace(username, '');
+      const text = fs.readFileSync(full, 'utf8').replace(username, '').replace(stableSyncId, '');
       if (pattern.test(text)) bad.push(r);
     }
   }
@@ -40,7 +41,8 @@ for (const label of ['Download now', 'Remind me later', 'Skip version',
     'Check for a newer release'])
   assert.ok(renderer.includes(label), 'popup/manual label: ' + label);
 assert.match(renderer, /localStorage\.setItem\(KEY/, 'reminder/skip persisted');
-assert.match(renderer, /desktop\.onClose/, 'desktop close check');
+assert.match(renderer, /ThingsUpdateCloseCheck/, 'desktop close check hook');
+assert.match(src('work/prepare-independent.py'), /ThingsUpdateCloseCheck/, 'close check integrated into save handshake');
 assert.match(renderer, /checkReleaseAuto/, 'desktop close check request');
 assert.match(renderer, /closeApp/, 'android close after reminder/skip');
 const panel = src('outputs/ThingsBook/vendor/update-download-ui.js');

@@ -109,19 +109,32 @@ const ThingsUpdate = (() => {
     }
     if (android) globalThis.ThingsUpdateAndroidAuto = showNotice;
     else if (typeof desktop?.onReleaseNotice === 'function') desktop.onReleaseNotice(showNotice);
-    // Automatic check on close (desktop): hold the close only while the
-    // popup is up; Download now stays open, Remind/Skip persist then close.
-    if (!android && typeof desktop?.onClose === 'function') {
+    // Automatic check on close (desktop), integrated into the existing
+    // save-and-close handshake (work/prepare-independent.py): the saver
+    // awaits this after pending saves finish and only then closes. Returns
+    // true when closing may proceed; false while the popup is up, where
+    // Remind me later / Skip version persist then close, and Download now
+    // stays open. Neither path closes independently of the save.
+    if (!android && desktop) {
       let closeChecking = false;
-      desktop.onClose(() => {
-        if (closeChecking) return;
+      globalThis.ThingsUpdateCloseCheck = () => {
+        if (closeChecking) return Promise.resolve(false);
         closeChecking = true;
-        const done = info => { closeChecking = false; showNotice(info, true); };
-        const timer = setTimeout(() => done(null), 4000);
-        Promise.resolve().then(() => desktop.checkReleaseAuto?.())
-          .then(info => { clearTimeout(timer); done(info); },
-                () => { clearTimeout(timer); done(null); });
-      });
+        return new Promise(resolve => {
+          const done = info => {
+            closeChecking = false;
+            const version = typeof info === 'string' ? info : info?.version;
+            let stored = null;
+            try { stored = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch {}
+            if (shouldPop(current, version, stored, Date.now())) { showNotice(info, true); resolve(false); }
+            else resolve(true);
+          };
+          const timer = setTimeout(() => done(null), 4000);
+          Promise.resolve().then(() => desktop.checkReleaseAuto?.())
+            .then(info => { clearTimeout(timer); done(info); },
+                  () => { clearTimeout(timer); done(null); });
+        });
+      };
     }
     const footer = document.querySelector('#app footer');
     if (!footer) return;
