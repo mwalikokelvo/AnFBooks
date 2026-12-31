@@ -1,5 +1,5 @@
 {
-  "journey": "Synthetic local TXT prefix import preserves accented title/author when the bounded UTF-8 sample ends mid-character; full input and legacy encodings remain supported. Fresh 23+23 isolated checks on current expanded Free Shelf main 5f212c4f. No layout change or installed device/library verification.",
+  "journey": "Synthetic local TXT prefix import preserves accented title/author when the bounded UTF-8 sample ends mid-character; full input and legacy encodings remain supported. Fresh 23+23 isolated checks on current expanded Free Shelf main 65d1c2da. No layout change or installed device/library verification.",
   "artifacts": [
     {
       "path": "proof-pack/txt-prefix-tests.txt",
