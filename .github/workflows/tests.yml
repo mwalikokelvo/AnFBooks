@@ -26,6 +26,12 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      # Cheap static gate first: 48px thumb target, 44px labelled
+      # floor only, exact allowlist with reasons, seeded self-test.
+      - name: Thumb gate (48px target, 44px labelled floor)
+        run: |
+          node work/thumb-gate/check-thumb.cjs --self-test
+          node work/thumb-gate/check-thumb.cjs
       - name: Browser test tools (Playwright and Chromium)
         run: |
           npm install --prefix work/test-tools --no-audit --no-fund playwright@1.63.0

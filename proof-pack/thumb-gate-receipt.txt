@@ -1,0 +1,17 @@
+Thumb gate receipt (static checker, device UNVERIFIED)
+Journey: open library / reader dock / tools and tap nav, close, dock and form controls with a thumb; every declared hit area must present 48px, 44px is a labelled floor only.
+
+Checker: node work/thumb-gate/check-thumb.cjs (12 seeded self-test cases run first, gate must fail them)
+Note: local assembly scanned the shipped stylesheets, both pages, app.js, reader.js and the two vendor modules that declare min sizes; the full vendor JS set (102 files incl. app/reader) was verified separately: only min-height declarations are the 48px listening waveform and the 44px local book picker (now 48px), and the only under-48 style assignments are the two exact JS allowlist entries (spine title width, pdf.js text-layer height). CI scans the full set on every run and reports those two as well.
+
+BEFORE (main cedb386):
+thumb-gate self-test: 12/12 seeded cases behave -- gate can fail
+Thumb census: 3 stylesheets, 2 pages, 4 JS files; 297 size declarations scanned, 124 under 48px (51 at the 44px floor, 73 under it), 61 allowlisted with reasons.
+thumb-gate: 72 failure(s) = 51 at the 44px floor + 12 under-floor tappable caps + 9 missing required floors; 61 allowlisted glyph/non-tappable/hidden/inline declarations reported with reasons.
+
+AFTER (this change):
+thumb-gate self-test: 12/12 seeded cases behave -- gate can fail
+Thumb census: 3 stylesheets, 2 pages, 4 JS files; 305 size declarations scanned, 61 under 48px (0 at the 44px floor, 61 under it), 61 allowlisted with reasons.
+thumb-gate: pass -- 0 failures, 0 declarations at the 44px floor, 61 allowlisted reported with reasons (63 in the full CI scan with the two JS entries).
+Startup CSS 69,392 of 70,000 budget bytes.
+Static gate only: padding-sized controls are not measured here and no device thumb has verified the installed app. Device UNVERIFIED.

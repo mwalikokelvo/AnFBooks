@@ -1,9 +1,9 @@
 {
- "journey": "Unlock library, click Reading wiki folder in sidebar, reading-wiki.zip downloads in-app with notes/highlights pages",
+ "journey": "Open library, reader dock and tools; tap nav, close, dock and form controls with a thumb at 48px targets",
  "artifacts": [
   {
-   "path": "proof-pack/book-wiki-receipt.txt",
-   "kind": "receipt"
+   "path": "proof-pack/thumb-gate-receipt.txt",
+   "kind": "test-output"
   }
  ]
 }
