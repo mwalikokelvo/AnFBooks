@@ -1,9 +1,1 @@
-{
- "journey": "Open library, reader dock and tools; tap nav, close, dock and form controls with a thumb at 48px targets",
- "artifacts": [
-  {
-   "path": "proof-pack/thumb-gate-receipt.txt",
-   "kind": "test-output"
-  }
- ]
-}
+{"artifacts":[{"kind":"test-output","path":"proof-pack/declutter-receipt.txt"}],"journey":"Open the library: bookshelf, search and add-books first; secondary panels and sidebar tools collapsed under labels and opening to working features"}
