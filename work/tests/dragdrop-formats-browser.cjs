@@ -16,7 +16,7 @@ const fixtures = path.join(__dirname, 'fixtures');
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'tb-dragdrop-'));
 const shots = process.env.TB_SHOTS || '';
 
-const fakeVoice = () => {
+const stubVoice = () => {
   window.__spoken = [];
   class Utterance { constructor(text) { this.text = text; } }
   window.SpeechSynthesisUtterance = Utterance;
@@ -60,7 +60,7 @@ async function main() {
   await serve(app);
   const context = await chromium.launchPersistentContext(profile, {headless:true, viewport:{width:1280, height:800}});
   const page = context.pages()[0] || await context.newPage();
-  await page.addInitScript(fakeVoice);
+  await page.addInitScript(stubVoice);
   page.on('dialog', d => d.accept());
   const errors = []; page.on('pageerror', e => errors.push(e.message));
   await page.goto('http://127.0.0.1:8765/');

@@ -616,7 +616,7 @@ const ThingsReader = (() => {
     }else content.scrollTo(paged?{left:Math.max(0,Math.round(offset/size)*size+direction*size),behavior:reading?'auto':'smooth'}:{top:Math.max(0,offset+direction*size),behavior:reading?'auto':'smooth'});
     updateScreen();scheduleSave();
   }
-  // Truth gate (user's ears, Dec 23, 2026): a Kevo pack voice never narrates
+  // Truth gate (user's ears, Dec 23, 2026): a AnF pack voice never narrates
   // live — not through Pocket, not through a pitch/rate device voice under the
   // pack name. Pack entries are sample previews ("Hear this voice" plays the
   // original recording); pack narration is pre-rendered audio with a verified
@@ -636,10 +636,10 @@ const ThingsReader = (() => {
   function withDeadline(promise,ms,label){let timer,ticker;const started=Date.now();const epoch=speechEpoch;ticker=typeof setInterval==='function'?setInterval(()=>{if(epoch===speechEpoch&&playing&&!paused)say(label+' Still preparing… '+Math.round((Date.now()-started)/1000)+'s. First use loads the voice model; later passages start faster.');},10000):null;const deadline=new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error(label+' timed out after '+Math.round(ms/1000)+' seconds. Try again, or choose an offline device voice.')),ms);});return Promise.race([promise,deadline]).finally(()=>{clearTimeout(timer);ticker&&clearInterval(ticker);});}
   function clearVoiceStartWatchdog(){if(voiceStartWatchdog){clearTimeout(voiceStartWatchdog);voiceStartWatchdog=null;}}
   function armVoiceStartWatchdog(expected){clearVoiceStartWatchdog();voiceStartWatchdog=setTimeout(()=>{voiceStartWatchdog=null;if(expected===speechEpoch&&playing&&!paused){stop();say('The device voice did not start. Try another installed voice.');}},DEVICE_VOICE_START_TIMEOUT_MS);}
-  // Grouped, ordered voice picker: Kevo pack first, personal/offline next,
+  // Grouped, ordered voice picker: AnF pack first, personal/offline next,
   // book-language device voices, then the rest — with a search filter so a
   // long system list never means scrolling past dozens of voices. With no
-  // saved choice the default is the Kevo pack (or a book-language voice),
+  // saved choice the default is the AnF pack (or a book-language voice),
   // never whatever the system happens to list first.
   function bookLanguage(){const ocr=q('ocr-language')?.value;return ocr==='spa'?'es':ocr==='swa'?'sw':'en';}
   function renderVoiceOptions(choice,owner=session){

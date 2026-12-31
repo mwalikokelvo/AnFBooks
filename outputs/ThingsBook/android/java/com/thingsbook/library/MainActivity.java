@@ -70,7 +70,7 @@ public class MainActivity extends Activity {
   }
   private void openExternal(String url){try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(url)));}catch(Exception ignored){}}
   private volatile EncryptedTransfer staged;
-  private boolean checkingRelease,manualReleaseWanted;
+  private boolean checkingRelease,manualReleaseWanted,closeReleaseWanted;
   private static boolean launchReleaseChecked;
   private static long lastReleaseCheckMs;
   private final java.util.concurrent.ExecutorService releaseWorker=java.util.concurrent.Executors.newSingleThreadExecutor();
@@ -161,11 +161,13 @@ public class MainActivity extends Activity {
       runOnUiThread(() -> {
         checkingRelease=false;
         boolean manual=manualReleaseWanted; manualReleaseWanted=false;
+        boolean closeWanted=closeReleaseWanted; closeReleaseWanted=false;
         if (!closing && web!=null && ReleaseMetadata.isLibrary(web.getUrl())) {
           String arg=result==null ? "null" : result.toString();
-          if (launch) web.evaluateJavascript("window.ThingsUpdateAndroidAuto && window.ThingsUpdateAndroidAuto("+arg+")",null);
-          if (manual || !launch) web.evaluateJavascript("window.ThingsUpdateAndroid && window.ThingsUpdateAndroid("+arg+")",null);
-        }
+          if (closeWanted) web.evaluateJavascript("window.ThingsUpdateAndroidAuto && window.ThingsUpdateAndroidAuto("+arg+",true)",null);
+          else if (launch) web.evaluateJavascript("window.ThingsUpdateAndroidAuto && window.ThingsUpdateAndroidAuto("+arg+")",null);
+          if (manual || (!launch && !closeWanted)) web.evaluateJavascript("window.ThingsUpdateAndroid && window.ThingsUpdateAndroid("+arg+")",null);
+        } else if (closeWanted && !closing) moveTaskToBack(true);
       });
     });
   }
@@ -301,13 +303,22 @@ public class MainActivity extends Activity {
     catch(Exception e){return BookCatalog.response(410,"text/plain","The shared file could not be opened.".getBytes(java.nio.charset.StandardCharsets.UTF_8));}
   }
   private void notice(String text){runOnUiThread(()->{if(!closing)web.evaluateJavascript("window.nativeNotice && window.nativeNotice("+JSONObject.quote(text)+")",null);});}
-  @Override public void onBackPressed(){web.evaluateJavascript("window.nativeBack && window.nativeBack()",handled->{if(!"true".equals(handled))moveTaskToBack(true);});}
+  // Automatic check on close: back-to-background first checks for an update;
+  // the popup's Remind me later / Skip version then closes via closeApp(),
+  // Download now stays in the app. A hung check never traps the user.
+  private void checkReleaseOnClose(){
+    if (checkingRelease) { closeReleaseWanted=true; }
+    else { closeReleaseWanted=true; checkRelease(true); }
+    web.postDelayed(() -> { if (closeReleaseWanted) { closeReleaseWanted=false; moveTaskToBack(true); } }, 6000);
+  }
+  @Override public void onBackPressed(){web.evaluateJavascript("window.nativeBack && window.nativeBack()",handled->{if(!"true".equals(handled))checkReleaseOnClose();});}
 
   public class LocalFiles {
     @JavascriptInterface public void backgroundListening(boolean enabled,boolean reading,boolean playing){runOnUiThread(()->{backgroundPlaying=playing;if(enabled&&reading&&(playing||backgroundRunning)){try{if(!backgroundRunning&&android.os.Build.VERSION.SDK_INT>=33&&checkSelfPermission("android.permission.POST_NOTIFICATIONS")!=android.content.pm.PackageManager.PERMISSION_GRANTED)requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"},98);Intent service=new Intent(MainActivity.this,ListeningService.class);if(!backgroundRunning)startForegroundService(service);else startService(service);backgroundRunning=true;web.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT,false);}catch(Exception e){backgroundRunning=false;stopService(new Intent(MainActivity.this,ListeningService.class));web.evaluateJavascript("window.ThingsBackground && window.ThingsBackground.disabled()",null);notice("Android did not allow background listening. Keep the app open and try again.");}}else{backgroundRunning=false;stopService(new Intent(MainActivity.this,ListeningService.class));if(web!=null)web.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT,true);}});}
 
     @JavascriptInterface public String personalStatus(){return personal.status();}
     @JavascriptInterface public void updateDownload(String action){updateAction(action);}
+    @JavascriptInterface public void closeApp(){runOnUiThread(()->moveTaskToBack(true));}
     @JavascriptInterface public void personalRequest(String id,String payload){if(id==null||!id.matches("[a-zA-Z0-9-]{1,80}")||payload==null||payload.length()>4000)return;try{personal.request(id,new JSONObject(payload));}catch(Exception ignored){}}
     @JavascriptInterface public void cancelPersonal(boolean release){personal.stop(release);}
     @JavascriptInterface public void releasePersonal(String ticket){personal.release(ticket);}

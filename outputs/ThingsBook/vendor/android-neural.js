@@ -1,5 +1,5 @@
 'use strict';
-// Android personal + Kevo pack voices bridge. Pack voices read in their real
+// Android personal + AnF pack voices bridge. Pack voices read in their real
 // voices through Pocket (the private pack/model) when installed, else a clearly
 // labelled device fallback.
 window.ThingsAndroidNeural = (() => {

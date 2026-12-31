@@ -14,7 +14,7 @@ const CHAPTERS = 40, PAGES = 60;
 const MD = Array.from({length:CHAPTERS}, (_, c) => `# Chapter ${c + 1}\n\n` + Array.from({length:6}, (_, p) => `Chapter ${c + 1} paragraph ${p + 1} begins. ` + 'The tide came in slowly over the long grey sand while the lamps were lit. '.repeat(6)).join('\n\n')).join('\n\n');
 
 async function until(page, check, arg, timeout = 30000) { const end = Date.now() + timeout; for (;;) { const value = await page.evaluate(check, arg); if (value) return value; if (Date.now() > end) throw new Error(`Timed out waiting for: ${check}`); await new Promise(r => setTimeout(r, 200)); } }
-const fakeVoice = () => {
+const stubVoice = () => {
   window.__spoken = 0; window.__last = '';
   class Utterance { constructor(text) { this.text = text; } }
   window.SpeechSynthesisUtterance = Utterance;
@@ -31,7 +31,7 @@ async function main() {
   await serve(app);
   const context = await chromium.launchPersistentContext(profile, {headless:true, viewport:{width:1280, height:720}});
   const page = context.pages()[0] || await context.newPage();
-  await page.addInitScript(fakeVoice);
+  await page.addInitScript(stubVoice);
   page.on('dialog', d => d.accept());
   const errors = []; page.on('pageerror', e => errors.push(`${e.name}: ${e.message}`));
   const cdp = await context.newCDPSession(page); await cdp.send('Performance.enable');

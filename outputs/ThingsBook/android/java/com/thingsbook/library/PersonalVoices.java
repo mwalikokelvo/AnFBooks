@@ -17,13 +17,13 @@ final class PersonalVoices {
  interface Reply{void done(String id,JSONObject value,String error);}
  private final Context context;private final PersonalVoicePack pack;private final ExecutorService worker=Executors.newSingleThreadExecutor();private final Map<String,byte[]> derived=new ConcurrentHashMap<>();private final AtomicLong epoch=new AtomicLong();private final Map<String,byte[]> audio=new LinkedHashMap<>();private volatile boolean loaded=false;private final Reply reply;
  PersonalVoices(Context context,Reply r){initialize(context);this.context=context.getApplicationContext();pack=new PersonalVoicePack(context);reply=r;}
- // The Kevo voice pack, mirrored from vendor/voice-pack.js (a test pins the two together):
+ // The AnF voice pack, mirrored from vendor/voice-pack.js (a test pins the two together):
  // neural id -> {shipped sample asset file, display name}. With the private voice model
  // installed, each pack voice is derived from its sample on first use and reads in the real
  // pack voice; the model is never downloaded, and without it the reader uses a clearly
  // labelled device-voice fallback.
  static final Map<String,String[]> PACK=new LinkedHashMap<>();static{
-  PACK.put("pack-owner",new String[]{"Kevo - Young & deep.mp3","Kevo (Young & Deep)"});
+  PACK.put("pack-owner",new String[]{"Young & Deep.mp3","Young & Deep"});
   PACK.put("pack-nath-british-calm",new String[]{"Nath - engaging, british and calm.mp3","Nath (British & Calm)"});
   PACK.put("pack-burt-deep-smooth",new String[]{"Burt - deep, smooth and clear.mp3","Burt (Deep, Smooth & Clear)"});
   PACK.put("pack-dav-movie-trailer",new String[]{"Dav - movie trailer narrator.mp3","Dav (Movie Trailer Narrator)"});

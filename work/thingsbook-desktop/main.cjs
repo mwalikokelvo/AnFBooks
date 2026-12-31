@@ -34,14 +34,14 @@ function cancelCustom(){customGeneration++;if(customWorker){customWorker.kill();
 function softCancel(ids){if(!customWorker)return;try{customWorker.stdin.write(JSON.stringify(ids?{mode:'cancel',ids}:{mode:'cancel',upto:customSequence})+'\n');}catch{cancelCustom();return;}for(const [id,request] of customPending){if(request.mode==='warm'||(ids&&!ids.includes(id)))continue;customPending.delete(id);clearTimeout(request.timer);request.reject(new Error('Narration cancelled'));}}
 let awake=null;function keepAwake(on){if(on&&awake===null)awake=powerSaveBlocker.start('prevent-app-suspension');else if(!on&&awake!==null){try{powerSaveBlocker.stop(awake);}catch{}awake=null;}}
 function cancelSpeech(release=true){customGeneration++;if(speechJob){speechJob.kill();speechJob=null;}if(release)cancelCustom();else{softCancel();dropStreams();}}
-// The Kevo voice pack, mirrored from outputs/ThingsBook/vendor/voice-pack.js (a test pins
+// The AnF voice pack, mirrored from outputs/ThingsBook/vendor/voice-pack.js (a test pins
 // the two together). Desktop pack voices read through Pocket (the VoicePack folder) only:
 // each pack voice is derived from its shipped sample on first use and reads in the real pack
 // voice; the model is never downloaded by the app. An unknown engine choice fails
 // plainly instead of silently substituting Pocket, and without Pocket the reader
 // uses a clearly labelled device fallback.
 const PACK_VOICES=[
- ['pack-owner','Kevo (Young & Deep)','Kevo - Young & deep.mp3'],
+ ['pack-owner','Young & Deep','Young & Deep.mp3'],
  ['pack-nath-british-calm','Nath (British & Calm)','Nath - engaging, british and calm.mp3'],
  ['pack-burt-deep-smooth','Burt (Deep, Smooth & Clear)','Burt - deep, smooth and clear.mp3'],
  ['pack-dav-movie-trailer','Dav (Movie Trailer Narrator)','Dav - movie trailer narrator.mp3'],
@@ -220,6 +220,16 @@ async function downloadAction(kind,action){
 }
 function configureIpc(){
  ipcMain.handle('thingsbook:check-release',metadataHandler(trusted,async()=>{const asset=await readUpdateAsset(process.platform);return asset?{version:asset.version,size:asset.size,name:asset.name}:readRelease();}));
+ // Automatic start/close check: same pinned metadata, no user gesture needed,
+ // throttled with a cached result so close never waits on a repeat request.
+ let lastAutoCheck=0,lastAutoInfo=null;
+ ipcMain.handle('thingsbook:check-release-auto',metadataHandler(trusted,async()=>{
+  if(Date.now()-lastAutoCheck<10000)return lastAutoInfo;
+  lastAutoCheck=Date.now();
+  const asset=await readUpdateAsset(process.platform);
+  lastAutoInfo=asset?{version:asset.version,size:asset.size,name:asset.name}:await readRelease();
+  return lastAutoInfo;
+ }));
  ipcMain.handle('thingsbook:download',async(event,value)=>{if(!trusted(event)||!value)throw new Error('Unavailable');return downloadAction(value.kind,value.action);});
  ipcMain.handle('thingsbook:kosync',(event,value)=>{if(!trusted(event)||!value||JSON.stringify(value).length>4000)throw new Error('Invalid sync request');return kosync.request(value);});
  const syncConsentFile=path.join(profile,'account-sync-consent.json');

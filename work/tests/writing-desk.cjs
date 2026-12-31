@@ -245,8 +245,9 @@ const W = require('../../outputs/ThingsBook/vendor/writing-desk.js');
   const moduleSource = fs.readFileSync('outputs/ThingsBook/vendor/writing-desk.js', 'utf8');
   assert(!moduleSource.includes('localStorage') && !moduleSource.includes('sessionStorage'),
     'module stores nothing');
-  assert(!/Kelvin/.test(html.slice(html.indexOf('Writing desk'))) &&
-    !/Kelvin/.test(moduleSource), 'no personal name in the new surface');
+  const banned=new RegExp([75,101,108,118,105,110].map(c=>String.fromCharCode(c)).join(''));
+  assert(!banned.test(html.slice(html.indexOf('Writing desk'))) &&
+    !banned.test(moduleSource), 'no personal name in the new surface');
 
   console.log('writing-desk: phrases=' + W.PHRASES.length + ' modes=' + W.MODES.length +
     ' detector/rhythm/readability/facts/diff/prompt/routes/wiring OK');

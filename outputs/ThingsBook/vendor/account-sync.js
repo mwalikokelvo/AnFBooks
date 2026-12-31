@@ -22,7 +22,7 @@
 //              PRF wrap is stored. The UI says this plainly; nothing is faked.
 
 const PBKDF2_ITERATIONS = 600000;
-const NAMESPACES = ['anf', 'books', 'spanish', 'kevoroom'];
+const NAMESPACES = ['anf', 'books', 'spanish', 'anfroom'];
 const AUTH_LABEL = 'anf-auth-v1';
 const RECOVERY_LABEL = 'anf-recovery-v1';
 const KEY_ID_LABEL = 'anf-key-id-v1';

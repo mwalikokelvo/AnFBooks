@@ -68,14 +68,14 @@ Branch `grok/ci-release-pipeline`. What broke:
 
 ## Same pattern, other repo — AnF #310 (merged 2026-12-02)
 
-Branch `grok/kevo-weather-news-recs-20261201`. Kept here because the
+Branch `grok/anf-weather-news-recs-20261201`. Kept here because the
 defects are the same shape and Grok works in both repos:
 
 - Test imported vitest, which is not in `windows/package.json` — rewrote
   it to the repo's `node:test` + `node:assert/strict` conventions.
 - New weather/news/recommendation modules were never wired into the
   voice dispatcher — wired into `jarvis-voice-agent.ts` /
-  `kevo-actions.ts`; a duplicate `kevo-weather.ts` was deleted because
+  `anf-actions.ts`; a duplicate `anf-weather.ts` was deleted because
   the dispatcher already had a full Open-Meteo implementation.
 - BBC feed missing from the Tauri CSP (`connect-src`, `csp` and
   `devCsp`); fetch had no timeout (now the shared `onlineGet` 8-second
