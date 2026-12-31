@@ -162,7 +162,7 @@ window.ThingsImport = (() => {
     finally{clearTimeout(timer);controller.abort();try{render?.cancel();}catch{}destroy();if(canvas){canvas.width=0;canvas.height=0;}}
     return {...result,warnings:[...result.warnings]};
   }
-  function txt(data){try{const lines=ReaderCore.decodeText(new Uint8Array(data).subarray(0,8192)).split(/\r?\n/).map(l=>l.trim()).filter(Boolean).slice(0,4);
+  function txt(data){try{const bytes=new Uint8Array(data);const lines=ReaderCore.decodeText(bytes.subarray(0,8192),{partial:bytes.length>8192}).split(/\r?\n/).map(l=>l.trim()).filter(Boolean).slice(0,4);
     const by=lines.slice(1).map(l=>l.match(/^by\s+(.{2,80})$/i)?.[1]).find(Boolean);
     // A title needs following lines: a one-line file keeps its filename
     // title, and a long opening sentence is not a title without a by-line.
