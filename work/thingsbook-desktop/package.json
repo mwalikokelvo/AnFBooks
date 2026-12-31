@@ -3,7 +3,7 @@
   "productName": "AnF Books",
   "version": "1.20.0",
   "description": "A private offline reading room",
-  "author": "AnF Books",
+  "author": "AnF",
   "license": "UNLICENSED",
   "main": "main.cjs",
   "scripts": {

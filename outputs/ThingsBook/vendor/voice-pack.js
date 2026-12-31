@@ -1,5 +1,5 @@
 'use strict';
-// The Kevo voice pack: the 18 voices in the pack (13 English, 5 Español) (vendor/voice-pack/, see SOURCES.txt).
+// The AnF voice pack: the 18 voices in the pack (13 English, 5 Español) (vendor/voice-pack/, see SOURCES.txt).
 // The recordings are the original curated samples, byte-identical to what the user selected.
 // Truth gate (user's ears, Dec 23, 2026: live pack voices were "nothing close to the originals"):
 // a pack voice NEVER narrates live on this device — not through Pocket, not through a pitch/rate
@@ -9,7 +9,7 @@
 // names, separate from the pack. A pack choice is stored as "pack:<id>" for preview only.
 (function () {
   const PROFILES = [
-    {id:'owner', name:'Kevo (Young & Deep)', file:'Kevo - Young & deep.mp3', accent:'en', gender:'male'},
+    {id:'owner', name:'Young & Deep', file:'Young & Deep.mp3', accent:'en', gender:'male'},
     {id:'nath-british-calm', name:'Nath (British & Calm)', file:'Nath - engaging, british and calm.mp3', accent:'en-GB', gender:'male'},
     {id:'burt-deep-smooth', name:'Burt (Deep, Smooth & Clear)', file:'Burt - deep, smooth and clear.mp3', accent:'en-US', gender:'male'},
     {id:'dav-movie-trailer', name:'Dav (Movie Trailer Narrator)', file:'Dav - movie trailer narrator.mp3', accent:'en-US', gender:'male'},
@@ -41,7 +41,7 @@
     : null; };
   // Pack entries for the Voice list: sample previews only, always offered so the
   // original recording can be heard even with no device voice installed.
-  const options = () => PROFILES.map(p => ({id:'pack:' + p.id, label:'Kevo pack sample: ' + p.name + ' · preview only — pre-render to narrate'}));
+  const options = () => PROFILES.map(p => ({id:'pack:' + p.id, label:'AnF pack sample: ' + p.name + ' · preview only — pre-render to narrate'}));
   const sampleUrl = id => { const p = profile(id); return p ? 'vendor/voice-pack/' + encodeURIComponent(p.file) : null; };
   // Voice-list order for the picker: pack sample previews first, then personal/offline
   // voices, then device voices in the book's language, then the rest sorted
@@ -49,7 +49,7 @@
   function order(list, bookLanguage) {
     const lang = String(bookLanguage || 'en').slice(0, 2).toLowerCase();
     const all = [...(list || [])];
-    const pack = options().map(v => ({...v, group:'Kevo voice pack — sample previews (pre-render to narrate)'}));
+    const pack = options().map(v => ({...v, group:'AnF voice pack — sample previews (pre-render to narrate)'}));
     // custom:pack-<id> entries are the retired live-clone route; never list them as voices.
     const mine = all.filter(v => /^(custom|piper):/.test(v.id) && !v.id.startsWith('custom:pack-')).map(v => ({...v, group:'Your offline voices'}));
     const system = all.filter(v => SYSTEM.test(v.id));

@@ -1,4 +1,4 @@
-// Real Kevo pack voices, truth gate (user's ears, Dec 23, 2026: live pack
+// Real AnF pack voices, truth gate (user's ears, Dec 23, 2026: live pack
 // voices were "nothing close to the originals"). The shipped samples are the
 // originals; "Hear this voice" plays them. A pack voice never narrates live
 // (Pocket clone and pitch/rate device fallback both retired from the reader);

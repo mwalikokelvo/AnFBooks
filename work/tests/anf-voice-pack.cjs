@@ -1,4 +1,4 @@
-// The Kevo voice pack (vendor/voice-pack.js): all 18 original recordings ship with the app as
+// The AnF voice pack (vendor/voice-pack.js): all 18 original recordings ship with the app as
 // sample previews. Truth gate (user's ears, Dec 23, 2026): a pack voice never narrates live —
 // not through Pocket, not through a device voice under the pack name. Pack narration is
 // pre-rendered audio with a verified receipt; device voices speak under their own names.
@@ -13,7 +13,7 @@ const window = {};
 vm.runInNewContext(fs.readFileSync(path.join(app, 'vendor/voice-pack.js'), 'utf8'), {window});
 const pack = window.ThingsVoicePack;
 
-assert.equal(pack.profiles.length, 18, 'all 18 Kevo voices');
+assert.equal(pack.profiles.length, 18, 'all 18 AnF voices');
 assert.equal(new Set(pack.profiles.map(p => p.id)).size, 18, 'ids are unique');
 for (const p of pack.profiles) {
   const file = path.join(app, 'vendor/voice-pack', p.file);
@@ -24,7 +24,7 @@ const files = fs.readdirSync(path.join(app, 'vendor/voice-pack')).filter(f => /\
 assert.equal(files.length, 18, 'no stray recordings beside the 18');
 
 assert.equal(pack.options().length, 18, 'previews offered even with no device voice');
-assert(pack.options().every(v => v.label.startsWith('Kevo pack sample: ') &&
+assert(pack.options().every(v => v.label.startsWith('AnF pack sample: ') &&
   v.label.endsWith(' · preview only — pre-render to narrate')), 'every pack label says preview only');
 assert.equal(pack.sampleUrl('windows:x'), null);
 assert.equal(pack.resolve, undefined, 'no device-voice resolution under a pack name');
@@ -41,7 +41,7 @@ assert.equal(pack.narrationRefusal('android:x'), null, 'device voices are not re
 const html = fs.readFileSync(path.join(app, 'index.html'), 'utf8');
 assert.match(html, /<script src="vendor\/voice-pack\.js" defer><\/script>[\s\S]*<script src="reader\.js"/, 'loaded before the reader');
 assert.match(html, /id="narrator-sample"/, 'Hear this voice button');
-console.log('PASS Kevo voice pack: 18 bundled original samples, preview-only labels, live narration refused');
+console.log('PASS AnF voice pack: 18 bundled original samples, preview-only labels, narration gate holds');
 
 // Picker order + default: pack first, book-language before other languages,
 // never the raw system order (Assamese-first) the user hit on Android.
@@ -52,7 +52,7 @@ const mixed = [
   {id:'custom:always-forever', label:'Always & Forever'},
 ];
 const ordered = pack.order(mixed, 'en');
-assert.equal(ordered[0].group, 'Kevo voice pack — sample previews (pre-render to narrate)', 'pack preview group first');
+assert.equal(ordered[0].group, 'AnF voice pack — sample previews (pre-render to narrate)', 'pack preview group first');
 assert.equal(ordered[0].id, 'pack:owner');
 assert(ordered.findIndex(v=>v.id==='custom:always-forever') < ordered.findIndex(v=>v.id==='android:en'), 'personal before device');
 assert(ordered.findIndex(v=>v.id==='android:en') < ordered.findIndex(v=>v.id==='android:as'), 'book language before Assamese');
@@ -68,7 +68,7 @@ assert.equal(pack.defaultVoice([], 'en'), '', 'no speaking voice, no default');
 
 // The retired live-clone entries never appear as voices, and no pack entry
 // can be mistaken for a speaking voice.
-const withClone = pack.order([{id:'custom:pack-owner', label:'Kevo (Young & Deep)'},
+const withClone = pack.order([{id:'custom:pack-owner', label:'Young & Deep'},
   {id:'android:en', label:'English', language:'en-US'}], 'en');
 assert.equal(withClone.filter(v => v.id.startsWith('custom:pack-')).length, 0, 'clone entries hidden');
 assert.equal(withClone.filter(v => v.id.startsWith('pack:')).length, 18, 'previews still listed');

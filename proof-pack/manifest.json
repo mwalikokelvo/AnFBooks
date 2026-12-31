@@ -1,8 +1,8 @@
 {
- "journey": "Unlock library, click Reading wiki folder in sidebar, reading-wiki.zip downloads in-app with notes/highlights pages",
+ "journey": "Update popup on start/close/manual with Download now, Remind me later, Skip version; name scrub zero-hit",
  "artifacts": [
   {
-   "path": "proof-pack/book-wiki-receipt.txt",
+   "path": "proof-pack/update-popup-receipt.txt",
    "kind": "receipt"
   }
  ]

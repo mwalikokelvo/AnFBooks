@@ -10,7 +10,7 @@ sys.stdin.reconfigure(encoding='utf-8')
 sys.stdout.reconfigure(encoding='utf-8')
 
 ROOT=Path(sys.argv[1]).resolve()
-# Shipped Kevo pack samples (second argument from the desktop shell); a pack voice's
+# Shipped AnF pack samples (second argument from the desktop shell); a pack voice's
 # state is derived from its sample on first use, then kept in memory for this worker.
 SAMPLES=Path(sys.argv[2]).resolve() if len(sys.argv)>2 and sys.argv[2] else None
 try:

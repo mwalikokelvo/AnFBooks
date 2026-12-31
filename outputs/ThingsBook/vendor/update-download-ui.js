@@ -70,7 +70,7 @@ window.ThingsUpdateDownload = (() => {
       latestInfo = info;
       show({ state: 'idle', total: latestInfo?.size || 0, received: 0, percent: 0 });
     }
-    return { panel, offer };
+    return { panel, offer, start: () => send('start') };
   }
   return Object.freeze({ mount, formatSize, LICENCE });
 })();

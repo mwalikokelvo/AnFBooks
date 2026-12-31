@@ -27,7 +27,7 @@
     const select = document.getElementById('narrator-voice');
     const value = select?.value || '';
     const label = select?.selectedOptions?.[0]?.textContent?.trim() || '';
-    if ((value.startsWith('pack:') || value.startsWith('custom:pack-'))) return { kind: 'pack-preview', label: label.replace(/^Kevo pack sample:\s*/, '').replace(/\s*·.*$/, '') };
+    if ((value.startsWith('pack:') || value.startsWith('custom:pack-'))) return { kind: 'pack-preview', label: label.replace(/^AnF pack sample:\s*/, '').replace(/\s*·.*$/, '') };
     if (value && value !== 'unavailable') return { kind: 'device', label };
     return { kind: 'none', label: '' };
   }

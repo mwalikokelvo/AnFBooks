@@ -1,7 +1,7 @@
-// Español pack voices + the Aust/Kevo corrections (Dec 17, 2026): the pack is 18
+// Español pack voices + the Aust/AnF corrections (Dec 17, 2026): the pack is 18
 // user-supplied recordings pinned by manifest.json (SHA-256, seconds, language,
 // reference quality), Aust is the lossless WAV original every loader can open,
-// Kevo is "Young & Deep" again, and an Español voice never falls back to an
+// AnF is "Young & Deep" again, and an Español voice never falls back to an
 // live narration under a pack name at all. Ears UNVERIFIED.
 'use strict';
 const assert = require('node:assert/strict');
@@ -80,8 +80,8 @@ assert.match(read(app, 'android/java/com/thingsbook/library/MainActivity.java'),
 assert.match(read(root, 'work/thingsbook-desktop/main.cjs'),
   /endsWith\('\.wav'\)\?'audio\/wav'/, 'desktop preview serves WAV as audio');
 
-// Kevo restored; the old name survives nowhere in the wiring.
-assert.equal(pack.profile('pack:owner').name, 'Kevo (Young & Deep)');
+// AnF restored; the old name survives nowhere in the wiring.
+assert.equal(pack.profile('pack:owner').name, 'Young & Deep');
 for (const [where, text] of [['voice-pack.js', read(app, 'vendor/voice-pack.js')], ['Java', java],
     ['desktop', read(root, 'work/thingsbook-desktop/main.cjs')],
     ['worker', read(root, 'work/thingsbook-desktop/narration_text.py')]])
@@ -100,4 +100,4 @@ assert.equal(pack.resolve, undefined, 'no device fallback resolution');
 assert.equal(pack.neuralId, undefined, 'no live clone route');
 
 console.log('PASS Español pack: 18 hash-pinned voices, Aust lossless WAV loadable end to end, ' +
-  'Kevo Young & Deep, preview-only truth gate, Flo short sample labelled');
+  'AnF Young & Deep, preview-only truth gate, Flo short sample labelled');

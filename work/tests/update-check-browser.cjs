@@ -108,7 +108,9 @@ async function test(mode, size, color) {
       'unpinned update promises no download');
     assert.equal(await notice.getByRole('button',{name:'Download update in app'}).count(),0,
       'unpinned update offers no download button');
-    for (const name of ['Later','Skip this version']) {
+    assert.equal(await notice.getByRole('button',{name:'Download now'}).isVisible(),false,
+      'unpinned update hides Download now');
+    for (const name of ['Remind me later','Skip version']) {
       const b=notice.getByRole('button',{name});
       assert.equal(await b.evaluate(n=>{const r=n.getBoundingClientRect();
         return r.height>=44 && r.left>=0 && r.right<=innerWidth;}),true,name+' is a 44px in-viewport control');
@@ -117,11 +119,11 @@ async function test(mode, size, color) {
       fs.mkdirSync(shots,{recursive:true});
       await page.screenshot({path:path.join(shots,`${size}-${color}-notice.png`)});
     }
-    const later=notice.getByRole('button',{name:'Later'});
+    const later=notice.getByRole('button',{name:'Remind me later'});
     if (android) await later.tap(); else await later.click();
     await notice.waitFor({state:'hidden'});
     await fireNotice(newer);
-    assert.equal(await notice.isVisible(),false,'Later snoozes that version');
+    assert.equal(await notice.isVisible(),false,'Remind me later snoozes that version');
     await fireNotice(pinned(newest));
     await notice.waitFor({state:'visible'});
     assert.ok((await notice.textContent()).includes(newest+' is available'));
@@ -131,7 +133,9 @@ async function test(mode, size, color) {
     assert.equal(await notice.getByRole('link').count(),0,'prompt never links out to a browser or release page');
     assert.ok(await get.evaluate(n=>{const r=n.getBoundingClientRect();
       return r.height>=44 && r.left>=0 && r.right<=innerWidth;}),'Download update in app is a 44px in-viewport control');
-    const skip=notice.getByRole('button',{name:'Skip this version'});
+    assert.equal(await notice.getByRole('button',{name:'Download now'}).isVisible(),true,
+      'pinned update offers Download now');
+    const skip=notice.getByRole('button',{name:'Skip version'});
     if (android) await skip.tap(); else await skip.click();
     await notice.waitFor({state:'hidden'});
     await fireNotice(newest);
@@ -146,6 +150,10 @@ async function test(mode, size, color) {
     await attempt(pinned(newer),newer+' is available. Download it here in the app',true);
     assert.equal(await area.getByRole('button',{name:'Download update in app'}).isVisible(),true,
       'manual result offers the one-tap in-app download, not a link out');
+    assert.equal(await notice.getByRole('button',{name:'Download now'}).isVisible(),true,
+      'manual result pops the Download now / Remind me later / Skip version popup');
+    await notice.getByRole('button',{name:'Remind me later'}).click();
+    await notice.waitFor({state:'hidden'});
     assert.equal(await action.evaluate(n=>{
       const r=n.getBoundingClientRect(), p=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);
       return r.left>=0 && r.right<=innerWidth && r.height>=44 && n.contains(p);

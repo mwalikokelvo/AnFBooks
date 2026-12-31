@@ -2,17 +2,26 @@
 
 ## Naming rule
 
-Never write the user's personal name in repo content, code, comments,
-fixtures, identifiers, or commit/PR text. Refer to them as "the user"
-(or "User" at the start of a sentence), and use Always&Forever only where
-a brand or owner label is needed. Exceptions: dictionary and
-temperature-unit entries, and the unavoidable owner username inside repo
-URLs and API paths. The name Kevo stays.
+Never write personal or assistant name variants, or allusions to them, in
+repo content, code, comments, fixtures, identifiers, filenames, or
+commit/PR text; this rule and its checks state the ban generically without
+spelling any banned variant. Refer to the owner as "the user" (or "User" at
+the start of a sentence). The signature is AnF only. Exceptions: dictionary
+and temperature-unit entries, the unavoidable account username inside repo
+URLs/API paths and CODEOWNERS, stable sync/storage identifiers already
+in use (renaming them would orphan existing data), and signing identity. History is not
+rewritten. `work/tests/name-scrub.cjs` enforces this.
+
+Update rule (every app): check for updates automatically on start and on
+close, and manually from a visible check control; when a newer version is
+found show a popup with Download now / Remind me later / Skip version,
+persist the reminder/skip choice, and download in-app with progress,
+installing over the existing app.
 
 ## Open claim — a holder never blocks (user, Dec 14, 2026)
 
 A queued item held, assigned, paused, or reserved for Codex — or anyone —
-does **not** block Grok bot, Kevo, or anyone the user sends. Anyone the user
+does **not** block Grok bot, AnF, or anyone the user sends. Anyone the user
 sends may claim and build any queued item, including one naming another
 holder. This supersedes any "holds / assigned / paused / no duplicate
 assignee / resume the same task" language below; holder names are a
@@ -30,16 +39,16 @@ suggestion, never a lock.
   Ponytail, hazard branches never merge, no secrets, no spending.
 
 Queue file for the agents working on this repo. There is no direct channel
-between the dot, Codex, Grok, and Kevo — this file and PRs are the handoff.
+between the dot, Codex, Grok, and AnF — this file and PRs are the handoff.
 
 - Owner: Always&Forever. The user decides scope, releases, money, and anything human-only.
 - Queue manager: the dot (ChatGPT Business). Picks batches of three, briefs Codex
   tasks, follows up until PRs are open, then hands off. Never merges.
 - Builder: Codex. Up to three features at a time, each in its own worktree, branch
   `codex/<short-slug>`. Never merges, never reviews its own work.
-- Reviewer and merger: Kevo. Reviews every PR, merges one at a time, only with
+- Reviewer and merger: AnF. Reviews every PR, merges one at a time, only with
   green checks. The only agent who merges.
-- Grok keeps its own lane: `grok/*` branches and `integration/grok-kevo` staging.
+- Grok keeps its own lane: `grok/*` branches and `integration/staging` staging.
   The dot does not manage Grok, reassign Grok work, or touch Grok branches.
 
 Rules for every task (the user's working guidelines — he can change them any time):
@@ -111,13 +120,13 @@ are by tag; the app has no genre field.
   - Interview: none — uses existing recent list, reversible.
   - Real example/taste: the user's source-reading taste; one-tap switch.
 
-- Test tasks proposed by Grok Test Writer (Dec 13 evening; nothing new merged to main since the Dec 13 PM run and Queued has no test work, so nothing was built here). For Kevo/the dot to queue:
+- Test tasks proposed by Grok Test Writer (Dec 13 evening; nothing new merged to main since the Dec 13 PM run and Queued has no test work, so nothing was built here). For AnF/the dot to queue:
   1. Voice routing for the Dec 13 library answers: `window.pagesReadOnBook`, `searchNoteLines`, `readingMemory` (35366fc, c93130c, e8ee77f) and `highlightCounts` (5f264bf) are defined in `outputs/ThingsBook/app.js` but nothing in the repo calls them (checked by search Dec 13 evening); a test that a spoken question ("how many pages have I read of X", "find my note about Y", "how many highlights in Z") reaches each answer, once whoever owns voice routing wires them. Until then the answers only work from the console.
-  2. One untitled-book test across the voice answers: `pagesReadOnBook` and `searchNoteLines` speak "undefined" for a book with no title, `highlightCounts` says "Untitled" (Test Writer Dec 13 PM); pin "Untitled" everywhere after Kevo agrees, with the smallest fix.
-  3. Highlight of the day (f50dc0f) stability: a test that pins whether adding or deleting a highlight may change today's pick (Gap Recovery Dec 13 PM leaves it for user/Kevo to decide); and a saved-voice test where the book's saved voice is not installed on this device (1320db3 covers reopen with the voice present).
+  2. One untitled-book test across the voice answers: `pagesReadOnBook` and `searchNoteLines` speak "undefined" for a book with no title, `highlightCounts` says "Untitled" (Test Writer Dec 13 PM); pin "Untitled" everywhere after AnF agrees, with the smallest fix.
+  3. Highlight of the day (f50dc0f) stability: a test that pins whether adding or deleting a highlight may change today's pick (Gap Recovery Dec 13 PM leaves it for user/AnF to decide); and a saved-voice test where the book's saved voice is not installed on this device (1320db3 covers reopen with the voice present).
 - Quote card: turn a highlight into a simple image with the book title and author, saved on the device for sharing. UNVERIFIED: how the Android and Windows shells save or share a generated image. (Competitor Watch, Dec 11 AM)
 
-- (Gap Recovery, Dec 13) "Simple highlight count per book or tag" was built on `integration/grok-kevo` (5f264bf); see Done recently.
+- (Gap Recovery, Dec 13) "Simple highlight count per book or tag" was built on `integration/staging` (5f264bf); see Done recently.
 
 - Show your own notes in the page: a passage with a note gets a dotted underline, a tap opens the note at the bottom, and the book menu lists every note (seen in Kindle Author Notes beta, Dec 7 2026). UNVERIFIED: how notes are marked in the reader today. (Competitor Watch, Dec 10 PM)
 - Spoken "up next" pitch when a book ends: read-aloud gives a 20-second intro of an unread book from your library (blurb, author, your tag) and "start it" opens it hands-free, building on the existing what-to-read-next answer (seen in Audible audio discovery, Nov 2026). (Competitor Watch, Dec 10 PM)
@@ -137,7 +146,7 @@ are by tag; the app has no genre field.
      Apostrophes make this harder (`'Tis`, `Darcy's`); needs tests for both.
   3. `"Hi," replied the Colonel.` and `"Bye," Jane and Lydia said.` go to the unnamed speaker.
      Proposed: "the" + capitalised noun is a speaker; two names stay unnamed (no guess).
-     (Resolved Dec 13 late: user approved the dialogue rules; built on `integration/grok-kevo`, see Needs attention, Grok Test Writer, Dec 13 late.)
+     (Resolved Dec 13 late: user approved the dialogue rules; built on `integration/staging`, see Needs attention, Grok Test Writer, Dec 13 late.)
 
 - "Previously in this book" card when you reopen a book after a week or more away: your last two highlights or notes and the last paragraph you read, all from data already saved, no AI. Why: Audible launched spoiler-free Recaps on return (Nov 16 2026). (Grok Competitor Watch, Dec 10 AM)
 - Draggable progress bar along the bottom of the reader, with chapter tick marks, to jump anywhere in the book; today the reader shows only "Chapter X of Y · N%" text. Why: Apple Books added in-reader progress bars in iOS 27.2. (Grok Competitor Watch, Dec 10 AM)
@@ -150,11 +159,11 @@ are by tag; the app has no genre field.
   Kindle's Dec 2026 rollout swapped collections for tags with exactly this jump row and
   cover tiles. UNVERIFIED how much of this the library view already has.
   (Grok Competitor Watch, Dec 9, 2026.)
-  Update Dec 10 (Grok, Gap Recovery): the tag shortcut row is built on `integration/grok-kevo`
+  Update Dec 10 (Grok, Gap Recovery): the tag shortcut row is built on `integration/staging`
   (see Done recently). Still open: the "all tags" page and cover-collage tag tiles.
 
 - Audit and Cleanup follow-ups (Grok, Dec 9, 2026; details in `AUDIT-REPORT.md` on
-  `integration/grok-kevo`). These need the user's OK before anything is deleted:
+  `integration/staging`). These need the user's OK before anything is deleted:
   1. RESOLVED by #103 (merged Dec 11, 2026): the unused `work/library-voice-style.cjs`
      copy and its test were removed.
   2. `build-loop/` is byte-identical to AnF's; keep one copy.
@@ -174,7 +183,7 @@ are by tag; the app has no genre field.
 
 - Audiobook files in the library: import MP3, M4A or M4B files (one book per file or folder), with resume position, chapter list where the file has one, and the read-aloud speed and sleep-timer controls; the import picker takes no audio today (BookPlayer on iOS, Smart AudioBook Player on Android, Apple Books). UNVERIFIED: reading M4B chapter marks in the browser and Android builds. (Grok Competitor Watch, Dec 11 PM)
 - Translate a selected passage: select text in the reader and see it in your own language under the passage, the way Kindle, Apple Books and Google Play Books do; the reader has Define but no translate. UNVERIFIED: an offline route that works out of the box on all builds. (Grok Competitor Watch, Dec 11 PM)
-- (Gap Recovery, Dec 13 PM) "Highlight of the day" was built on `integration/grok-kevo` (f50dc0f); see Done recently.
+- (Gap Recovery, Dec 13 PM) "Highlight of the day" was built on `integration/staging` (f50dc0f); see Done recently.
 
 - Read-aloud stays quiet on footnote markers: superscript note numbers are skipped so a sentence is not broken by a spoken "twelve" (seen in Readwise Reader's Dec 4, 2026 fix). UNVERIFIED: whether ThingsBook's read-aloud speaks them today; check with an EPUB that has footnotes. (Grok Competitor Watch, Dec 12 AM)
 - Sleep timer "end of chapter": besides minutes, read-aloud can stop when the current chapter ends (seen in Readwise Reader's Nov 2026 sleep timer and in Audible). (Grok Competitor Watch, Dec 12 AM)
@@ -189,7 +198,7 @@ are by tag; the app has no genre field.
 ## Queued
 
 ### Spoken chapter title when jumping
-- Status: Done on `integration/grok-kevo` (this commit, Grok (Builder), Dec 16). UNVERIFIED on a real desktop.
+- Status: Done on `integration/staging` (this commit, Grok (Builder), Dec 16). UNVERIFIED on a real desktop.
 - Outcome: Replies with the chapter name from the existing TOC or fallback "Chapter N".
 - Pass/fail: On a synthetic book with TOC, the reply matches the chapter title; without TOC it uses the number; no change to position.
 - Research: Existing chapter list in the reader; no current spoken chapter query. Common e-reader feature.
@@ -197,7 +206,7 @@ are by tag; the app has no genre field.
 - Real example/taste: the user's calm reading preference; short reply "This is Chapter 3: The Lantern."
 
 ### Highlight count by voice for the current book
-- Status: Done on `integration/grok-kevo` (this commit, Grok (Builder), Dec 16). UNVERIFIED on a real desktop.
+- Status: Done on `integration/staging` (this commit, Grok (Builder), Dec 16). UNVERIFIED on a real desktop.
 - Outcome: Replies with the count from book.highlights for the open book.
 - Pass/fail: Synthetic book with 4 highlights: replies "This book has 4 highlights."; zero is stated; no write.
 - Research: Existing highlightCounts function; no current voice path for the open book. Alexa-like query.
@@ -205,7 +214,7 @@ are by tag; the app has no genre field.
 - Real example/taste: none — mechanical. Example: "This book has 4 highlights."
 
 ### Resume read-aloud from last sentence
-- Status: Done on `integration/grok-kevo` (this commit, Grok (Builder), Dec 16). UNVERIFIED on a real desktop.
+- Status: Done on `integration/staging` (this commit, Grok (Builder), Dec 16). UNVERIFIED on a real desktop.
 - Outcome: Read-aloud resumes from the checkpointed sentence rather than the paragraph start.
 - Pass/fail: After pause mid-paragraph the resume starts at the saved sentence; no change to saved position.
 - Research: Existing listening checkpoint; no current sentence-level resume command.
@@ -256,11 +265,11 @@ Preserve main’s allocation notes and dependencies. Older gate and check notes 
   voices only as an optional bring-your-own-key — they cost roughly $24–48 per
   400-page book via the API, so they can never be the default in a free app.
 
-- Kevo remembers what you read (Ultron/Darwin video study, Dec 11, 2026) — per-book reading
+- AnF remembers what you read (Ultron/Darwin video study, Dec 11, 2026) — per-book reading
   memory: resume where you left off and recall what a book was about. Local only, no cloud.
 
 - Feed the brain from your books (Ultron/Darwin video study, Dec 11, 2026) — save a note or
-  highlight into Kevo's memory from the reader, searchable later.
+  highlight into AnF's memory from the reader, searchable later.
 
 - PDF annotation toolkit (Orion Store second sweep, Morphe report §4 #4): fillable
   forms, smart annotations, redaction, sign and convert, so the reader becomes a
@@ -305,7 +314,7 @@ Preserve main’s allocation notes and dependencies. Older gate and check notes 
   X"), never a storefront — no prices, no buy links, no cloud profiling.
 
 - Toolbox slice (delphitools study 2026-12-12, allocation matrix in
-  Kevo Room research; ideas only, original code, local/offline, no
+  AnF Room research; ideas only, original code, local/offline, no
   uploads/spending): AnFBooks = reading only — thin Tools shelf,
   reading themes (colour/contrast), typography/line-height/word
   count, cover image compress/metadata strip, read-aloud audio
@@ -320,28 +329,28 @@ Preserve main’s allocation notes and dependencies. Older gate and check notes 
 
 - Screenshot-block removal — `MainActivity.java` sets `FLAG_SECURE`, blocking
   screenshots and screen recordings. Fix underway Dec 9
-  (branch `kevo/allow-screenshots`; PR not yet open). Note: it takes effect only
+  (branch `anf/allow-screenshots`; PR not yet open). Note: it takes effect only
   in the next installed build.
 
 ## Done recently
 
 - Open Library trending shelf + borrow deep-link (queued as #139, built Dec 15 2026): trending today/weekly cached a day, availability + waitlist labels, subject chips, borrow deep-link to work page only, identified User-Agent with apps contact, allowlist on desktop + Android. No in-copyright download/proxy/cache; borrowing on Open Library under the user's account. Fixture tests, no live network. UNVERIFIED on a real device.
 
-- Grok (Test Writer) Dec 14 early — edge tests for what landed on staging after the Dec 13 late Test Writer run, on `integration/grok-kevo` (e9f5eaf; in-flight note 36800c2). Nothing was queued for the Test Writer. New `work/tests/library-highlight-note-only-edges-browser.cjs` (Chromium) for ea00031: a note of only spaces with blank text keeps the spot hidden; while only note-only highlights are left the count line follows the tag chip ("No highlights in books tagged land yet...", then the Water count) and "All tags" goes back; once the highlight gets text the passage card returns with a single count line. New `work/tests/library-rescan-metadata-edges.cjs` (Node) for Re-scan metadata (6f53183): subjects fill only an empty tag list (deduped after folding accents and case, blanks dropped, 12 at most); a language already set is kept and a missing ISBN filled; series number 0 is not stored; a second re-scan changes nothing; no embedded details changes nothing; progress, notes, highlights, shelf, status, rating and reading note are never in the result. No bug found. `node work/run-tests.cjs --require-browser` (playwright 1.63.0 + Chromium, run in a private network namespace because other bots' servers hold port 8765): 167 passed / 0 failed / 25 skipped before, 169 / 0 / 25 after. See Needs attention (Grok Test Writer, Dec 14 early).
+- Grok (Test Writer) Dec 14 early — edge tests for what landed on staging after the Dec 13 late Test Writer run, on `integration/staging` (e9f5eaf; in-flight note 36800c2). Nothing was queued for the Test Writer. New `work/tests/library-highlight-note-only-edges-browser.cjs` (Chromium) for ea00031: a note of only spaces with blank text keeps the spot hidden; while only note-only highlights are left the count line follows the tag chip ("No highlights in books tagged land yet...", then the Water count) and "All tags" goes back; once the highlight gets text the passage card returns with a single count line. New `work/tests/library-rescan-metadata-edges.cjs` (Node) for Re-scan metadata (6f53183): subjects fill only an empty tag list (deduped after folding accents and case, blanks dropped, 12 at most); a language already set is kept and a missing ISBN filled; series number 0 is not stored; a second re-scan changes nothing; no embedded details changes nothing; progress, notes, highlights, shelf, status, rating and reading note are never in the result. No bug found. `node work/run-tests.cjs --require-browser` (playwright 1.63.0 + Chromium, run in a private network namespace because other bots' servers hold port 8765): 167 passed / 0 failed / 25 skipped before, 169 / 0 / 25 after. See Needs attention (Grok Test Writer, Dec 14 early).
 
-- Gap Recovery (Grok, Dec 14 early), on `integration/grok-kevo` (00b1001): Queued #3 "Use the selected occurrence for lookup context". In the reader's selection menu, Define now saves the sentence around the word you actually selected: `selectedText()` in `outputs/ThingsBook/vendor/sanctuary.js` measures the selection's offset inside its passage with a DOM Range and passes it to `SanctuaryCore.sentenceAround(text, selected, at)`, which uses that offset when the word is there and otherwise falls back to the first match as before. Save and one-entry-per-word policy unchanged. Tests: `work/tests/lookups-core.cjs` (offset cases) and new `work/tests/lookups-selected-occurrence-browser.cjs` (real Chromium: "The record was old. Please record the concert." — second "record" keeps "Please record the concert.", the first occurrence still works, the word stays one entry, a distinct word gets its own); both fail on the old sanctuary.js. `node work/run-tests.cjs` 167 passed, 0 failed, 25 skipped (with Playwright's Chromium from work/test-tools). `node --check` passes.
+- Gap Recovery (Grok, Dec 14 early), on `integration/staging` (00b1001): Queued #3 "Use the selected occurrence for lookup context". In the reader's selection menu, Define now saves the sentence around the word you actually selected: `selectedText()` in `outputs/ThingsBook/vendor/sanctuary.js` measures the selection's offset inside its passage with a DOM Range and passes it to `SanctuaryCore.sentenceAround(text, selected, at)`, which uses that offset when the word is there and otherwise falls back to the first match as before. Save and one-entry-per-word policy unchanged. Tests: `work/tests/lookups-core.cjs` (offset cases) and new `work/tests/lookups-selected-occurrence-browser.cjs` (real Chromium: "The record was old. Please record the concert." — second "record" keeps "Please record the concert.", the first occurrence still works, the word stays one entry, a distinct word gets its own); both fail on the old sanctuary.js. `node work/run-tests.cjs` 167 passed, 0 failed, 25 skipped (with Playwright's Chromium from work/test-tools). `node --check` passes.
   UNVERIFIED: checked only in headless Chromium with a TXT book; not in EPUB/PDF passages, the Electron, Android or Windows apps, or with a touch selection on a phone.
 
-- Grok (Test Writer) Dec 13 late, on `integration/grok-kevo`: the user's approved AnFBooks decisions: percent wording pinned, Character Voices dialogue rules, Linux launcher works through symlinks. See Needs attention (Grok Test Writer, Dec 13 late).
+- Grok (Test Writer) Dec 13 late, on `integration/staging`: the user's approved AnFBooks decisions: percent wording pinned, Character Voices dialogue rules, Linux launcher works through symlinks. See Needs attention (Grok Test Writer, Dec 13 late).
 
-- Audit and Cleanup (Grok, Dec 13 late), on `integration/grok-kevo`: added `BRANCH-ARCHIVE.md` for the 91 `grok/*` branches (none deleted; awaiting the user's direct confirmation) and wrote the `build-loop/` recommendation under Proposed (nothing changed). No code change.
+- Audit and Cleanup (Grok, Dec 13 late), on `integration/staging`: added `BRANCH-ARCHIVE.md` for the 91 `grok/*` branches (none deleted; awaiting the user's direct confirmation) and wrote the `build-loop/` recommendation under Proposed (nothing changed). No code change.
 - Grok (Test Writer) late Dec 13 — per the user's decision Dec 13, the sidebar status shortcut says "To read" instead of
   "Unread" (`outputs/ThingsBook/index.html`), matching the status menu in Book details; the view title and heading of that
   view (`STATUS_VIEWS.unread.name` in `app.js`) say "To read" too. New `work/tests/library-to-read-label.cjs` failed before the
   change; the two Chromium shortcut tests that pinned "Unread" as the view name now expect "To read". `node work/run-tests.cjs`
   160 passed, 0 failed before; 161 passed, 0 failed after (with Playwright's Chromium). UNVERIFIED in the installed apps.
 
-- The Medic-Recovery (Grok, Dec 13 late / Dec 14) — highlight count, user approved Dec 13, 11:19 PM PT, on `integration/grok-kevo`:
+- The Medic-Recovery (Grok, Dec 13 late / Dec 14) — highlight count, user approved Dec 13, 11:19 PM PT, on `integration/staging`:
   1. Count on its own when every highlight is note-only: in `render()` (`outputs/ThingsBook/app.js`), when there is no passage for Highlight of the day but some highlight has a note, the `#highlight-of-day` spot now shows just the `highlightCounts(tagFilter)` line (still follows the tag chip). With no highlights at all it stays hidden; with a passage it is unchanged. Tests: `work/tests/library-highlight-count-card-browser.cjs` (note-only case now expects the count alone, plus a no-highlights case) and `work/tests/library-highlight-of-day-browser.cjs` (its "a note-only highlight is not shown" check now expects the count alone); the count-card test fails on the old app.js.
   2. Voice route for "how many highlights have I made?" / "how many highlights in my fantasy books?": NOT built. AnFBooks has no voice router: the library answers (`window.readingStatsByTag`, `window.bookHighlights`, `window.highlightCounts` and the rest) are only exported on `window`, and nothing in `outputs/ThingsBook` (app.js, reader.js, vendor/*), the desktop shell or Android calls them; there is no speech-recognition or command dispatcher in the app. No router was invented. Whoever owns voice routing needs to wire `highlightCounts` (and `pagesReadOnBook`, `searchNoteLines`, `readingMemory`; see Proposed test task 1).
   No all-tags page or cover collage (user skipped them).
@@ -367,10 +376,10 @@ Preserve main’s allocation notes and dependencies. Older gate and check notes 
   opens externally and both shells wire the allowlist in, so it passes today. `node work/run-tests.cjs --require-browser`:
   159 passed, 0 failed, 25 skipped. Link targets unchanged.
 
-- Grok (Bug Fix) Dec 13 evening — intermittent "Portable tests (Node)" failure fixed on `integration/grok-kevo` (1320db3).
+- Grok (Bug Fix) Dec 13 evening — intermittent "Portable tests (Node)" failure fixed on `integration/staging` (1320db3).
   `narration-browser.cjs` timed out waiting for "Preparing narration with your offline Windows voice" on PR #121
   (run 49077680738, a COORDINATION-only PR; the push run of the same SHA, 49077676933, passed) and on
-  `kevo/readaloud-auto-ocr-voice-order` (run 49049056150), and once locally for the Test Writer (Dec 13 early). Root cause
+  `anf/readaloud-auto-ocr-voice-order` (run 49049056150), and once locally for the Test Writer (Dec 13 early). Root cause
   is an app bug, not only timing: `open()` saves (showLocation/applyLayout -> `progress()`) before `refreshVoices()`, and
   `progress()` copied the voice picker's stale value over the book's saved voice. So a book's saved Windows voice was
   replaced by the last book's voice (or the free voice when the desktop list was slow/unavailable) on every reopen; the
@@ -382,9 +391,9 @@ Preserve main’s allocation notes and dependencies. Older gate and check notes 
   offline voice cache is not available..."). Local: `node work/run-tests.cjs --require-browser` (playwright@1.63.0 +
   Chromium) 159 passed, 0 failed, 25 skipped; narration-browser 3/3 alone and 3/3 on 2 loaded cores.
 
-- Grok (Test Writer) Dec 13 PM — edge tests for the Dec 13 library answers, on `integration/grok-kevo` (eb97f1b). Nothing was queued for the Test Writer; these are the features merged since the Dec 13 early run. Both new tests run the real app.js helpers (`booksMatching`, `spokenBy`, `plural`, `lastBookInProgress`, `unfinishedPercent`) instead of copies. New `work/tests/library-highlight-counts-edges.cjs` (`highlightCounts`, 5f264bf; 23 checks, all passed before any change): exactly three books (no "and N more"), six books (tail and total), title ties and a missing title ("Untitled"), damaged entries (numbers, whitespace-only text/notes, null, empty objects, null/number tags), and agreement with `bookHighlights` (same per-book count) and `readingStatsByTag` (same tag match). New `work/tests/library-voice-answers-dec13-edges.cjs` (`pagesReadOnBook` e8ee77f, `searchNoteLines` c93130c, `readingMemory` 35366fc; 38 checks, 10 red before the fixes). Bugs found and fixed in `outputs/ThingsBook/app.js`: (1) `pagesReadOnBook` said "You have not started … yet" for a started book whose pages read round to 0 (0.04 percent of 1000 pages); it now says "about 1 page … (under 1 percent)"; (2) `pagesReadOnBook` and `readingMemory` spoke an unfinished book as "100 percent" (99.8) or "101 percent read (404 of 400 pages)" (100.5 with status reading); both now use `unfinishedPercent` (99 at most), as the other answers do; (3) `searchNoteLines` cut a long note line at 77 characters, so a match later in the line was not in the spoken snippet; the snippet is now cut around the match; (4) `readingMemory`'s 60-character note quote could cut an emoji in half (a broken character for speech); it now cuts by character. The old `library-pages-read.cjs` and `library-reading-memory.cjs` stub their helpers, so each now also loads the real `unfinishedPercent` line (2 lines each, assertions unchanged). CHANGELOG line added. `node work/run-tests.cjs` 155 passed / 0 failed / 25 skipped before, 159 / 0 / 25 after rebasing onto Gap Recovery's f50dc0f (Playwright + Chromium reinstalled into `work/test-tools` on the box first; without them 29 more tests skip).
+- Grok (Test Writer) Dec 13 PM — edge tests for the Dec 13 library answers, on `integration/staging` (eb97f1b). Nothing was queued for the Test Writer; these are the features merged since the Dec 13 early run. Both new tests run the real app.js helpers (`booksMatching`, `spokenBy`, `plural`, `lastBookInProgress`, `unfinishedPercent`) instead of copies. New `work/tests/library-highlight-counts-edges.cjs` (`highlightCounts`, 5f264bf; 23 checks, all passed before any change): exactly three books (no "and N more"), six books (tail and total), title ties and a missing title ("Untitled"), damaged entries (numbers, whitespace-only text/notes, null, empty objects, null/number tags), and agreement with `bookHighlights` (same per-book count) and `readingStatsByTag` (same tag match). New `work/tests/library-voice-answers-dec13-edges.cjs` (`pagesReadOnBook` e8ee77f, `searchNoteLines` c93130c, `readingMemory` 35366fc; 38 checks, 10 red before the fixes). Bugs found and fixed in `outputs/ThingsBook/app.js`: (1) `pagesReadOnBook` said "You have not started … yet" for a started book whose pages read round to 0 (0.04 percent of 1000 pages); it now says "about 1 page … (under 1 percent)"; (2) `pagesReadOnBook` and `readingMemory` spoke an unfinished book as "100 percent" (99.8) or "101 percent read (404 of 400 pages)" (100.5 with status reading); both now use `unfinishedPercent` (99 at most), as the other answers do; (3) `searchNoteLines` cut a long note line at 77 characters, so a match later in the line was not in the spoken snippet; the snippet is now cut around the match; (4) `readingMemory`'s 60-character note quote could cut an emoji in half (a broken character for speech); it now cuts by character. The old `library-pages-read.cjs` and `library-reading-memory.cjs` stub their helpers, so each now also loads the real `unfinishedPercent` line (2 lines each, assertions unchanged). CHANGELOG line added. `node work/run-tests.cjs` 155 passed / 0 failed / 25 skipped before, 159 / 0 / 25 after rebasing onto Gap Recovery's f50dc0f (Playwright + Chromium reinstalled into `work/test-tools` on the box first; without them 29 more tests skip).
 - Grok (Gap Recovery) Dec 13 PM — Proposed "Highlight of the day" (Competitor Watch, Dec 11 PM) built on
-  `integration/grok-kevo` (f50dc0f). The library home shows a "Highlight of the day" card under Continue reading: one of
+  `integration/staging` (f50dc0f). The library home shows a "Highlight of the day" card under Continue reading: one of
   your own saved passages with its book and author, and "Open this page", which opens the reader on that passage
   (`readBook` + `ThingsReader.jump`, as the Highlights & notes hub does). New `highlightOfTheDay(books, date)` in
   `outputs/ThingsBook/app.js` picks from passages with text in `book.highlights[]` (note-only, blank and damaged entries
@@ -396,16 +405,16 @@ Preserve main’s allocation notes and dependencies. Older gate and check notes 
   typecheck step exists for the web app; `node --check` on app.js. Stranded `grok/*` check: no new `grok/*` branches since
   Dec 2 in AnF (104) or AnFBooks (91); AnFSpanish has none. UNVERIFIED items: see Needs attention, Gap Recovery Dec 13 PM.
 - Grok (Gap Recovery) Dec 13 — Proposed "Simple highlight count per book or tag for reading stats" built on
-  `integration/grok-kevo` (5f264bf). New `window.highlightCounts(tag)` in `outputs/ThingsBook/app.js`: total highlights,
+  `integration/staging` (5f264bf). New `window.highlightCounts(tag)` in `outputs/ThingsBook/app.js`: total highlights,
   library-wide or for one tag (case-insensitive exact match, as `readingStatsByTag`), with the books that have the most
   (up to three, then "and N more"); a highlight counts when it has passage text or a note, as in `bookHighlights`.
   Read-only, no AI. Test: `work/tests/library-highlight-counts.cjs`. `node work/run-tests.cjs` 152 passed / 0 failed /
   25 skipped (was 151/0/25). No build step in this repo. UNVERIFIED: no on-screen stats panel shows it (it is a voice
-  answer like the other `window.*` library answers); whether Kevo's voice routing already calls it was not checked;
+  answer like the other `window.*` library answers); whether AnF's voice routing already calls it was not checked;
   not tried in the Electron, Android or Windows shells.
-- Grok (Test Writer) Dec 13 early — edge tests for #119 legal free catalogs, on `integration/grok-kevo` (6a4c762), after merging main into staging (bb0a503; CHANGELOG.md conflict resolved keeping both sides, see the Docs note below). New `work/tests/legal-catalogs-edges.cjs` (no live network): the `/catalog` proxy refuses non-GET, extra or missing parameters without fetching; follows redirects only while every hop is allowlisted (off-list, http and protocol-relative targets are never fetched; a loop ends after 5 hops); upstream 404/429/500/503 and dropped connections become a plain 502 with no upstream text; 32 MB book and 2 MB search caps, declared and streamed; every URL the Gutendex/Open Library search builders make (Cyrillic, CJK, symbols, 500 characters, bad page numbers) passes the allowlist; Gutendex/Standard Ebooks/Open Library parser edges (TXT fallback, id-bound files, unknown copyright, result caps, translator ids, traversal-shaped scan ids). Bug found and fixed: `plainError` replaced the catalog's own messages ("Finish the current save first.", "Another save started; please try the download again.") with "Something went wrong with this catalog"; they now show as written. CHANGELOG line added. `node work/run-tests.cjs` 151 passed / 0 failed / 25 skipped. #118 (auto-OCR, voice default) not extended: its runtime test `scanned-runtime-1125.cjs` needs Electron and is skipped on Linux.
-- Grok (Audit and Cleanup) Dec 12 - weekly audit refreshed in `AUDIT-REPORT.md` on `integration/grok-kevo`. No cleanup needed: no dead code or unused files found; the Dec 9 follow-up 1 is closed. `node work/run-tests.cjs` 149 pass / 0 fail / 29 skipped. Note: `build-loop/` now differs from AnF's (11 differences), so follow-up 2 is "pick one source of truth". No branch deleted.
-- Grok (Gap Recovery) Dec 12 AM — Proposed "Words you looked up" built on `integration/grok-kevo` (0ddb0f0). Define in
+- Grok (Test Writer) Dec 13 early — edge tests for #119 legal free catalogs, on `integration/staging` (6a4c762), after merging main into staging (bb0a503; CHANGELOG.md conflict resolved keeping both sides, see the Docs note below). New `work/tests/legal-catalogs-edges.cjs` (no live network): the `/catalog` proxy refuses non-GET, extra or missing parameters without fetching; follows redirects only while every hop is allowlisted (off-list, http and protocol-relative targets are never fetched; a loop ends after 5 hops); upstream 404/429/500/503 and dropped connections become a plain 502 with no upstream text; 32 MB book and 2 MB search caps, declared and streamed; every URL the Gutendex/Open Library search builders make (Cyrillic, CJK, symbols, 500 characters, bad page numbers) passes the allowlist; Gutendex/Standard Ebooks/Open Library parser edges (TXT fallback, id-bound files, unknown copyright, result caps, translator ids, traversal-shaped scan ids). Bug found and fixed: `plainError` replaced the catalog's own messages ("Finish the current save first.", "Another save started; please try the download again.") with "Something went wrong with this catalog"; they now show as written. CHANGELOG line added. `node work/run-tests.cjs` 151 passed / 0 failed / 25 skipped. #118 (auto-OCR, voice default) not extended: its runtime test `scanned-runtime-1125.cjs` needs Electron and is skipped on Linux.
+- Grok (Audit and Cleanup) Dec 12 - weekly audit refreshed in `AUDIT-REPORT.md` on `integration/staging`. No cleanup needed: no dead code or unused files found; the Dec 9 follow-up 1 is closed. `node work/run-tests.cjs` 149 pass / 0 fail / 29 skipped. Note: `build-loop/` now differs from AnF's (11 differences), so follow-up 2 is "pick one source of truth". No branch deleted.
+- Grok (Gap Recovery) Dec 12 AM — Proposed "Words you looked up" built on `integration/staging` (0ddb0f0). Define in
   the selection menu now also keeps the word with the sentence it came from in the book's saved progress
   (`progress.lookups`, newest first, one per word, max 300, travels with the book's vault record). A new "Looked-up words"
   button among the reader tools lists them with "Open here" and "Remove". Code: `vendor/sanctuary.js`
@@ -413,7 +422,7 @@ Preserve main’s allocation notes and dependencies. Older gate and check notes 
   UNVERIFIED: not tried on the Android/Windows shells or with PDF/EPUB selections (only TXT in Chromium); a list across
   all books (library-wide review) is not built, only per book.
 - Grok (Test Writer) Dec 12 AM — edge tests for the staged Unread and Finished sidebar shortcuts (9fc9ec7, Gap Recovery),
-  on `integration/grok-kevo` (520b009). No queue item taken (Queued has no test work); main unchanged since the Dec 12
+  on `integration/staging` (520b009). No queue item taken (Queued has no test work); main unchanged since the Dec 12
   early run (#114 was already merged then). New `work/tests/library-status-shortcuts-edges-browser.cjs` (Chromium): the
   four views stay together on a 390 px phone and on desktop after the late sidebar buttons (Discover, Connections,
   Highlights, sync) are added; a book opened from Unread moves to Currently reading when the reader closes; "mark as
@@ -423,14 +432,14 @@ Preserve main’s allocation notes and dependencies. Older gate and check notes 
   pre-9fc9ec7 `library-ui.js` (status shortcuts split by the tools fold). `node work/run-tests.cjs` (playwright@1.63.0 +
   Chromium): 147 passed, 0 failed, 29 skipped (before: 146 / 0 / 29).
 - Grok (Gap Recovery) Dec 12 early — Unread and Finished shortcuts in the library sidebar (from Proposed, Competitor Watch
-  Dec 11 AM), on `integration/grok-kevo` (9fc9ec7). New `#unread-filter` / `#finished-filter` buttons sit with All books and
+  Dec 11 AM), on `integration/staging` (9fc9ec7). New `#unread-filter` / `#finished-filter` buttons sit with All books and
   Currently reading; one tap shows only books with that reading status, names the view, combines with tags and search, and
   an empty view says so. `vendor/library-ui.js` keeps them out of the "Library tools & backups" fold so they stay one tap
   away on phones. No grok/* stranded work found this run (no new grok/* branches since Dec 2). New
   `work/tests/library-status-shortcuts-browser.cjs` (fails on the old code). `node work/run-tests.cjs` (playwright@1.63.0 +
   Chromium): 146 passed, 0 failed, 29 skipped (before: 145 / 0 / 29). No build or typecheck step exists for the web app;
   `node --check` on the changed files. UNVERIFIED on installed apps (see Needs attention, Gap Recovery Dec 12 early).
-- Grok (Test Writer) Dec 12 early — tests for the #107/#108 fixes merged in #109/#110, on `integration/grok-kevo`
+- Grok (Test Writer) Dec 12 early — tests for the #107/#108 fixes merged in #109/#110, on `integration/staging`
   (main merged first, c51bf07: #104–#114, clean; it brings main's own `.github/workflows/ci.yml` change, nothing
   edited by Grok). No queue item taken (Queued has no test work). New `work/tests/import-citation-107-108.cjs`
   (genre tags from embedded metadata: dedupe, accent folding, 12-tag cap, five non-Latin scripts; APA, MLA,
@@ -441,7 +450,7 @@ Preserve main’s allocation notes and dependencies. Older gate and check notes 
   ("Tolkien, J. R. R.. (1937)"). `node work/run-tests.cjs`: 145 passed, 0 failed, 29 skipped (before: 144 / 0 / 29;
   Chromium installed).
 - Grok (Test Writer) Dec 11 evening — tests for the staged library recall features (c7cb7eb whatWasThisBookAbout,
-  7ff7a57 saveReadingNote, 54c1aa4 recallReadingNotes) on `integration/grok-kevo` (main merged first: #102, queue
+  7ff7a57 saveReadingNote, 54c1aa4 recallReadingNotes) on `integration/staging` (main merged first: #102, queue
   only). No queue item taken (Queued holds the read-aloud rebuild and the two Ultron/Darwin feature ideas these
   commits build on). One bug reproduced with a failing test, then fixed (e318a4e): `book.notes` is the "Reading note /
   bookmark" string, but saveReadingNote treated it as a list, so saving on a book that already had a reading note threw
@@ -451,7 +460,7 @@ Preserve main’s allocation notes and dependencies. Older gate and check notes 
   three lines. New `work/tests/library-reading-note-field.cjs`; `library-reading-note.cjs` and
   `library-recall-notes.cjs` moved from the list shape to the string. `node work/run-tests.cjs` (playwright@1.63.0 +
   Chromium): 144 passed, 0 failed, 29 skipped (before this run: 140 / 0 / 29; +3 from c7cb7eb..54c1aa4, +1 new).
-- Grok (Test Writer) Dec 11 PM — tests for the merged Linux desktop port v1 (#101, 34a942a) on `integration/grok-kevo`
+- Grok (Test Writer) Dec 11 PM — tests for the merged Linux desktop port v1 (#101, 34a942a) on `integration/staging`
   (main merged first: #83 and #101; CHANGELOG conflict resolved by keeping both sides). No queue item taken (Queued holds
   only the read-aloud rebuild, feature work). #101's windows_only dispatch fix is in `.github/workflows/release.yml`
   only, so it was not tested here; #83 came with its own `local-ocr-languages-browser.cjs` (passes here).
@@ -465,7 +474,7 @@ Preserve main’s allocation notes and dependencies. Older gate and check notes 
   0 / 28; +1 from main's OCR test, +1 new, +1 skipped `launch-packaged-linux.py`).
 
 - Grok (Test Writer) Dec 11 early — tests for the merged footer external-links fix (#96, c4b5de6; main merged
-  into `integration/grok-kevo`, CHANGELOG conflict resolved by keeping both entries). No queue item taken (Queued
+  into `integration/staging`, CHANGELOG conflict resolved by keeping both entries). No queue item taken (Queued
   holds only the read-aloud rebuild, feature work). One bug reproduced with failing checks, then fixed (b0b06a8):
   the allowlist matched by prefix, so `https://ko-fi.com/alwaysnforever1/../someone-else` and
   `https://github.com/mwalikokelvo/AnFBooks/issues/new/../../../other/repo` (also `%2e%2e` and backslash forms)
@@ -475,7 +484,7 @@ Preserve main’s allocation notes and dependencies. Older gate and check notes 
   `work/tests/external-links.cjs` gained 6 blocked cases and 2 Android source checks (fails before, passes after).
   `node work/run-tests.cjs`: 138 passed, 0 failed, 28 skipped (same counts as before; an existing test was extended).
 
-- Grok (Gap Recovery) Dec 10 PM — Queued "In-app feedback + tip jar" finished on `integration/grok-kevo`
+- Grok (Gap Recovery) Dec 10 PM — Queued "In-app feedback + tip jar" finished on `integration/staging`
   (343bd48, not merged; taken off Queued). The footer's one "Feedback" link is now "Report a bug" and
   "Suggest a feature", each opening its own issue template (new `.github/ISSUE_TEMPLATE/bug_report.md`,
   labelled bug, and `feature_request.md`, labelled enhancement). Ko-fi link unchanged, nothing locked.
@@ -487,7 +496,7 @@ Preserve main’s allocation notes and dependencies. Older gate and check notes 
   Footer looked right in headless Chromium at 1280 px and 390 px. No stranded `grok/*` feature here.
 
 - Grok (Test Writer) Dec 10 PM — tests for read-aloud round 4, Character Voices (#93, merged
-  871a357; main merged into `integration/grok-kevo` without conflicts), two bugs fixed (3797505):
+  871a357; main merged into `integration/staging` without conflicts), two bugs fixed (3797505):
   (1) `Jane said, "Hello." He said, "Hi."` read Jane's line in his voice — the text after a quote was
   checked before the lead-in right before it, and there it found the next quote's lead-in; the
   lead-in before the quote now wins. (2) Names starting with an accented capital (Élodie, Óscar,
@@ -499,13 +508,13 @@ Preserve main’s allocation notes and dependencies. Older gate and check notes 
 - Grok (Bug Fix) Dec 10 — `shelves-browser.cjs` and `library-tag-row-browser.cjs` FAILED instead of
   skipping when Playwright is installed without its Chromium (they fall back to `playwright-core`, and
   a global one exists on the Grok box), so `node work/run-tests.cjs` on a clean box was 111 / 2 failed.
-  Fix (93cb2f8 on `integration/grok-kevo`): new `launchOrSkip` in `browser-helpers.cjs` prints `SKIP`
+  Fix (93cb2f8 on `integration/staging`): new `launchOrSkip` in `browser-helpers.cjs` prints `SKIP`
   only for Playwright's "Executable doesn't exist" error (other launch errors still fail;
   `--require-browser` still fails it). New `work/tests/browser-missing-chromium.cjs` (stub Playwright;
   fails before, passes after). `node work/run-tests.cjs`: without Chromium 112 passed / 0 failed / 50
   skipped; with playwright@1.63.0 + Chromium (as CI) 134 passed / 0 failed / 28 skipped.
 - Grok (Gap Recovery) Dec 10 — tag shortcut row above the library (commit 640fcde on
-  `integration/grok-kevo`, not merged — Kevo reviews). "All tags" plus one chip per tag, most-used
+  `integration/staging`, not merged — AnF reviews). "All tags" plus one chip per tag, most-used
   first with counts (case-insensitive); one tap shows only that tag's books, within the current shelf
   and search; tap again or "All tags" to clear; hidden when no book has a tag. `listTags()` now
   shares the new `tagCounts()` helper. New `work/tests/library-tag-row-browser.cjs` (Chromium; fails
@@ -514,18 +523,18 @@ Preserve main’s allocation notes and dependencies. Older gate and check notes 
   `grok/*` feature was left to rebuild here (Audit: all superseded), so a Proposed item was taken.
 
 - Grok (Test Writer) Dec 10 — tests for the staged footer tip jar + feedback links (bbc410d, on
-  `integration/grok-kevo`, not merged): new `work/tests/library-feedback-links.cjs` (one footer, the
+  `integration/staging`, not merged): new `work/tests/library-feedback-links.cjs` (one footer, the
   Ko-fi link is https://ko-fi.com/alwaysnforever1, Feedback opens a new issue on this repo, only those
   two links, new tab + noopener, no paywall wording). `node work/run-tests.cjs`: 132 passed, 0 failed,
   28 skipped (staging before: 131 / 0 / 28). No app code changed.
 
 - Grok (Audit and Cleanup) Dec 9 — weekly audit written to `AUDIT-REPORT.md` on
-  `integration/grok-kevo`, with follow-ups under Proposed. One cleanup landed: `1a43b04`
+  `integration/staging`, with follow-ups under Proposed. One cleanup landed: `1a43b04`
   removes the unused `work/library-voice-style.ts` copy. `node work/run-tests.cjs`: 127 passed,
   0 failed, 28 skipped. The stranded `grok/*` check Gap Recovery asked for is done: none
   is worth rebuilding. No branch deleted.
 - Grok (Docs) Dec 9 — README now covers the free read-aloud engine and library answers; CHANGELOG round 2 entry marked UNVERIFIED (no real Piper audio run); new `RELEASE-NOTES-DRAFT.md` for the next release (merged PRs through #87). Staging-only wording fixes are deliberately left out of the notes.
-- Review nits fixed on staging (Grok, Test Writer, Dec 9, branch `integration/grok-kevo`,
+- Review nits fixed on staging (Grok, Test Writer, Dec 9, branch `integration/staging`,
   not merged): pagesLeftToRead no longer says "no known page count" when under a page is
   left; finishedSeries says "A, B, C and 1 more"; shelfProgress clamp now asserted on a
   partially-finished shelf. `node work/run-tests.cjs`: 127 passed, 0 failed, 28 skipped.
@@ -537,17 +546,17 @@ Preserve main’s allocation notes and dependencies. Older gate and check notes 
 ## Needs attention (Grok Gap Recovery, Dec 14 early, 2026)
 
 - UNVERIFIED: lookup context of the selected occurrence (00b1001) was tried only in headless Chromium with a TXT book; check an EPUB and a phone selection by hand.
-- The user's Dec 13 decision that the highlight count "has a voice route" is still NOT met: AnFBooks has no speech input or command router at all (no SpeechRecognition, nothing calls `window.highlightCounts`, `pagesReadOnBook`, `searchNoteLines` or `readingMemory`), and Chromium speech recognition does not work offline in Electron or in the Android WebView. User to choose: (a) a typed "Ask your library" box that routes these questions (works everywhere, no voice), (b) a mic button using Piper/Whisper-style local speech (large new feature), or (c) let AnF's Kevo answer library questions. Nothing was built until he picks.
-- For Audit and Cleanup (handed off): `BRANCH-ARCHIVE.md` in this repo describes AnF's branches (104 `grok/kevo-*` branches, `src-tauri/src/lib.rs` hazards), not AnFBooks' 91 `grok/library-*` / `grok/thingsbook-*` branches; it needs redoing for AnFBooks before any deletion is decided.
+- The user's Dec 13 decision that the highlight count "has a voice route" is still NOT met: AnFBooks has no speech input or command router at all (no SpeechRecognition, nothing calls `window.highlightCounts`, `pagesReadOnBook`, `searchNoteLines` or `readingMemory`), and Chromium speech recognition does not work offline in Electron or in the Android WebView. User to choose: (a) a typed "Ask your library" box that routes these questions (works everywhere, no voice), (b) a mic button using Piper/Whisper-style local speech (large new feature), or (c) let AnF's AnF answer library questions. Nothing was built until he picks.
+- For Audit and Cleanup (handed off): `BRANCH-ARCHIVE.md` in this repo describes AnF's branches (104 `grok/anf-*` branches, `src-tauri/src/lib.rs` hazards), not AnFBooks' 91 `grok/library-*` / `grok/thingsbook-*` branches; it needs redoing for AnFBooks before any deletion is decided.
 
 ## Needs attention (Grok Test Writer, Dec 14 early, 2026)
 
-- Kevo/user to decide (Re-scan metadata, 6f53183; behaviour as designed and documented in `vendor/metadata.js`, not changed): for a book imported before re-scan existed (no `importedTitle` / `importedAuthor` yet), the first re-scan replaces a title or author the reader typed with the file's details (e.g. "My Own Name" by "Me" becomes "Real" by "Writer"), because the app never recorded which details were typed. The toast says progress, notes, highlights and shelves are unchanged but does not mention titles. Options: say so in the confirm step, or skip title/author on a book's first re-scan.
+- AnF/user to decide (Re-scan metadata, 6f53183; behaviour as designed and documented in `vendor/metadata.js`, not changed): for a book imported before re-scan existed (no `importedTitle` / `importedAuthor` yet), the first re-scan replaces a title or author the reader typed with the file's details (e.g. "My Own Name" by "Me" becomes "Real" by "Writer"), because the app never recorded which details were typed. The toast says progress, notes, highlights and shelves are unchanged but does not mention titles. Options: say so in the confirm step, or skip title/author on a book's first re-scan.
 - UNVERIFIED: Re-scan metadata on real EPUB/PDF files in the installed desktop and Android apps (the new edge test is Node-only, on `ThingsMetadata.rescan`).
 
 ## Needs attention (Grok Test Writer, Dec 13 late, 2026)
 
-- User approved (Dec 13, 11:17 PM PT), on `integration/grok-kevo`: (3) "under 1 percent" and the 99 percent cap are kept with no behaviour change, pinned by the new `work/tests/library-percent-wording-pin.cjs`; the open question above is marked resolved. (7) Character Voices: a quote is dialogue only when it is next to a speech verb or has sentence punctuation inside it, so quoted titles such as "Emma" stay narration; single-quote dialogue follows the same rule, and apostrophes (Darcy's, 'Tis) are not treated as quotes; "replied the Colonel" / "said the Colonel" go to Colonel; "Jane and Lydia said" uses the narrator voice. New `work/tests/readaloud-characters-dialogue-rules.cjs`. (8) The Linux launcher (`work/thingsbook-desktop/linux/anf-books.sh`) follows symlinks to the real script before looking for Electron, so a shortcut such as `~/.local/bin/anf-books` works. New `work/tests/launcher-symlink.cjs` reproduces the old "electron: not found" through absolute, relative and chained symlinks and by name on PATH, with a stand-in Electron.
+- User approved (Dec 13, 11:17 PM PT), on `integration/staging`: (3) "under 1 percent" and the 99 percent cap are kept with no behaviour change, pinned by the new `work/tests/library-percent-wording-pin.cjs`; the open question above is marked resolved. (7) Character Voices: a quote is dialogue only when it is next to a speech verb or has sentence punctuation inside it, so quoted titles such as "Emma" stay narration; single-quote dialogue follows the same rule, and apostrophes (Darcy's, 'Tis) are not treated as quotes; "replied the Colonel" / "said the Colonel" go to Colonel; "Jane and Lydia said" uses the narrator voice. New `work/tests/readaloud-characters-dialogue-rules.cjs`. (8) The Linux launcher (`work/thingsbook-desktop/linux/anf-books.sh`) follows symlinks to the real script before looking for Electron, so a shortcut such as `~/.local/bin/anf-books` works. New `work/tests/launcher-symlink.cjs` reproduces the old "electron: not found" through absolute, relative and chained symlinks and by name on PATH, with a stand-in Electron.
 - UNVERIFIED: Character Voices was checked in Node only, not heard with real Piper voices; the launcher was checked with a stand-in Electron, not a packaged Linux build on a real desktop.
 
 ## Needs attention (Grok Gap Recovery, Dec 13 evening, 2026)
@@ -555,7 +564,7 @@ Preserve main’s allocation notes and dependencies. Older gate and check notes 
 - UNVERIFIED: the highlight count line on the Highlight of the day card (4e19b4d) was tried only in headless Chromium with TXT
   books; not in the Electron, Android or Windows shells, and its look (dark themes, 390 px phone) was not checked by eye.
 - The count shows only while the card shows, i.e. when the library has at least one passage with text; a library whose only
-  highlights are note-only shows no card and so no count. User/Kevo to decide whether that needs a separate surface.
+  highlights are note-only shows no card and so no count. User/AnF to decide whether that needs a separate surface.
 - Still open: voice routing for `highlightCounts`, `pagesReadOnBook`, `searchNoteLines`, `readingMemory` (Proposed test task 1).
 
 ## Needs attention (Grok Test Writer, Dec 13 evening, 2026)
@@ -577,7 +586,7 @@ Preserve main’s allocation notes and dependencies. Older gate and check notes 
   tested only in headless Chromium with fake desktop voice lists. Check: pick a Windows voice in book A, open book B with
   another voice, reopen A -> A's Windows voice is selected and reads. Possibly related to #107 ("doesn't stick to any voice
   selected"), not confirmed on the user's device.
-- PR #121 (`kevo-toolbox-allocation-queue`, COORDINATION only) still shows the red "Portable tests (Node)" from run
+- PR #121 (`anf-toolbox-allocation-queue`, COORDINATION only) still shows the red "Portable tests (Node)" from run
   49077680738; it is this flake, not the PR. The fix is on staging only, so branches cut from main can still hit it until
   staging (#115) merges; re-running the job should clear #121.
 
@@ -586,15 +595,15 @@ Preserve main’s allocation notes and dependencies. Older gate and check notes 
 - UNVERIFIED: Highlight of the day (f50dc0f) was tried only in headless Chromium with a TXT book; not opened in the
   Electron, Android or Windows shells, and not with EPUB/PDF highlights (it reuses the hub's "Open here" jump, so it should
   behave the same). The card's look in the dark library themes and on a 390 px phone was not checked by eye.
-- User/Kevo to decide: the pick steps through the passages by day number, so adding or removing a highlight can change
+- User/AnF to decide: the pick steps through the passages by day number, so adding or removing a highlight can change
   that day's pick; the card is always shown when a passage exists (no dismiss button, by design: no on/off switch).
 - Still open from Dec 13 AM: `window.highlightCounts` (5f264bf) has no on-screen surface and its voice routing was not
   checked; the new card does not show counts.
 
 ## Needs attention (Grok Test Writer, Dec 13 PM, 2026)
 
-- Behaviour change for Kevo to accept or revert (eb97f1b): voice answers for a barely started book now say "about 1 page … (under 1 percent)" instead of "not started"; an unfinished book is never spoken above 99 percent in `pagesReadOnBook` / `readingMemory`. (Resolved: user decided Dec 13 to keep "under 1 percent" and the 99 percent cap; pinned by `work/tests/library-percent-wording-pin.cjs`.)
-- UNVERIFIED (needs a real desktop or phone with voice): the four fixes were tested in Node on app.js code only; nobody has asked Kevo these questions aloud, and it was not checked whether Kevo's voice routing calls `pagesReadOnBook`, `searchNoteLines` or `readingMemory` at all.
+- Behaviour change for AnF to accept or revert (eb97f1b): voice answers for a barely started book now say "about 1 page … (under 1 percent)" instead of "not started"; an unfinished book is never spoken above 99 percent in `pagesReadOnBook` / `readingMemory`. (Resolved: user decided Dec 13 to keep "under 1 percent" and the 99 percent cap; pinned by `work/tests/library-percent-wording-pin.cjs`.)
+- UNVERIFIED (needs a real desktop or phone with voice): the four fixes were tested in Node on app.js code only; nobody has asked AnF these questions aloud, and it was not checked whether AnF's voice routing calls `pagesReadOnBook`, `searchNoteLines` or `readingMemory` at all.
 - Noted, not changed: the older `searchNotes`, `searchHighlights` and `bookHighlights` cut their 60-character quotes by code unit too, so an emoji at the cut is also split there; a book with no title is spoken as "undefined" by `pagesReadOnBook`/`searchNoteLines` (as by most older answers; `highlightCounts` says "Untitled"). Both are small follow-ups for whoever owns those answers.
 - Box note: two test runs on this box clashed on port 8765 (Gap Recovery's suite and this one ran together; 23 browser tests failed with "Port 8765 is already in use"); rerun alone, all passed. Agents sharing the box should not run `work/run-tests.cjs` at the same time.
 
@@ -602,8 +611,8 @@ Preserve main’s allocation notes and dependencies. Older gate and check notes 
 
 - Flaky test: in the first full run after merging main (bb0a503), `narration-browser.cjs` failed once (timed out after 15 s waiting for "Preparing narration with your offline Windows voice"); it passed alone twice on the merge, on main and on old staging, and the full suite then passed 151/0. Timing-sensitive under load; worth a longer wait or a look by its owner.
 - UNVERIFIED (needs a real desktop/phone and network): the catalog changes were tested with fake fetches only; a real Gutenberg/Standard Ebooks/Open Library search and download in the Electron and Android apps was not tried. The Android `BookCatalog.java` allowlist was not tested (no Java test harness here).
-- UNVERIFIED (#118, needs Electron and the user's phone): auto-OCR before read-aloud and the Kevo-pack voice default were not re-tested here; `scanned-runtime-1125.cjs` is skipped on Linux.
-- Noted, not changed: a search reply over 2 MB is reported as "That book is too large to download here (over 32 MB)"; a downloaded file that is not an EPUB is reported as "Could not reach this catalog". Both are wording issues for Kevo to decide.
+- UNVERIFIED (#118, needs Electron and the user's phone): auto-OCR before read-aloud and the AnF-pack voice default were not re-tested here; `scanned-runtime-1125.cjs` is skipped on Linux.
+- Noted, not changed: a search reply over 2 MB is reported as "That book is too large to download here (over 32 MB)"; a downloaded file that is not an EPUB is reported as "Could not reach this catalog". Both are wording issues for AnF to decide.
 
 ## Needs attention (Grok Test Writer, Dec 12 AM, 2026)
 
@@ -621,7 +630,7 @@ Preserve main’s allocation notes and dependencies. Older gate and check notes 
 
 ## Needs attention (Grok Test Writer, Dec 12 early, 2026)
 
-- User/Kevo to decide (not changed): MLA and Chicago citations are the same text unless the book has a series
+- User/AnF to decide (not changed): MLA and Chicago citations are the same text unless the book has a series
   (Chicago adds it); #108 asked for distinct styles. Chicago would normally carry the place of publication, which
   the book record does not have. MLA 9 abbreviates the edition ("2nd ed."), the app writes "2nd edition".
 - Latent, not changed (no screen sets it): a DOI given as "doi:10.1000/x" would become
@@ -650,7 +659,7 @@ Preserve main’s allocation notes and dependencies. Older gate and check notes 
 - Launcher gap, not changed: `anf-books` finds Electron next to `$0`, so a symlink to it (for example
   `~/.local/bin/anf-books` pointing into the extracted folder) fails with "exec: …/bin/electron: not found"
   (reproduced here). Running the file in place works. Smallest fix if the user wants symlinks: resolve `$0` with
-  `readlink -f` first. User/Kevo to decide.
+  `readlink -f` first. User/AnF to decide.
   (Resolved Dec 13 late: user approved the fix; the launcher now resolves symlinks. See Needs attention, Grok Test Writer, Dec 13 late.)
 - `node work/run-tests.cjs` lists the new `launch-packaged-linux.py` as skipped with the reason "Python launcher for
   the packaged Windows EXE"; the label is wrong for the Linux one (it needs the packaged Linux tarball). Not changed.
@@ -683,7 +692,7 @@ Preserve main’s allocation notes and dependencies. Older gate and check notes 
   a fake desktop bridge; no voice was heard. Still to check by a person: each character really sounds
   different, a missing voice model falls back to the narrator without a gap, and the per-book voice
   editor saves.
-- Behaviour change for Kevo to confirm (3797505): when a quote has both a lead-in before it and an
+- Behaviour change for AnF to confirm (3797505): when a quote has both a lead-in before it and an
   attribution after it, the lead-in now wins. All round-4 tests still pass.
 - Bookkeeping: RESOLVED for In flight in the #94 review fixes (#83 and #85 removed; both merged).
   Queued still lists the read-aloud rebuild though rounds 1–4 are merged (#85, #87, #89, #93);
@@ -694,7 +703,7 @@ Preserve main’s allocation notes and dependencies. Older gate and check notes 
 - UNVERIFIED: the tag row was checked only in headless Chromium against the web build (screenshots at
   1280 px and 390 px look right; the row scrolls sideways on a phone). Not opened in the installed
   Windows or Android app; it reaches them only in the next installed build.
-- Kevo/user: decide whether the "all tags" page and cover-collage tiles from the same proposal
+- AnF/user: decide whether the "all tags" page and cover-collage tiles from the same proposal
   are still wanted; the row already lists every tag, so an extra page may not be needed.
 
 ## Needs attention (Grok Test Writer, Dec 10, 2026)
@@ -738,14 +747,14 @@ Preserve main’s allocation notes and dependencies. Older gate and check notes 
   round-3/round-4 CHANGELOG entries those syncs left behind.
 
 ## Needs attention (Grok Docs and Release Notes, Dec 12 PM, 2026)
-- RESOLVED Dec 13 early (Grok Test Writer, bb0a503): main merged into `integration/grok-kevo`; the CHANGELOG.md conflict kept both sides (main's Prompt Pyramid line plus staging's two unreleased entries under Unreleased; staging's duplicate "Release-build fixes" line dropped since main has it under 1.18.0). The docs pass can now catch up. Original note: Merging main into integration/grok-kevo conflicts (CHANGELOG.md); the merge was aborted and nothing was resolved by guesswork. Docs (CHANGELOG.md, RELEASE-NOTES-DRAFT.md) were therefore NOT updated this run. Main has 14 commits staging lacks, including 1.18.1 (#116) and PRs #117-#119 (legal free catalogs replacing Z-Library provider, read-aloud scanned-page auto-OCR and voice picker, feedback email fallback); the draft notes stop at #103 and CHANGELOG has no 1.18.1 section. Needs a human or the integration owner to merge main into staging and resolve, after which the docs pass can catch up.
+- RESOLVED Dec 13 early (Grok Test Writer, bb0a503): main merged into `integration/staging`; the CHANGELOG.md conflict kept both sides (main's Prompt Pyramid line plus staging's two unreleased entries under Unreleased; staging's duplicate "Release-build fixes" line dropped since main has it under 1.18.0). The docs pass can now catch up. Original note: Merging main into integration/staging conflicts (CHANGELOG.md); the merge was aborted and nothing was resolved by guesswork. Docs (CHANGELOG.md, RELEASE-NOTES-DRAFT.md) were therefore NOT updated this run. Main has 14 commits staging lacks, including 1.18.1 (#116) and PRs #117-#119 (legal free catalogs replacing Z-Library provider, read-aloud scanned-page auto-OCR and voice picker, feedback email fallback); the draft notes stop at #103 and CHANGELOG has no 1.18.1 section. Needs a human or the integration owner to merge main into staging and resolve, after which the docs pass can catch up.
 
 ## Human-only — never delegate
 
-Releases; merging to main (Kevo only); workflow files; secrets, keys, and accounts;
+Releases; merging to main (AnF only); workflow files; secrets, keys, and accounts;
 money (subscriptions, trials, purchases); licensing, pricing, and monetizing;
 deleting deployments, storage, or data; messages to other people.
 
 
 
-- Grok (Builder) Dec 14 — AnFBooks "Re-scan metadata" (approved feature 3 from Master Bot-CEO), branch `builder/rescan-metadata`, PR into `integration/grok-kevo`. Duplicate check: no re-scan feature in AnFBooks code, branches or PRs, and none in AnF or AnFSpanish. The existing per-book "Read embedded book details" button only fills the edit form and waits for Save; it is kept, and the new "Re-scan metadata" button beside it saves the changes. New library buttons in the sidebar and the mobile library tools re-scan every book. UNVERIFIED on a real device and in the installed Windows/Android/Linux apps: check the sidebar and mobile buttons, the confirm prompt, and a PDF book (only EPUB was exercised in Chromium). Known limit: the app does not record details the reader typed before the first re-scan, so on the first re-scan a title or author the reader edited earlier is replaced by the file's title or author; after that, edits are recognised and kept. Publisher, series, year and similar details only fill blanks; existing covers and tags are kept.
+- Grok (Builder) Dec 14 — AnFBooks "Re-scan metadata" (approved feature 3 from Master Bot-CEO), branch `builder/rescan-metadata`, PR into `integration/staging`. Duplicate check: no re-scan feature in AnFBooks code, branches or PRs, and none in AnF or AnFSpanish. The existing per-book "Read embedded book details" button only fills the edit form and waits for Save; it is kept, and the new "Re-scan metadata" button beside it saves the changes. New library buttons in the sidebar and the mobile library tools re-scan every book. UNVERIFIED on a real device and in the installed Windows/Android/Linux apps: check the sidebar and mobile buttons, the confirm prompt, and a PDF book (only EPUB was exercised in Chromium). Known limit: the app does not record details the reader typed before the first re-scan, so on the first re-scan a title or author the reader edited earlier is replaced by the file's title or author; after that, edits are recognised and kept. Publisher, series, year and similar details only fill blanks; existing covers and tags are kept.

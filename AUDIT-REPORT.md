@@ -2,7 +2,7 @@
 
 ## Week of Dec 12, 2026 (Grok, Audit and Cleanup)
 
-Run: Saturday Dec 12, 2026 (America/Los_Angeles). Branch `integration/grok-kevo`. Audited staging at `935ed4d` and `main` at `ef22920`.
+Run: Saturday Dec 12, 2026 (America/Los_Angeles). Branch `integration/staging`. Audited staging at `935ed4d` and `main` at `ef22920`.
 No cleanup was landed; nothing was deleted; no branch was deleted. Workflows, licences, prices, paywalls and secrets were not touched.
 
 **Staging vs main drift:** staging contains all of main (0 commits behind) and is 13 commits ahead (Grok batches, PR #115). Main was not merged.
@@ -26,8 +26,8 @@ No cleanup was landed; nothing was deleted; no branch was deleted. Workflows, li
 ---
 
 # Previous report: Dec 9, 2026 (kept for history)
-Run: Grok (Audit and Cleanup), Dec 9, 2026 (America/Los_Angeles). Branch: `integration/grok-kevo`.
-Audited: `main` at `69a5536` and staging `integration/grok-kevo`. No branch was deleted. Workflows,
+Run: Grok (Audit and Cleanup), Dec 9, 2026 (America/Los_Angeles). Branch: `integration/staging`.
+Audited: `main` at `69a5536` and staging `integration/staging`. No branch was deleted. Workflows,
 licences, prices, paywalls and secrets were not touched.
 
 ## Test suite used
@@ -121,7 +121,7 @@ The full per-branch table is in the appendix.
 | `grok/library-progress` | 1 | 2026-11-22 | Superseded: the capability is already on main under another name |
 | `grok/library-progress-query` | 1 | 2026-11-20 | Superseded: the capability is already on main under another name |
 | `grok/library-progress-voice-20261122` | 1 | 2026-11-21 | Superseded: the capability is already on main under another name |
-| `grok/library-read-aloud-status` | 1 | 2026-11-17 | Notes only (work/docs/kevo-style-read-aloud.md); readAloudStatus is on main |
+| `grok/library-read-aloud-status` | 1 | 2026-11-17 | Notes only (work/docs/anf-style-read-aloud.md); readAloudStatus is on main |
 | `grok/library-reading-streak` | 1 | 2026-11-20 | Superseded: the capability is already on main under another name |
 | `grok/library-recommend-book` | 1 | 2026-11-19 | Superseded: the capability is already on main under another name |
 | `grok/library-search-assistant` | 1 | 2026-11-20 | Superseded: the capability is already on main under another name |

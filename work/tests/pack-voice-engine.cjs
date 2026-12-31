@@ -27,12 +27,12 @@ const list = [{id: 'android:en', label: 'English', language: 'en-US'},
   ...pack.profiles.map(p => ({id: 'custom:pack-' + p.id, label: p.name}))];
 const labels = pack.options(list).map(v => v.label);
 assert.equal(labels.length, 18);
-assert(labels.every(label => label.startsWith('Kevo pack sample: ') &&
+assert(labels.every(label => label.startsWith('AnF pack sample: ') &&
   label.endsWith(' · preview only — pre-render to narrate')), labels[0]);
 const ordered = pack.order(list, 'en');
 assert.equal(ordered.filter(v => v.id.startsWith('custom:pack-')).length, 0,
   'retired clone entries never listed');
-assert.equal(ordered[0].group, 'Kevo voice pack — sample previews (pre-render to narrate)');
+assert.equal(ordered[0].group, 'AnF voice pack — sample previews (pre-render to narrate)');
 assert(ordered.some(v => v.id === 'android:en'), 'device voice listed under its own name');
 assert.equal(pack.defaultVoice(list, 'en').startsWith('pack:'), false,
   'default is never a pack sample');
