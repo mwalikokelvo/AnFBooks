@@ -244,3 +244,28 @@ thumb-gate self-test: 256/256 seeded cases behave -- gate can fail
 Thumb census: 3 stylesheets, 2 pages, 103 JS files; 539 size declarations scanned, 63 under 48px (0 at the 44px floor, 63 under it), 67 allowlisted with reasons (+4 reference, +50 computed-site/code-exec sites reported; 121 reported lines, identical to 7b1203d).
 thumb-gate: pass -- 0 failures. Census still 0; no feature deleted.
 Device UNVERIFIED.
+
+ELEVENTH HARDENING (independent-review BLOCK on 82a9ed2, seven
+generalized groups): (1) JS role/onclick/addEventListener/
+tabIndex tappability (property, setAttribute, Object.assign/
+Reflect.set/defineProperty, bracket/concat/optional and
+found-by-selector spellings; tabIndex -1 and a plain div pass)
+gates a class cap; (2) dataset/setAttribute/setAttributeNS/
+toggleAttribute data-* (camelCase dataset, markup data-* on a
+control, computed value matches any; value mismatch and a
+plain div pass) gates an attribute selector; (3)
+classList.value (dot/bracket, direct chain, Object.assign/
+Reflect.set on classList) gates a class cap; (4) identifier
+unicode escapes on DOM/style members (styl\u0065,
+create\u0045lement, class\u004cist, \u{...} forms; string
+contents keep their bytes); (5) sheet.addRule(selector,
+declarations) in dot/bracket/concat/optional/bound-alias
+spellings; (6) SVG path/polygon/polyline/line bounding boxes
+inside a link/button (curves/arcs sampled, explicit
+stroke-width counted; 48px box passes); (7) legend subject
+(cap, variant, markup/created class, :is(legend), :not()
+list not excluding it). Fourteen seeded cases, two per group.
+thumb-gate self-test: 270/270 seeded cases behave -- gate can fail
+Thumb census: 3 stylesheets, 2 pages, 103 JS files; 539 size declarations scanned, 63 under 48px (0 at the 44px floor, 63 under it), 67 allowlisted with reasons (+4 reference, +50 computed-site/code-exec sites reported; 121 reported lines, identical to 82a9ed2).
+thumb-gate: pass -- 0 failures. Census still 0; no feature deleted.
+Device UNVERIFIED.

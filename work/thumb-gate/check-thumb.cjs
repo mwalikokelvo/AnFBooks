@@ -32,8 +32,8 @@
  * contain-intrinsic shorthand caps, content keywords, unknown or
  * unprovable functions (var/env/attr/round/mod/hypot, min/max/
  * clamp compositions whose floor is not proven), quoted/spaced/
- * ~= role, type and class selectors, ::part, label/option/area
- * subjects, audio/video[controls] native media controls
+ * ~= role, type and class selectors, ::part, label/legend/
+ * option/area subjects, audio/video[controls] native media controls
  * (switched on by toggleAttribute/setAttribute in any case or
  * namespace spelling), an <area> whose coords present a small
  * hit area (rect/circle/poly, markup or JS-assigned),
@@ -52,7 +52,19 @@
  * spellings, setAttributeNS class, Object.assign/Reflect.set/
  * defineProperty className, document.links, and a markup
  * button found by getElementById/getElementsByClassName
- * included),
+ * included), an element JS makes tappable (role, onclick and
+ * the pointer/touch handler family, addEventListener('click'),
+ * tabIndex >= 0, contentEditable, draggable -- dot, bracket,
+ * setAttribute, Object.assign/Reflect.set/defineProperty and
+ * found-by-selector spellings) carrying that class/id, a data-*
+ * attribute markup or JS (dataset in camelCase, setAttribute/
+ * setAttributeNS/toggleAttribute, Object.assign on dataset)
+ * puts on a control gating an attribute selector that names it
+ * (presence and =, ~=, |=, ^=, $=, *= value conditions matched
+ * with their real semantics; a computed value matches any),
+ * classList.value putting the class on like className, and a
+ * unicode escape spelling any letter of a DOM/style identifier
+ * (b.styl\u0065, create\u0045lement, class\u004cist),
  * cursor:pointer split into another rule or assigned
  * from JS, a cap on a variant of
  * a required-floor selector, CSS escapes (including escaped
@@ -95,7 +107,9 @@
  * (spread and bound-alias forms included)/cssText/
  * object (computed key anywhere, getter, shorthand, spread)/
  * concat/template/ternary/let-var-bound/alias/animate/
- * attributeStyleMap/innerHTML/insertRule/DOMParser/fragment/
+ * attributeStyleMap/innerHTML/insertRule and the legacy
+ * sheet.addRule(selector, declarations) in dot/bracket/alias
+ * spellings/DOMParser/fragment/
  * setHTML/Blob (concat/items/bound payloads)/tagged-template/
  * prototype-call/descriptor/attribute-node forms, plus
  * literal-provable values (arithmetic (10+10)+'px',
@@ -130,8 +144,9 @@
  * a computed code argument) and a computed module/worker
  * specifier; data: payloads are decoded and scanned. Viewport
  * initial-scale below 1 and @viewport zoom shrink fail, as do
- * SVG circle/ellipse diameters and iframe height/width
- * attributes inside the hit area. Relative/var/function sizes that cannot be proven
+ * SVG circle/ellipse diameters, the bounding box an SVG
+ * path/polygon/polyline/line presents inside a link/button,
+ * and iframe height/width attributes inside the hit area. Relative/var/function sizes that cannot be proven
  * >= 48px fail unless allowlisted by exact value or floored by
  * a proven min-size in the same block. Third-party worker/wasm
  * bundles (pdf.worker.mjs, tesseract, wasm/) ship no
@@ -328,7 +343,7 @@ const REQUIRED_FLOORS = [
  * are checked on tappable selectors. Logical properties map onto
  * their physical twins (block-size = height in this horizontal app),
  * so renaming a cap cannot evade the gate. */
-const TAPPABLE_RE = /(^|[\s>+~,(|])(?:[\w*]+\|)?(button|input|select|textarea|summary|details|label|option|area|a)(?=[\s.:#\[\),]|$)|\[\s*(?:role\s*[~|^$*]?=\s*["']?(?:button|tab|switch|link|checkbox|radio|menuitem|option|slider|spinbutton|searchbox|textbox|combobox|listbox|treeitem)["']?|type\s*[~|^$*]?=\s*["']?(?:button|submit|reset|image|checkbox|radio|range|file|text|search|email|password|number|date|time|color|tel|url|month|week|datetime-local)["']?|tabindex|onclick|contenteditable|controls|href|for|draggable)(?=[\s\]=~|^$*])|\.(close|nav-item|catalog-chip|catalog-borrow|free-shelf-check|free-shelf-import|primary|secondary|danger|book|view-toggle|reader-dock-toggle|clickable|cta)\b|#(pause-import|timeline-scrub|narrator-stop|narrator-play)\b|\.(btn|button|chip|toggle|tab)[-_a-z0-9]*|::part\(|\[\s*class\s*[~|^$*]?=\s*["']?(?:btn|button|chip|toggle|tab|primary|secondary|close)(?=[\s"'\]])/i;
+const TAPPABLE_RE = /(^|[\s>+~,(|])(?:[\w*]+\|)?(button|input|select|textarea|summary|details|label|legend|option|area|a)(?=[\s.:#\[\),]|$)|\[\s*(?:role\s*[~|^$*]?=\s*["']?(?:button|tab|switch|link|checkbox|radio|menuitem|option|slider|spinbutton|searchbox|textbox|combobox|listbox|treeitem)["']?|type\s*[~|^$*]?=\s*["']?(?:button|submit|reset|image|checkbox|radio|range|file|text|search|email|password|number|date|time|color|tel|url|month|week|datetime-local)["']?|tabindex|onclick|contenteditable|controls|href|for|draggable)(?=[\s\]=~|^$*])|\.(close|nav-item|catalog-chip|catalog-borrow|free-shelf-check|free-shelf-import|primary|secondary|danger|book|view-toggle|reader-dock-toggle|clickable|cta)\b|#(pause-import|timeline-scrub|narrator-stop|narrator-play)\b|\.(btn|button|chip|toggle|tab)[-_a-z0-9]*|::part\(|\[\s*class\s*[~|^$*]?=\s*["']?(?:btn|button|chip|toggle|tab|primary|secondary|close)(?=[\s"'\]])/i;
 
 /* :has()/:not() describe relatives/exclusions, not the styled box
  * itself (label:has(...) is the label, already tappable as label),
@@ -364,7 +379,7 @@ function stripRelationalPseudos(sel) {
  * cannot, and a :not() list excluding every control tag
  * (:not(button,input,...)) cannot either. */
 const CONTROL_TAGS_CSS = new Set(['button', 'input', 'select', 'textarea',
-  'summary', 'details', 'label', 'option', 'area', 'a']);
+  'summary', 'details', 'label', 'legend', 'option', 'area', 'a']);
 function topLevelPseudos(s) {
   const out = []; let rest = ''; let i = 0;
   while (i < s.length) {
@@ -459,6 +474,43 @@ function compoundContains(subject, token) {
   return false;
 }
 
+/* A data-* attribute shipped markup or JS (dataset/setAttribute)
+ * puts on a control makes an attribute selector naming it a
+ * control selector: [data-evil]{height:20px} caps the button
+ * carrying data-evil exactly like .evil caps its class. Entries
+ * are "name=value" for a known value and bare "name" when the
+ * value is computed at runtime (it can be any value the selector
+ * names, so it matches every value condition -- fail closed).
+ * Presence, =, ~=, |=, ^=, $= and *= conditions are matched with
+ * their real semantics, so [data-mode="off"] does not gate a
+ * control JS only ever puts data-mode="on" on. */
+function controlAttributeMatches(subject, controlAttributes) {
+  if (!controlAttributes || !controlAttributes.size) return false;
+  const stripped = stripRelationalPseudos(subject);
+  for (const m of stripped.matchAll(/\[\s*([a-zA-Z][\w-]*)\s*(?:([~|^$*]?=)\s*(?:"([^"]*)"|'([^']*)'|([^\s\]]+))\s*([isIS])?\s*)?\]/g)) {
+    const name = decodeCssEscapes(m[1]).toLowerCase();
+    const op = m[2] || null;
+    const wanted = op ? decodeCssEscapes(m[3] ?? m[4] ?? m[5] ?? '') : null;
+    const insensitive = m[6] && m[6].toLowerCase() === 'i';
+    for (const entry of controlAttributes) {
+      const eq = entry.indexOf('=');
+      const entryName = eq === -1 ? entry : entry.slice(0, eq);
+      if (entryName !== name) continue;
+      if (!op || eq === -1) return true;
+      let value = entry.slice(eq + 1);
+      let want = wanted;
+      if (insensitive) { value = value.toLowerCase(); want = want.toLowerCase(); }
+      if (op === '=' && value === want) return true;
+      if (op === '~=' && want && value.split(/\s+/).includes(want)) return true;
+      if (op === '|=' && (value === want || value.startsWith(`${want}-`))) return true;
+      if (op === '^=' && want && value.startsWith(want)) return true;
+      if (op === '$=' && want && value.endsWith(want)) return true;
+      if (op === '*=' && want && value.includes(want)) return true;
+    }
+  }
+  return false;
+}
+
 function isTappableSelector(selector, body, context = null) {
   if (selector === null) return true;
   if (selector.startsWith('@keyframes')) return true;
@@ -485,6 +537,7 @@ function isTappableSelector(selector, body, context = null) {
     for (const token of context.htmlControlSelectors) {
       if (compoundContains(subject, token)) return true;
     }
+    if (controlAttributeMatches(subject, context.controlAttributes)) return true;
   }
   /* cursor:pointer anywhere in the fallback list, and a cursor the
    * gate cannot resolve (var/env), both mark a tappable box. */
@@ -935,6 +988,256 @@ function expandAllowlist(allowlist) {
   return { map, problems };
 }
 
+/* JS identifiers may spell any letter as a unicode escape:
+ * b.styl\u0065.minHeight, document.create\u0045lement('button')
+ * and b.class\u004cist.add('evil') are the same members as their
+ * plain spellings, so identifier escapes are decoded before any
+ * JS scan. Only escapes inside code, decoding to an identifier
+ * character and touching an identifier or member dot, are
+ * rewritten: string/template/comment/regex contents keep their
+ * bytes (a '\u0065' string value is decoded by the literal
+ * reader, exactly as the engine decodes it). */
+function normalizeJsIdentifierEscapes(text) {
+  const src = String(text);
+  if (!src.includes('\\u')) return src;
+  let out = '';
+  let i = 0;
+  /* Template literal nesting: each entry is the brace depth at
+   * which a } returns to template text. */
+  const templateDepths = [];
+  let braceDepth = 0;
+  let prevSignificant = '';
+  const isIdChar = (ch) => /[A-Za-z0-9_$]/.test(ch || '');
+  while (i < src.length) {
+    const ch = src[i];
+    const next = src[i + 1] || '';
+    if (ch === '/' && next === '/') {
+      const end = src.indexOf('\n', i);
+      const stop = end === -1 ? src.length : end;
+      out += src.slice(i, stop); i = stop; continue;
+    }
+    if (ch === '/' && next === '*') {
+      const end = src.indexOf('*/', i + 2);
+      const stop = end === -1 ? src.length : end + 2;
+      out += src.slice(i, stop); i = stop; continue;
+    }
+    if (ch === "'" || ch === '"') {
+      let j = i + 1;
+      while (j < src.length && src[j] !== ch && src[j] !== '\n') {
+        if (src[j] === '\\') j++;
+        j++;
+      }
+      const stop = Math.min(j + 1, src.length);
+      out += src.slice(i, stop); i = stop;
+      prevSignificant = ch; continue;
+    }
+    if (ch === '`') {
+      let j = i + 1;
+      while (j < src.length) {
+        if (src[j] === '\\') { j += 2; continue; }
+        if (src[j] === '`') { j++; break; }
+        if (src[j] === '$' && src[j + 1] === '{') break;
+        j++;
+      }
+      out += src.slice(i, j); i = j;
+      if (src[i - 1] !== '`' && src[i] === '$') {
+        out += '${'; i += 2;
+        templateDepths.push(braceDepth);
+        braceDepth++;
+        prevSignificant = '{';
+      } else prevSignificant = '`';
+      continue;
+    }
+    if (ch === '/' && !isIdChar(prevSignificant) &&
+        ![')', ']', '}'].includes(prevSignificant)) {
+      /* Regex literal (division follows a value): copy it whole,
+       * character classes included, so a quote or \u inside the
+       * pattern is never read as code. */
+      let j = i + 1; let inClass = false; let closed = false;
+      while (j < src.length && src[j] !== '\n') {
+        if (src[j] === '\\') { j += 2; continue; }
+        if (src[j] === '[') inClass = true;
+        else if (src[j] === ']') inClass = false;
+        else if (src[j] === '/' && !inClass) { closed = true; j++; break; }
+        j++;
+      }
+      if (closed) {
+        while (j < src.length && /[a-z]/i.test(src[j])) j++;
+        out += src.slice(i, j); i = j;
+        prevSignificant = '/'; continue;
+      }
+    }
+    if (ch === '\\' && next === 'u') {
+      const m = src.slice(i).match(/^\\u(?:\{([0-9a-fA-F]+)\}|([0-9a-fA-F]{4}))/);
+      if (m) {
+        const decoded = String.fromCodePoint(parseInt(m[1] || m[2], 16));
+        const after = src[i + m[0].length] || '';
+        const touchesId = isIdChar(prevSignificant) || prevSignificant === '.' ||
+          isIdChar(after) || src.startsWith('\\u', i + m[0].length);
+        if (isIdChar(decoded) && touchesId) {
+          out += decoded; i += m[0].length;
+          prevSignificant = decoded; continue;
+        }
+      }
+    }
+    if (ch === '{') braceDepth++;
+    if (ch === '}') {
+      braceDepth--;
+      out += ch; i++;
+      if (templateDepths.length &&
+          braceDepth === templateDepths[templateDepths.length - 1]) {
+        templateDepths.pop();
+        /* Back in template text until its closing backtick or
+         * the next interpolation. */
+        let j = i;
+        while (j < src.length) {
+          if (src[j] === '\\') { j += 2; continue; }
+          if (src[j] === '`') { j++; break; }
+          if (src[j] === '$' && src[j + 1] === '{') break;
+          j++;
+        }
+        out += src.slice(i, j); i = j;
+        if (src[i] === '$' && src[i + 1] === '{') {
+          out += '${'; i += 2;
+          templateDepths.push(braceDepth);
+          braceDepth++;
+          prevSignificant = '{';
+        } else prevSignificant = '`';
+      } else prevSignificant = ch;
+      continue;
+    }
+    out += ch; i++;
+    if (!/\s/.test(ch)) prevSignificant = ch;
+  }
+  return out;
+}
+
+/* Points an SVG path presents: segment endpoints plus sampled
+ * curve/arc points (64 steps, so the sampled box is the drawn
+ * box to well under a pixel). Absolute and relative commands,
+ * implicit repeats, H/V, smooth S/T reflection and elliptical
+ * arcs (centre conversion per the SVG spec) are all read; a
+ * path the parser cannot follow yields the points read so far,
+ * never a silent pass on a small box already proven. */
+function svgPathPoints(d) {
+  const tokens = String(d).match(/[MmLlHhVvCcSsQqTtAaZz]|[+-]?(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:e[+-]?[0-9]+)?%?/g) || [];
+  const points = [];
+  const push = (x, y, pct = false) => points.push(Object.assign([x, y], { pct }));
+  let i = 0; let cmd = null;
+  let cx = 0; let cy = 0; let startX = 0; let startY = 0;
+  let prevCubic = null; let prevQuad = null;
+  const num = () => {
+    if (i >= tokens.length || /[A-Za-z]/.test(tokens[i])) return null;
+    const raw = tokens[i++];
+    return { n: parseFloat(raw), pct: raw.endsWith('%') };
+  };
+  const cubicAt = (p0, p1, p2, p3, t) => {
+    const u = 1 - t;
+    return [u * u * u * p0[0] + 3 * u * u * t * p1[0] + 3 * u * t * t * p2[0] + t * t * t * p3[0],
+      u * u * u * p0[1] + 3 * u * u * t * p1[1] + 3 * u * t * t * p2[1] + t * t * t * p3[1]];
+  };
+  const quadAt = (p0, p1, p2, t) => {
+    const u = 1 - t;
+    return [u * u * p0[0] + 2 * u * t * p1[0] + t * t * p2[0],
+      u * u * p0[1] + 2 * u * t * p1[1] + t * t * p2[1]];
+  };
+  while (i < tokens.length) {
+    if (/[A-Za-z]/.test(tokens[i])) cmd = tokens[i++];
+    if (!cmd) break;
+    const rel = cmd === cmd.toLowerCase();
+    const op = cmd.toUpperCase();
+    if (op === 'Z') {
+      cx = startX; cy = startY; push(cx, cy);
+      prevCubic = prevQuad = null; cmd = null; continue;
+    }
+    const arity = { M: 2, L: 2, T: 2, H: 1, V: 1, S: 4, Q: 4, C: 6, A: 7 }[op];
+    if (!arity) break;
+    const args = [];
+    for (let k = 0; k < arity; k++) {
+      const v = num();
+      if (v === null) break;
+      args.push(v);
+    }
+    if (args.length < arity) break;
+    const pct = args.some((a) => a.pct);
+    const X = (v) => (rel ? cx + v : v);
+    const Y = (v) => (rel ? cy + v : v);
+    if (op === 'M' || op === 'L') {
+      cx = X(args[0].n); cy = Y(args[1].n);
+      if (op === 'M') { startX = cx; startY = cy; cmd = rel ? 'l' : 'L'; }
+      push(cx, cy, pct); prevCubic = prevQuad = null;
+    } else if (op === 'H') {
+      cx = X(args[0].n); push(cx, cy, pct); prevCubic = prevQuad = null;
+    } else if (op === 'V') {
+      cy = Y(args[0].n); push(cx, cy, pct); prevCubic = prevQuad = null;
+    } else if (op === 'C' || op === 'S') {
+      const p0 = [cx, cy];
+      const p1 = op === 'C' ? [X(args[0].n), Y(args[1].n)]
+        : prevCubic ? [2 * cx - prevCubic[0], 2 * cy - prevCubic[1]] : [cx, cy];
+      const off = op === 'C' ? 2 : 0;
+      const p2 = [X(args[off].n), Y(args[off + 1].n)];
+      const p3 = [X(args[off + 2].n), Y(args[off + 3].n)];
+      for (let k = 0; k <= 64; k++) {
+        const [x, y] = cubicAt(p0, p1, p2, p3, k / 64);
+        push(x, y, pct);
+      }
+      prevCubic = p2; prevQuad = null; cx = p3[0]; cy = p3[1];
+    } else if (op === 'Q' || op === 'T') {
+      const p0 = [cx, cy];
+      const p1 = op === 'Q' ? [X(args[0].n), Y(args[1].n)]
+        : prevQuad ? [2 * cx - prevQuad[0], 2 * cy - prevQuad[1]] : [cx, cy];
+      const off = op === 'Q' ? 2 : 0;
+      const p2 = [X(args[off].n), Y(args[off + 1].n)];
+      for (let k = 0; k <= 64; k++) {
+        const [x, y] = quadAt(p0, p1, p2, k / 64);
+        push(x, y, pct);
+      }
+      prevQuad = p1; prevCubic = null; cx = p2[0]; cy = p2[1];
+    } else if (op === 'A') {
+      let rx = Math.abs(args[0].n); let ry = Math.abs(args[1].n);
+      const rot = (args[2].n % 360) * Math.PI / 180;
+      const large = args[3].n !== 0; const sweep = args[4].n !== 0;
+      const x2 = X(args[5].n); const y2 = Y(args[6].n);
+      if (rx === 0 || ry === 0 || (x2 === cx && y2 === cy)) {
+        push(x2, y2, pct);
+      } else {
+        const cosR = Math.cos(rot); const sinR = Math.sin(rot);
+        const dx = (cx - x2) / 2; const dy = (cy - y2) / 2;
+        const x1p = cosR * dx + sinR * dy;
+        const y1p = -sinR * dx + cosR * dy;
+        const lambda = (x1p * x1p) / (rx * rx) + (y1p * y1p) / (ry * ry);
+        if (lambda > 1) { rx *= Math.sqrt(lambda); ry *= Math.sqrt(lambda); }
+        const numC = rx * rx * ry * ry - rx * rx * y1p * y1p - ry * ry * x1p * x1p;
+        const denC = rx * rx * y1p * y1p + ry * ry * x1p * x1p;
+        const co = (large !== sweep ? 1 : -1) * Math.sqrt(Math.max(0, numC / denC));
+        const cxp = co * rx * y1p / ry;
+        const cyp = -co * ry * x1p / rx;
+        const ccx = cosR * cxp - sinR * cyp + (cx + x2) / 2;
+        const ccy = sinR * cxp + cosR * cyp + (cy + y2) / 2;
+        const angle = (ux, uy, vx, vy) => {
+          const dot = ux * vx + uy * vy;
+          const len = Math.hypot(ux, uy) * Math.hypot(vx, vy);
+          let a = Math.acos(Math.min(1, Math.max(-1, dot / len)));
+          if (ux * vy - uy * vx < 0) a = -a;
+          return a;
+        };
+        const start = angle(1, 0, (x1p - cxp) / rx, (y1p - cyp) / ry);
+        let sweepAngle = angle((x1p - cxp) / rx, (y1p - cyp) / ry,
+          (-x1p - cxp) / rx, (-y1p - cyp) / ry);
+        if (!sweep && sweepAngle > 0) sweepAngle -= 2 * Math.PI;
+        if (sweep && sweepAngle < 0) sweepAngle += 2 * Math.PI;
+        for (let k = 0; k <= 64; k++) {
+          const t = start + sweepAngle * k / 64;
+          const ex = rx * Math.cos(t); const ey = ry * Math.sin(t);
+          push(ccx + cosR * ex - sinR * ey, ccy + sinR * ex + cosR * ey, pct);
+        }
+      }
+      prevCubic = prevQuad = null; cx = x2; cy = y2;
+    }
+  }
+  return points;
+}
+
 function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAllowlist = JS_ALLOWLIST, requiredFloors = REQUIRED_FLOORS, referenceAllowlist = REFERENCE_ALLOWLIST, codeExecAllowlist = CODE_EXEC_ALLOWLIST, computedReferenceAllowlist = COMPUTED_REFERENCE_ALLOWLIST }) {
   const failures = [];
   const reports = [];
@@ -968,6 +1271,10 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
   const gateContext = {
     cursorSelectors: new Set(),
     htmlControlSelectors: new Set(),
+    /* data-* attributes markup/JS puts on a control (see
+     * controlAttributeMatches): an attribute selector naming
+     * one is a control selector. */
+    controlAttributes: new Set(),
     persistentKeyframes: new Set(),
     /* Compounds/tokens known to wrap a control (ancestor compound
      * in a CSS selector, ancestor element in shipped markup or in
@@ -1024,6 +1331,7 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
     for (const token of gateContext.htmlControlSelectors) {
       if (compoundContains(stripped, token)) return true;
     }
+    if (controlAttributeMatches(stripped, gateContext.controlAttributes)) return true;
     for (const token of gateContext.cursorSelectors) {
       if (compoundContains(stripped, token)) return true;
     }
@@ -2898,6 +3206,7 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
   };
 
   const scanJsText = (file, text, depth = 0) => {
+    text = normalizeJsIdentifierEscapes(text);
     const consts = new Map();   /* name -> {vals:Set, sites:Set} */
     const objects = new Map();  /* name -> Map key -> Set of values */
     const styleAliases = new Set();
@@ -4572,6 +4881,41 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
       const vals = literalValues(m[1] || m[2] || m[3], consts, objects);
       if (vals) vals.forEach((v) => { if (v.includes('{')) scanCssText(file, v); });
     }
+    /* The legacy sheet.addRule(selector, declarations) inserts
+     * the same rule insertRule does, split across two arguments:
+     * sheet.addRule('button', 'height:20px') is a 20px button
+     * cap. Dot, optional, bracket (concat included) and bound/
+     * unbound alias spellings all land on the same stylesheet. */
+    {
+      const addRuleAliases = new Set();
+      for (const m of text.matchAll(/(?<![\w$.])([A-Za-z_$][\w$]*)\s*=\s*[\w$]+(?:\s*(?:\?\.)?\s*(?:\.\s*[\w$]+|\[[^\]]{1,48}\])){0,4}\s*(?:(?:\?\.)?\.\s*addRule|(?:\?\.)?\s*\[\s*['"`]addRule['"`]\s*\])(?:\s*(?:\?\.)?\.\s*bind\s*\([^)]*\))?/g)) {
+        addRuleAliases.add(m[1]);
+      }
+      const scanAddRule = (argsText) => {
+        if (argsText === null) return;
+        const args = splitTopLevel(argsText, ',').map((a) => a.trim()).filter(Boolean);
+        if (args.length < 2) return;
+        const selectors = literalValues(args[0], consts, objects);
+        const decls = literalValues(args[1], consts, objects);
+        if (!selectors || !decls) return;
+        for (const selector of selectors) {
+          for (const decl of decls) scanCssText(file, `${selector}{${decl}}`);
+        }
+      };
+      for (const m of text.matchAll(/(?:\?\.)?\.\s*addRule\s*(?:\?\.)?\s*\(|(?:\?\.)?\s*\[\s*(['"`][^[\]]*?['"`](?:\s*\+\s*['"`][^[\]]*?['"`])*)\s*\]\s*(?:\?\.)?\s*\(/g)) {
+        if (m[1] !== undefined) {
+          const names = literalValues(m[1], consts, objects);
+          if (!names || !names.includes('addRule')) continue;
+        }
+        scanAddRule(callArgs(m.index + m[0].length - 1));
+      }
+      for (const alias of addRuleAliases) {
+        for (const m of text.matchAll(cachedRegExp(
+          String.raw`(?<![\w$.])${alias}\s*(?:\?\.)?\s*\(`, 'g'))) {
+          scanAddRule(callArgs(m.index + m[0].length - 1));
+        }
+      }
+    }
     /* A style element's children are its stylesheet text however
      * they arrive: s.append('button{height:20px}'),
      * s.prepend(...), s.replaceChildren(...), and
@@ -5468,7 +5812,10 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
     }
     /* SVG shapes inside a link/button are the hit area of that
      * control: rect/image/use/svg height+width, circle diameter
-     * (2r), ellipse diameters (2rx, 2ry). */
+     * (2r), ellipse diameters (2rx, 2ry), and the bounding box a
+     * path/polygon/polyline/line presents (its points, curves and
+     * arcs sampled, plus an explicit stroke-width). A 20px path
+     * in a link is a 20px target however it is drawn. */
     for (const a of text.matchAll(/<(a|button)\b[^>]*>([\s\S]*?)<\/\1>/gi)) {
       for (const m of a[2].matchAll(/<(rect|circle|ellipse|image|use|svg)\b[^>]*?\b(height|width)\s*=\s*["']?\s*([0-9]+(?:\.[0-9]+)?)(%|px)?/gi)) {
         const classified = m[4] === '%'
@@ -5489,6 +5836,51 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
           ? { type: 'unresolved', raw: `${m[2]}%`, important: false }
           : { type: 'px', px: Number(m[2]) * 2, important: false };
         checkDecl({ file, selector: null, body: '', prop: m[1].toLowerCase() === 'rx' ? 'width' : 'height', classified });
+      }
+      const svgAttr = (tag, name) => {
+        const hit = tag.match(new RegExp(
+          `\\b${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]+))`, 'i'));
+        return hit ? decodeEntities(hit[1] ?? hit[2] ?? hit[3] ?? '') : null;
+      };
+      const svgNum = (raw) => {
+        if (raw === null) return null;
+        const hit = String(raw).trim().match(/^([+-]?(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:e[+-]?[0-9]+)?)(%|px)?$/i);
+        return hit ? { n: Number(hit[1]), pct: hit[2] === '%' } : null;
+      };
+      const checkSvgBox = (tag, points) => {
+        if (!points.length) return;
+        const stroke = svgNum(svgAttr(tag, 'stroke-width'));
+        const extra = stroke && !stroke.pct ? stroke.n : 0;
+        for (const [prop, idx] of [['width', 0], ['height', 1]]) {
+          if (points.some((pt) => pt.pct)) {
+            checkDecl({ file, selector: null, body: '', prop,
+              classified: { type: 'unresolved', raw: 'svg%', important: false } });
+            continue;
+          }
+          const vals = points.map((pt) => pt[idx]);
+          checkDecl({ file, selector: null, body: '', prop,
+            classified: { type: 'px', px: Math.max(...vals) - Math.min(...vals) + extra, important: false } });
+        }
+      };
+      for (const m of a[2].matchAll(/<(polygon|polyline|line|path)\b[^>]*>/gi)) {
+        const tag = m[0]; const kind = m[1].toLowerCase();
+        if (kind === 'polygon' || kind === 'polyline') {
+          const nums = (svgAttr(tag, 'points') || '')
+            .match(/[+-]?(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:e[+-]?[0-9]+)?%?/gi) || [];
+          const points = [];
+          for (let k = 0; k + 1 < nums.length; k += 2) {
+            const x = svgNum(nums[k]); const y = svgNum(nums[k + 1]);
+            if (x && y) points.push(Object.assign([x.n, y.n], { pct: x.pct || y.pct }));
+          }
+          checkSvgBox(tag, points);
+        } else if (kind === 'line') {
+          const coords = ['x1', 'y1', 'x2', 'y2'].map((n) => svgNum(svgAttr(tag, n)) || { n: 0, pct: false });
+          checkSvgBox(tag, [
+            Object.assign([coords[0].n, coords[1].n], { pct: coords[0].pct || coords[1].pct }),
+            Object.assign([coords[2].n, coords[3].n], { pct: coords[2].pct || coords[3].pct })]);
+        } else {
+          checkSvgBox(tag, svgPathPoints(svgAttr(tag, 'd') || ''));
+        }
       }
     }
     /* Inline styles in every attribute form: double, single,
@@ -5542,7 +5934,7 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
       }
     }
     /* height/width attributes on control elements. */
-    for (const m of text.matchAll(/<(button|input|select|textarea|summary|a|iframe|frame|embed|object)\b[^>]*?\b(height|width)\s*=\s*["']?\s*([0-9]+(?:\.[0-9]+)?)(%|px)?/gi)) {
+    for (const m of text.matchAll(/<(button|input|select|textarea|summary|legend|a|iframe|frame|embed|object)\b[^>]*?\b(height|width)\s*=\s*["']?\s*([0-9]+(?:\.[0-9]+)?)(%|px)?/gi)) {
       const classified = m[4] === '%'
         ? (Number(m[3]) >= 100 ? { type: 'pass', important: false }
           : { type: 'unresolved', raw: `${m[3]}%`, important: false })
@@ -5645,13 +6037,17 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
         if (at !== -1) stack.length = at;
         continue;
       }
-      const control = ['button', 'input', 'select', 'textarea', 'summary', 'a', 'label'].includes(tag) ||
+      const control = ['button', 'input', 'select', 'textarea', 'summary', 'a', 'label', 'legend'].includes(tag) ||
         (tag === 'area' && /\bhref\s*=/i.test(attrs)) ||
         ((tag === 'audio' || tag === 'video') && /\bcontrols\b/i.test(attrs)) ||
         /\b(role\s*=\s*["']?(?:button|tab|switch|link|checkbox|radio|menuitem|option|slider)|onclick\s*=|tabindex\s*=|contenteditable)/i.test(attrs);
       const tokens = markupTokens(attrs);
       if (control) {
         tokens.forEach((t) => gateContext.htmlControlSelectors.add(t));
+        for (const a of attrs.matchAll(/\b(data-[\w-]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+)))?/gi)) {
+          gateContext.controlAttributes.add(
+            `${a[1].toLowerCase()}=${decodeEntities(a[2] ?? a[3] ?? a[4] ?? '')}`);
+        }
         for (const ancestor of stack) {
           gateContext.ancestorSelectors.add(ancestor.compound);
           ancestor.tokens.forEach((t) => gateContext.ancestorTokens.add(t));
@@ -5681,9 +6077,10 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
    * cursor:pointer JS assigns to an element/selector marks that
    * box tappable exactly like a stylesheet rule. */
   const collectJsContext = (text) => {
+    text = normalizeJsIdentifierEscapes(text);
     for (const m of text.matchAll(/'((?:[^'\\]|\\.)*)'|"((?:[^"\\]|\\.)*)"|`((?:[^`\\]|\\.)*)`/g)) {
       const literal = decodeJsLiteral(m[1] ?? m[2] ?? m[3] ?? '');
-      if (literal.includes('<') && (/<(button|input|select|textarea|summary|a|label)\b/i.test(literal) || /<(?:audio|video)\b[^>]*\bcontrols\b/i.test(literal) || /\b(role\s*=|tabindex\s*=|onclick\s*=|contenteditable)/i.test(literal))) {
+      if (literal.includes('<') && (/<(button|input|select|textarea|summary|a|label|legend)\b/i.test(literal) || /<(?:audio|video)\b[^>]*\bcontrols\b/i.test(literal) || /\b(role\s*=|tabindex\s*=|onclick\s*=|contenteditable)/i.test(literal))) {
         collectMarkup(literal);
       }
       if (literal.includes('{') && /(cursor|animation|overflow)/i.test(literal)) {
@@ -5699,7 +6096,7 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
      * receiver spelling does not either: window.document,
      * document?.createElement and document['createElement'] all
      * build the same control. */
-    const CONTROL_TAGS = new Set(['button', 'input', 'select', 'textarea', 'summary', 'a', 'label']);
+    const CONTROL_TAGS = new Set(['button', 'input', 'select', 'textarea', 'summary', 'a', 'label', 'legend']);
     const STR_PART = String.raw`(?:'(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*"|\x60(?:[^\x60\\]|\\.|\$\{[^}]*\})*\x60)`;
     const STR_EXPR = String.raw`${STR_PART}(?:\s*\+\s*${STR_PART})*(?:\s*\.\s*(?:toLowerCase|toUpperCase)\s*\(\s*\))?`;
     const TAG_EXPR = STR_EXPR;
@@ -5777,6 +6174,7 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
      * selector still passes. */
     const selectorCanControl = (selectorText) =>
       splitTopLevel(selectorText, ',').some((part) =>
+        controlAttributeMatches(subjectOf(normSelector(part)), gateContext.controlAttributes) ||
         canMatchControlSubject(subjectOf(normSelector(part))) ||
         TAPPABLE_RE.test(stripRelationalPseudos(normSelector(part))) ||
         [...gateContext.htmlControlSelectors]
@@ -5991,6 +6389,12 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
       if (cachedRegExp(String.raw`^(?:${LINKS_RECEIVER})\s*(?:\[\s*[0-9]+\s*\]|\.\s*item\s*\(\s*[0-9]+\s*\))$`).test(r)) return true;
       const created = r.match(/createElement(?:NS)?\s*(?:\?\.)?\s*\(\s*(?:[^,()]+,\s*)?(['"`][^'"`]*['"`](?:\s*\+\s*['"`][^'"`]*['"`])*)\)\s*$/);
       if (created && CONTROL_TAGS.has(createdTag(created[1]))) return true;
+      const found = r.match(cachedRegExp(
+        String.raw`${FIND_ACCESS}\s*(?:\?\.)?\s*\(\s*(${TAG_EXPR})\s*\)\s*(?:\[\s*[0-9]+\s*\]|\.\s*item\s*\(\s*[0-9]+\s*\))?$`));
+      if (found && foundControl(found[1] || found[2], found[3])) return true;
+      const idFound = r.match(cachedRegExp(
+        String.raw`${ID_FIND_ACCESS}\s*(?:\?\.)?\s*\(\s*(${TAG_EXPR})\s*\)\s*(?:\[\s*[0-9]+\s*\]|\.\s*item\s*\(\s*[0-9]+\s*\))?$`));
+      if (idFound && markupFoundControl(idFound[1] || idFound[2], idFound[3])) return true;
       return false;
     };
     const noteReceiverTokens = (receiver, tokens) => {
@@ -6109,6 +6513,297 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
     for (const m of text.matchAll(/\$\s*\(\s*['"`]([^'"`]+)['"`]\s*\)\s*\.\s*css\s*\(\s*(?:['"]cursor['"]\s*,\s*['"`]pointer['"`]|\{[^{}]*cursor\s*:\s*['"`]pointer['"`])/g)) {
       addSelectorTokens(m[1]);
     }
+    /* JS tappability and data attributes. An element JS makes
+     * tappable -- role="button", an onclick/pointer/touch
+     * handler, addEventListener('click'), tabIndex >= 0,
+     * contentEditable, draggable -- is a control whatever tag it
+     * started as, so a class/id JS puts on it gates a CSS cap
+     * exactly like a created button's class. A data-* attribute
+     * JS puts on a control (dataset.evilMode, setAttribute
+     * ('data-evil', ...), toggleAttribute, Object.assign on
+     * dataset) gates an attribute selector naming it, and
+     * classList.value = 'evil' puts the class on exactly like
+     * className does. Signals and class/attribute assignments
+     * are collected independently and promoted together at the
+     * end, so their order in the file does not matter. */
+    const CONTROL_ROLES = new Set(['button', 'tab', 'switch', 'link', 'checkbox',
+      'radio', 'menuitem', 'option', 'slider', 'spinbutton', 'searchbox',
+      'textbox', 'combobox', 'listbox', 'treeitem']);
+    const TAP_EVENTS = new Set(['click', 'dblclick', 'pointerdown', 'pointerup',
+      'mousedown', 'mouseup', 'touchstart', 'touchend', 'contextmenu']);
+    const tappableVars = new Set();
+    const varAttributes = new Map();
+    const noteAttribute = (name, entry) => {
+      if (!varAttributes.has(name)) varAttributes.set(name, new Set());
+      varAttributes.get(name).add(entry);
+      if (controlVars.has(name)) gateContext.controlAttributes.add(entry);
+    };
+    /* The receiver expression immediately before an occurrence:
+     * a bare variable, or a call/index chain ending in ) or ]
+     * (createElement('button'), querySelector('.evil'),
+     * document.links[0]). */
+    const receiverBefore = (index) => {
+      const before = text.slice(Math.max(0, index - 400), index).trimEnd();
+      const bare = before.match(/(?<![\w$.])([A-Za-z_$][\w$]*)$/);
+      if (bare) return bare[1];
+      if (!/[)\]]$/.test(before)) return null;
+      let depth = 0; let quote = null;
+      for (let k = before.length - 1; k >= 0; k--) {
+        const ch = before[k];
+        if (quote) {
+          if (ch === quote && before[k - 1] !== '\\') quote = null;
+          continue;
+        }
+        if (ch === '"' || ch === "'" || ch === '`') { quote = ch; continue; }
+        if (ch === ')' || ch === ']') depth++;
+        else if (ch === '(' || ch === '[') {
+          depth--;
+          if (depth === 0) {
+            let start = k;
+            while (start > 0 && /[\w$.]/.test(before[start - 1])) start--;
+            if (before[start - 1] === '?' && before[start - 2] === '.') start -= 2;
+            else if (before[start - 1] === '.') start--;
+            while (start > 0 && /[\w$.]/.test(before[start - 1])) start--;
+            return before.slice(start).trim();
+          }
+        }
+      }
+      return null;
+    };
+    const promoteSelectorReceiver = (receiver) => {
+      const r = String(receiver || '');
+      const query = r.match(/querySelector(?:All)?\s*(?:\?\.)?\s*\(\s*(['"`][^'"`]*['"`](?:\s*\+\s*['"`][^'"`]*['"`])*)\)\s*(?:\[\s*[0-9]+\s*\])?$/);
+      if (query) {
+        const selector = evalStrExpr(query[1]);
+        if (selector === null) return;
+        for (const t of selector.matchAll(/([.#])([\w-]+)/g)) {
+          gateContext.htmlControlSelectors.add(`${t[1]}${t[2]}`);
+        }
+        for (const t of selector.matchAll(/\[\s*(data-[\w-]+)/gi)) {
+          gateContext.controlAttributes.add(t[1].toLowerCase());
+        }
+        return;
+      }
+      const byId = r.match(/getElementById\s*(?:\?\.)?\s*\(\s*(['"`][\w-]+['"`])\)$/);
+      if (byId) {
+        const id = evalStrExpr(byId[1]);
+        if (id) gateContext.htmlControlSelectors.add(`#${id}`);
+        return;
+      }
+      const byClass = r.match(/getElementsByClassName\s*(?:\?\.)?\s*\(\s*(['"`][^'"`]*['"`])\)\s*(?:\[\s*[0-9]+\s*\]|\.\s*item\s*\(\s*[0-9]+\s*\))?$/);
+      if (byClass) {
+        const names = evalStrExpr(byClass[1]);
+        if (names) names.split(/\s+/).filter((n) => /^[\w-]+$/.test(n))
+          .forEach((n) => gateContext.htmlControlSelectors.add(`.${n}`));
+      }
+    };
+    const noteTappableReceiver = (receiver) => {
+      if (!receiver) return;
+      if (/^[A-Za-z_$][\w$]*$/.test(receiver)) { tappableVars.add(receiver); return; }
+      if (!receiverIsControl(receiver)) promoteSelectorReceiver(receiver);
+    };
+    const noteAttributeReceiver = (receiver, entry) => {
+      if (!receiver) return;
+      if (/^[A-Za-z_$][\w$]*$/.test(receiver)) { noteAttribute(receiver, entry); return; }
+      if (receiverIsControl(receiver)) gateContext.controlAttributes.add(entry);
+    };
+    const dataEntry = (attr, valueExpr) => {
+      const name = String(attr).trim().toLowerCase();
+      if (!/^data-[\w-]+$/.test(name)) return null;
+      if (valueExpr === undefined) return name;
+      const value = evalStrExpr(String(valueExpr).trim());
+      if (value !== null) return `${name}=${value}`;
+      const numeric = String(valueExpr).trim().match(/^[+-]?[0-9]+(?:\.[0-9]+)?$/);
+      return numeric ? `${name}=${numeric[0]}` : name;
+    };
+    const datasetEntry = (prop, valueExpr, append) => {
+      const kebab = String(prop).replace(/([A-Z])/g, '-$1').toLowerCase();
+      return dataEntry(`data-${kebab}`, append ? undefined : valueExpr);
+    };
+    /* dataset.prop = value / dataset['prop'] = value. */
+    for (const m of text.matchAll(/\s*(?:\?\.)?\.\s*dataset\s*(?:\?\.)?\s*(?:\.\s*([A-Za-z_$][\w$]*)|\[\s*([^\]]{1,80})\s*\])\s*(\+?=)(?!=)\s*([^\n;]{1,160})/g)) {
+      const prop = m[1] !== undefined ? m[1] : evalStrExpr(m[2].trim());
+      if (!prop) continue;
+      const entry = datasetEntry(prop, splitTopLevel(m[4], ',')[0], m[3] === '+=');
+      if (entry) noteAttributeReceiver(receiverBefore(m.index), entry);
+    }
+    /* classList.value = 'evil' (dot and bracket spellings). */
+    for (const m of text.matchAll(cachedRegExp(
+      String.raw`\s*(?:\?\.)?\.\s*classList\s*(?:\?\.)?\s*(?:\.\s*value|\[\s*['"\x60]value['"\x60]\s*\])\s*\+?=(?!=)\s*(${STR_EXPR})`, 'g'))) {
+      const receiver = receiverBefore(m.index);
+      if (receiver) {
+        noteReceiverTokens(receiver, classNamesOf(m[1]).map((n) => `.${n}`));
+      }
+    }
+    /* setAttribute/toggleAttribute: data-* gates an attribute
+     * selector; role/tabindex/onclick/contenteditable/draggable
+     * make the receiver tappable. */
+    const handleAttributeCall = (receiver, method, argsText) => {
+      if (argsText === null || argsText.length > 800) return;
+      const args = splitTopLevel(argsText, ',').map((a) => a.trim()).filter(Boolean);
+      if (!args.length) return;
+      const nameIdx = method === 'setAttributeNS' && args.length > 2 ? 1 : 0;
+      const attr = args[nameIdx] !== undefined ? evalStrExpr(args[nameIdx]) : null;
+      if (attr === null) return;
+      const name = attr.trim().toLowerCase();
+      const valueExpr = args[nameIdx + 1];
+      if (name.startsWith('data-')) {
+        if (method === 'toggleAttribute' && valueExpr !== undefined &&
+            /^(false|0)$/.test(valueExpr)) return;
+        const entry = dataEntry(name,
+          method === 'toggleAttribute' && valueExpr === undefined ? "''" : valueExpr);
+        if (entry) noteAttributeReceiver(receiver, entry);
+      } else if (name === 'role') {
+        const role = valueExpr !== undefined ? evalStrExpr(valueExpr) : null;
+        if (role !== null && CONTROL_ROLES.has(role.trim().toLowerCase())) {
+          noteTappableReceiver(receiver);
+        }
+      } else if (name === 'tabindex') {
+        const value = valueExpr !== undefined ? evalStrExpr(valueExpr) : null;
+        const numeric = value !== null ? Number(value)
+          : valueExpr !== undefined && /^[+-]?[0-9]+$/.test(valueExpr)
+            ? Number(valueExpr) : null;
+        if (numeric !== null && numeric >= 0) noteTappableReceiver(receiver);
+      } else if (['onclick', 'contenteditable', 'draggable'].includes(name)) {
+        noteTappableReceiver(receiver);
+      }
+    };
+    for (const m of text.matchAll(/\s*(?:\?\.)?\.\s*(setAttributeNS|setAttribute|toggleAttribute)\s*(?:\?\.)?\s*\(/g)) {
+      handleAttributeCall(receiverBefore(m.index), m[1],
+        callArgsText(m.index + m[0].length - 1));
+    }
+    for (const m of text.matchAll(/\s*(?:\?\.)?\s*\[\s*(['"`][^[\]]*?['"`](?:\s*\+\s*['"`][^[\]]*?['"`])*)\s*\]\s*(?:\?\.)?\s*\(/g)) {
+      const names = evalStrExpr(m[1]);
+      if (names === null) continue;
+      if (['setAttribute', 'setAttributeNS', 'toggleAttribute'].includes(names)) {
+        handleAttributeCall(receiverBefore(m.index), names,
+          callArgsText(m.index + m[0].length - 1));
+      } else if (names === 'addEventListener') {
+        const argsText = callArgsText(m.index + m[0].length - 1);
+        if (argsText === null) continue;
+        const event = evalStrExpr(splitTopLevel(argsText, ',')[0].trim());
+        if (event !== null && TAP_EVENTS.has(event.trim().toLowerCase())) {
+          noteTappableReceiver(receiverBefore(m.index));
+        }
+      }
+    }
+    /* Direct tappability assignments: role, handler properties,
+     * tabIndex, contentEditable, draggable (dot and bracket). */
+    const handleTappableAssign = (receiver, prop, rhs) => {
+      const value = String(rhs).trim();
+      if (prop === 'role') {
+        const role = evalStrExpr(splitTopLevel(value, ',')[0]);
+        if (role !== null && CONTROL_ROLES.has(role.trim().toLowerCase())) {
+          noteTappableReceiver(receiver);
+        }
+      } else if (prop === 'tabIndex') {
+        const first = splitTopLevel(value, ',')[0].trim();
+        const str = evalStrExpr(first);
+        const numeric = str !== null ? Number(str)
+          : /^[+-]?[0-9]+(?:\.[0-9]+)?$/.test(first) ? Number(first) : null;
+        if (numeric !== null && numeric >= 0) noteTappableReceiver(receiver);
+      } else if (prop === 'contentEditable') {
+        if (/^(true|['"`](?:true|plaintext-only)?['"`])/.test(value)) {
+          noteTappableReceiver(receiver);
+        }
+      } else if (prop === 'draggable') {
+        if (/^true\b/.test(value)) noteTappableReceiver(receiver);
+      } else if (!/^(null|undefined|false|0)\b/.test(value)) {
+        noteTappableReceiver(receiver);
+      }
+    };
+    for (const m of text.matchAll(/\s*(?:\?\.)?\.\s*(role|onclick|ondblclick|onpointerdown|onpointerup|onmousedown|onmouseup|ontouchstart|ontouchend|oncontextmenu|tabIndex|contentEditable|draggable)\s*=(?!=)\s*([^\n;]{1,160})/g)) {
+      handleTappableAssign(receiverBefore(m.index), m[1], m[2]);
+    }
+    for (const m of text.matchAll(cachedRegExp(
+      String.raw`\s*(?:\?\.)?\s*\[\s*(${STR_EXPR})\s*\]\s*=(?!=)\s*([^\n;]{1,160})`, 'g'))) {
+      const prop = evalStrExpr(m[1]);
+      if (prop !== null && ['role', 'onclick', 'ondblclick', 'onpointerdown',
+        'onpointerup', 'onmousedown', 'onmouseup', 'ontouchstart', 'ontouchend',
+        'oncontextmenu', 'tabIndex', 'contentEditable', 'draggable'].includes(prop)) {
+        handleTappableAssign(receiverBefore(m.index), prop, m[2]);
+      }
+    }
+    for (const m of text.matchAll(/\s*(?:\?\.)?\.\s*addEventListener\s*(?:\?\.)?\s*\(/g)) {
+      const argsText = callArgsText(m.index + m[0].length - 1);
+      if (argsText === null) continue;
+      const event = evalStrExpr(splitTopLevel(argsText, ',')[0].trim());
+      if (event !== null && TAP_EVENTS.has(event.trim().toLowerCase())) {
+        noteTappableReceiver(receiverBefore(m.index));
+      }
+    }
+    /* Object.assign/Reflect.set/defineProperty carrying the
+     * same signals, a dataset entry, or classList.value. */
+    const objectEntries = (objectText) => {
+      const entries = [];
+      for (const m of String(objectText).matchAll(/(?:\b([A-Za-z_$][\w$]*)|['"`]([^'"`]+)['"`])\s*:\s*(?:\{\s*value\s*:\s*)?([^\n,}]{1,120})/g)) {
+        entries.push([m[1] || m[2], m[3].trim()]);
+      }
+      return entries;
+    };
+    const handleObjectWrite = (receiver, entries) => {
+      const r = String(receiver || '').trim();
+      const datasetReceiver = r.match(/^([\s\S]*?)\s*(?:\?\.)?\.\s*dataset$/);
+      const classListReceiver = r.match(/^([\s\S]*?)\s*(?:\?\.)?\.\s*classList$/);
+      for (const [prop, valueExpr] of entries) {
+        if (datasetReceiver) {
+          const entry = datasetEntry(prop, valueExpr, false);
+          if (entry) noteAttributeReceiver(datasetReceiver[1].trim(), entry);
+        } else if (classListReceiver) {
+          if (prop === 'value') {
+            noteReceiverTokens(classListReceiver[1].trim(),
+              classNamesOf(valueExpr).map((n) => `.${n}`));
+          }
+        } else if (['role', 'onclick', 'ondblclick', 'onpointerdown',
+          'onpointerup', 'onmousedown', 'onmouseup', 'ontouchstart',
+          'ontouchend', 'oncontextmenu', 'tabIndex', 'contentEditable',
+          'draggable'].includes(prop)) {
+          handleTappableAssign(r, prop, valueExpr);
+        }
+      }
+    };
+    for (const m of text.matchAll(/Object\s*\.\s*assign\s*\(/g)) {
+      const argsText = callArgsText(m.index + m[0].length - 1);
+      if (argsText === null || argsText.length > 800) continue;
+      const args = splitTopLevel(argsText, ',').map((a) => a.trim());
+      if (args.length < 2) continue;
+      handleObjectWrite(args[0], args.slice(1).flatMap((a) => objectEntries(a)));
+    }
+    for (const m of text.matchAll(/Reflect\s*\.\s*set\s*\(/g)) {
+      const argsText = callArgsText(m.index + m[0].length - 1);
+      if (argsText === null || argsText.length > 800) continue;
+      const args = splitTopLevel(argsText, ',').map((a) => a.trim());
+      if (args.length < 3) continue;
+      const prop = evalStrExpr(args[1]);
+      if (prop !== null) handleObjectWrite(args[0], [[prop, args[2]]]);
+    }
+    for (const m of text.matchAll(/(?:Object|Reflect)\s*\.\s*(defineProperty|defineProperties)\s*\(/g)) {
+      const argsText = callArgsText(m.index + m[0].length - 1);
+      if (argsText === null || argsText.length > 800) continue;
+      const args = splitTopLevel(argsText, ',').map((a) => a.trim());
+      if (args.length < 2) continue;
+      if (m[1] === 'defineProperties') {
+        handleObjectWrite(args[0], objectEntries(args[1]));
+        continue;
+      }
+      if (args.length < 3) continue;
+      const prop = evalStrExpr(args[1]);
+      const valueHit = args[2].match(/\bvalue\s*:\s*([^\n,}]{1,120})/);
+      if (prop !== null && valueHit) handleObjectWrite(args[0], [[prop, valueHit[1].trim()]]);
+    }
+    /* Promote: a tappable variable's classes/ids/data attributes
+     * are control selectors, and so are the tokens of a selector
+     * it was found by. */
+    for (const name of tappableVars) {
+      if (varTokens.has(name)) {
+        varTokens.get(name).forEach((t) => gateContext.htmlControlSelectors.add(t));
+      }
+      if (varAttributes.has(name)) {
+        varAttributes.get(name).forEach((t) => gateContext.controlAttributes.add(t));
+      }
+      if (selectorVars.has(name)) promoteSelectorReceiver(
+        `querySelector(${JSON.stringify(selectorVars.get(name))})`);
+    }
     for (const m of text.matchAll(/\b(animation|animationName|animationFillMode|animationIterationCount)\s*[:=]\s*['"`]([^'"`]+)['"`]/g)) {
       const prop = { animation: 'animation', animationName: 'animation-name',
         animationFillMode: 'animation-fill-mode',
@@ -6150,6 +6845,7 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
     if (compounds.length < 2) continue;
     const subject = compounds[compounds.length - 1];
     const subjectControl = TAPPABLE_RE.test(stripRelationalPseudos(subject)) ||
+      controlAttributeMatches(subject, gateContext.controlAttributes) ||
       [...gateContext.htmlControlSelectors].some((t) => compoundContains(subject, t)) ||
       [...gateContext.cursorSelectors].some((t) => compoundContains(subject, t) || part === t);
     if (!subjectControl) continue;
@@ -6979,7 +7675,7 @@ function selfTest() {
       passesCss('div:not(span){height:20px}') &&
       passesCss('span:not(.x){height:20px}') &&
       passesCss(':is(span,div){height:20px}') &&
-      passesCss(':not(button,input,select,textarea,summary,details,label,option,area,a){height:20px}') &&
+      passesCss(':not(button,input,select,textarea,summary,details,label,legend,option,area,a){height:20px}') &&
       passesCss(':not(span){height:48px}')],
     [':has() overflow subset pairing fails, non-control/sibling passes',
       failsCss('div:has(>button,>span){overflow:hidden}div:has(>button){height:20px}') &&
@@ -7209,6 +7905,112 @@ function selfTest() {
       failsJs("location='data:text/html;base64,PGJ1dHRvbiBzdHlsZT0iaGVpZ2h0OjIwcHgiPg=='") &&
       failsJs('window.open(\'data:text/html,<button style="height:20px">\')') &&
       failsHtml('<a href="data:text/html,%3Cbutton%20style%3D%22height%3A20px%22%3E">x</a>')],
+    /* Eleventh hostile round (review BLOCK on 82a9ed2, seven
+     * generalized groups): JS role/onclick/addEventListener/
+     * tabIndex tappability gates a class cap; dataset/
+     * setAttribute data-* gates an attribute selector;
+     * classList.value; identifier unicode escapes on DOM/style
+     * members; sheet.addRule; SVG path/polygon/line in a link;
+     * legend subject. Fourteen seeded cases, two per group. */
+    ['JS role/onclick tappability gates CSS cap, plain div passes',
+      failsMixed('.evil{height:20px}', "const b=document.createElement('div');b.className='evil';b.role='button';") &&
+      failsMixed('.evil{height:20px}', "const b=document.createElement('div');b.setAttribute('role','button');b.className='evil';") &&
+      failsMixed('.evil{height:20px}', "const b=document.createElement('div');b.className='evil';b.onclick=()=>{};") &&
+      failsMixed('.evil{height:20px}', "b.className='evil';b['onclick']=handler;") &&
+      failsMixed('.evil{height:20px}', "document.querySelector('.evil').onclick=()=>{};") &&
+      failsMixed('.evil{height:20px}', "const b=document.querySelector('.evil');b.setAttribute('role','tab');") &&
+      failsMixed('.evil{height:20px}', "const b=document.createElement('div');Object.assign(b,{role:'button',className:'evil'});") &&
+      passesMixed('.evil{height:20px}', "const b=document.createElement('div');b.className='evil';") &&
+      passesMixed('.evil{height:20px}', "const b=document.createElement('div');b.className='evil';b.onclick=null;") &&
+      passesMixed('.evil{height:20px}', "const b=document.createElement('div');b.className='evil';b.role='note';")],
+    ['JS addEventListener/tabIndex tappability gates CSS cap, -1 passes',
+      failsMixed('.evil{height:20px}', "const b=document.createElement('div');b.className='evil';b.addEventListener('click',()=>{});") &&
+      failsMixed('.evil{height:20px}', "document.querySelector('.evil').addEventListener('pointerdown',handler);") &&
+      failsMixed('.evil{height:20px}', "const b=document.createElement('div');b.className='evil';b['addEventListener']('touchstart',handler);") &&
+      failsMixed('.evil{height:20px}', "const b=document.createElement('div');b.className='evil';b.tabIndex=0;") &&
+      failsMixed('.evil{height:20px}', "const b=document.createElement('div');b.className='evil';b.setAttribute('tabindex','0');") &&
+      failsMixed('.evil{height:20px}', "const b=document.createElement('div');b.className='evil';Object.assign(b,{tabIndex:0});") &&
+      passesMixed('.evil{height:20px}', "const b=document.createElement('div');b.className='evil';b.tabIndex=-1;") &&
+      passesMixed('.evil{height:20px}', "const b=document.createElement('div');b.className='evil';b.addEventListener('mouseover',handler);")],
+    ['JS dataset data-* gates attribute selector, div/value mismatch passes',
+      failsMixed('[data-evil]{height:20px}', "const b=document.createElement('button');b.dataset.evil='1';") &&
+      failsMixed('[data-mode="on"]{height:20px}', "const b=document.createElement('button');b.dataset.mode='on';") &&
+      failsMixed('[data-evil-mode="on"]{height:20px}', "const b=document.createElement('button');b.dataset.evilMode='on';") &&
+      failsMixed('.x[data-evil]{height:20px}', "const b=document.createElement('button');b.dataset['evil']='1';") &&
+      failsMixed('[data-mode~=on]{height:20px}', "const b=document.createElement('button');Object.assign(b.dataset,{mode:'on off'});") &&
+      failsMixed('[data-evil]{height:20px}', null, '<button data-evil>x</button>') &&
+      passesMixed('[data-evil]{height:20px}', "const b=document.createElement('div');b.dataset.evil='1';") &&
+      passesMixed('[data-mode="off"]{height:20px}', "const b=document.createElement('button');b.dataset.mode='on';")],
+    ['JS setAttribute data-* gates attribute selector, computed value fails closed',
+      failsMixed('[data-evil]{height:20px}', "const b=document.createElement('button');b.setAttribute('data-evil','');") &&
+      failsMixed('[data-mode="on"]{height:20px}', "const b=document.createElement('button');b.setAttributeNS(null,'data-mode','on');") &&
+      failsMixed('[data-evil]{height:20px}', "const b=document.createElement('button');b.toggleAttribute('data-evil');") &&
+      failsMixed('[data-mode="on"]{height:20px}', "const b=document.createElement('button');b.setAttribute('data-mode',mode);") &&
+      failsMixed('[data-evil]{height:20px}', "document.querySelector('button').setAttribute('data-evil','1');") &&
+      failsMixed('[data-evil]{height:20px}', "const b=document.createElement('div');b.className='x';b.onclick=()=>{};b.dataset.evil='1';") &&
+      passesMixed('[data-evil]{height:20px}', "const b=document.createElement('div');b.setAttribute('data-evil','');")],
+    ['JS classList.value gates CSS cap, div passes',
+      failsMixed('.evil{height:20px}', "const b=document.createElement('button');b.classList.value='evil';") &&
+      failsMixed('.evil{height:20px}', "document.createElement('button').classList.value='evil';") &&
+      failsMixed('.evil{height:20px}', "const b=document.querySelector('button');b.classList.value+=' evil';") &&
+      failsMixed('.evil{height:20px}', "const b=document.createElement('button');b.classList['value']='evil';") &&
+      passesMixed('.evil{height:20px}', "const b=document.createElement('div');b.classList.value='evil';")],
+    ['JS classList.value object/chain forms gate CSS cap',
+      failsMixed('.evil{height:20px}', "const b=document.createElement('button');Object.assign(b.classList,{value:'evil'});") &&
+      failsMixed('.evil{height:20px}', "const b=document.createElement('button');Reflect.set(b.classList,'value','evil');") &&
+      failsMixed('.evil{height:20px}', "document.links[0].classList.value='evil';") &&
+      failsMixed('.evil{height:20px}', "const b=document.createElement('div');b.classList.value='evil';b.addEventListener('click',handler);")],
+    ['JS identifier unicode escapes on style members fail, string passes',
+      failsJs("b.styl\\u0065.minHeight='20px'") &&
+      failsJs("b.styl\\u{65}.minHeight='20px'") &&
+      failsJs("b.style.min\\u0048eight='20px'") &&
+      failsJs("b.style.set\\u0050roperty('min-height','20px')") &&
+      failsJs("const \\u0062=document.createElement('button');b.style.height='20px';") &&
+      passesJs("b.styl\\u0065.minHeight='48px'") &&
+      passesJs("const label='styl\\u0065.minHeight';")],
+    ['JS identifier unicode escapes on DOM members gate CSS cap',
+      failsMixed('.evil{height:20px}', "const b=document.create\\u0045lement('button');b.className='evil';") &&
+      failsMixed('.evil{height:20px}', "const b=document.createElement('button');b.class\\u004cist.add('evil');") &&
+      failsMixed('.evil{height:20px}', "const b=document.createElement('div');b.className='evil';b.add\\u0045ventListener('click',handler);") &&
+      failsMixed('[data-evil]{height:20px}', "const b=document.createElement('button');b.datas\\u0065t.evil='1';") &&
+      failsMixed('.evil{height:20px}', "const b=document.createElement('div');b.className='evil';b.tab\\u0049ndex=0;")],
+    ['JS sheet.addRule selector/declarations fail, 48/non-control passes',
+      failsJs("sheet.addRule('button','height:20px')") &&
+      failsJs("document.styleSheets[0].addRule('button','height:20px',0)") &&
+      failsJs("sheet.addRule('.btn','max-height:20px')") &&
+      passesJs("sheet.addRule('button','min-height:48px')") &&
+      passesJs("sheet.addRule('.glyph','height:20px')")],
+    ['JS sheet.addRule bracket/alias/bound forms fail',
+      failsJs("sheet['addRule']('button','height:20px')") &&
+      failsJs("sheet['add'+'Rule']('button','height:20px')") &&
+      failsJs("sheet?.addRule('button','height:20px')") &&
+      failsJs("const sel='button';const decl='height:20px';sheet.addRule(sel,decl)") &&
+      failsJs("const ar=sheet.addRule.bind(sheet);ar('button','height:20px')")],
+    ['SVG path/polygon in a link fail, 48 passes',
+      failsHtml('<a href="#"><svg><path d="M0 0h20v20H0z"/></svg></a>') &&
+      failsHtml('<a href="#"><svg><path d="M0 0 L20 0 L20 20 L0 20 Z"/></svg></a>') &&
+      failsHtml('<a href="#"><svg><polygon points="0,0 20,0 20,20 0,20"/></svg></a>') &&
+      failsHtml('<button><svg><polygon points="0 0, 60 0, 60 20, 0 20"/></svg></button>') &&
+      passesHtml('<a href="#"><svg><path d="M0 0h48v48H0z"/></svg></a>') &&
+      passesHtml('<a href="#"><svg><polygon points="0,0 48,0 48,48 0,48"/></svg></a>')],
+    ['SVG line/curve path in a link fail, 48/stroke passes',
+      failsHtml('<a href="#"><svg><line x1="0" y1="0" x2="20" y2="20"/></svg></a>') &&
+      failsHtml('<a href="#"><svg><line x1="0" y1="10" x2="60" y2="10"/></svg></a>') &&
+      failsHtml('<a href="#"><svg><path d="M0 10 C10 0 10 20 20 10"/></svg></a>') &&
+      failsHtml('<a href="#"><svg><polyline points="0,0 20,0 20,20"/></svg></a>') &&
+      passesHtml('<a href="#"><svg><line x1="0" y1="10" x2="48" y2="10" stroke-width="48"/></svg></a>') &&
+      passesHtml('<svg><path d="M0 0h20v20H0z"/></svg>')],
+    ['legend subject cap fails, 48 passes',
+      failsCss('legend{height:20px}') &&
+      failsCss('.x>legend{max-height:20px}') &&
+      failsCss('fieldset legend{width:20px}') &&
+      failsCss('LEGEND{height:20px}') &&
+      passesCss('legend{min-height:48px;min-width:48px}')],
+    ['legend class/created/markup gates CSS cap',
+      failsMixed('.evil{height:20px}', null, '<fieldset><legend class="evil">x</legend></fieldset>') &&
+      failsMixed('.evil{height:20px}', "const b=document.createElement('legend');b.className='evil';") &&
+      failsCss(':is(legend){height:20px}') &&
+      failsCss(':not(button,input,select,textarea,summary,details,label,option,area,a){height:20px}')],
   ];
   const failed = cases.filter(([, ok]) => !ok).map(([name]) => name);
   console.log(`thumb-gate self-test: ${cases.length - failed.length}/${cases.length} seeded cases behave` +

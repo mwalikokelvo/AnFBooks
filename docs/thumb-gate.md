@@ -63,7 +63,7 @@ Rules:
   `inherit`, unknown/unprovable functions (`round()`, `mod()`,
   `hypot()`, `var()` with any fallback, `min(48px,100%)` as a
   floor, `clamp(0,20px,100px)` as a cap), quoted/spaced/`~=`
-  role and type selectors, `label`/`option`/`area` subjects,
+  role and type selectors, `label`/`legend`/`option`/`area` subjects,
   CSS escapes, comments (including inside a property name),
   `@media`/`@supports`/`@layer`/`@container` nested inside a
   rule, `&` nesting, `@keyframes` sizes, `zoom`/`scale`/
@@ -260,6 +260,37 @@ Rules:
   scanned as a page. Twelve seeded cases (256 total), two per
   group; census still 0 (539 declarations, 63 under 48px all
   allowlisted, 121 reported lines, identical to 7b1203d).
+  An eleventh hostile round (on 82a9ed2, seven generalized
+  groups) closed JS tappability gating a class cap — an element
+  JS makes tappable by `role` (property, `setAttribute`,
+  `Object.assign`/`Reflect.set`/`defineProperty`), an
+  `onclick`/pointer/touch handler, `addEventListener('click')`
+  (concat/bracket/optional spellings), `tabIndex >= 0`
+  (property or attribute; `-1` and a plain `div` still pass),
+  `contentEditable` or `draggable` carries its class/id as a
+  control selector, including an element found by
+  `querySelector('.evil')`/`getElementById`; `dataset`/
+  `setAttribute`/`setAttributeNS`/`toggleAttribute` `data-*`
+  (camelCase `dataset.evilMode` included, markup `data-*` on a
+  control too) gating an attribute selector naming it, with
+  presence and `=`/`~=`/`|=`/`^=`/`$=`/`*=` conditions matched
+  by their real semantics (a computed value matches any, a
+  value mismatch and a plain `div` still pass);
+  `classList.value` (dot/bracket, direct-chain, `Object.assign`/
+  `Reflect.set` on `classList`) putting the class on like
+  `className`; identifier unicode escapes on DOM/style members
+  (`b.styl\u0065.minHeight`, `create\u0045lement`,
+  `class\u004cist`, `\u{...}` forms — string contents keep
+  their bytes); the legacy `sheet.addRule(selector,
+  declarations)` in dot/bracket/concat/optional/bound-alias
+  spellings; SVG `path`/`polygon`/`polyline`/`line` bounding
+  boxes inside a link/button (curves and arcs sampled, an
+  explicit `stroke-width` counted; a 48px box still passes);
+  and `legend` as a tappable subject (cap, variant, markup/
+  created class, `:is(legend)` and a `:not()` list that fails
+  to exclude it). Fourteen seeded cases (270 total), two per
+  group; census still 0 (539 declarations, 63 under 48px all
+  allowlisted, 121 reported lines, identical to 82a9ed2).
 - Editing the checker or its test needs independent review: both
   paths are in the correction-to-check label gate and CODEOWNERS.
 
@@ -284,7 +315,7 @@ dock categories 42px/38px, heading actions 38px, note textarea
 42px), and 9 missing floors (checkbox label rows: backup ack,
 catalog consent, import copies, free-shelf check, narrator bar,
 sanctuary tools, reader dock; plus primary/secondary buttons).
-Startup CSS stays inside the 70,000-byte budget (69,407 bytes). Full scan after the tenth hardening round: 3 stylesheets, 2 pages, 103 JS files, 539 size declarations, 63 under 48px all allowlisted, 0 failures (121 reported lines: 67 allowlisted declarations, 4 exact reference allowlist sites, 50 exact computed-site/code-exec allowlist sites).
+Startup CSS stays inside the 70,000-byte budget (69,407 bytes). Full scan after the eleventh hardening round: 3 stylesheets, 2 pages, 103 JS files, 539 size declarations, 63 under 48px all allowlisted, 0 failures (121 reported lines: 67 allowlisted declarations, 4 exact reference allowlist sites, 50 exact computed-site/code-exec allowlist sites).
 
 ## Honest limits
 
