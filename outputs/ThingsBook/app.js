@@ -4150,3 +4150,26 @@ function spokenIsFavorite() {
   return `No, ${book.title} is not marked as a favorite.`;
 }
 window.spokenIsFavorite = spokenIsFavorite;
+
+// Spoken page (or chapter) of a named bookmark. Voice: "what page is the bookmark about X on".
+// Read-only on book.bookmarks[]. From Grok (Builder).
+function spokenBookmarkPage(query) {
+  const q = String(query || '').trim().toLowerCase();
+  if (!q) return 'Say what the bookmark is about.';
+  let found = null;
+  for (const book of books) {
+    for (const mark of (book.bookmarks || [])) {
+      const text = (mark.text || '').toLowerCase();
+      if (text.includes(q) || (mark.note && mark.note.toLowerCase().includes(q))) {
+        found = { book, mark };
+        break;
+      }
+    }
+    if (found) break;
+  }
+  if (!found) return `No bookmark matching "${query}" was found.`;
+  const { book, mark } = found;
+  const where = book.format === 'PDF' ? `page ${mark.location + 1}` : `chapter ${mark.location + 1}`;
+  return `The bookmark about ${query} is on ${where} of ${book.title}${spokenBy(book)}.`;
+}
+window.spokenBookmarkPage = spokenBookmarkPage;

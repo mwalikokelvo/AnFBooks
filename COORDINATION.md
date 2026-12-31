@@ -1717,6 +1717,7 @@ deleting deployments, storage, or data; messages to other people.
 - Real example/taste: short confirmation "Jumped to the last bookmark."
 
 ### Spoken page of a named bookmark
+- Status: Done on `integration/grok-kevo` (this commit, Grok (Builder), Dec 31). UNVERIFIED on a real desktop.
 - Outcome: Voice "what page is the bookmark about X on" reports the page number of a matching bookmark.
 - Pass/fail: Synthetic named bookmark: replies the page; no match refused; no write.
 - Research: Existing bookmark storage with page or location. Common query.
