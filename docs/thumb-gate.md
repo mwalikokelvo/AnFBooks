@@ -55,7 +55,8 @@ Rules:
   guard, not a cap, and is not flagged.
 - Syntax cannot evade the gate (independent-review BLOCKs, Dec 31):
   case (`MIN-HEIGHT:20PX`), signs, exponents (`2e1px`), every unit
-  (`15pt`, `0.5cm`, `1.25rem`, `3svh`, `3cqw`, `3ch`, `1lh`),
+  (`15pt`, `0.5cm`, `1.25rem`, `3em` at a 12px font, `3rem` under a shrunk root,
+  `min-height:100%`, `3svh`, `3cqw`, `3ch`, `1lh`),
   logical properties (`min-block-size`, `inline-size`),
   `flex`/`flex-basis`/`grid-template-*`/`contain-intrinsic-size`
   shorthand caps, content keywords (`width:max-content`),
@@ -79,7 +80,30 @@ Rules:
   A glyph/non-tappable allowlist entry cannot cover the 44-47px
   band — that band needs a `floor` entry, and a required label
   floor must be a proven 48px, not a full-bleed percentage.
-  158 seeded self-test cases cover each spelling.
+  A third hostile round (on d064664) closed font-relative
+  `em`/`rem` floors (they prove nothing: `3em` at a 12px font is
+  36px), percentage min-sizes, `cursor:pointer` split into
+  another rule, generic classes/ids shipped markup puts on a
+  control, caps on required-floor selector variants,
+  selector-list nesting, comment-split inline/`cssText`
+  declarations, escaped at-rule names (`@\69mport`),
+  `::part`/class-attribute selectors, persistent (fill/infinite)
+  keyframe shrink, computed style property names, prototype/
+  `Reflect`/descriptor/attribute-node style writes, encoded
+  literal values (`atob`/`fromCharCode`/`join`), DOMParser/
+  fragment/`setHTML`/Blob/tagged-template injection, computed
+  `eval`/`Function` bodies, computed dynamic `import()`/worker/
+  service-worker/`importScripts`/`fetch` loads, computed
+  script-element loads, and embedded-document references
+  (`iframe`/`object`/`embed`, modulepreload, importmap, SVG
+  shapes inside a link). Exact computed-site and code-exec
+  allowlist entries cover only reviewed third-party bundle sites
+  and lazy loaders whose callers pass literal filenames of
+  scanned files; stale entries fail. Two shipped declarations
+  grew to proven px instead of being allowlisted (writing-desk
+  bar number `min-width:3em` → `48px`, reader passage panel
+  `max-width:min(24rem,90vw)` → `min(384px,90vw)`).
+  181 seeded self-test cases cover each spelling.
 - Editing the checker or its test needs independent review: both
   paths are in the correction-to-check label gate and CODEOWNERS.
 
@@ -104,14 +128,16 @@ dock categories 42px/38px, heading actions 38px, note textarea
 42px), and 9 missing floors (checkbox label rows: backup ack,
 catalog consent, import copies, free-shelf check, narrator bar,
 sanctuary tools, reader dock; plus primary/secondary buttons).
-Startup CSS stays inside the 70,000-byte budget (69,407 bytes). Full scan after the second hardening round: 3 stylesheets, 2 pages, 103 JS files, 539 size declarations, 63 under 48px all allowlisted, 0 failures.
+Startup CSS stays inside the 70,000-byte budget (69,407 bytes). Full scan after the third hardening round: 3 stylesheets, 2 pages, 103 JS files, 539 size declarations, 63 under 48px all allowlisted, 0 failures (84 reported lines: 67 allowlisted declarations, 3 third-party worker references, 14 exact computed-site/code-exec allowlist sites).
 
 ## Honest limits
 
 This is a static declaration gate. It cannot measure a control sized
-only by padding/font, a generic class applied to a control in markup
-with no control selector/cursor signal, a JS size computed at
-runtime (canvas/selection geometry), or a transient keyframe
+only by padding/font or absolute inset geometry, a generic class
+applied to a control only at runtime with no markup/cursor signal,
+a JS size or markup/stylesheet payload computed at runtime
+(canvas/selection geometry, book content), a full-bleed
+`height:100%` whose parent is small, or a transient keyframe
 scale/zoom, and it is not a rendered or device audit.
 Rendered rects, neighbour overlap and the installed-app thumb remain
 **device UNVERIFIED**. The earlier rendered-floor attempt is PR #248

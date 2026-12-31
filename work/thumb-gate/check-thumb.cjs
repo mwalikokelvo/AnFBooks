@@ -25,31 +25,49 @@
  * included), inline scripts/handlers, iframe srcdoc, and size
  * assignments in JS (inline/injected styles beat the stylesheet,
  * so they must carry the size themselves). Syntax cannot evade
- * it: case, signs, exponents, every unit (absolute, rem/em,
- * %/viewport/container/ch/lh), logical properties, flex/grid/
+ * it: case, signs, exponents, every unit (absolute units convert
+ * exactly; font-relative em/rem/ex/ch/lh and percentage min-sizes
+ * prove no floor and fail closed, as do %/viewport/container
+ * sizes that cannot be proven), logical properties, flex/grid/
  * contain-intrinsic shorthand caps, content keywords, unknown or
  * unprovable functions (var/env/attr/round/mod/hypot, min/max/
  * clamp compositions whose floor is not proven), quoted/spaced/
- * ~= role and type selectors, label/option/area subjects, CSS
- * escapes, comments, @media/@supports/@layer/@container nested
- * inside a rule, & nesting, @keyframes sizes, zoom/scale/
- * transform/clip shrink, all:unset floor resets, and JS
- * backtick/bracket/setProperty/cssText/object/concat/template/
- * ternary/let-var-bound/alias/animate/attributeStyleMap/
- * innerHTML/insertRule forms are all classified the same as a
- * plain px declaration. A reference to unscanned code or styles
- * (@import, stylesheet link, script src, dynamic import, .src/
- * .href/workerSrc, external URL) fails closed; data: payloads
- * are decoded and scanned. Relative/var/function sizes that
- * cannot be proven >= 48px fail unless allowlisted by exact
- * value or floored by a proven min-size in the same block.
- * Third-party worker/wasm bundles (pdf.worker.mjs, tesseract,
- * wasm/) ship no first-party controls and are reached only
- * through exact reference-allowlist entries; a first-party
- * control moving there must grow this gate in the same change.
- * Dynamic JS sizes computed at runtime (canvas/selection
- * geometry) and transient keyframe scale are beyond a static
- * gate and are not claimed.
+ * ~= role, type and class selectors, ::part, label/option/area
+ * subjects, a generic class/id shipped markup puts on a control,
+ * cursor:pointer split into another rule, a cap on a variant of
+ * a required-floor selector, CSS escapes (including escaped
+ * at-rule names), comments (including inside an inline-style or
+ * cssText property name), @media/@supports/@layer/@container
+ * nested inside a rule, & and selector-list nesting, @keyframes
+ * sizes and persistent (fill/infinite) keyframe shrink,
+ * zoom/scale/transform/clip shrink, all:unset floor resets, and
+ * JS backtick/bracket/computed-name setProperty/cssText/object/
+ * concat/template/ternary/let-var-bound/alias/animate/
+ * attributeStyleMap/innerHTML/insertRule/DOMParser/fragment/
+ * setHTML/Blob/tagged-template/prototype-call/descriptor/
+ * attribute-node forms, plus encoded literal values
+ * (atob/fromCharCode/join/decodeURIComponent), are all
+ * classified the same as a plain px declaration. A reference to
+ * unscanned code, styles or embedded pages (@import, stylesheet
+ * link, script src, dynamic import, Worker/serviceWorker/
+ * importScripts/fetch, script/link/iframe element loads,
+ * iframe/object/embed src, modulepreload, importmap, .src/
+ * .href/workerSrc, external URL) fails closed, as does computed
+ * code (eval/Function with a non-literal body) and a computed
+ * module/worker specifier; data: payloads are decoded and
+ * scanned. Relative/var/function sizes that cannot be proven
+ * >= 48px fail unless allowlisted by exact value or floored by
+ * a proven min-size in the same block. Third-party worker/wasm
+ * bundles (pdf.worker.mjs, tesseract, wasm/) ship no
+ * first-party controls and are reached only through exact
+ * allowlist entries (reference, computed-site and code-exec
+ * sites are all stale-checked); a first-party control moving
+ * there must grow this gate in the same change. Dynamic JS
+ * sizes computed at runtime (canvas/selection geometry), a
+ * computed markup/stylesheet payload (book content), transient
+ * keyframe scale, and a control sized only by padding/font or
+ * absolute inset geometry are beyond a static gate and are not
+ * claimed.
  *
  * Honest limit: this is a declaration gate. It cannot measure a
  * control sized only by padding/font, and it is not a rendered or
@@ -141,6 +159,38 @@ const REFERENCE_ALLOWLIST = [
   { file: 'outputs/ThingsBook/vendor/reader-libs.js', target: 'outputs/ThingsBook/pdf.worker.mjs', reason: 'third-party pdf.js worker bundle; it ships no first-party controls and runs off the UI thread' },
 ];
 
+/* Exact computed-code sites in third-party bundles (file + exact
+ * call snippet, whitespace-insensitive). eval/Function with a
+ * literal body is scanned as JS; a computed body fails closed
+ * unless it is one of these reviewed bundle-internal sites.
+ * Stale entries fail. First-party code can never be listed here:
+ * it must write the code where the gate can read it. */
+const CODE_EXEC_ALLOWLIST = [
+  { file: 'outputs/ThingsBook/vendor/mammoth.browser.min.js', snippet: 'newFunction(argument,"_",source)', reason: 'third-party mammoth template compiler inside the vendored bundle; it generates document-conversion code, no first-party controls' },
+  { file: 'outputs/ThingsBook/vendor/pdf-main-thread.js', snippet: "Function('returnrequire(\"'", reason: 'third-party pdf.js bundle module loader shim; no first-party controls are generated' },
+  { file: 'outputs/ThingsBook/vendor/pdf-main-thread.js', snippet: 'newFunction("src","srcOffset","dest","destOffset",p)', reason: 'third-party pdf.js bundle generated copy routine; no first-party controls are generated' },
+  { file: 'outputs/ThingsBook/vendor/reader-libs.js', snippet: "Function('returnrequire(\"'", reason: 'third-party pdf.js bundle module loader shim; no first-party controls are generated' },
+];
+
+/* Exact computed module/worker/element loads (file + exact call
+ * snippet). A literal import()/Worker() must resolve to a
+ * scanned file; a computed specifier fails closed unless it is
+ * one of these reviewed sites: third-party bundle-internal loads,
+ * or a lazy loader whose callers pass only literal filenames of
+ * discovered, scanned files. Stale entries fail. */
+const COMPUTED_REFERENCE_ALLOWLIST = [
+  { file: 'outputs/ThingsBook/vendor/pdf-main-thread.js', snippet: 'import(n)', reason: 'third-party pdf.js bundle internal dynamic module load; the worker bundle it reaches is reference-allowlisted exactly' },
+  { file: 'outputs/ThingsBook/vendor/reader-libs.js', snippet: 'import(this.workerSrc)', reason: 'third-party pdf.js worker load through its workerSrc property; the worker bundle is reference-allowlisted exactly' },
+  { file: 'outputs/ThingsBook/vendor/reader-libs.js', snippet: 'newWorker(e,{type:"module"})', reason: 'third-party pdf.js bundle spawns its worker from a computed URL; the worker bundle is reference-allowlisted exactly' },
+  { file: 'outputs/ThingsBook/vendor/archive-libs.js', snippet: 'newWorker(Mn[r]', reason: 'third-party archive bundle spawns its own compression worker from a blob URL; it ships no first-party controls' },
+  { file: 'outputs/ThingsBook/app.js', snippet: 'sc.src=f', reason: 'lazy loader whose only callers pass literal vendor filenames in the same file; every such file is discovered and scanned' },
+  { file: 'outputs/ThingsBook/app.js', snippet: 'sc.src=src', reason: 'format-converter loader whose src comes from a literal filename map in the same file; every mapped file is discovered and scanned' },
+  { file: 'outputs/ThingsBook/vendor/listening-ui.js', snippet: 'sc.src=f', reason: 'lazy loader over a literal vendor filename list in the same file; every listed file is discovered and scanned' },
+  { file: 'outputs/ThingsBook/vendor/reader-note-tools.mjs', snippet: "core.src='vendor/'+coreName", reason: 'note-tools loader whose callers pass literal vendor filenames; every such file is discovered and scanned' },
+  { file: 'outputs/ThingsBook/vendor/reader-note-tools.mjs', snippet: "ui.src='vendor/'+uiName", reason: 'note-tools loader whose callers pass literal vendor filenames; every such file is discovered and scanned' },
+  { file: 'outputs/ThingsBook/vendor/ocr/controller.js', snippet: "script.src=root+'tesseract.min.js'", reason: 'third-party tesseract OCR bundle beside the scanned controller; it ships no first-party controls' },
+];
+
 /* Floors that must exist mechanically, so a glyph allowlist reason
  * ("the label is the target") cannot be prose alone. Each selector
  * must carry min-height >= 48px in the shipped CSS. */
@@ -165,7 +215,7 @@ const REQUIRED_FLOORS = [
  * are checked on tappable selectors. Logical properties map onto
  * their physical twins (block-size = height in this horizontal app),
  * so renaming a cap cannot evade the gate. */
-const TAPPABLE_RE = /(^|[\s>+~,(|])(?:[\w*]+\|)?(button|input|select|textarea|summary|details|label|option|area|a)(?=[\s.:#\[\),]|$)|\[\s*(?:role\s*[~|^$*]?=\s*["']?(?:button|tab|switch|link|checkbox|radio|menuitem|option|slider|spinbutton|searchbox|textbox|combobox|listbox|treeitem)["']?|type\s*[~|^$*]?=\s*["']?(?:button|submit|reset|image|checkbox|radio|range|file|text|search|email|password|number|date|time|color|tel|url|month|week|datetime-local)["']?|tabindex|onclick|contenteditable|href|for|draggable)(?=[\s\]=~|^$*])|\.(close|nav-item|catalog-chip|catalog-borrow|free-shelf-check|free-shelf-import|primary|secondary|danger|book|view-toggle|reader-dock-toggle|clickable|cta)\b|#(pause-import|timeline-scrub|narrator-stop|narrator-play)\b|\.(btn|button|chip|toggle|tab)[-_a-z0-9]*/i;
+const TAPPABLE_RE = /(^|[\s>+~,(|])(?:[\w*]+\|)?(button|input|select|textarea|summary|details|label|option|area|a)(?=[\s.:#\[\),]|$)|\[\s*(?:role\s*[~|^$*]?=\s*["']?(?:button|tab|switch|link|checkbox|radio|menuitem|option|slider|spinbutton|searchbox|textbox|combobox|listbox|treeitem)["']?|type\s*[~|^$*]?=\s*["']?(?:button|submit|reset|image|checkbox|radio|range|file|text|search|email|password|number|date|time|color|tel|url|month|week|datetime-local)["']?|tabindex|onclick|contenteditable|href|for|draggable)(?=[\s\]=~|^$*])|\.(close|nav-item|catalog-chip|catalog-borrow|free-shelf-check|free-shelf-import|primary|secondary|danger|book|view-toggle|reader-dock-toggle|clickable|cta)\b|#(pause-import|timeline-scrub|narrator-stop|narrator-play)\b|\.(btn|button|chip|toggle|tab)[-_a-z0-9]*|::part\(|\[\s*class\s*[~|^$*]?=\s*["']?(?:btn|button|chip|toggle|tab|primary|secondary|close)(?=[\s"'\]])/i;
 
 /* :has()/:not() describe relatives/exclusions, not the styled box
  * itself (label:has(...) is the label, already tappable as label),
@@ -192,24 +242,65 @@ function stripRelationalPseudos(sel) {
   return out;
 }
 
-function isTappableSelector(selector, body) {
+/* The styled box is the subject (rightmost compound): a glyph
+ * span inside a button is not the target, the button is. */
+function subjectOf(selector) {
+  let depth = 0; let quote = null; let last = 0;
+  for (let i = 0; i < selector.length; i++) {
+    const ch = selector[i];
+    if (quote) { if (ch === quote) quote = null; continue; }
+    if (ch === '"' || ch === "'") quote = ch;
+    else if (ch === '(' || ch === '[') depth++;
+    else if (ch === ')' || ch === ']') depth--;
+    else if (depth === 0 && (ch === ' ' || ch === '>' || ch === '+' || ch === '~')) last = i + 1;
+  }
+  return selector.slice(last);
+}
+
+/* Does a compound subject contain `token` (.class / #id / a whole
+ * compound selector) at a compound boundary? .backup-ack-foo does
+ * not contain .backup-ack; div.backup-ack:hover does. */
+function compoundContains(subject, token) {
+  let at = subject.indexOf(token);
+  while (at !== -1) {
+    const before = at === 0 ? '' : subject[at - 1];
+    const after = subject[at + token.length] || '';
+    /* An element name may precede a .class/#id token
+     * (div.backup-ack); a bare element token (button) may not
+     * hide inside a longer name (xbutton). */
+    const beforeOk = !/[\w-]/.test(before) || token[0] === '.' || token[0] === '#';
+    if (beforeOk && !/[\w-]/.test(after)) return true;
+    at = subject.indexOf(token, at + 1);
+  }
+  return false;
+}
+
+function isTappableSelector(selector, body, context = null) {
   if (selector === null) return true;
-  if (selector === '@keyframes') return true;
-  /* The styled box is the subject (rightmost compound): a glyph
-   * span inside a button is not the target, the button is. */
-  const subject = (() => {
-    let depth = 0; let quote = null; let last = 0;
-    for (let i = 0; i < selector.length; i++) {
-      const ch = selector[i];
-      if (quote) { if (ch === quote) quote = null; continue; }
-      if (ch === '"' || ch === "'") quote = ch;
-      else if (ch === '(' || ch === '[') depth++;
-      else if (ch === ')' || ch === ']') depth--;
-      else if (depth === 0 && (ch === ' ' || ch === '>' || ch === '+' || ch === '~')) last = i + 1;
-    }
-    return selector.slice(last);
-  })();
+  if (selector.startsWith('@keyframes')) return true;
+  const subject = subjectOf(selector);
   if (TAPPABLE_RE.test(stripRelationalPseudos(subject))) return true;
+  if (context) {
+    /* cursor:pointer declared in a DIFFERENT rule for the same
+     * selector (or an ancestor compound) still marks this box
+     * tappable; splitting cursor and size across rules, or
+     * inheriting the cursor from a clickable ancestor, cannot
+     * launder a small cap. */
+    for (const cursorSel of context.cursorSelectors) {
+      if (selector === cursorSel ||
+          selector.startsWith(`${cursorSel}>`) ||
+          selector.startsWith(`${cursorSel} `) ||
+          selector.startsWith(`${cursorSel}+`) ||
+          selector.startsWith(`${cursorSel}~`) ||
+          compoundContains(subject, cursorSel)) return true;
+    }
+    /* A generic class/id that shipped markup puts on a control
+     * element (button/input/a/label/role/onclick/tabindex) is a
+     * control selector whatever its name says. */
+    for (const token of context.htmlControlSelectors) {
+      if (compoundContains(subject, token)) return true;
+    }
+  }
   /* cursor:pointer anywhere in the fallback list, and a cursor the
    * gate cannot resolve (var/env), both mark a tappable box. */
   for (const { prop, value } of parseDecls(body || '')) {
@@ -228,12 +319,18 @@ const LOGICAL_PROPS = Object.assign(Object.create(null), {
   'contain-intrinsic-block-size': 'height', 'contain-intrinsic-inline-size': 'width',
 });
 const SIZE_PROPS = new Set(['min-height', 'min-width', 'max-height', 'max-width', 'height', 'width', 'flex-basis']);
-/* Absolute CSS lengths convert exactly; rem/em use the 16px root the
- * shipped CSS assumes. Relative lengths (%/viewport/ch/...) cannot
- * be verified statically: full-bleed (>=100%) and large-viewport
- * (>=50vw/vh) forms pass, anything smaller is unresolved and fails
- * unless allowlisted by exact file+selector+property+value. */
-const ABS_UNITS = { px: 1, pt: 96 / 72, pc: 16, in: 96, cm: 96 / 2.54, mm: 96 / 25.4, q: 96 / 101.6, rem: 16, em: 16 };
+/* Absolute CSS lengths convert exactly. Font-relative lengths
+ * (em/rem/ex/ch/lh/...) do NOT: em follows the element font size
+ * (button{font-size:12px;min-height:3em} presents 36px, not the
+ * 48px a 16px assumption claims) and rem follows a root font size
+ * any rule can shrink, so both are unresolved and fail closed --
+ * declare the proven px floor. Other relative lengths
+ * (%/viewport/container/...) cannot be verified statically
+ * either: full-bleed (>=100%, except on min-* where 100% of a
+ * small parent proves no floor) and large-viewport (>=50vw/vh)
+ * forms pass, anything smaller is unresolved and fails unless
+ * allowlisted by exact file+selector+property+value. */
+const ABS_UNITS = { px: 1, pt: 96 / 72, pc: 16, in: 96, cm: 96 / 2.54, mm: 96 / 25.4, q: 96 / 101.6 };
 const LENGTH_RE = /^([+-]?(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:e[+-]?[0-9]+)?)([a-z%]+)?$/i;
 
 function decodeCssEscapes(s) {
@@ -319,10 +416,15 @@ function cssRules(css) {
     const p = prelude.trim();
     if (!p) return;
     if (p.startsWith('@')) {
-      const name = (p.match(/^@(-?[a-z-]+)/i) || [])[1]?.toLowerCase() || '';
+      /* At-rule names decode CSS escapes too: @\69mport and
+       * @\6b eyframes are @import/@keyframes to a browser. */
+      const rawName = (p.match(/^@((?:\\[0-9a-f]{1,6}\s?|\\.|[-\w])+)/i) || [])[1] || '';
+      const name = decodeCssEscapes(rawName).toLowerCase();
       if (name.endsWith('keyframes')) {
+        const kfName = decodeCssEscapes(p.slice(1 + rawName.length).trim().split(/\s+/)[0] || '')
+          .replace(/^["']|["']$/g, '');
         const { blocks } = splitInner(inner);
-        for (const b of blocks) process(b.prelude, b.inner, '@keyframes');
+        for (const b of blocks) process(b.prelude, b.inner, `@keyframes ${kfName}`);
         return;
       }
       if (NON_CONTROL_AT_RULES.has(name)) return;
@@ -335,8 +437,17 @@ function cssRules(css) {
       return;
     }
     let selector = p;
-    if (parent === '@keyframes') selector = '@keyframes';
-    else if (parent) selector = p.includes('&') ? p.replace(/&/g, parent) : `${parent} ${p}`;
+    if (parent && parent.startsWith('@keyframes')) selector = parent;
+    else if (parent) {
+      /* Selector-list parents expand cartesianly, as a browser
+       * resolves them: .a,.b{button{...}} styles both .a button
+       * and .b button -- joining the lists textually would drop
+       * the first parent into a bare .a rule. */
+      const parents = splitTopLevel(parent, ',').map((s) => s.trim()).filter(Boolean);
+      const sels = splitTopLevel(p, ',').map((s) => s.trim()).filter(Boolean);
+      selector = parents.flatMap((par) => sels.map((sel) =>
+        sel.includes('&') ? sel.replace(/&/g, par) : `${par} ${sel}`)).join(',');
+    }
     const { own, blocks } = splitInner(inner);
     if (own.trim() || !blocks.length) rules.push({ selector, body: own });
     for (const b of blocks) process(b.prelude, b.inner, selector);
@@ -346,9 +457,29 @@ function cssRules(css) {
   return rules;
 }
 
+/* Comments are token separators everywhere CSS is parsed --
+ * stylesheet, inline style attribute and cssText alike -- so a
+ * comment between property and colon is one declaration to a browser and to
+ * this gate. Quoted strings keep their comment-like text. */
+function stripCssComments(s) {
+  let out = ''; let quote = null;
+  for (let i = 0; i < s.length; i++) {
+    const ch = s[i];
+    if (quote) { out += ch; if (ch === quote) quote = null; continue; }
+    if (ch === '"' || ch === "'") { quote = ch; out += ch; continue; }
+    if (ch === '/' && s[i + 1] === '*') {
+      const end = s.indexOf('*/', i + 2);
+      i = end === -1 ? s.length : end + 1;
+      continue;
+    }
+    out += ch;
+  }
+  return out;
+}
+
 function parseDecls(body) {
   const decls = [];
-  for (const part of splitTopLevel(body, ';')) {
+  for (const part of splitTopLevel(stripCssComments(body), ';')) {
     const colon = part.indexOf(':');
     if (colon === -1) continue;
     let prop = decodeCssEscapes(part.slice(0, colon)).trim().toLowerCase()
@@ -430,7 +561,9 @@ function classifyValue(prop, rawValue) {
     if (!unit) return num === 0 ? { type: 'px', px: 0, important } : { type: 'ignore', important };
     if (num < 0) return { type: 'ignore', important };
     if (unit in ABS_UNITS) return { type: 'px', px: num * ABS_UNITS[unit], important };
-    if (unit === '%' && num >= 100) return { type: 'pass', important };
+    /* A percentage min-size is a percentage of the parent, which
+     * may itself be small: min-height:100% proves no floor. */
+    if (unit === '%' && num >= 100 && !prop.startsWith('min-')) return { type: 'pass', important };
     if (/^[sdl]?(vw|vh|vi|vb|vmin|vmax)$/.test(unit) && num >= 50) return { type: 'pass', important };
     return { type: 'unresolved', raw, important };
   }
@@ -504,7 +637,7 @@ function expandAllowlist(allowlist) {
   return { map, problems };
 }
 
-function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAllowlist = JS_ALLOWLIST, requiredFloors = REQUIRED_FLOORS, referenceAllowlist = REFERENCE_ALLOWLIST }) {
+function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAllowlist = JS_ALLOWLIST, requiredFloors = REQUIRED_FLOORS, referenceAllowlist = REFERENCE_ALLOWLIST, codeExecAllowlist = CODE_EXEC_ALLOWLIST, computedReferenceAllowlist = COMPUTED_REFERENCE_ALLOWLIST }) {
   const failures = [];
   const reports = [];
   const counts = { declarations: 0, under48: 0, floor44: 0, under44: 0, allowlisted: 0 };
@@ -512,16 +645,38 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
   failures.push(...problems);
   const scannedCss = new Set(css.map(({ file }) => file));
   const scannedJs = new Set(js.map(({ file }) => file));
+  const scannedHtml = new Set(html.map(({ file }) => file));
   const floorSeen = new Set();
   const requiredFloorSelectors = new Set(
     requiredFloors.map((r) => `${r.file}|${normSelector(r.selector)}`));
-  const isRequiredFloor = (file, selector) =>
-    selector !== null && requiredFloorSelectors.has(`${file}|${selector}`);
+  /* A cap on a VARIANT of a required-floor selector
+   * (.backup-ack.x{max-height:20px}, div.backup-ack{height:20px})
+   * defeats the same floor, so the subject compound containing
+   * the required selector is gated on every size property too. */
+  const isRequiredFloor = (file, selector) => {
+    if (selector === null || selector.startsWith('@keyframes')) return false;
+    if (requiredFloorSelectors.has(`${file}|${selector}`)) return true;
+    const subject = subjectOf(selector);
+    for (const req of requiredFloors) {
+      if (req.file === file && compoundContains(subject, normSelector(req.selector))) return true;
+    }
+    return false;
+  };
+  /* Cross-rule/cross-file context, populated before the scan
+   * loops below: selectors carrying cursor:pointer in any rule,
+   * classes/ids shipped markup puts on control elements, and
+   * keyframe names an animation keeps applied (fill forwards/
+   * both or infinite), whose shrink is persistent, not transient. */
+  const gateContext = {
+    cursorSelectors: new Set(),
+    htmlControlSelectors: new Set(),
+    persistentKeyframes: new Set(),
+  };
 
   const checkDecl = ({ file, selector, body, prop, classified, force = false }) => {
     if (classified.type === 'ignore') return;
     counts.declarations++;
-    const tappable = isTappableSelector(selector, body);
+    const tappable = isTappableSelector(selector, body, gateContext);
     const isMin = prop === 'min-height' || prop === 'min-width';
     /* min-width:0 is a flex-overflow guard, not a hit-area cap; the
      * width itself is set by flex/content and width/max-width caps
@@ -531,7 +686,7 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
      * height/max-height cap on the label row would defeat the floor
      * the glyph allowlist relies on. */
     const gated = force || isMin || tappable || isRequiredFloor(file, selector);
-    const hit = selector && selector !== '@keyframes'
+    const hit = selector && !selector.startsWith('@keyframes')
       ? allow.get(`${file}|${selector}|${prop}`) : null;
     if (classified.type === 'pass') {
       /* Only a proven >=48px floor counts mechanically; a
@@ -590,10 +745,14 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
    * tappable) box without touching any size declaration; a shrink
    * factor the gate cannot resolve (var/env) fails closed. */
   const checkShrink = ({ file, selector, body, prop, value }) => {
-    /* A keyframe scale/zoom is a transient entrance state; size
-     * declarations in keyframes are still gated in checkDecl. */
-    if (selector === '@keyframes' && prop !== 'clip-path' && prop !== 'clip') return;
-    const gated = isTappableSelector(selector, body) || isRequiredFloor(file, selector);
+    /* A keyframe scale/zoom is a transient entrance state only
+     * while nothing keeps it applied: an animation with fill
+     * forwards/both or infinite iteration presents the shrunk
+     * box permanently, so its shrink is gated like a static one.
+     * Size declarations in keyframes are always gated. */
+    if (selector && selector.startsWith('@keyframes') && prop !== 'clip-path' && prop !== 'clip' &&
+        !gateContext.persistentKeyframes.has(selector.slice('@keyframes '.length))) return;
+    const gated = isTappableSelector(selector, body, gateContext) || isRequiredFloor(file, selector);
     if (!gated) return;
     const where = `${file}: ${selector || 'inline/injected'} { ${prop}: ${value} }`;
     const v = decodeCssEscapes(String(value)).trim()
@@ -674,7 +833,7 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
       if (emit) emit(prop, classified);
       else checkDecl({ file, selector, body, prop, classified, force });
     };
-    const gatedBox = isTappableSelector(selector, body) || isRequiredFloor(file, selector);
+    const gatedBox = isTappableSelector(selector, body, gateContext) || isRequiredFloor(file, selector);
     decls.forEach(({ prop, value }, index) => {
       if (SIZE_PROPS.has(prop)) {
         if (skipMin && (prop === 'min-height' || prop === 'min-width')) return;
@@ -739,8 +898,9 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
   };
 
   const scanCssText = (file, text) => {
-    for (const m of text.matchAll(/@import(?:\s|\/\*[\s\S]*?\*\/)*(?:url\(\s*)?["']?([^"')\s]+)/gi)) {
-      checkReference(file, decodeCssEscapes(m[1]), 'stylesheet');
+    for (const m of text.matchAll(/@((?:\\[0-9a-f]{1,6}\s?|\\.|[-\w])+)(?:\s|\/\*[\s\S]*?\*\/)*(?:url\(\s*)?["']?([^"')\s;]+)/gi)) {
+      if (decodeCssEscapes(m[1]).toLowerCase() !== 'import') continue;
+      checkReference(file, decodeCssEscapes(m[2]), 'stylesheet');
     }
     for (const rule of cssRules(text)) {
       if (rule.selector === null) { scanDeclList(file, null, rule.body); continue; }
@@ -783,7 +943,11 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
   const IDENT = String.raw`[A-Za-z_$][\w$]*(?:\\u[0-9a-fA-F]{4}[\w$]*)*`;
   const LIT0 = String.raw`(?:'(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*"|` + '`(?:[^`\\\\]|\\\\.)*`' +
     String.raw`|[0-9]*\.?[0-9]+|${IDENT}(?:\s*\.\s*(?!(?:style|cssText)\b)${IDENT}|\s*\[\s*(?:'(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*")\s*\])?)`;
-  const LIT1 = String.raw`(?:String\(\s*${LIT0}\s*\)|\(\s*${LIT0}(?:\s*\+\s*${LIT0})*\s*\)|\[\s*${LIT0}\s*\]\s*\[\s*0\s*\]|${LIT0}(?:\.toString\(\s*\))?)`;
+  /* Encoded-literal alternatives take quoted strings only: an
+   * identifier-item array alternative backtracks catastrophically
+   * over minified bundles full of array literals. */
+  const QSTR = String.raw`(?:'(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*")`;
+  const LIT1 = String.raw`(?:String\(\s*${LIT0}\s*\)|atob\(\s*${QSTR}\s*\)|decodeURIComponent\(\s*${QSTR}\s*\)|String\.from(?:CharCode|CodePoint)\(\s*[0-9]+(?:\s*,\s*[0-9]+)*\s*\)|\[\s*${QSTR}(?:\s*,\s*${QSTR})*\s*\]\s*\.join\(\s*(?:${QSTR})?\s*\)|\(\s*${LIT0}(?:\s*\+\s*${LIT0})*\s*\)|\[\s*${LIT0}\s*\]\s*\[\s*0\s*\]|${LIT0}(?:\.toString\(\s*\))?)`;
   const VALUE_EXPR = `${LIT1}(?:\\s*\\+\\s*${LIT1})*` +
     `(?:\\s*(?:\\?|\\|\\||&&|\\?\\?)\\s*${LIT1}(?:\\s*\\+\\s*${LIT1})*(?:\\s*:\\s*${LIT1}(?:\\s*\\+\\s*${LIT1})*)?)?`;
   const decodeJsString = (inner) => inner
@@ -865,6 +1029,31 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
       return literalValues(m[1], consts, objects);
     }
     if ((m = part.match(/^String\(\s*([\s\S]*)\s*\)$/))) return literalValues(m[1], consts, objects);
+    /* Encoded literals decode to the same plain string:
+     * atob('MjBweA=='), decodeURIComponent('%32%30px'),
+     * String.fromCharCode(50,48,112,120), ['20','px'].join(''). */
+    if ((m = part.match(/^atob\(\s*([\s\S]*)\s*\)$/))) {
+      const vals = literalValues(m[1], consts, objects);
+      return vals && vals.map((v) => Buffer.from(v, 'base64').toString('utf8'));
+    }
+    if ((m = part.match(/^decodeURIComponent\(\s*([\s\S]*)\s*\)$/))) {
+      const vals = literalValues(m[1], consts, objects);
+      try { return vals && vals.map((v) => decodeURIComponent(v)); } catch { return null; }
+    }
+    if ((m = part.match(/^String\.from(?:CharCode|CodePoint)\(\s*([0-9]+(?:\s*,\s*[0-9]+)*)\s*\)$/))) {
+      return [String.fromCodePoint(...m[1].split(',').map((n) => Number(n.trim())))];
+    }
+    if ((m = part.match(/^\[\s*([\s\S]*)\s*\]\s*\.join\(\s*([\s\S]*?)\s*\)$/))) {
+      const seps = m[2] ? literalValues(m[2], consts, objects) : [','];
+      if (!seps) return null;
+      let combos = [''];
+      for (const item of splitTopLevel(m[1], ',')) {
+        const vals = literalValues(item.trim(), consts, objects);
+        if (vals === null) return null;
+        combos = combos.flatMap((c) => vals.map((v) => (c ? `${c}\u0000${v}` : v)));
+      }
+      return seps.flatMap((sep) => combos.map((c) => c.split('\u0000').join(sep)));
+    }
     if ((m = part.match(/^\[\s*([\s\S]*)\s*\]\s*\[\s*0\s*\]$/))) return literalValues(m[1], consts, objects);
     if ((m = part.match(/^([\s\S]*)\.toString\(\s*\)$/))) return literalAtom(m[1].trim(), consts, objects);
     const q = part.match(/^(['"`])([\s\S]*)\1$/);
@@ -918,7 +1107,26 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
   };
   const SHRINK_PROPS = ['zoom', 'scale', 'transform', 'clip-path', 'clip'];
 
-  const scanJsText = (file, text) => {
+  /* Computed code/module sites: exact file+snippet exceptions
+   * for third-party bundles, stale-checked after the scan. */
+  const codeExecAllow = codeExecAllowlist.map((e) => ({ ...e, used: false }));
+  const computedRefAllow = computedReferenceAllowlist.map((e) => ({ ...e, used: false }));
+  const seenComputedSites = new Set();
+  const checkComputedSite = (file, callText, allow, what) => {
+    const norm = callText.replace(/\s+/g, '');
+    const seenKey = `${file}|${what}|${norm}`;
+    if (seenComputedSites.has(seenKey)) return;
+    seenComputedSites.add(seenKey);
+    const hit = allow.find((e) => e.file === file && norm.includes(e.snippet.replace(/\s+/g, '')));
+    if (hit) {
+      hit.used = true;
+      reports.push(`${file}: ${what} ${callText.slice(0, 80)} -- allowlisted: ${hit.reason}`);
+      return;
+    }
+    failures.push(`${file}: ${what} with a computed argument (${callText.slice(0, 80)}) -- the gate cannot scan code/modules it cannot read; write it literally where the gate can check it, or allowlist the exact third-party bundle site with its reason`);
+  };
+
+  const scanJsText = (file, text, depth = 0) => {
     const consts = new Map();   /* name -> {vals:Set, sites:Set} */
     const objects = new Map();  /* name -> Map key -> Set of values */
     const styleAliases = new Set();
@@ -1027,6 +1235,26 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
       else if (SHRINK_PROPS.includes(n.toLowerCase())) declFromValue(n.toLowerCase(), expr);
       else if (n.toLowerCase() === 'flex') declFromValue('flex', expr);
     };
+    /* A computed property name (style[name] = '20px',
+     * setProperty(name, '20px')) can name any size property, so a
+     * literal value that is a small/unprovable length fails
+     * closed; a non-length value (a colour) or a proven >=48px
+     * length cannot shrink a target through any name. */
+    const computedStyleValue = (expr, { numericPx = false } = {}) => {
+      /* Only a direct literal/concat value: a bare identifier in a
+       * minified bundle is scope-blind binding noise, not proof. */
+      if (!/^[\s('"`0-9]/.test(expr) && !expr.includes('+')) return;
+      const vals = literalValues(expr, consts, objects);
+      if (vals === null) return;
+      for (const v of vals) {
+        const value = numericPx && /^[0-9]*\.?[0-9]+$/.test(v.trim()) ? `${v.trim()}px` : v;
+        const c = classifyValue('height', value);
+        if ((c.type === 'px' && c.px < TARGET_PX) ||
+            (c.type === 'unresolved' && /[0-9]/.test(c.raw))) {
+          failures.push(`${file}: inline/injected computed style property = ${value} -- the gate cannot verify which property this small/unprovable length lands on; name the property literally so it can be checked against ${TARGET_PX}px`);
+        }
+      }
+    };
 
     /* el.style.minHeight = ... in every spelling: optional chaining,
      * comments between tokens, bracket access with a literal/concat/
@@ -1040,6 +1268,7 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
       if (m[1]) { stylePropAssign(m[1], m[2]); continue; }
       const names = literalValues(m[3], consts, objects);
       if (names) names.forEach((n) => stylePropAssign(n, m[4]));
+      else computedStyleValue(m[4]);
     }
     for (const alias of styleAliases) {
       const aliasRe = new RegExp(
@@ -1059,7 +1288,7 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
       String.raw`\.(setProperty|css)${WS}\(${WS}(${VALUE_EXPR})${WS},${WS}(${VALUE_EXPR})`, 'g');
     for (const m of text.matchAll(setPropRe)) {
       const names = literalValues(m[2], consts, objects);
-      if (!names) continue;
+      if (!names) { computedStyleValue(m[3], { numericPx: m[1] === 'css' }); continue; }
       for (const n of names) {
         const prop = propFromName(n);
         if (prop) declFromValue(prop, m[3], { numericPx: m[1] === 'css' });
@@ -1161,15 +1390,166 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
       const vals = literalValues(m[1] || m[2] || m[3], consts, objects);
       if (vals) vals.forEach((v) => { if (v.includes('{')) scanCssText(file, v); });
     }
+    /* Indirect style writes: prototype call/apply, Reflect.apply,
+     * descriptor objects, computed Object.assign keys, and style
+     * attribute nodes all land on the same CSSStyleDeclaration. */
+    const protoCallRe = new RegExp(
+      String.raw`CSSStyleDeclaration\.prototype\.setProperty\.(?:call|apply)${WS}\([^,]*\.style${WS},${WS}(?:\[\s*)?(${VALUE_EXPR})${WS},${WS}(${VALUE_EXPR})` +
+      String.raw`|Reflect\.apply${WS}\([^,]*setProperty[^,]*,[^,]*\.style${WS},${WS}\[\s*(${VALUE_EXPR})${WS},${WS}(${VALUE_EXPR})`, 'g');
+    for (const m of text.matchAll(protoCallRe)) {
+      const names = literalValues(m[1] || m[3], consts, objects);
+      if (names) names.forEach((n) => stylePropAssign(n, m[2] || m[4]));
+      else computedStyleValue(m[2] || m[4]);
+    }
+    const descriptorRe = new RegExp(
+      String.raw`\b(minHeight|minWidth|maxHeight|maxWidth|minBlockSize|minInlineSize|maxBlockSize|maxInlineSize|height|width|blockSize|inlineSize|flexBasis)\s*:\s*\{\s*value\s*:\s*(${VALUE_EXPR})`, 'g');
+    for (const m of text.matchAll(descriptorRe)) {
+      /* Only inside a defineProperty/defineProperties call on a
+       * style object; a plain data descriptor elsewhere is data. */
+      const before = text.slice(Math.max(0, m.index - 200), m.index);
+      if (!/Object\.definePropert(?:y|ies)\([^)]*\.style/.test(before)) continue;
+      declFromValue(CAMEL_PROPS[m[1]] || m[1], m[2]);
+    }
+    const computedKeyRe = new RegExp(
+      String.raw`(?:Object\.assign\([^)]*\.style[^)]*?\)?\s*,\s*\{|\.css\(\s*\{)\s*\[\s*(${VALUE_EXPR})\s*\]\s*:\s*(${VALUE_EXPR})`, 'g');
+    for (const m of text.matchAll(computedKeyRe)) {
+      const names = literalValues(m[1], consts, objects);
+      if (names) names.forEach((n) => stylePropAssign(n, m[2]));
+      else computedStyleValue(m[2]);
+    }
+    const attrNodeRe = new RegExp(
+      String.raw`\.getAttributeNode(?:NS)?${WS}\(${WS}(?:${VALUE_EXPR}${WS},${WS})?['"]style['"]${WS}\)${WS}\.${WS}(?:value|nodeValue|textContent)${WS}=${WS}(${VALUE_EXPR})`, 'g');
+    for (const m of text.matchAll(attrNodeRe)) declListFromValue(m[1]);
+    for (const m of text.matchAll(new RegExp(
+      String.raw`(?<![\w$.])(${IDENT})\s*=\s*document\.createAttribute\(\s*['"]style['"]\s*\)`, 'g'))) {
+      const varRe = new RegExp(
+        String.raw`(?<![\w$.])${decodeIdent(m[1])}${WS}\.${WS}(?:value|nodeValue|textContent)${WS}=${WS}(${VALUE_EXPR})`, 'g');
+      for (const vm of text.matchAll(varRe)) declListFromValue(vm[1]);
+    }
+    /* Markup/stylesheet injection through the other DOM doors:
+     * DOMParser, contextual fragments, setHTML, Blob payloads and
+     * css/html/styled tagged templates carry the same inline
+     * styles and style blocks as innerHTML. Literal payloads are
+     * scanned; a computed payload is runtime content (book text)
+     * and stays the static gate's named limit. */
+    const injectApiRe = new RegExp(
+      String.raw`\.(?:parseFromString|createContextualFragment|setHTML|setHTMLUnsafe)${WS}\(${WS}(${VALUE_EXPR})`, 'g');
+    for (const m of text.matchAll(injectApiRe)) {
+      const vals = literalValues(m[1], consts, objects);
+      if (vals) vals.forEach((v) => scanHtmlText(file, v));
+    }
+    for (const m of text.matchAll(/new\s+Blob\(\s*\[\s*(['"`])((?:[^\\]|\\.)*?)\1/g)) {
+      const payload = decodeJsString(m[2]);
+      if (payload.includes('{') && payload.includes(':')) scanCssText(file, payload);
+      else if (/<[a-z]/i.test(payload)) scanHtmlText(file, payload);
+      else if (payload.includes('.style')) scanJsText(file, payload, depth + 1);
+    }
+    for (const m of text.matchAll(/(?<![\w$.])(css|html)\s*`([^`]*)`|(?<![\w$.])styled(?:\.\w+|\([^)]*\))\s*`([^`]*)`/g)) {
+      const payload = m[2] !== undefined ? m[2] : m[3];
+      if (m[1] === 'html' || /<[a-z]/i.test(payload)) scanHtmlText(file, payload);
+      else if (payload.includes('{')) scanCssText(file, payload);
+      else scanDeclList(file, null, payload, { emit: (p, c) => checkJsDecl(file, p, c) });
+    }
+    /* Code the gate cannot read cannot be checked: eval/Function
+     * with a literal body is scanned as JS; a computed body
+     * (atob/fromCharCode/concat of unknowns/a variable) fails
+     * closed unless it is an exact allowlisted bundle site.
+     * setTimeout/setInterval with a string first argument is
+     * eval by another name. */
+    if (depth < 2) {
+      const callArgs = (openAt) => {
+        let d = 0; let quote = null;
+        for (let i = openAt; i < text.length; i++) {
+          const ch = text[i];
+          if (quote) { if (ch === '\\') i++; else if (ch === quote) quote = null; continue; }
+          if (ch === '"' || ch === "'" || ch === '`') quote = ch;
+          else if (ch === '(' || ch === '[' || ch === '{') d++;
+          else if (ch === ')' || ch === ']' || ch === '}') { d--; if (d === 0) return text.slice(openAt + 1, i); }
+        }
+        return null;
+      };
+      for (const m of text.matchAll(/(?<![\w$])(?:new\s+)?(?:[\w$]+\s*\.\s*)?(eval|Function)\s*\(/g)) {
+        const argsText = callArgs(m.index + m[0].length - 1);
+        if (argsText === null) continue;
+        const args = splitTopLevel(argsText, ',').map((a) => a.trim()).filter(Boolean);
+        if (!args.length) continue;
+        const body = m[1] === 'eval' ? args[0] : args[args.length - 1];
+        /* An encoded body (atob/fromCharCode/join/decode) is
+         * computed code even though the gate can decode a size
+         * literal the same way: code must be written readable. */
+        const vals = /\b(atob|decodeURIComponent|fromCharCode|fromCodePoint)\s*\(|\.join\s*\(/.test(body)
+          ? null : literalValues(body, consts, objects);
+        const paramsOk = m[1] === 'eval' ||
+          args.slice(0, -1).every((a) => literalValues(a, consts, objects) !== null);
+        if (vals !== null && paramsOk) vals.forEach((v) => scanJsText(file, v, depth + 1));
+        else checkComputedSite(file, `${m[0]}${argsText})`, codeExecAllow, `${m[1]}() code execution`);
+      }
+      const timerRe = new RegExp(
+        String.raw`\bset(?:Timeout|Interval)${WS}\(${WS}(${VALUE_EXPR})${WS},`, 'g');
+      for (const m of text.matchAll(timerRe)) {
+        const vals = literalValues(m[1], consts, objects);
+        if (vals) vals.forEach((v) => { if (/[.;=()]/.test(v)) scanJsText(file, v, depth + 1); });
+      }
+    }
     /* Loading unscanned code/styles at runtime is the same evasion
      * as a <script src>/<link> to an unscanned file: literal
-     * import(), .src/.href to a .js/.mjs/.css file, and workerSrc
-     * must resolve to a scanned file (or an exact reference
-     * allowlist entry for a third-party worker bundle). */
-    const importRe = new RegExp(String.raw`\bimport${WS}\(${WS}(${VALUE_EXPR})`, 'g');
+     * import()/Worker()/serviceWorker/importScripts/fetch() and
+     * .src/.href to a .js/.mjs/.css file must resolve to a scanned
+     * file (or an exact reference allowlist entry for a
+     * third-party worker bundle), and a computed import()/worker
+     * specifier fails closed unless it is an exact allowlisted
+     * bundle-internal load. */
+    const importRe = new RegExp(String.raw`\bimport${WS}\(${WS}(${VALUE_EXPR})${WS}\)`, 'g');
     for (const m of text.matchAll(importRe)) {
+      /* "import(s) on this device" in a sentence is not a call:
+       * a real dynamic import is followed by an operator,
+       * punctuation or end of input, never a bare word, and is
+       * preceded by an operator/keyword, not a sentence word. */
+      const after = text.slice(m.index + m[0].length).trimStart();
+      if (/^[A-Za-z_$]/.test(after)) continue;
+      const before = text.slice(0, m.index).trimEnd();
+      if (before && !/[=(:,;{[!&|?+\-*%<>~^]$/.test(before) &&
+          !/\b(await|return|yield|else|do)$/.test(before)) continue;
       const vals = literalValues(m[1], consts, objects);
       if (vals) vals.forEach((v) => checkReference(file, v, 'script'));
+      else checkComputedSite(file, m[0], computedRefAllow, 'dynamic import()');
+    }
+    const workerRe = new RegExp(
+      String.raw`\bnew\s+(?:Worker|SharedWorker)${WS}\(${WS}(?:new\s+URL${WS}\(${WS})?(${VALUE_EXPR})`, 'g');
+    for (const m of text.matchAll(workerRe)) {
+      const vals = literalValues(m[1], consts, objects);
+      if (vals) vals.forEach((v) => checkReference(file, v, 'script', { documentBase: true }));
+      else {
+        const close = text.indexOf(')', m.index);
+        checkComputedSite(file, text.slice(m.index, close === -1 ? m.index + 80 : close + 1),
+          computedRefAllow, 'worker load');
+      }
+    }
+    const swRe = new RegExp(
+      String.raw`serviceWorker${WS}\.${WS}register${WS}\(${WS}(${VALUE_EXPR})`, 'g');
+    for (const m of text.matchAll(swRe)) {
+      const vals = literalValues(m[1], consts, objects);
+      if (vals) vals.forEach((v) => checkReference(file, v, 'script', { documentBase: true }));
+      else checkComputedSite(file, m[0], computedRefAllow, 'service worker registration');
+    }
+    const importScriptsRe = new RegExp(
+      String.raw`\bimportScripts${WS}\(${WS}(${VALUE_EXPR}(?:${WS},${WS}${VALUE_EXPR})*)${WS}\)`, 'g');
+    for (const m of text.matchAll(importScriptsRe)) {
+      for (const arg of splitTopLevel(m[1], ',')) {
+        const vals = literalValues(arg.trim(), consts, objects);
+        if (vals) vals.forEach((v) => checkReference(file, v, 'script', { documentBase: true }));
+        else checkComputedSite(file, m[0], computedRefAllow, 'importScripts()');
+      }
+    }
+    const fetchRe = new RegExp(String.raw`\bfetch${WS}\(${WS}(${VALUE_EXPR})`, 'g');
+    for (const m of text.matchAll(fetchRe)) {
+      const vals = literalValues(m[1], consts, objects);
+      if (!vals) continue;
+      for (const v of vals) {
+        if (/\.css(?:[?#]|$)/i.test(v)) checkReference(file, v, 'stylesheet', { documentBase: true });
+        else if (/\.(?:js|mjs|cjs)(?:[?#]|$)/i.test(v)) checkReference(file, v, 'script', { documentBase: true });
+        else if (/\.html?(?:[?#]|$)/i.test(v)) checkReference(file, v, 'page', { documentBase: true });
+      }
     }
     const srcRe = new RegExp(
       String.raw`\.(src|href|workerSrc)${WS}=${WS}(${VALUE_EXPR})(?=\s*(?:;|,|\)|\n|$))`, 'g');
@@ -1179,6 +1559,19 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
       for (const v of vals) {
         if (/\.css(?:[?#]|$)/i.test(v)) checkReference(file, v, 'stylesheet', { documentBase: true });
         else if (/\.(?:js|mjs|cjs)(?:[?#]|$)/i.test(v)) checkReference(file, v, 'script', { documentBase: true });
+        else if (/\.html?(?:[?#]|$)/i.test(v)) checkReference(file, v, 'page', { documentBase: true });
+      }
+    }
+    /* A script/link/iframe element built in JS and pointed at a
+     * computed URL loads unscanned code/styles/page the same way. */
+    for (const m of text.matchAll(new RegExp(
+      String.raw`(?<![\w$.])(${IDENT})\s*=\s*document\.createElement\(\s*['"](script|link|iframe)['"]\s*\)`, 'g'))) {
+      const varRe = new RegExp(
+        String.raw`(?<![\w$.])${decodeIdent(m[1])}${WS}\.${WS}(?:src|href)${WS}=${WS}(${VALUE_EXPR})(?=\s*(?:;|,|\)|\n|$))`, 'g');
+      for (const vm of text.matchAll(varRe)) {
+        if (literalValues(vm[1], consts, objects) === null) {
+          checkComputedSite(file, vm[0], computedRefAllow, `${m[2]} element load`);
+        }
       }
     }
   };
@@ -1207,6 +1600,7 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
         return;
       }
       if (kind === 'stylesheet') scanCssText(file, payload);
+      else if (kind === 'page') scanHtmlText(file, payload);
       else scanJsText(file, payload);
       return;
     }
@@ -1220,7 +1614,7 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
       const fromRoot = resolveRelative('outputs/ThingsBook/index.html', clean);
       if (fromRoot && !targets.includes(fromRoot)) targets.push(fromRoot);
     }
-    const scanned = kind === 'stylesheet' ? scannedCss : scannedJs;
+    const scanned = kind === 'stylesheet' ? scannedCss : kind === 'page' ? scannedHtml : scannedJs;
     if (targets.some((t) => scanned.has(t))) return;
     for (const t of targets) {
       const hit = refAllow.get(`${file}|${t}`);
@@ -1248,13 +1642,54 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
       const as = m[0].match(/\bas\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i);
       const relTokens = decodeEntities(rel ? rel[1] || rel[2] || rel[3] : '').toLowerCase().split(/\s+/);
       const asValue = decodeEntities(as ? as[1] || as[2] || as[3] : '').toLowerCase();
-      if (!relTokens.includes('stylesheet') && asValue !== 'style') continue;
       const href = m[0].match(/\bhref\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i);
-      if (href) checkReference(file, decodeEntities(href[1] || href[2] || href[3]), 'stylesheet');
+      if (!href) continue;
+      const target = decodeEntities(href[1] || href[2] || href[3]);
+      if (relTokens.includes('stylesheet') || asValue === 'style') {
+        checkReference(file, target, 'stylesheet');
+      } else if (relTokens.includes('modulepreload') || asValue === 'script' || asValue === 'worker') {
+        checkReference(file, target, 'script');
+      } else if (relTokens.includes('import')) {
+        checkReference(file, target, 'page');
+      }
     }
     for (const m of text.matchAll(/<script\b[^>]*>/gi)) {
       const src = m[0].match(/\bsrc\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i);
       if (src) checkReference(file, decodeEntities(src[1] || src[2] || src[3]), 'script');
+    }
+    /* An importmap remaps module specifiers to unscanned files. */
+    for (const m of text.matchAll(/<script[^>]*\btype\s*=\s*["']?importmap["']?[^>]*>([\s\S]*?)<\/script>/gi)) {
+      let map;
+      try { map = JSON.parse(m[1]); } catch {
+        failures.push(`${file}: importmap the gate cannot parse; module remapping must stay readable by the gate`);
+        continue;
+      }
+      const targets = [...Object.values(map.imports || {}),
+        ...Object.values(map.scopes || {}).flatMap((s) => Object.values(s || {}))];
+      for (const target of targets) {
+        if (typeof target === 'string') checkReference(file, target, 'script');
+      }
+    }
+    /* Embedded documents carry their own controls: an iframe/
+     * object/embed/frame pointed at an unscanned page is the
+     * same evasion as an unscanned script. */
+    for (const m of text.matchAll(/<(iframe|frame|embed)\b[^>]*?\bsrc\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/gi)) {
+      const target = decodeEntities(m[2] || m[3] || m[4]);
+      if (/^about:blank$/i.test(target.trim())) continue;
+      checkReference(file, target, 'page');
+    }
+    for (const m of text.matchAll(/<object\b[^>]*?\bdata\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/gi)) {
+      checkReference(file, decodeEntities(m[1] || m[2] || m[3]), 'page');
+    }
+    /* SVG shapes inside a link are the hit area of that link. */
+    for (const a of text.matchAll(/<a\b[^>]*>([\s\S]*?)<\/a>/gi)) {
+      for (const m of a[1].matchAll(/<(rect|circle|ellipse|image|use)\b[^>]*?\b(height|width)\s*=\s*["']?\s*([0-9]+(?:\.[0-9]+)?)(%|px)?/gi)) {
+        const classified = m[4] === '%'
+          ? (Number(m[3]) >= 100 ? { type: 'pass', important: false }
+            : { type: 'unresolved', raw: `${m[3]}%`, important: false })
+          : { type: 'px', px: Number(m[3]), important: false };
+        checkDecl({ file, selector: null, body: '', prop: m[2].toLowerCase(), classified });
+      }
     }
     /* Inline styles in every attribute form: double, single,
      * unquoted, spaced, entity-encoded. */
@@ -1282,9 +1717,73 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
     }
   };
 
+  /* Populate the cross-rule/cross-file context before scanning:
+   * cursor:pointer selectors from every stylesheet and <style>
+   * block, classes/ids markup puts on control elements, and
+   * keyframe names kept applied by fill/infinite animations. */
+  const collectContext = (cssText) => {
+    for (const rule of cssRules(cssText)) {
+      if (!rule.selector || rule.selector.startsWith('@keyframes')) continue;
+      const decls = parseDecls(rule.body);
+      const cursorPointer = decls.some(({ prop, value }) => prop === 'cursor' &&
+        (/(^|[\s,])pointer\b/.test(decodeCssEscapes(value).toLowerCase()) ||
+         /\b(var|env)\(/.test(value.toLowerCase())));
+      if (cursorPointer) {
+        for (const part of splitTopLevel(rule.selector, ',')) {
+          gateContext.cursorSelectors.add(normSelector(part));
+        }
+      }
+      const fillPersistent = decls.some(({ prop, value }) =>
+        (prop === 'animation-fill-mode' && /\b(forwards|both)\b/i.test(value)) ||
+        (prop === 'animation' && /\b(forwards|both|infinite)\b/i.test(value)));
+      if (fillPersistent) {
+        const keywords = new Set(['none', 'forwards', 'backwards', 'both', 'infinite',
+          'normal', 'reverse', 'alternate', 'alternate-reverse', 'running', 'paused',
+          'ease', 'linear', 'ease-in', 'ease-out', 'ease-in-out', 'step-start', 'step-end',
+          'initial', 'inherit', 'unset', 'revert']);
+        for (const { prop, value } of decls) {
+          if (prop !== 'animation' && prop !== 'animation-name') continue;
+          for (const token of value.split(/[\s,]+/)) {
+            const name = decodeCssEscapes(token).trim();
+            if (name && !keywords.has(name.toLowerCase()) &&
+                !/^[0-9.]+m?s$/i.test(name) && !/^(cubic-bezier|steps|var|env)\(/i.test(name)) {
+              gateContext.persistentKeyframes.add(name);
+            }
+          }
+        }
+      }
+    }
+  };
+  for (const { text } of css) collectContext(text);
+  for (const { text } of html) {
+    for (const m of text.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/gi)) collectContext(m[1]);
+    for (const m of text.matchAll(/<([a-z][\w-]*)\b([^>]*)>/gi)) {
+      const tag = m[1].toLowerCase(); const attrs = m[2];
+      const control = ['button', 'input', 'select', 'textarea', 'summary', 'a', 'label'].includes(tag) ||
+        /\b(role\s*=\s*["']?(?:button|tab|switch|link|checkbox|radio|menuitem|option|slider)|onclick\s*=|tabindex\s*=|contenteditable)/i.test(attrs);
+      if (!control) continue;
+      const cls = attrs.match(/\bclass\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i);
+      if (cls) {
+        for (const name of decodeEntities(cls[1] || cls[2] || cls[3]).split(/\s+/).filter(Boolean)) {
+          gateContext.htmlControlSelectors.add(`.${name}`);
+        }
+      }
+      const id = attrs.match(/\bid\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i);
+      if (id) gateContext.htmlControlSelectors.add(`#${decodeEntities(id[1] || id[2] || id[3])}`);
+    }
+  }
+
   for (const { file, text } of css) scanCssText(file, text);
   for (const { file, text } of html) scanHtmlText(file, text);
   for (const { file, text } of js) scanJsText(file, text);
+
+  for (const [allow, what] of [[codeExecAllow, 'code-execution'], [computedRefAllow, 'computed-reference']]) {
+    for (const entry of allow) {
+      if (!entry.used && js.some(({ file }) => file === entry.file)) {
+        failures.push(`stale ${what} allowlist entry ${entry.file}: ${entry.snippet} matches no computed site; remove it so exceptions cannot rot into a blanket pass`);
+      }
+    }
+  }
 
   for (const entry of refAllow.values()) {
     if (!entry.used && (js.some(({ file }) => file === entry.file) ||
@@ -1317,7 +1816,7 @@ function selfTest() {
   const css = (text) => [{ file: 'outputs/ThingsBook/style.css', text }];
   const html = (text) => [{ file: 'outputs/ThingsBook/index.html', text }];
   const js = (text) => [{ file: 'outputs/ThingsBook/app.js', text }];
-  const noAllow = { allowlist: [], jsAllowlist: [], requiredFloors: [], referenceAllowlist: [] };
+  const noAllow = { allowlist: [], jsAllowlist: [], requiredFloors: [], referenceAllowlist: [], codeExecAllowlist: [], computedReferenceAllowlist: [] };
   const failsCss = (text) => scanSources({ css: css(text), ...noAllow }).failures.length >= 1;
   const failsHtml = (text) => scanSources({ html: html(text), ...noAllow }).failures.length >= 1;
   const failsJs = (text) => scanSources({ js: js(text), ...noAllow }).failures.length >= 1;
@@ -1569,6 +2068,89 @@ function selfTest() {
       failsHtml('<button onclick="this.style.height=&#39;20px&#39;">x</button>')],
     ['HTML height attribute space/percent fails',
       failsHtml('<input type="image" height=" 20">') && failsHtml('<button width="10%">x</button>')],
+    /* Third hostile round (review BLOCK on d064664): font-relative
+     * units, cross-rule/cross-file signals, encoded/computed code,
+     * and embedded-document references. */
+    ['em at a small font size fails', failsCss('button{font-size:12px;min-height:3em}')],
+    ['em/rem floors fail closed at any count',
+      failsCss('button{min-height:3em}') && failsCss('html{font-size:10px}button{min-height:3rem}') &&
+      failsCss('button{min-height:calc(3em)}') && failsCss('button{min-height:max(3em,20px)}') &&
+      failsJs("b.style.minHeight='3rem'")],
+    ['percentage min-size proves no floor',
+      failsCss('button{min-height:100%}') && failsCss('button{min-width:100%}')],
+    ['full-bleed width still passes', passesCss('button{width:100%;min-height:48px}')],
+    ['cursor split across rules fails',
+      failsCss('.x{cursor:pointer}.x{height:20px}') &&
+      failsCss('.x{height:20px}.x{cursor:pointer}') &&
+      failsCss('.x{cursor:pointer}.x .y{height:20px}')],
+    ['markup control class/id gates CSS cap',
+      scanSources({ css: css('.evil{height:20px}#evil2{height:20px}'),
+        html: html('<button class="evil">x</button><div id="evil2" role="button">y</div>'),
+        ...noAllow }).failures.length >= 2],
+    ['required-floor variant cap fails',
+      scanSources({ css: css('.backup-ack{min-height:48px}.backup-ack.x{max-height:20px}div.backup-ack{height:20px}'),
+        allowlist: [], jsAllowlist: [], referenceAllowlist: [],
+        codeExecAllowlist: [], computedReferenceAllowlist: [],
+        requiredFloors: [{ file: 'outputs/ThingsBook/style.css', selector: '.backup-ack', why: 'label row' }] }).failures.length >= 2],
+    ['comma-parent nesting expands',
+      failsCss('.a,.b{button{height:20px}}') &&
+      scanSources({ css: css('.a,.b{span{height:20px}}'), ...noAllow }).failures.length === 0],
+    ['comment-split inline/cssText declaration fails',
+      failsHtml('<button style="min-height/*x*/:20px">x</button>') &&
+      failsJs("b.style.cssText='height/*x*/:20px'")],
+    ['escaped @import/@keyframes fail',
+      failsCss('@\\69mport "small.css";') &&
+      failsCss('button{animation:k 1s forwards}@\\6b eyframes k{to{height:20px}}')],
+    ['::part and class-attribute selectors fail',
+      failsCss('x-foo::part(btn){height:20px}') && failsCss('[class~=btn]{height:20px}')],
+    ['persistent keyframe shrink fails, transient passes',
+      failsCss('button{animation:k 1s forwards;min-height:48px}@keyframes k{to{transform:scale(.4)}}') &&
+      failsCss('button{animation:k 1s infinite}@keyframes k{to{zoom:.4}}') &&
+      passesCss('@keyframes k{from{transform:scale(.4)}}')],
+    ['JS eval/Function computed body fails',
+      failsJs("eval(atob('eA=='))") && failsJs("new Function(atob('eA=='))()") &&
+      failsJs('eval(String.fromCharCode(98,46))') &&
+      failsJs("eval('b.style.'+'minHeight=\\'20px\\'')")],
+    ['JS setTimeout string code fails',
+      failsJs('setTimeout("b.style.height=\'20px\'",0)')],
+    ['JS computed import/worker/service-worker fails',
+      failsJs('import(name);') && failsJs('import(`./sub/${x}.js`);') &&
+      failsJs("new Worker('evil.js')") && failsJs("new SharedWorker('evil.js')") &&
+      failsJs("navigator.serviceWorker.register('sw.js')") &&
+      failsJs("importScripts('evil.js')") && failsJs("fetch('small.css')")],
+    ['JS computed style property name fails',
+      failsJs("b.style[name]='20px'") && failsJs("b.style.setProperty(name,'20px')") &&
+      scanSources({ js: js("b.style[name]='red'"), ...noAllow }).failures.length === 0],
+    ['JS prototype/Reflect/descriptor/computed-key fails',
+      failsJs("CSSStyleDeclaration.prototype.setProperty.call(b.style,'min-height','20px')") &&
+      failsJs("Reflect.apply(CSSStyleDeclaration.prototype.setProperty,b.style,['min-height','20px'])") &&
+      failsJs("Object.defineProperties(b.style,{minHeight:{value:'20px'}})") &&
+      failsJs("Object.assign(b.style,{['min'+'Height']:'20px'})")],
+    ['JS style attribute node fails',
+      failsJs("const a=document.createAttribute('style');a.value='height:20px';b.setAttributeNode(a)") &&
+      failsJs("b.getAttributeNode('style').value='height:20px'")],
+    ['JS encoded literal values fail',
+      failsJs("b.style.minHeight=atob('MjBweA==')") &&
+      failsJs("b.style.minHeight=['20','px'].join('')") &&
+      failsJs('b.style.minHeight=String.fromCharCode(50,48,112,120)') &&
+      failsJs("b.style.minHeight=decodeURIComponent('%32%30px')")],
+    ['JS injection APIs fail',
+      failsJs(`new DOMParser().parseFromString('<button style="height:20px">x</button>','text/html')`) &&
+      failsJs(`r.createContextualFragment('<button style="height:20px">x</button>')`) &&
+      failsJs(`b.setHTMLUnsafe('<button style="height:20px">x</button>')`) &&
+      failsJs(`URL.createObjectURL(new Blob(['button{height:20px}'],{type:'text/css'}))`) &&
+      failsJs('css`button{height:20px}`') &&
+      failsJs('styled.button`height:20px`')],
+    ['JS computed script element load fails',
+      failsJs("const s=document.createElement('script');s.src=name;")],
+    ['HTML embedded document references fail',
+      failsHtml('<iframe src="small.html"></iframe>') &&
+      failsHtml('<object data="small.html"></object>') &&
+      failsHtml('<embed src="small.html">') &&
+      failsHtml('<link rel="modulepreload" href="evil.js">') &&
+      failsHtml('<script type="importmap">{"imports":{"x":"./evil.js"}}</script>')],
+    ['HTML SVG shape inside a link fails',
+      failsHtml('<svg><a href="#"><rect height="20" width="20"/></a></svg>')],
   ];
   const failed = cases.filter(([, ok]) => !ok).map(([name]) => name);
   console.log(`thumb-gate self-test: ${cases.length - failed.length}/${cases.length} seeded cases behave` +

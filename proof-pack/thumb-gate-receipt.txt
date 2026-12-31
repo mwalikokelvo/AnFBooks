@@ -55,3 +55,31 @@ Thumb census: 3 stylesheets, 2 pages, 103 JS files; 539 size declarations scanne
 thumb-gate: pass -- 0 failures. Census still 0; no feature deleted.
 Startup CSS 69,407 of 70,000 budget bytes.
 Device UNVERIFIED.
+
+THIRD HARDENING (independent-review BLOCK on d064664: remaining evasions):
+Hostile probe battery re-derived against d064664 (83 probes: em/rem
+font-relative floors incl. button{font-size:12px;min-height:3em}=36px
+passing as 48px, percentage min-sizes, cursor split across rules,
+generic class/id on markup controls, required-floor selector variants,
+selector-list nesting, comment-split inline/cssText declarations,
+escaped @import/@keyframes, ::part/class-attribute selectors,
+persistent keyframe shrink, computed style property names,
+prototype/Reflect/descriptor/attribute-node writes, encoded literal
+values, DOMParser/fragment/setHTML/Blob/tagged-template injection,
+eval/Function computed bodies, computed import/worker/service-worker/
+importScripts/fetch/script-element loads, iframe/object/embed/
+modulepreload/importmap references, SVG shapes in links). 63 of 83
+probes evaded d064664; after the patch every probe in the claimed
+scope is gated and seeded. Remaining passes are the named static
+limits only: runtime-computed JS values/payloads, transient keyframe
+scale, full-bleed height:100%, padding/font/inset-only sizing, and a
+generic class with no markup/cursor signal. Font-relative em/rem and
+percentage min-sizes now fail closed; two shipped declarations grew
+to proven px (bar number min-width:3em -> 48px, passage panel
+max-width:min(24rem,90vw) -> min(384px,90vw)). Exact computed-site /
+code-exec allowlist entries (14 reported) cover reviewed third-party
+bundle sites and literal-filename lazy loaders only; stale entries fail.
+thumb-gate self-test: 181/181 seeded cases behave -- gate can fail
+Thumb census: 3 stylesheets, 2 pages, 103 JS files; 539 size declarations scanned, 63 under 48px (0 at the 44px floor, 63 under it), 67 allowlisted with reasons (+3 worker references, +14 computed-site/code-exec sites reported).
+thumb-gate: pass -- 0 failures. Census still 0; no feature deleted.
+Device UNVERIFIED.
