@@ -1,14 +1,6 @@
 {
-  "journey": "Open Free Shelf from the sidebar, search/filter the legit catalogue, open an official site, check a link, download a pinned public-domain book in-app, and manage own bookmarks (Free Shelf owner harness evidence; installed journey UNVERIFIED.) Additional journey: Synthetic local TXT import metadata preserves accented title and author when the bounded UTF-8 sample ends mid-character; complete input and legacy encodings remain supported. No layout change; installed device/library UNVERIFIED.",
+  "journey": "Synthetic local TXT prefix import preserves accented title/author when the bounded UTF-8 sample ends mid-character; full input and legacy encodings remain supported. Fresh 23+23 isolated checks on current Free Shelf main 7448aebc. No layout change or installed device/library verification.",
   "artifacts": [
-    {
-      "path": "proof-pack/free-shelf-desktop.png",
-      "kind": "screenshot"
-    },
-    {
-      "path": "proof-pack/free-shelf-mobile.png",
-      "kind": "screenshot"
-    },
     {
       "path": "proof-pack/txt-prefix-tests.txt",
       "kind": "test-output"
