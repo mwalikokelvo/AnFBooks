@@ -1,0 +1,9 @@
+2026-12-31 09:00 UTC; current Books main cedb386a, exact vendor f5261a893ad7b17c0f770002d17838e34f52eec6 fixture 730dd387cf35b923ab21e21b2040a2f5e027075d, direct base unchanged. Reversible Unreleased addition. No real documents, device, library.
+v24.24.0
+text PDF: valid font resource and explicit wrapped-line limit
+pdf-photo-tools: all assertions passed
+Pages:           3
+Page size:       612 x 792 pts (letter)
+File size:       3698 bytes
+Poppler extracted all 100/100 exact ordered lines including literal parentheses/backslash; no extraction stderr. Three raster pages inspected, text readable and no clipping observed. Renderer printed fontconfig cache warnings; images produced correctly.
+f35fa34355a138623b15c02ea458a4b8943cc4c2
