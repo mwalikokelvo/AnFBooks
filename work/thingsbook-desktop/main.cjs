@@ -278,6 +278,7 @@ async function start(){
    const url=new URL(request.url);let relative=decodeURIComponent(url.pathname).replace(/^\//,'');if(!relative)relative='index.html';
    if(relative==='catalog'){const catalog=require('./catalog.cjs');return catalog.handle(request,catalog.electronFetch);}
    if(relative==='link-media'){const catalog=require('./catalog.cjs');return catalog.handleMedia(request,catalog.electronFetch);}
+   if(relative==='free-shelf-check'){const catalog=require('./catalog.cjs');return catalog.handleCheck(request,catalog.electronFetch);}
    if(relative.startsWith('speech/audio/')&&request.method==='GET')return streamResponse(request,relative.slice('speech/audio/'.length));
    if(relative==='speech/status')return new Response('{"ready":false,"voices":[]}',{headers:{'Content-Type':'application/json'}});
    const allow=['index.html','style.css','app.js','reader.js','reader.css','pdf.worker.mjs'];
