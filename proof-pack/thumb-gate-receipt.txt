@@ -113,3 +113,21 @@ thumb-gate self-test: 206/206 seeded cases behave -- gate can fail
 Thumb census: 3 stylesheets, 2 pages, 103 JS files; 539 size declarations scanned, 63 under 48px (0 at the 44px floor, 63 under it), 67 allowlisted with reasons (+4 reference, +50 computed-site/code-exec sites reported).
 thumb-gate: pass -- 0 failures. Census still 0; no feature deleted.
 Device UNVERIFIED.
+
+FIFTH HARDENING (independent-review BLOCK on 09f2f03, groups
+1/2/4/6/7): (1) :has() ancestor shrink/clip/overflow --
+div:has(>button){zoom:.4}, scale/transform/clip-path, an
+overflow:hidden cap same-block or split across rules (sibling
+:has(+button) and non-control :has(>span) still pass); (2)
+bracket setProperty el['style']['setProperty'] in concat/
+backtick/optional/spread spellings and Reflect.get(el,'style')
+direct or bound; (4) uppercase/backtick/concat createElement
+control classes, direct-chain className included; (6) numeric
+toString literal values (20).toString()+'px', 20..toString(),
+radix forms; (7) cssText=null/undefined/void clearing, bound
+names and declaration-free strings included. Every group fails
+closed and is seeded.
+thumb-gate self-test: 213/213 seeded cases behave -- gate can fail
+Thumb census: 3 stylesheets, 2 pages, 103 JS files; 539 size declarations scanned, 63 under 48px (0 at the 44px floor, 63 under it), 67 allowlisted with reasons (+4 reference, +50 computed-site/code-exec sites reported).
+thumb-gate: pass -- 0 failures. Census still 0; no feature deleted.
+Device UNVERIFIED.

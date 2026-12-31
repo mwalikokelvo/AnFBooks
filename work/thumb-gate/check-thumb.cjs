@@ -34,7 +34,8 @@
  * clamp compositions whose floor is not proven), quoted/spaced/
  * ~= role, type and class selectors, ::part, label/option/area
  * subjects, a generic class/id shipped markup or JS-built markup
- * (innerHTML/createElement+className/classList) puts on a
+ * (innerHTML/createElement in any tag case/quote spelling +
+ * className/classList) puts on a
  * control, cursor:pointer split into another rule or assigned
  * from JS, a cap on a variant of
  * a required-floor selector, CSS escapes (including escaped
@@ -44,19 +45,23 @@
  * sizes and persistent keyframe shrink (fill/infinite split
  * across rules or behind var() still counts persistent),
  * zoom/scale/transform/clip/rotateX shrink on the control, an
- * ancestor wrapper, or a universal/body/root box, an ancestor
- * overflow:hidden cap, all:unset and min-size keyword floor
- * resets, floor removal (removeProperty/cssText=''/
+ * ancestor wrapper (a :has() ancestor naming a control
+ * included: div:has(>button){zoom:.4}), or a universal/body/
+ * root box, an ancestor overflow:hidden cap, all:unset and
+ * min-size keyword floor resets, floor removal (removeProperty/
+ * cssText='' or null/undefined/void clearing/
  * removeAttribute('style')/stylesheet disabled/deleteRule), and
- * JS backtick/bracket style access (el['style'], concat,
- * optional chaining, attributes.style.value), computed-name
+ * JS backtick/bracket style access (el['style']['setProperty'],
+ * concat, optional chaining, attributes.style.value,
+ * Reflect.get(el,'style') direct or bound), computed-name
  * setProperty (spread and bound-alias forms included)/cssText/
  * object (computed key anywhere, getter, shorthand, spread)/
  * concat/template/ternary/let-var-bound/alias/animate/
  * attributeStyleMap/innerHTML/insertRule/DOMParser/fragment/
  * setHTML/Blob (concat/items/bound payloads)/tagged-template/
  * prototype-call/descriptor/attribute-node forms, plus
- * literal-provable values (arithmetic (10+10)+'px', at(0),
+ * literal-provable values (arithmetic (10+10)+'px',
+ * (20).toString()+'px' and 20..toString()+'px', at(0),
  * String.raw, Number/parseInt, atob/fromCharCode/join/
  * decodeURIComponent), are all classified the same as a plain
  * px declaration. A reference to unscanned code, styles or
@@ -746,9 +751,80 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
     return subject === '*' || /^(html|body|:root|:host)(?=[.#:\[]|$)/i.test(subject) ||
       subject.startsWith('*:');
   };
+  /* A :has() argument naming a control makes the styled box that
+   * control's ancestor: div:has(>button){zoom:.4} shrinks the
+   * button exactly like a wrapper compound does, and an
+   * overflow:hidden cap on it crops the button. The argument is
+   * read recursively (nested :has), a :not() exclusion does not
+   * count, and a universal descendant (div:has(>*)) can be a
+   * control, so it fails closed too. */
+  const selectorMentionsControl = (sel) => {
+    let i = 0;
+    while (i < sel.length) {
+      const m = sel.slice(i).match(/^:has\(/i);
+      if (!m) { i++; continue; }
+      let depth = 1; let j = i + m[0].length; let quote = null;
+      while (j < sel.length && depth > 0) {
+        const ch = sel[j];
+        if (quote) { if (ch === quote) quote = null; }
+        else if (ch === '"' || ch === "'") quote = ch;
+        else if (ch === '(') depth++;
+        else if (ch === ')') depth--;
+        j++;
+      }
+      const inner = sel.slice(i + m[0].length, j - 1);
+      for (const part of splitTopLevel(inner, ',')) {
+        if (selectorMentionsControl(part.trim().replace(/^[>+~]\s*/, ''))) return true;
+      }
+      i = j;
+    }
+    const stripped = stripRelationalPseudos(sel);
+    if (TAPPABLE_RE.test(stripped)) return true;
+    if (/(^|[\s>+~,(])\*(?=[\s.:#\[),]|$)/.test(stripped)) return true;
+    for (const token of gateContext.htmlControlSelectors) {
+      if (compoundContains(stripped, token)) return true;
+    }
+    for (const token of gateContext.cursorSelectors) {
+      if (compoundContains(stripped, token)) return true;
+    }
+    return false;
+  };
+  const hasControlDescendant = (selector) => {
+    const subject = subjectOf(selector);
+    if (!/:has\(/i.test(subject)) return false;
+    /* Only the :has() arguments count: the subject itself
+     * (label:has(...)) is already tappable as a label. */
+    let i = 0;
+    while (i < subject.length) {
+      const m = subject.slice(i).match(/^:has\(/i);
+      if (!m) { i++; continue; }
+      let depth = 1; let j = i + m[0].length; let quote = null;
+      while (j < subject.length && depth > 0) {
+        const ch = subject[j];
+        if (quote) { if (ch === quote) quote = null; }
+        else if (ch === '"' || ch === "'") quote = ch;
+        else if (ch === '(') depth++;
+        else if (ch === ')') depth--;
+        j++;
+      }
+      const inner = subject.slice(i + m[0].length, j - 1);
+      for (const part of splitTopLevel(inner, ',')) {
+        /* A sibling argument (:has(+button)) names a box outside
+         * the styled subject; shrinking the subject does not
+         * shrink its sibling. Only child/descendant arguments
+         * make the subject a control ancestor. */
+        const arg = part.trim();
+        if (/^[+~]/.test(arg)) continue;
+        if (selectorMentionsControl(arg.replace(/^>\s*/, ''))) return true;
+      }
+      i = j;
+    }
+    return false;
+  };
   const isAncestorSelector = (file, selector) => {
     if (!selector || selector.startsWith('@keyframes')) return false;
     if (isUniversalSubject(selector)) return true;
+    if (hasControlDescendant(selector)) return true;
     if (gateContext.ancestorSelectors.has(selector)) return true;
     const subject = subjectOf(selector);
     if (gateContext.ancestorSelectors.has(subject)) return true;
@@ -1137,7 +1213,7 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
    * identifier-item array alternative backtracks catastrophically
    * over minified bundles full of array literals. */
   const QSTR = String.raw`(?:'(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*")`;
-  const LIT1 = String.raw`(?:String\(\s*${LIT0}\s*\)|String\.raw\s*\x60(?:[^\x60\\]|\\.)*\x60|String\.raw\(\s*\{[^{}]*\}\s*(?:,\s*${LIT0}\s*)*\)|(?:Number|parseInt|parseFloat)\(\s*${LIT0}(?:\s*,\s*[0-9]+)?\s*\)|atob\(\s*${QSTR}\s*\)|decodeURIComponent\(\s*${QSTR}\s*\)|String\.from(?:CharCode|CodePoint)\(\s*[0-9]+(?:\s*,\s*[0-9]+)*\s*\)|\[\s*${QSTR}(?:\s*,\s*${QSTR})*\s*\]\s*\.\s*(?:join\(\s*(?:${QSTR})?\s*\)|at\(\s*-?[0-9]+\s*\))|\[\s*[0-9]*\.?[0-9]+\s*\]\s*\.\s*at\(\s*-?[0-9]+\s*\)|\(\s*${LIT0}(?:\s*[+\-*/%]\s*${LIT0})*\s*\)|\[\s*${LIT0}\s*\]\s*\[\s*0\s*\]|${LIT0}(?:\.toString\(\s*\))?)`;
+  const LIT1 = String.raw`(?:void\s+(?:0|\(\s*0\s*\))|String\(\s*${LIT0}\s*\)|String\.raw\s*\x60(?:[^\x60\\]|\\.)*\x60|String\.raw\(\s*\{[^{}]*\}\s*(?:,\s*${LIT0}\s*)*\)|(?:Number|parseInt|parseFloat)\(\s*${LIT0}(?:\s*,\s*[0-9]+)?\s*\)|atob\(\s*${QSTR}\s*\)|decodeURIComponent\(\s*${QSTR}\s*\)|String\.from(?:CharCode|CodePoint)\(\s*[0-9]+(?:\s*,\s*[0-9]+)*\s*\)|\[\s*${QSTR}(?:\s*,\s*${QSTR})*\s*\]\s*\.\s*(?:join\(\s*(?:${QSTR})?\s*\)|at\(\s*-?[0-9]+\s*\))|\[\s*[0-9]*\.?[0-9]+\s*\]\s*\.\s*at\(\s*-?[0-9]+\s*\)|\(\s*${LIT0}(?:\s*[+\-*/%]\s*${LIT0})*\s*\)\s*\.\s*toString\(\s*(?:[0-9]+\s*)?\)|[0-9]+\.\s*\.\s*toString\(\s*(?:[0-9]+\s*)?\)|\(\s*${LIT0}(?:\s*[+\-*/%]\s*${LIT0})*\s*\)|\[\s*${LIT0}\s*\]\s*\[\s*0\s*\]|${LIT0}(?:\s*\.\s*toString\(\s*(?:[0-9]+\s*)?\))?)`;
   const VALUE_EXPR = `${LIT1}(?:\\s*\\+\\s*${LIT1})*` +
     `(?:\\s*(?:\\?|\\|\\||&&|\\?\\?)\\s*${LIT1}(?:\\s*\\+\\s*${LIT1})*(?:\\s*:\\s*${LIT1}(?:\\s*\\+\\s*${LIT1})*)?)?`;
   /* Arithmetic value in a style context only (20*1+'px',
@@ -1368,7 +1444,22 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
       return seps.flatMap((sep) => combos.map((c) => c.split('\u0000').join(sep)));
     }
     if ((m = part.match(/^\[\s*([\s\S]*)\s*\]\s*\[\s*0\s*\]$/))) return literalValues(m[1], consts, objects);
-    if ((m = part.match(/^([\s\S]*)\.toString\(\s*\)$/))) return literalAtom(m[1].trim(), consts, objects);
+    /* (20).toString() / 20..toString() / 20 .toString(10): the
+     * parenthesised and trailing-dot numeric spellings are the
+     * same literal 20. A radix argument converts a numeric inner
+     * value ((71).toString(16) is '47'); a string inner ignores
+     * it, exactly as JS does. */
+    if ((m = part.match(/^([\s\S]*?)\s*\.\s*toString\(\s*([0-9]+)?\s*\)$/))) {
+      const inner = m[1].trim();
+      const vals = literalAtom(inner, consts, objects);
+      if (!vals || !m[2]) return vals;
+      const numericInner = /^\(.*\)$/.test(inner) || /^[+-]?[0-9]/.test(inner) ||
+        /^(?:Number|parseInt|parseFloat)\(/.test(inner);
+      if (!numericInner) return vals;
+      const radix = Number(m[2]);
+      if (radix < 2 || radix > 36) return null;
+      return vals.map((v) => Number(v).toString(radix));
+    }
     const q = part.match(/^(['"`])([\s\S]*)\1$/);
     if (q) {
       let inner = q[2];
@@ -1388,7 +1479,7 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
       }
       return [decodeJsString(inner)];
     }
-    if (/^[0-9]*\.?[0-9]+(?:e[+-]?[0-9]+)?$/i.test(part)) return [String(Number(part))];
+    if (/^(?:[0-9]*\.?[0-9]+(?:e[+-]?[0-9]+)?|[0-9]+\.)$/i.test(part)) return [String(Number(part))];
     if ((m = part.match(new RegExp(`^(${IDENT})\\s*(?:\\[\\s*(-?[0-9]+)\\s*\\]|\\.\\s*at\\(\\s*(-?[0-9]+)\\s*\\))$`)))) {
       const obj = objects.get(decodeIdent(m[1]));
       if (!obj) return null;
@@ -1483,6 +1574,9 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
     const objects = new Map();  /* name -> Map key -> Set of values */
     const styleAliases = new Set();
     const attrAliases = new Set();
+    /* Names bound to null/undefined/void: assigning one to cssText
+     * or a min-size clears the floor exactly like assigning ''. */
+    const nullBound = new Set();
     const boundSetProps = new Set();
     const evalAliases = new Set();
     const functionAliases = new Set();
@@ -1538,11 +1632,23 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
           }
           if (!(mm = d.match(new RegExp(`^(${IDENT})\\s*=\\s*([\\s\\S]*)$`)))) continue;
           const name = decodeIdent(mm[1]); const rhs = mm[2].trim();
+          if (/^(?:null|undefined|void\s+(?:0|\(\s*0\s*\)))$/.test(rhs) &&
+              (assignmentCounts.get(name) || 0) <= 3) {
+            nullBound.add(name);
+            continue;
+          }
           const bracketStyle = rhs.match(/\[\s*([\s\S]*)\]\s*$/);
           const bracketNames = bracketStyle ? literalValues(bracketStyle[1], consts, objects) : null;
+          /* Reflect.get(el, 'style') / Reflect['get'](el, `sty`+'le')
+           * is el.style under another spelling; the property-name
+           * argument is a literal expression like any other. */
+          const reflectGet = rhs.match(/^Reflect\s*(?:\.\s*get|\[\s*['"`]get['"`]\s*\])\s*\(([\s\S]*)\)$/);
+          const reflectArgs = reflectGet ? splitTopLevel(reflectGet[1], ',') : null;
+          const reflectNames = reflectArgs && reflectArgs.length >= 2
+            ? literalValues(reflectArgs[1].trim(), consts, objects) : null;
           if (/\.style\s*$/.test(rhs) || styleAliases.has(rhs) ||
               (bracketNames && bracketNames.includes('style')) ||
-              /^Reflect\s*\.\s*get\s*\([^,]*,\s*['"]style['"]\s*\)$/.test(rhs)) {
+              (reflectNames && reflectNames.includes('style'))) {
             styleAliases.add(name);
             if (!aliasSites.has(name)) aliasSites.set(name, new Set());
             aliasSites.get(name).add(m.index);
@@ -1570,8 +1676,8 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
             functionAliases.add(name);
             continue;
           }
-          const created = rhs.match(/createElement(?:NS)?\s*\(\s*(?:[^,()]+,\s*)?['"]([a-z][\w-]*)['"]/i) ||
-            rhs.match(/^make\s*\(\s*['"]([a-z][\w-]*)['"]/i) ||
+          const created = rhs.match(/createElement(?:NS)?\s*\(\s*(?:[^,()]+,\s*)?['"`]([a-z][\w-]*)['"`]/i) ||
+            rhs.match(/^make\s*\(\s*['"`]([a-z][\w-]*)['"`]/i) ||
             rhs.match(/querySelector\s*\(\s*['"`]([a-z][\w-]*)/i);
           if (created) {
             const tag = created[1].toLowerCase();
@@ -1622,6 +1728,9 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
         const vals = literalValues(m[2], consts, objects);
         if (vals !== null) addBinding(decodeIdent(m[1]), vals, `assign@${m.index}`);
       }
+      for (const m of text.matchAll(/(?<![\w$.])([A-Za-z_$][\w$]*)\s*=(?![=>])\s*(?:null|undefined|void\s+0)(?=\s*(?:;|,|\)|\n|$))/g)) {
+        if ((assignmentCounts.get(m[1]) || 0) <= 3) nullBound.add(m[1]);
+      }
     };
     collectBindings(); collectBindings();
     /* Balanced call-argument text from the opening paren. */
@@ -1655,6 +1764,14 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
       }
     };
     const declListFromValue = (expr) => {
+      /* cssText=null / =undefined / =void 0 (or a name bound to
+       * one) coerces to an invalid declaration list and wipes
+       * every inline floor exactly like cssText=''. */
+      const bare = String(expr).trim();
+      if (/^(?:null|undefined|void\s+(?:0|\(\s*0\s*\)))$/.test(bare) || nullBound.has(bare)) {
+        failures.push(`${file}: inline/injected style = ${bare} -- clearing the inline style removes the ${TARGET_PX}px floors it carried; set the proven floors instead of wiping them`);
+        return;
+      }
       const vals = literalValues(expr, consts, objects);
       if (vals === null) return;
       for (const v of vals) {
@@ -1662,6 +1779,13 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
          * wipes every inline floor at once. */
         if (!String(v).trim()) {
           failures.push(`${file}: inline/injected style = '' -- clearing the inline style removes the ${TARGET_PX}px floors it carried; set the proven floors instead of wiping them`);
+          continue;
+        }
+        /* cssText='null' / any string with no declaration in it
+         * parses to an empty list and wipes the floors the same
+         * way; a real declaration list always carries a colon. */
+        if (parseDecls(String(v)).length === 0) {
+          failures.push(`${file}: inline/injected style = '${String(v).trim().slice(0, 40)}' -- a declaration list with no declarations clears the inline style and removes the ${TARGET_PX}px floors it carried; set the proven floors instead of wiping them`);
           continue;
         }
         /* min-* in a string that appears verbatim in the source is
@@ -1680,7 +1804,8 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
       if (prop && (prop === 'min-height' || prop === 'min-width')) {
         const vals = literalValues(expr, consts, objects);
         if ((vals && vals.some((v) => !String(v).trim())) ||
-            /^(null|undefined)$/.test(String(expr).trim())) {
+            /^(?:null|undefined|void\s+0)$/.test(String(expr).trim()) ||
+            nullBound.has(String(expr).trim())) {
           failures.push(`${file}: inline/injected ${prop} = '' -- clearing the min-size removes the ${TARGET_PX}px floor; declare a proven min-size instead`);
           return;
         }
@@ -1789,6 +1914,60 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
     for (const m of text.matchAll(setPropRe)) {
       applySetProperty(m[2], m[3], m[1] === 'css');
     }
+    /* Bracket method access lands on the same declaration:
+     * el['style']['setProperty'](...), el.style['set'+'Property']
+     * (...), el.style[`css`](...), optional-chained forms. The
+     * method name is a literal expression; a computed method name
+     * on a style receiver (el.style[name](...)) can name
+     * setProperty, so a small literal value fails closed there. */
+    const setPropBracketRe = new RegExp(
+      String.raw`\[${WS}(${VALUE_EXPR})${WS}\]${WS}(?:\?\.)?${WS}\(${WS}(${VALUE_EXPR})${WS},${WS}(${VALUE_OR_ARITH})`, 'g');
+    for (const m of text.matchAll(setPropBracketRe)) {
+      const methods = literalValues(m[1], consts, objects);
+      if (!methods) continue;
+      for (const method of methods) {
+        if (method === 'setProperty' || method === 'css') {
+          applySetProperty(m[2], m[3], method === 'css');
+        }
+      }
+    }
+    const setPropComputedRe = new RegExp(
+      String.raw`(?:\.${WS}style|\[${WS}['"\`]style['"\`]${WS}\])${WS}(?:\?\.|\.)?${WS}\[${WS}(${VALUE_EXPR})${WS}\]${WS}(?:\?\.)?${WS}\(${WS}(${VALUE_EXPR})${WS},${WS}(${VALUE_OR_ARITH})`, 'g');
+    for (const m of text.matchAll(setPropComputedRe)) {
+      if (!literalValues(m[1], consts, objects)) computedStyleValue(m[3]);
+    }
+    /* Reflect.get(el, 'style') used directly, not only bound to
+     * an alias: .minHeight=/['minHeight']=/ .cssText= on the
+     * returned declaration. A computed property-name argument
+     * that could be 'style' fails closed on a size assignment. */
+    for (const m of text.matchAll(/Reflect\s*(?:\.\s*get|\[\s*['"`]get['"`]\s*\])\s*\(/g)) {
+      const openAt = m.index + m[0].length - 1;
+      const argsText = callArgs(openAt);
+      if (argsText === null) continue;
+      const args = splitTopLevel(argsText, ',').map((a) => a.trim());
+      if (args.length < 2) continue;
+      const owners = literalValues(args[1], consts, objects);
+      const tail = text.slice(openAt + 1 + argsText.length + 1);
+      const dotAssign = tail.match(new RegExp(
+        String.raw`^${WS}(?:\?\.|\.)${WS}(${IDENT})${WS}${ASSIGN}${WS}(${VALUE_OR_ARITH})`));
+      const bracketAssign = dotAssign ? null : tail.match(new RegExp(
+        String.raw`^${WS}(?:\?\.|\.)?${WS}\[${WS}(${VALUE_EXPR})${WS}\]${WS}${ASSIGN}${WS}(${VALUE_OR_ARITH})`));
+      if (owners && owners.includes('style')) {
+        if (dotAssign) stylePropAssign(dotAssign[1], dotAssign[2]);
+        else if (bracketAssign) {
+          const names = literalValues(bracketAssign[1], consts, objects);
+          if (names) names.forEach((n) => stylePropAssign(n, bracketAssign[2]));
+          else computedStyleValue(bracketAssign[2]);
+        }
+      } else if (!owners) {
+        if (dotAssign && (propFromName(dotAssign[1]) ||
+            SHRINK_PROPS.includes(decodeIdent(dotAssign[1]).toLowerCase()))) {
+          computedStyleValue(dotAssign[2]);
+        } else if (dotAssign && decodeIdent(dotAssign[1]) === 'cssText') {
+          declListFromValue(dotAssign[2]);
+        } else if (bracketAssign) computedStyleValue(bracketAssign[2]);
+      }
+    }
     /* Spread arguments: setProperty(...['min-height','20px']),
      * setProperty(...args) with a bound literal array, and a
      * bound alias const sp = el.style.setProperty.bind(el.style);
@@ -1807,11 +1986,11 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
         }
       }
     };
-    for (const m of text.matchAll(/\.(setProperty|css)\s*\(\s*\.\.\./g)) {
+    for (const m of text.matchAll(/(?:\.(setProperty|css)|\[\s*['"`](setProperty|css)['"`]\s*\])\s*(?:\?\.)?\s*\(\s*\.\.\./g)) {
       const argsText = callArgs(m.index + m[0].indexOf('('));
       if (argsText === null) continue;
       const first = splitTopLevel(argsText, ',')[0].trim();
-      if (first.startsWith('...')) applySpreadArgs(first.slice(3), m[1] === 'css');
+      if (first.startsWith('...')) applySpreadArgs(first.slice(3), (m[1] || m[2]) === 'css');
     }
     for (const alias of boundSetProps) {
       const aliasRe = new RegExp(
@@ -1997,7 +2176,7 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
     const floorRemoval = (what) => {
       failures.push(`${file}: ${what} -- removes a ${TARGET_PX}px floor the gate verified; keep the floor or replace it with a proven min-size in the same change`);
     };
-    for (const m of text.matchAll(/\.(?:removeProperty|\[\s*['"]removeProperty['"]\s*\])\s*\(/g)) {
+    for (const m of text.matchAll(/(?:\.\s*removeProperty|\[\s*['"`]removeProperty['"`]\s*\])\s*(?:\?\.)?\s*\(/g)) {
       const argsText = callArgs(m.index + m[0].length - 1);
       if (argsText === null) continue;
       const arg = splitTopLevel(argsText, ',')[0].trim();
@@ -2727,9 +2906,28 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
       const anim = literal.match(/(?:^|;)\s*(animation(?:-name|-fill-mode|-iteration-count)?)\s*:\s*([^;]+)/i);
       if (anim) collectAnimationDecl(anim[1].toLowerCase(), anim[2]);
     }
+    /* createElement('BUTTON') / createElement(`button`) /
+     * createElement('but'+'ton') create the same control as
+     * createElement('button'): HTML tag names are case-insensitive
+     * and the quote spelling does not change the element. */
+    const CONTROL_TAGS = new Set(['button', 'input', 'select', 'textarea', 'summary', 'a', 'label']);
+    const TAG_EXPR = String.raw`(?:['"\`][^'"\`]*['"\`]\s*(?:\+\s*['"\`][^'"\`]*['"\`]\s*)*)`;
+    const createdTag = (expr) => expr.split('+')
+      .map((part) => decodeJsLiteral(part.trim().slice(1, -1))).join('').toLowerCase();
     const controlVars = new Set();
-    for (const m of text.matchAll(/(?<![\w$.])([A-Za-z_$][\w$]*)\s*=\s*(?:document\s*\.\s*)?createElement(?:NS)?\s*\(\s*(?:[^,()]+,\s*)?['"](button|input|select|textarea|summary|a|label)['"]/g)) {
-      controlVars.add(m[1]);
+    for (const m of text.matchAll(new RegExp(
+      String.raw`(?<![\w$.])([A-Za-z_$][\w$]*)\s*=\s*(?:document\s*\.\s*)?createElement(?:NS)?\s*\(\s*(?:[^,()]+,\s*)?(${TAG_EXPR})`, 'g'))) {
+      if (CONTROL_TAGS.has(createdTag(m[2]))) controlVars.add(m[1]);
+    }
+    /* Direct chain: createElement('BUTTON').className='evil'
+     * puts the class on a control with no variable in between. */
+    for (const m of text.matchAll(new RegExp(
+      String.raw`createElement(?:NS)?\s*\(\s*(?:[^,()]+,\s*)?(${TAG_EXPR})\)\s*\.\s*(?:className\s*\+?=\s*['"\`]([^'"\`]*)['"\`]|classList\s*\.\s*(?:add|toggle|replace)\s*\(([^)]*)\))`, 'g'))) {
+      if (!CONTROL_TAGS.has(createdTag(m[1]))) continue;
+      const names = m[2] !== undefined ? m[2].split(/\s+/)
+        : [...m[3].matchAll(/['"`]([\w-]+)['"`]/g)].map((x) => x[1]);
+      names.filter((n) => /^[\w-]+$/.test(n))
+        .forEach((n) => gateContext.htmlControlSelectors.add(`.${n}`));
     }
     const varTokens = new Map();
     const noteTokens = (name, tokens) => {
@@ -2744,7 +2942,7 @@ function scanSources({ css = [], html = [], js = [], allowlist = ALLOWLIST, jsAl
       const names = [...m[2].matchAll(/['"`]([\w-]+)['"`]/g)].map((x) => `.${x[1]}`);
       noteTokens(m[1], names);
     }
-    for (const m of text.matchAll(/(?<![\w$.])([A-Za-z_$][\w$]*)\s*\.\s*setAttribute\s*\(\s*['"](class|id)['"]\s*,\s*['"`]([^'"`]*)['"`]/g)) {
+    for (const m of text.matchAll(/(?<![\w$.])([A-Za-z_$][\w$]*)\s*\.\s*setAttribute\s*\(\s*['"`](class|id)['"`]\s*,\s*['"`]([^'"`]*)['"`]/g)) {
       noteTokens(m[1], m[2] === 'id' ? [`#${m[3]}`]
         : m[3].split(/\s+/).filter((n) => /^[\w-]+$/.test(n)).map((n) => `.${n}`));
     }
@@ -2896,6 +3094,9 @@ function selfTest() {
   const failsMixed = (cssText, jsText, htmlText) => scanSources({
     css: cssText ? css(cssText) : [], js: jsText ? js(jsText) : [],
     html: htmlText ? html(htmlText) : [], ...noAllow }).failures.length >= 1;
+  const passesMixed = (cssText, jsText, htmlText) => scanSources({
+    css: cssText ? css(cssText) : [], js: jsText ? js(jsText) : [],
+    html: htmlText ? html(htmlText) : [], ...noAllow }).failures.length === 0;
   const cases = [
     ['seeded 20px button fails under floor', failsCss('.x button{min-height:20px}')],
     ['seeded unlabelled 44px button fails as floor-not-target', failsCss('.x button{min-height:44px}')],
@@ -3344,6 +3545,66 @@ function selfTest() {
       failsHtml('<meta name="viewport" content="width=device-width, initial-scale=0.5">') &&
       passesHtml('<meta name="viewport" content="width=device-width, initial-scale=1">') &&
       failsCss('@viewport{zoom:.5}')],
+    /* Fifth hostile round (review BLOCK on 09f2f03, groups
+     * 1/2/4/6/7): :has() ancestor shrink/clip/overflow, bracket
+     * setProperty and Reflect.get style access, uppercase/
+     * backtick createElement control classes, numeric toString
+     * literal values, and cssText null/undefined clearing. */
+    [':has() ancestor shrink/clip fails, non-control/sibling passes',
+      failsCss('div:has(>button){zoom:.4}') &&
+      failsCss('div:has(button){scale:.4}') &&
+      failsCss('.w:has(>a){transform:scale(.4)}') &&
+      failsCss('div:has(>button){clip-path:inset(40%)}') &&
+      failsCss('div:has(>[role=button]){zoom:.4}') &&
+      failsCss('div:has(>.btn){zoom:.4}') &&
+      failsCss('div:has(>span,>button){zoom:.4}') &&
+      passesCss('div:has(>span){zoom:.4}') &&
+      passesCss('div:has(+button){zoom:.4}') &&
+      passesCss('div:has(>:not(button)){zoom:.4}') &&
+      passesCss('div:has(>button){zoom:1}')],
+    [':has() ancestor overflow-hidden cap fails, overflow alone passes',
+      failsCss('div:has(>button){height:20px;overflow:hidden}') &&
+      failsCss('div:has(>button){overflow:hidden}div:has(>button){height:20px}') &&
+      failsCss('div:has(>button){max-height:20px;overflow:clip}') &&
+      passesCss('div:has(>button){overflow:hidden}')],
+    ['JS bracket setProperty fails',
+      failsJs("el['style']['setProperty']('min-height','20px')") &&
+      failsJs("el.style['setProperty']('min-height','20px')") &&
+      failsJs("el.style['set'+'Property']('min-height','20px')") &&
+      failsJs('el.style[`setProperty`](\'min-height\',\'20px\')') &&
+      failsJs("el?.['style']?.['setProperty']?.('min-height','20px')") &&
+      failsJs("el.style['setProperty'](...['min-height','20px'])") &&
+      failsJs("el['style']['removeProperty']('min-height')")],
+    ['JS Reflect.get style access fails',
+      failsJs("Reflect.get(el,'style').minHeight='20px'") &&
+      failsJs("Reflect.get(el,'style')['minHeight']='20px'") &&
+      failsJs("Reflect.get(el,'style').cssText='height:20px'") &&
+      failsJs("const s=Reflect.get(el,'sty'+'le');s.minHeight='20px'") &&
+      failsJs("const s=Reflect['get'](el,`style`);s.minHeight='20px'")],
+    ['JS uppercase/backtick createElement control class gates CSS cap',
+      failsMixed('.evil{height:20px}', "const b=document.createElement('BUTTON');b.className='evil';") &&
+      failsMixed('.evil{height:20px}', 'const b=document.createElement(`button`);b.className=\'evil\';') &&
+      failsMixed('.evil{height:20px}', "const b=document.createElement('Button');b.classList.add('evil');") &&
+      failsMixed('#evil{height:20px}', 'const b=document.createElement(`BUTTON`);b.id=\'evil\';') &&
+      failsMixed('.evil{height:20px}', "document.createElement('BUTTON').className='evil';") &&
+      passesMixed('.evil{height:20px}', "const b=document.createElement('DIV');b.className='evil';")],
+    ['JS numeric toString literal values fail, 48 passes',
+      failsJs("b.style.minHeight=(20).toString()+'px'") &&
+      failsJs("b.style.minHeight=20..toString()+'px'") &&
+      failsJs("b.style.minHeight=20 .toString()+'px'") &&
+      failsJs("b.style.setProperty('min-height',(20).toString()+'px')") &&
+      failsJs("b.style.minHeight=(71).toString(16)+'px'") &&
+      passesJs("b.style.minHeight=(48).toString()+'px'")],
+    ['cssText null/undefined clearing fails',
+      failsJs('b.style.cssText=null') &&
+      failsJs('b.style.cssText=undefined') &&
+      failsJs("b.style['cssText']=null") &&
+      failsJs('const s=b.style;s.cssText=undefined') &&
+      failsJs("b.setAttribute('style',null)") &&
+      failsJs('Object.assign(b.style,{cssText:null})') &&
+      failsJs('const x=null;b.style.cssText=x') &&
+      failsJs('b.style.cssText=void 0') &&
+      failsJs("b.style.cssText='null'")],
   ];
   const failed = cases.filter(([, ok]) => !ok).map(([name]) => name);
   console.log(`thumb-gate self-test: ${cases.length - failed.length}/${cases.length} seeded cases behave` +

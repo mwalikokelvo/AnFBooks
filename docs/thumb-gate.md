@@ -130,6 +130,22 @@ Rules:
   fail. 206 seeded self-test cases cover each spelling; census
   still 0 (539 declarations, 63 under 48px all allowlisted,
   121 reported lines).
+  A fifth hostile round (on 09f2f03, groups 1/2/4/6/7) closed
+  `:has()` ancestor shrink/clip/overflow
+  (`div:has(>button){zoom:.4}`, a `clip-path`, an
+  `overflow:hidden` cap same-block or split across rules; a
+  sibling `:has(+button)` and a non-control `:has(>span)` still
+  pass), bracket `setProperty` (`el['style']['setProperty']`,
+  concat/backtick/optional/spread method names) and
+  `Reflect.get(el,'style')` used directly or bound to an alias,
+  uppercase/backtick/concat `createElement` control classes
+  (`createElement('BUTTON')`, ``createElement(`button`)``,
+  direct-chain `className`), numeric `toString` literal values
+  (`(20).toString()+'px'`, `20..toString()+'px'`, radix forms),
+  and `cssText=null`/`undefined`/`void 0` clearing (bound names
+  and a declaration-free string included). 213 seeded self-test
+  cases cover each spelling; census still 0 (539 declarations,
+  63 under 48px all allowlisted, 121 reported lines).
 - Editing the checker or its test needs independent review: both
   paths are in the correction-to-check label gate and CODEOWNERS.
 
@@ -154,7 +170,7 @@ dock categories 42px/38px, heading actions 38px, note textarea
 42px), and 9 missing floors (checkbox label rows: backup ack,
 catalog consent, import copies, free-shelf check, narrator bar,
 sanctuary tools, reader dock; plus primary/secondary buttons).
-Startup CSS stays inside the 70,000-byte budget (69,407 bytes). Full scan after the fourth hardening round: 3 stylesheets, 2 pages, 103 JS files, 539 size declarations, 63 under 48px all allowlisted, 0 failures (121 reported lines: 67 allowlisted declarations, 4 exact reference allowlist sites, 50 exact computed-site/code-exec allowlist sites).
+Startup CSS stays inside the 70,000-byte budget (69,407 bytes). Full scan after the fifth hardening round: 3 stylesheets, 2 pages, 103 JS files, 539 size declarations, 63 under 48px all allowlisted, 0 failures (121 reported lines: 67 allowlisted declarations, 4 exact reference allowlist sites, 50 exact computed-site/code-exec allowlist sites).
 
 ## Honest limits
 
