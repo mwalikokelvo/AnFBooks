@@ -555,8 +555,14 @@ const ThingsReader = (() => {
   function rememberVisiblePassage(){
     if(!session||session.loading||session.reentry||q('reader-reentry')?.open||playing||q('reader-layout').value==='fitpage')return;
     const rect=(session.pdf&&q('reader-layout').value==='concurrent'?session.pdfTranscript.parentElement:q('reader-content')).getBoundingClientRect(),nodes=passages();
-    const index=nodes.findIndex(node=>{const box=node.getBoundingClientRect();return box.bottom>rect.top+22&&box.top<rect.bottom-22&&box.right>rect.left+22&&box.left<rect.right-22;});
-    if(index>=0)session.paragraph=index;
+    const visible=node=>{const box=node.getBoundingClientRect();return box.bottom>rect.top+22&&box.top<rect.bottom-22&&box.right>rect.left+22&&box.left<rect.right-22;};
+    const index=nodes.findIndex(visible);
+    // A paged screen holds several passages, so the first visible one is not
+    // always the current one: the scroll from revealing a jumped-to,
+    // bookmarked or checkpoint passage must not move the place back to an
+    // earlier passage sharing the page. Only move back once the current
+    // passage leaves the page. Scroll layout keeps first-visible tracking.
+    if(index>=0&&!(isPaged()&&index<session.paragraph&&nodes[session.paragraph]&&visible(nodes[session.paragraph])))session.paragraph=index;
   }
   function pageSpan(){const content=q('reader-content'),style=getComputedStyle(content);return Math.max(1,content.clientWidth-parseFloat(style.paddingLeft)-parseFloat(style.paddingRight)+40);}
   function revealPassage(node,smooth=false){
@@ -1011,7 +1017,12 @@ const ThingsReader = (() => {
     if(!session)return;
     if(playing&&!paused){captureListening();paused=true;q('reader-dialog').dataset.narration='paused';if(audio)audio.pause();else if(/^(android|windows):/.test(spokenVoice()))clearSpeech();else if(speechController||personalBridge())clearSpeech();else window.speechSynthesis?.pause();q('narrator-play').textContent='▶ Resume';window.ThingsListening?.stateChanged();say('Narration paused.');scheduleSave();return;}
     if(playing&&paused){const refusal=packRefusal();if(refusal){session.proof="pack-unavailable";stop();sayVoiceNotice(refusal);return;}paused=false;if(audio)await playAudio();else if(utterance&&window.speechSynthesis?.paused)window.speechSynthesis.resume();else {const saved=resumeListening();await speakCurrent(saved.chunk,saved.character,saved.audioSeconds);}q('narrator-play').textContent='Ⅱ Pause';window.ThingsListening?.stateChanged();return;}
-    let saved=resumeListening();const fromBookmark=bookmarkJump&&bookmarkJump.location===session.location&&bookmarkJump.paragraph===session.paragraph;bookmarkJump=null;if(!selectionNarration&&!fromBookmark&&!startVisible(saved.chunk)){const start=visibleStart();if(start){session.paragraph=start.paragraph;session.progress.listening=null;saved={chunk:start.chunk,character:0,audioSeconds:0};}}
+    // A checkpoint for this passage is the saved listening place: resume it (or
+    // restart its top when stale) even when its chunk starts off screen, e.g.
+    // on the next paged column after taller controls shrink the page. The
+    // visible-screen start is only for when no checkpoint sits here; scrolling
+    // or tapping to another passage moves session.paragraph, so it still applies.
+    let saved=resumeListening();const fromBookmark=bookmarkJump&&bookmarkJump.location===session.location&&bookmarkJump.paragraph===session.paragraph;bookmarkJump=null;const checkpointHere=session.progress.listening?.location===session.location&&session.progress.listening?.paragraph===session.paragraph;if(!selectionNarration&&!fromBookmark&&!checkpointHere&&!startVisible(saved.chunk)){const start=visibleStart();if(start){session.paragraph=start.paragraph;session.progress.listening=null;saved={chunk:start.chunk,character:0,audioSeconds:0};}}
     cancelNarrationDownload();
     playing=true;paused=false;q('narrator-play').textContent='Ⅱ Pause';setSleep();await speakCurrent(saved.chunk,saved.character,saved.audioSeconds);window.ThingsListening?.stateChanged();
   }
@@ -1400,7 +1411,7 @@ function addHighlight(){
       btn.type = 'button'; btn.className = 'passage-note-btn secondary';
       btn.textContent = notes.length > 1 ? `Notes (${notes.length})` : 'Note';
       btn.setAttribute('aria-label', 'Open note for this passage'); btn.setAttribute('aria-expanded', 'false');
-      const panel = document.createElement('div'); panel.className = 'passage-note-panel'; panel.hidden = true; panel.style.cssText='position:absolute;right:0;z-index:6;background:var(--paper,#fff);color:var(--ink,#243b33);border:1px solid currentColor;border-radius:.5rem;padding:.5rem;max-width:min(24rem,90vw);text-align:left';
+      const panel = document.createElement('div'); panel.className = 'passage-note-panel'; panel.hidden = true; panel.style.cssText='position:absolute;right:0;z-index:6;background:var(--paper,#fff);color:var(--ink,#243b33);border:1px solid currentColor;border-radius:.5rem;padding:.5rem;max-width:min(384px,90vw);text-align:left';
       notes.forEach((n, i) => { const line = document.createElement('p'); line.textContent = notes.length > 1 ? `${i+1}. ${n.note}` : n.note; panel.append(line); });
       const close = document.createElement('button'); close.type='button'; close.className='secondary'; close.textContent='Close note';
       close.onclick = (e) => { e.stopPropagation(); panel.hidden = true; btn.setAttribute('aria-expanded','false'); btn.focus(); };

@@ -210,7 +210,7 @@ const W = require('../../outputs/ThingsBook/vendor/writing-desk.js');
   assert.equal(breakout.prompt.split(tq).length - 1, 2,
     'only the two real prompt delimiters survive');
 
-  // Wiring: section, banner first, module loaded, 44px targets, key never
+  // Wiring: section, banner first, module loaded, 48px targets, key never
   // stored, user text rendered as text (no innerHTML in the desk wiring).
   const html = fs.readFileSync('outputs/ThingsBook/tools.html', 'utf8');
   const desk = html.slice(html.indexOf('Writing desk'), html.indexOf('vendor/pdf-photo-tools.js'));
@@ -237,7 +237,7 @@ const W = require('../../outputs/ThingsBook/vendor/writing-desk.js');
     'desk inputs fit a phone width');
   assert(desk.includes('text leaves this device'), 'BYOK disclosure in the UI');
   assert(desk.includes('127.0.0.1:11434'), 'Ollama route named in the UI');
-  assert(/\.wd button[^{]*\{[^}]*min-height:44px/.test(html), 'touch targets at least 44px');
+  assert(/\.wd button[^{]*\{[^}]*min-height:48px/.test(html), 'touch targets at least 48px');
   const wiring = html.slice(html.indexOf('vendor/writing-desk.js'));
   assert(!wiring.includes('innerHTML'), 'desk renders user text via textContent only');
   assert(!wiring.includes('localStorage') && !wiring.includes('sessionStorage'),

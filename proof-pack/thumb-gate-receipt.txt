@@ -1,0 +1,399 @@
+Thumb gate receipt (static checker, device UNVERIFIED)
+Journey: open library / reader dock / tools and tap nav, close, dock and form controls with a thumb; every declared hit area must present 48px, 44px is a labelled floor only.
+
+Checker: node work/thumb-gate/check-thumb.cjs (12 seeded self-test cases run first, gate must fail them)
+Note: local assembly scanned the shipped stylesheets, both pages, app.js, reader.js and the two vendor modules that declare min sizes; the full vendor JS set (102 files incl. app/reader) was verified separately: only min-height declarations are the 48px listening waveform and the 44px local book picker (now 48px), and the only under-48 style assignments are the two exact JS allowlist entries (spine title width, pdf.js text-layer height). CI scans the full set on every run and reports those two as well.
+
+BEFORE (main cedb386):
+thumb-gate self-test: 12/12 seeded cases behave -- gate can fail
+Thumb census: 3 stylesheets, 2 pages, 4 JS files; 297 size declarations scanned, 124 under 48px (51 at the 44px floor, 73 under it), 61 allowlisted with reasons.
+thumb-gate: 72 failure(s) = 51 at the 44px floor + 12 under-floor tappable caps + 9 missing required floors; 61 allowlisted glyph/non-tappable/hidden/inline declarations reported with reasons.
+
+AFTER (this change):
+thumb-gate self-test: 12/12 seeded cases behave -- gate can fail
+Thumb census: 3 stylesheets, 2 pages, 4 JS files; 305 size declarations scanned, 61 under 48px (0 at the 44px floor, 61 under it), 61 allowlisted with reasons.
+thumb-gate: pass -- 0 failures, 0 declarations at the 44px floor, 61 allowlisted reported with reasons (63 in the full CI scan with the two JS entries).
+Startup CSS 69,392 of 70,000 budget bytes.
+Static gate only: padding-sized controls are not measured here and no device thumb has verified the installed app. Device UNVERIFIED.
+
+HARDENING (independent-review BLOCK: trivial syntax evasions + CI not green):
+Re-derived evasions hostilely and seeded each one; checker now classifies
+case/sign/exponent/absolute-unit (pt/cm/mm/in), logical-property, flex-basis,
+quoted/spaced role, escape, comment, nested-rule, zoom/scale, @import/link,
+HTML attribute-form, inline-script/handler, and JS backtick/bracket/
+setProperty/cssText/object/concat/template/const-bound spellings exactly like
+plain px. Relative/var/function sizes not provably >=48px fail unless
+allowlisted by exact value (6 such entries: table-book title/author columns,
+scratchpad textarea 75%, listening-moments panel max-height 46vh). Shipped
+files are discovered, so a new top-level CSS/HTML/JS file is scanned.
+thumb-gate self-test: 81/81 seeded cases behave -- gate can fail
+Thumb census: 3 stylesheets, 2 pages, 102 JS files; 535 size declarations scanned, 63 under 48px (0 at the 44px floor, 63 under it), 69 allowlisted with reasons.
+thumb-gate: pass -- 0 failures. Census still 0; no feature deleted.
+Device UNVERIFIED.
+
+SECOND HARDENING (independent-review BLOCK on c0d2a16: fresh evasions):
+Hostile probe battery re-derived against the hardened checker (264 probes:
+units rem/em/%/viewport/container/ch/lh, logical properties, flex/grid/
+contain-intrinsic shorthand, !important/case/whitespace/comments,
+@media/@supports/@layer/@container nested in a rule, & nesting, @keyframes,
+min/max/clamp/var/calc/round/mod/hypot composition, content keywords,
+label/option/area and ~= selectors, cursor fallback lists, scale3d/matrix/
+clip shrink, all:unset resets, JS setProperty/cssText/style assignments in
+concat/template/ternary/let-var-bound/alias/animate/attributeStyleMap/
+innerHTML/insertRule spellings, entity-encoded inline styles, srcdoc, and
+references to unscanned code/styles). 99 of the first 194 probes evaded
+c0d2a16; after the patch 264/264 probes behave and each class is seeded in
+the checker self-test. Checker now fails closed on unresolved/small sizes
+in the claimed scope, scans the first-party OCR controller, and gates
+references to unscanned files (exact third-party worker entries only).
+Two real declarations grew instead of being allowlisted: narration button
+min-width:48px beside width:max-content, listening waveform min-width:48px
+beside width:min(480px,100%). Scratchpad textarea height:75% no longer
+needs an allowlist entry: its same-block min-height floors it mechanically.
+thumb-gate self-test: 158/158 seeded cases behave -- gate can fail
+Thumb census: 3 stylesheets, 2 pages, 103 JS files; 539 size declarations scanned, 63 under 48px (0 at the 44px floor, 63 under it), 67 allowlisted with reasons (+3 exact third-party worker references reported).
+thumb-gate: pass -- 0 failures. Census still 0; no feature deleted.
+Startup CSS 69,407 of 70,000 budget bytes.
+Device UNVERIFIED.
+
+THIRD HARDENING (independent-review BLOCK on d064664: remaining evasions):
+Hostile probe battery re-derived against d064664 (83 probes: em/rem
+font-relative floors incl. button{font-size:12px;min-height:3em}=36px
+passing as 48px, percentage min-sizes, cursor split across rules,
+generic class/id on markup controls, required-floor selector variants,
+selector-list nesting, comment-split inline/cssText declarations,
+escaped @import/@keyframes, ::part/class-attribute selectors,
+persistent keyframe shrink, computed style property names,
+prototype/Reflect/descriptor/attribute-node writes, encoded literal
+values, DOMParser/fragment/setHTML/Blob/tagged-template injection,
+eval/Function computed bodies, computed import/worker/service-worker/
+importScripts/fetch/script-element loads, iframe/object/embed/
+modulepreload/importmap references, SVG shapes in links). 63 of 83
+probes evaded d064664; after the patch every probe in the claimed
+scope is gated and seeded. Remaining passes are the named static
+limits only: runtime-computed JS values/payloads, transient keyframe
+scale, full-bleed height:100%, padding/font/inset-only sizing, and a
+generic class with no markup/cursor signal. Font-relative em/rem and
+percentage min-sizes now fail closed; two shipped declarations grew
+to proven px (bar number min-width:3em -> 48px, passage panel
+max-width:min(24rem,90vw) -> min(384px,90vw)). Exact computed-site /
+code-exec allowlist entries (14 reported) cover reviewed third-party
+bundle sites and literal-filename lazy loaders only; stale entries fail.
+thumb-gate self-test: 181/181 seeded cases behave -- gate can fail
+Thumb census: 3 stylesheets, 2 pages, 103 JS files; 539 size declarations scanned, 63 under 48px (0 at the 44px floor, 63 under it), 67 allowlisted with reasons (+3 worker references, +14 computed-site/code-exec sites reported).
+thumb-gate: pass -- 0 failures. Census still 0; no feature deleted.
+Device UNVERIFIED.
+
+FOURTH HARDENING (independent-review BLOCK on 67a3e3f: nine groups):
+(1) ancestor/universal shrink/clip -- zoom/scale/transform/
+clip-path on a wrapper compound, body/*/:root, an ancestor
+overflow:hidden cap (split across rules included), rotateX/
+rotateY foreshortening; (2) bracket style access el['style'],
+concat/optional forms, attributes.style.value; (3) static
+import/export-from (and require) unscanned references; (4)
+JS-created control classes via innerHTML/createElement+
+className/classList and JS-assigned cursor:pointer gating CSS
+caps; (5) animation persistence split across rules (name/fill/
+iteration-count) or behind var(); (6) literal-provable JS
+values -- arithmetic (10+10)+'px', at(0), String.raw, Number/
+parseInt, spread setProperty, bound setProperty alias,
+Object.assign computed key in any position, getters; (7) floor
+removal -- removeProperty, cssText='', min-size clearing,
+stylesheet disabled, deleteRule, removeAttribute('style');
+(8) computed loaders -- fetch(name), XMLHttpRequest,
+setAttribute src/href computed, bracket serviceWorker/eval,
+eval alias, setTimeout(code); (9) base href, SVG circle/
+ellipse diameters in a link, iframe height attribute, Blob
+concat/items/bound payloads, viewport initial-scale and
+@viewport zoom. Every group fails closed and is seeded.
+Exact computed-site allowlist entries cover only reviewed data
+fetches, Promise-resolve timer callbacks, bundle-internal
+loaders and book-content attribute writes; stale entries fail.
+thumb-gate self-test: 206/206 seeded cases behave -- gate can fail
+Thumb census: 3 stylesheets, 2 pages, 103 JS files; 539 size declarations scanned, 63 under 48px (0 at the 44px floor, 63 under it), 67 allowlisted with reasons (+4 reference, +50 computed-site/code-exec sites reported).
+thumb-gate: pass -- 0 failures. Census still 0; no feature deleted.
+Device UNVERIFIED.
+
+FIFTH HARDENING (independent-review BLOCK on 09f2f03, groups
+1/2/4/6/7): (1) :has() ancestor shrink/clip/overflow --
+div:has(>button){zoom:.4}, scale/transform/clip-path, an
+overflow:hidden cap same-block or split across rules (sibling
+:has(+button) and non-control :has(>span) still pass); (2)
+bracket setProperty el['style']['setProperty'] in concat/
+backtick/optional/spread spellings and Reflect.get(el,'style')
+direct or bound; (4) uppercase/backtick/concat createElement
+control classes, direct-chain className included; (6) numeric
+toString literal values (20).toString()+'px', 20..toString(),
+radix forms; (7) cssText=null/undefined/void clearing, bound
+names and declaration-free strings included. Every group fails
+closed and is seeded.
+thumb-gate self-test: 213/213 seeded cases behave -- gate can fail
+Thumb census: 3 stylesheets, 2 pages, 103 JS files; 539 size declarations scanned, 63 under 48px (0 at the 44px floor, 63 under it), 67 allowlisted with reasons (+4 reference, +50 computed-site/code-exec sites reported).
+thumb-gate: pass -- 0 failures. Census still 0; no feature deleted.
+Device UNVERIFIED.
+
+SIXTH HARDENING (independent-review BLOCK on fb574bf, groups
+1/2/4/6/7 spelling variants): (1) :has() overflow pairing
+across overlapping selector spellings -- div:has(>button)
+overflow:hidden with a div:has(button) cap, whitespace inside
+the parens and element/pseudo case variants (sibling
+:has(+button) and non-control :has(>span) still pass); (2)
+Reflect?.get(el,'style') direct or bound and backtick/optional
+bind spellings of a bound setProperty alias; (4) createElement
+receiver spellings window.document / document?.createElement /
+document['createElement'] for JS-created control classes; (6)
+optional/bracket numeric toString values (20).toString?.()+'px'
+and (20)['toString']()+'px'; (7) cssText=void(0)/void 1/(null)
+clearing, bound names and setAttribute/Object.assign forms
+included. Every variant fails closed and is seeded.
+thumb-gate self-test: 218/218 seeded cases behave -- gate can fail
+Thumb census: 3 stylesheets, 2 pages, 103 JS files; 539 size declarations scanned, 63 under 48px (0 at the 44px floor, 63 under it), 67 allowlisted with reasons (+4 reference, +50 computed-site/code-exec sites reported).
+thumb-gate: pass -- 0 failures. Census still 0; no feature deleted.
+Device UNVERIFIED.
+
+SEVENTH HARDENING (independent-review BLOCK on c62dd28, four
+generalized groups): (1) optional/bracket/concat/backtick
+spellings of every style/DOM method -- setProperty,
+removeProperty, removeAttribute, setAttribute -- including
+bind/call/apply chains, bound and unbound method aliases,
+Reflect.apply and Function.prototype.call.call; (2)
+document-alias createElement control classes and loaders
+(const d = document; d.createElement('button'), window
+aliases, alias chains, destructured/bound createElement
+function aliases; a div still passes); (3) numeric literal
+values (20).toLocaleString()+'px', (20).toFixed()+'px' with
+toPrecision/toExponential, [2,0].join('')+'px' and bound-array
+joins, String/Number in optional/receiver/bound-alias
+spellings; (4) cssText=false / any non-string clearing
+(true/{}/[]/NaN/Symbol(), bound names, setAttribute and
+Object.assign forms). Eight seeded cases, two per group.
+thumb-gate self-test: 226/226 seeded cases behave -- gate can fail
+Thumb census: 3 stylesheets, 2 pages, 103 JS files; 539 size declarations scanned, 63 under 48px (0 at the 44px floor, 63 under it), 67 allowlisted with reasons (+4 reference, +50 computed-site/code-exec sites reported).
+thumb-gate: pass -- 0 failures. Census still 0; no feature deleted.
+Device UNVERIFIED.
+
+EIGHTH HARDENING (independent-review BLOCK on 1833f9e, four
+generalized groups): (1) Function.prototype apply/call chains
+of any length/spelling (apply.call, call.apply, apply.apply,
+call.call.call, bracket forms, bind result invoked
+immediately) and parenthesised method .call/.apply, simulated
+with real call/apply/bind semantics; (2) document sources for
+createElement control classes and loaders (el.ownerDocument,
+nested destructuring, object-property/array-slot document,
+IIFE returning/receiving the document, Reflect.get document/
+createElement) and querySelector/querySelectorAll/
+getElementsByTagName/closest control class assignment
+(variable, indexed, iterated, direct chain; div/span passes);
+(3) numeric literal values 20n/BigInt(20), (20).valueOf(),
+[20].toString(), hex/binary/octal/separator numerals,
+Math.floor/min/round (alias/destructured), slice/substring,
+unary +'20', new String(20), [[2,0]].flat().join('') and
+bound-array flat joins; (4) bare :not(span)/:is(:not(span))
+caps (non-control element and exclude-every-control :not()
+pass) and :has() overflow subset pairing either way
+(sibling/non-control subset passes). Eight seeded cases, two
+per group.
+thumb-gate self-test: 234/234 seeded cases behave -- gate can fail
+Thumb census: 3 stylesheets, 2 pages, 103 JS files; 539 size declarations scanned, 63 under 48px (0 at the 44px floor, 63 under it), 67 allowlisted with reasons (+4 reference, +50 computed-site/code-exec sites reported).
+thumb-gate: pass -- 0 failures. Census still 0; no feature deleted.
+Device UNVERIFIED.
+
+NINTH HARDENING (independent-review BLOCK on be49ab6, five
+generalized groups): (1) audio/video[controls] native media
+controls are tappable (CSS caps/shrink, inline/height
+attributes, markup and created-with-controls classes; bare
+audio/video passes); (2) min-size keyword floor removal
+through JS (setProperty('min-height','unset'/'initial'),
+direct minHeight='unset', style-object and cssText forms;
+height/max-height keywords pass); (3) style-object sources
+through array/object containers ([el.style][0],
+({s:el.style}).s), bound container aliases, destructuring
+and IIFE parameters, plus style-element innerHTML/innerText
+stylesheet text; (4) literal values Number.parseInt/
+parseFloat, '20'.concat('px'), ({v:'20px'}).v, bitwise
+(20|0)/(20&31)/shift/~-21, Array.of(2,0).join('') and
+Array.from, unescape/decodeURI, JSON.parse and
+Object.values/entries; (5) template-interpolation
+createElement/classList, className concat, setAttributeNS
+class, and getElementById/getElementsByClassName markup
+button classes (markup div passes). Ten seeded cases, two
+per group.
+thumb-gate self-test: 244/244 seeded cases behave -- gate can fail
+Thumb census: 3 stylesheets, 2 pages, 103 JS files; 539 size declarations scanned, 63 under 48px (0 at the 44px floor, 63 under it), 67 allowlisted with reasons (+4 reference, +50 computed-site/code-exec sites reported).
+thumb-gate: pass -- 0 failures. Census still 0; no feature deleted.
+Device UNVERIFIED.
+
+TENTH HARDENING (independent-review BLOCK on 7b1203d, six
+generalized groups): (1) toggleAttribute/setAttribute
+CONTROLS case/setAttributeNS controls switch native media
+controls on, and an <area href> coords box (rect/circle/poly,
+markup or JS-assigned) is its hit area; (2) cssText
+min-height/min-width inherit (plus min-content and
+all:inherit) floor removal; (3) nested style containers
+Map/Set/Array.from/at/pop/shift, IIFE return, ternary/or/
+nullish/comma branches, bound containers and mutations, and
+style-element append/prepend/replaceChildren stylesheet
+text; (4) structuredClone, spread object/array and
+Reflect.get literal values; (5) Object.assign/Reflect.set/
+defineProperty/defineProperties className and document.links
+control classes; (6) location/location.href/assign/replace
+(plus window.open, href/action, meta refresh) navigation to
+a data:text/html payload, percent/base64 decoded and scanned
+as a page. Twelve seeded cases, two per group.
+thumb-gate self-test: 256/256 seeded cases behave -- gate can fail
+Thumb census: 3 stylesheets, 2 pages, 103 JS files; 539 size declarations scanned, 63 under 48px (0 at the 44px floor, 63 under it), 67 allowlisted with reasons (+4 reference, +50 computed-site/code-exec sites reported; 121 reported lines, identical to 7b1203d).
+thumb-gate: pass -- 0 failures. Census still 0; no feature deleted.
+Device UNVERIFIED.
+
+ELEVENTH HARDENING (independent-review BLOCK on 82a9ed2, seven
+generalized groups): (1) JS role/onclick/addEventListener/
+tabIndex tappability (property, setAttribute, Object.assign/
+Reflect.set/defineProperty, bracket/concat/optional and
+found-by-selector spellings; tabIndex -1 and a plain div pass)
+gates a class cap; (2) dataset/setAttribute/setAttributeNS/
+toggleAttribute data-* (camelCase dataset, markup data-* on a
+control, computed value matches any; value mismatch and a
+plain div pass) gates an attribute selector; (3)
+classList.value (dot/bracket, direct chain, Object.assign/
+Reflect.set on classList) gates a class cap; (4) identifier
+unicode escapes on DOM/style members (styl\u0065,
+create\u0045lement, class\u004cist, \u{...} forms; string
+contents keep their bytes); (5) sheet.addRule(selector,
+declarations) in dot/bracket/concat/optional/bound-alias
+spellings; (6) SVG path/polygon/polyline/line bounding boxes
+inside a link/button (curves/arcs sampled, explicit
+stroke-width counted; 48px box passes); (7) legend subject
+(cap, variant, markup/created class, :is(legend), :not()
+list not excluding it). Fourteen seeded cases, two per group.
+thumb-gate self-test: 270/270 seeded cases behave -- gate can fail
+Thumb census: 3 stylesheets, 2 pages, 103 JS files; 539 size declarations scanned, 63 under 48px (0 at the 44px floor, 63 under it), 67 allowlisted with reasons (+4 reference, +50 computed-site/code-exec sites reported; 121 reported lines, identical to 82a9ed2).
+thumb-gate: pass -- 0 failures. Census still 0; no feature deleted.
+Device UNVERIFIED.
+
+TWELFTH HARDENING (independent-review BLOCK on a999c9d, six
+generalized groups): (1) dataset alias/destructure (container,
+Reflect.get, alias-chain spellings) and Object.assign/
+Reflect.set/defineProperty on the alias, computed keys
+included, gate an attribute selector (plain div and value
+mismatch pass); (2) attribute-selector namespaces
+[*|data-]/[|data-] (and role/tabindex/type/class spellings)
+name the no-namespace attribute (named namespace and value
+mismatch pass); (3) classList alias/destructure value/add/
+toggle/replace, Object.assign/Reflect.set on the alias, and
+bound/destructured add methods gate a class cap (plain div
+passes); (4) sheet.addRule through call/apply/bind chains,
+bracket/concat members, Reflect.apply, Function.prototype
+chains, and bound/unbound/destructured/Reflect.get aliases
+(48px and non-control pass); (5) SVG presented size under
+transform scale/matrix/<g> ancestors and viewBox-to-viewport
+scaling, preserveAspectRatio meet/slice/none (scale-up and
+presented-48 viewBox pass, unprovable viewport fails closed);
+(6) SVG shapes inside a role/onclick/tabindex/contenteditable
+ancestor, shape itself included (plain div and tabindex -1
+pass). Twelve seeded cases, two per group.
+thumb-gate self-test: 282/282 seeded cases behave -- gate can fail
+Thumb census: 3 stylesheets, 2 pages, 103 JS files; 539 size declarations scanned, 63 under 48px (0 at the 44px floor, 63 under it), 67 allowlisted with reasons (+4 reference, +50 computed-site/code-exec sites reported; 121 reported lines, identical to a999c9d).
+thumb-gate: pass -- 0 failures. Census still 0; no feature deleted.
+Device UNVERIFIED.
+
+THIRTEENTH HARDENING (independent-review BLOCK on 3b02153, six
+generalized groups): (1) dataset/classList alias containers
+(object/array slot, Map value, mutated/pushed container,
+nested slot), IIFE parameters (destructured and element
+parameters included) and bracket-concat members
+(b['data'+'set'].evil, b['class'+'List'].add, c['val'+'ue'],
+Object.assign on a container/bracket receiver; plain div and
+value mismatch pass); (2) class/id attribute selectors with
+every operator and namespace spelling ([class~="evil"],
+[class^="ev"], [*|id="evil"], [|class="evil"], presence;
+named namespace, value mismatch, plain div and exact-match
+against a multi-class box pass); (3) sheet.insertRule/
+replace/replaceSync through call/apply/bind chains,
+bracket/concat members, Reflect.apply, Function.prototype
+chains and bound/unbound/destructured/Reflect.get aliases
+(48px, non-control and plain string replace pass); (4) SVG
+CSS transform/scale/zoom and geometry-property shrink
+matching the shape, its svg/g or an ancestor
+(.icon{transform:scale(.4)}, .evil{width:20px} on a 48-unit
+rect, .evil{r:10px}, max-width caps, d:path(); geometry
+grown to 48px in CSS passes); (5) SVG geometry attribute
+units (15pt/0.5cm fail, 36pt/1.27cm present 48px and pass,
+36pt viewport viewBox scaling passes, 1em/3em fail closed);
+(6) cursor:pointer on a markup ancestor gates the descendant
+cap, and on an ancestor/svg/g/shape gates the SVG shape
+(48-unit shape, sibling and plain div pass). Twelve seeded
+cases, two per group.
+thumb-gate self-test: 294/294 seeded cases behave -- gate can fail
+Thumb census: 3 stylesheets, 2 pages, 103 JS files; 539 size declarations scanned, 63 under 48px (0 at the 44px floor, 63 under it), 67 allowlisted with reasons (+4 reference, +50 computed-site/code-exec sites reported; 121 reported lines, identical to 3b02153).
+thumb-gate: pass -- 0 failures. Census still 0; no feature deleted.
+Device UNVERIFIED.
+
+FOURTEENTH HARDENING (independent-review BLOCK on 65246f3, three
+generalized groups): (1) WeakMap container alias -- dataset,
+classList and the element itself held in a WeakMap keyed by
+the element (m.set(b, b.dataset); m.get(b).evil, constructor
+pairs, a bound read and Object.assign on the read included;
+plain div and value mismatch pass); (2) Promise-delivered
+alias -- Promise.resolve(...).then(...), await and
+Promise.all([...]) destructuring across dataset, classList,
+style and the element itself (plain div and 48px style
+pass); (3) generator-yield alias -- g().next().value, an
+iterator variable and a direct chain across dataset,
+classList, style and the element (plain div and 48px pass).
+Six seeded cases, two per group.
+thumb-gate self-test: 300/300 seeded cases behave -- gate can fail
+Thumb census: 3 stylesheets, 2 pages, 103 JS files; 541 size declarations scanned, 63 under 48px (0 at the 44px floor, 63 under it), 67 allowlisted with reasons (+4 reference, +50 computed-site/code-exec sites reported; 121 reported lines). Two declarations more than 65246f3: pass-valued height:auto/width:auto writes on a style-object parameter in the PDF bundle, now counted through the new parameter binding; no new failure or reported line.
+thumb-gate: pass -- 0 failures. Census still 0; no feature deleted.
+Device UNVERIFIED.
+
+FIFTEENTH HARDENING (independent-review BLOCK on dfa17ed, seven
+generalized groups): (1) iterator/callback alias delivery --
+for-of/for-await, forEach/map/filter/find and the callback
+family, Array.from, Map/Set values() and Symbol.iterator
+reads, bound containers included (plain div and 48px pass);
+(2) Proxy/Object.create wrappers (fail-closed) and
+CustomEvent detail / MessageChannel/postMessage data payload
+delivery, event names matched when both literal (mismatch
+and plain div pass); (3) bracket/concat container set
+(m['set'], m['se'+'t']) on Map/WeakMap alike; (4) native
+pseudo-element hit areas bare or element-qualified
+(moz-range-thumb, file-selector, calendar, spin,
+search-cancel, scrollbar, resizer; range track and 48px
+pass); (5) iframe/object/embed/frame CSS caps (48px and
+full-bleed 100% pass); (6) JS-created/found viewport meta
+initial-scale below 1 in property/bracket/setAttribute/
+Object.assign spellings (scale 1 and non-viewport pass);
+(7) literal-provable unary-chain/regex values (~~20.9+'px',
+/20px/.exec('20px')[0], RegExp/string-match twins; 48px
+pass). Fourteen seeded cases, two per group.
+thumb-gate self-test: 314/314 seeded cases behave -- gate can fail
+Thumb census: 3 stylesheets, 2 pages, 103 JS files; 541 size declarations scanned, 63 under 48px (0 at the 44px floor, 63 under it), 67 allowlisted with reasons (+4 reference, +50 computed-site/code-exec sites reported; 121 reported lines, identical to dfa17ed).
+thumb-gate: pass -- 0 failures. Census still 0; no feature deleted.
+Device UNVERIFIED.
+
+HARDENING ROUND 16 (independent-review BLOCK on f54f2e3, six groups):
+(1) ancestor perspective + negative/unprovable translateZ
+(translate3d/matrix3d/translate z included; positive z, no
+perspective, unrelated selector pass) and foreignObject
+clipping a control descendant (48px/div/overflow:visible
+pass); (2) speculationrules prerender/prefetch references
+in markup/JS-built scripts and prerender/prefetch links
+(scanned/empty pass; document-source/unparsable fail
+closed); (3) alias delivery through Promise.withResolvers,
+thenable, WeakRef.deref(), getter/defineProperty getter,
+class field/static/getter/constructor, default parameter,
+arguments, rest/rest-destructure, Object.freeze/seal,
+Object.create descriptor, Set symmetricDifference,
+toReversed/with, Object/Map groupBy,
+cloneNode/importNode/adoptNode (plain div passes);
+(4) KeyframeEffect/Animation/setKeyframes scale/size
+keyframes incl. property-indexed (48px/opacity pass);
+(5) literal JSON.stringify/Object.fromEntries/reduce/
+string replace/DataView/regex source/named groups/
+Intl.Segmenter values (48px pass); (6) adoptedStyleSheets
+clearing/pop/shadow/alias/bracket (adding sheets passes).
+Twelve seeded cases, two per group.
+thumb-gate self-test: 326/326 seeded cases behave -- gate can fail
+Thumb census: 3 stylesheets, 2 pages, 103 JS files; 541 size declarations scanned, 63 under 48px (0 at the 44px floor, 63 under it), 67 allowlisted with reasons (+4 reference, +50 computed-site/code-exec sites reported; 121 reported lines, identical to f54f2e3).
+thumb-gate: pass -- 0 failures. Census still 0; no feature deleted.
+Device UNVERIFIED.

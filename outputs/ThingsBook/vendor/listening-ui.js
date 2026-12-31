@@ -14,7 +14,7 @@ window.ThingsListening=(()=>{
   pitch.onchange=()=>ThingsReader.remember();
   const wave=el('canvas');wave.id='narrator-waveform';wave.width=480;wave.height=56;wave.setAttribute('role','slider');
   wave.setAttribute('aria-label','Passage waveform — tap to seek within generated audio');wave.tabIndex=0;wave.setAttribute('aria-valuemin','0');wave.setAttribute('aria-valuemax','100');wave.onkeydown=e=>{if(e.key==='ArrowRight'){ThingsReader.seekSeconds(15);e.preventDefault();}if(e.key==='ArrowLeft'){ThingsReader.seekSeconds(-15);e.preventDefault();}};wave.title='Tap to seek within this passage of generated audio';
-  wave.style.cssText='width:min(480px,100%);height:56px;min-height:48px;cursor:pointer;touch-action:manipulation';
+  wave.style.cssText='width:min(480px,100%);min-width:48px;height:56px;min-height:48px;cursor:pointer;touch-action:manipulation';
   bar.append(wave);
   let peaksCache={src:'',peaks:null};
   async function drawWave(){

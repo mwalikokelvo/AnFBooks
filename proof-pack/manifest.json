@@ -1,9 +1,9 @@
 {
- "journey": "Update popup on start/close/manual with Download now, Remind me later, Skip version; name scrub zero-hit",
+ "journey": "Open library, reader dock and tools; tap nav, close, dock and form controls with a thumb at 48px targets",
  "artifacts": [
   {
-   "path": "proof-pack/update-popup-receipt.txt",
-   "kind": "receipt"
+   "path": "proof-pack/thumb-gate-receipt.txt",
+   "kind": "test-output"
   }
  ]
 }

@@ -35,7 +35,7 @@ export function openPicker(valid, getBooks, readBook) {
     #local-book-picker ul {padding:0;list-style:none}
     #local-book-picker li {display:flex;align-items:center;justify-content:space-between;gap:12px;border-top:1px solid var(--line);padding:8px 0}
     #local-book-picker li p {overflow-wrap:anywhere}
-    #local-book-picker button {flex-shrink:0;min-height:44px}
+    #local-book-picker button {flex-shrink:0;min-height:48px}
     @media(prefers-color-scheme:dark){
       #local-book-picker {--paper:#243b33;--ink:#f7f5ef;--line:#647b6c;color-scheme:dark}
       #local-book-picker label {color:#d9dfd2}
