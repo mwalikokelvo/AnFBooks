@@ -1,0 +1,9 @@
+Declutter proof receipt — AnF
+Journey: open the library; bookshelf, search and add-books first;
+secondary panels and sidebar tools collapsed under labels, each
+opening to the working feature.
+Test: work/tests/declutter-browser.cjs (Chromium, in CI suite)
+Screenshots: proof-pack/declutter-home-desktop.png,
+proof-pack/declutter-home-mobile.png (after), with before shots in
+the pull request discussion.
+Device UNVERIFIED.

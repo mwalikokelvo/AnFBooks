@@ -47,6 +47,7 @@ async function main() {
   }
   const [firstId] = originals.keys();
   await a.page.evaluate(id => saveRecognizedPage(id, 4, {text:'Recognized words travel with the backup.', confidence:88}), firstId);
+  await a.page.evaluate(() => { const b = document.querySelector('.declutter-tools'); if (b) b.open = true; });
   await a.page.locator('#backup').click();
   await a.page.locator('#backup-dialog').waitFor({state:'visible'});
   assert.equal(await a.page.locator('#backup-export').isDisabled(), true, 'backup requires acknowledgement');

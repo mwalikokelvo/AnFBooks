@@ -25,6 +25,7 @@ const profile=fs.mkdtempSync(path.join(os.tmpdir(),'tb-triage-'));
       };
       makeFixture();
     });
+    await page.evaluate(()=>{const b=document.querySelector('details.declutter-home');if(b)b.open=true;});
     const host=page.locator('#library-triage'),row=host.locator('.triage-item'),open=row.getByRole('button',{name:'Open book details'}),confirm=row.locator('.triage-confirm .primary'),cancel=row.getByRole('button',{name:'Cancel'});
     assert.match(await row.innerText(),/Reading stalled at 0%/);
     await open.click();await cancel.click();await confirm.evaluate(n=>n.click());assert.equal(await page.evaluate(()=>opens.length),0);

@@ -1,8 +1,16 @@
 {
- "journey": "Open library, reader dock and tools; tap nav, close, dock and form controls with a thumb at 48px targets",
+ "journey": "Open the library: bookshelf, search and add-books first; secondary panels and sidebar tools collapsed under labels and opening to working features",
  "artifacts": [
   {
-   "path": "proof-pack/thumb-gate-receipt.txt",
+   "path": "proof-pack/declutter-home-desktop.png",
+   "kind": "screenshot"
+  },
+  {
+   "path": "proof-pack/declutter-home-mobile.png",
+   "kind": "screenshot"
+  },
+  {
+   "path": "proof-pack/declutter-receipt.txt",
    "kind": "test-output"
   }
  ]

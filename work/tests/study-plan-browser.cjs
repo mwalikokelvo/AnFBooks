@@ -29,6 +29,7 @@ async function main() {
       JSON.stringify({ start: '2026-12-27', extension15: false, done: { 1: true } })), KEY);
     await page.locator('#unlock-button').click();
     await page.locator('#app').waitFor({ state: 'visible' });
+    await page.evaluate(() => { const b = document.querySelector('.declutter-tools'); if (b) b.open = true; });
     await page.locator('#study-plan-nav').click();
     const dlg = page.locator('#study-plan-dialog');
     await dlg.waitFor({ state: 'visible' });
