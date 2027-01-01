@@ -300,6 +300,119 @@ public final class ReleaseMetadataTest {
         "Real fix\nClearer shelves\nFaster sync");
     equal(ReleaseMetadata.briefNotes(
         "- Windows:\n  - Tray fix\n- Changes:\n  - Real fix"), "Real fix");
+    // Nested section labels inherit the enclosing heading's scope:
+    // generic/platform/noise labels under a Windows or Downloads
+    // heading push deeper instead of popping it (plain, bold, list,
+    // code, emphasis, indented, summary and label-in-label forms),
+    // so their bullets never leak and own notes still land. Shared
+    // with the vendor/desktop fixtures above.
+    equal(ReleaseMetadata.briefNotes(
+        "## Windows\n- Features:\n  - Better tray\n## Android\n- Faster resume"),
+        "Faster resume");
+    equal(ReleaseMetadata.briefNotes(
+        "## Downloads\n- Changes:\n  - Run setup\n## Android\n- Faster resume"),
+        "Faster resume");
+    equal(ReleaseMetadata.briefNotes(
+        "## Windows\nFeatures:\n- Better tray\n## Android\n- Faster resume"),
+        "Faster resume");
+    equal(ReleaseMetadata.briefNotes(
+        "## Windows\n**Features:**\n- Better tray\n## Android\n- Faster resume"),
+        "Faster resume");
+    equal(ReleaseMetadata.briefNotes(
+        "## Windows\n- Improvements:\n  - Better tray\n## Android\n- Faster resume"),
+        "Faster resume");
+    equal(ReleaseMetadata.briefNotes(
+        "## Windows\n- **Features:**\n  - Better tray\n## Android\n- Faster resume"),
+        "Faster resume");
+    equal(ReleaseMetadata.briefNotes(
+        "## Windows\n- *Features:*\n  - Better tray\n## Android\n- Faster resume"),
+        "Faster resume");
+    equal(ReleaseMetadata.briefNotes(
+        "## Windows\n- `Features:`\n  - Better tray\n## Android\n- Faster resume"),
+        "Faster resume");
+    equal(ReleaseMetadata.briefNotes(
+        "## Windows\n  - Features:\n    - Better tray\n## Android\n- Faster resume"),
+        "Faster resume");
+    equal(ReleaseMetadata.briefNotes(
+        "## Windows\n  Features:\n  - Better tray\n## Android\n- Faster resume"),
+        "Faster resume");
+    equal(ReleaseMetadata.briefNotes(
+        "## Windows\n- Details:\n  - Better tray\n## Android\n- Faster resume"),
+        "Faster resume");
+    equal(ReleaseMetadata.briefNotes(
+        "## Windows\nDetails:\n- Better tray\n## Android\n- Faster resume"),
+        "Faster resume");
+    equal(ReleaseMetadata.briefNotes(
+        "## Windows\n**Details:**\n- Better tray\n## Android\n- Faster resume"),
+        "Faster resume");
+    equal(ReleaseMetadata.briefNotes(
+        "## Downloads\n- Android:\n  - Run setup\n## Android\n- Resume fix"),
+        "Resume fix");
+    equal(ReleaseMetadata.briefNotes(
+        "## Windows\n<details><summary>Features</summary>\n- Better tray\n</details>\n"
+        + "## Android\n- Faster resume"), "Faster resume");
+    equal(ReleaseMetadata.briefNotes(
+        "## Downloads\n<details><summary>Android</summary>\n- Run setup\n</details>\n"
+        + "## Android\n- Resume fix"), "Resume fix");
+    equal(ReleaseMetadata.briefNotes(
+        "- Windows:\n  - Features:\n    - Better tray\n- Android:\n  - Resume fix"),
+        "Resume fix");
+    equal(ReleaseMetadata.briefNotes(
+        "- Windows:\n  - **Features:**\n    - Better tray\n- Android:\n  - Resume fix"),
+        "Resume fix");
+    equal(ReleaseMetadata.briefNotes(
+        "- Downloads:\n  - Android:\n    - Run setup\n- What's new:\n  - Real fix"),
+        "Real fix");
+    equal(ReleaseMetadata.briefNotes(
+        "## What's new\n- Windows:\n  - Features:\n    - Better tray\n"
+        + "- Android:\n  - Resume fix"), "Resume fix");
+    equal(ReleaseMetadata.briefNotes(
+        "- Android:\n  - Features:\n    - Resume fix\n  - Fixes:\n"
+        + "    - Clearer shelves\n- Windows:\n  - Tray fix"),
+        "Resume fix\nClearer shelves");
+    equal(ReleaseMetadata.briefNotes(
+        "## Windows\n- Features:\n  - Details:\n    - Better tray\n"
+        + "## Android\n- Faster resume"), "Faster resume");
+    equal(ReleaseMetadata.briefNotes(
+        "## Android\n- Installing:\n  - Run setup\n- Features:\n  - Resume fix"),
+        "Resume fix");
+    equal(ReleaseMetadata.briefNotes(
+        "## Android\n- Windows:\n  - Tray fix\n- Features:\n  - Resume fix"),
+        "Resume fix");
+    // An unindented own-platform label under an other-platform
+    // heading switches section; indented, it is nested and inherits.
+    equal(ReleaseMetadata.briefNotes(
+        "## Windows\n- Tray fix\n- Android:\n  - Resume fix"), "Resume fix");
+    equal(ReleaseMetadata.briefNotes(
+        "## Windows\n- Tray fix\nAndroid:\n- Resume fix"), "Resume fix");
+    equal(ReleaseMetadata.briefNotes(
+        "## Windows\n- Tray fix\n**Android**\n- Resume fix"), "Resume fix");
+    equal(ReleaseMetadata.briefNotes(
+        "## Windows\n  - Android:\n    - Resume fix\n## Android\n- Faster resume"),
+        "Faster resume");
+    equal(ReleaseMetadata.briefNotes(
+        "## What's new\n### Windows\n- Tray fix\n- Android:\n  - Resume fix"),
+        "Resume fix");
+    equal(ReleaseMetadata.briefNotes(
+        "## Downloads\n### Windows\n- Android:\n  - Resume fix\n"
+        + "## Android\n- Faster resume"), "Faster resume");
+    // Own-platform priority is keyed on structure, not bullets:
+    // heading-structured plain prose puts the own section first,
+    // while a flattened brief keeps its written order on reparse.
+    equal(ReleaseMetadata.briefNotes(
+        "## Shared improvements\nPlain one\nPlain two\nPlain three\n"
+        + "## Android\nResume fix"), "Resume fix\nPlain one\nPlain two");
+    equal(ReleaseMetadata.briefNotes(
+        "## Shared improvements\nPlain one\nPlain two\nPlain three\n"
+        + "Android:\nResume fix"), "Resume fix\nPlain one\nPlain two");
+    equal(ReleaseMetadata.briefNotes(
+        "Tray fix\nSyncs with Android desktop\nClearer shelves"),
+        "Tray fix\nSyncs with Android desktop\nClearer shelves");
+    equal(ReleaseMetadata.briefNotes(
+        "- Shared one\n- Android tray fix\n- Clearer shelves"),
+        "Android tray fix\nShared one\nClearer shelves");
+    equal(ReleaseMetadata.briefNotes("Details:\nClearer shelves"),
+        "Details:\nClearer shelves");
     equal(ReleaseMetadata.briefNotes(null), "");
     equal(ReleaseMetadata.briefNotes(42), "");
     System.out.println("Android/JVM: gesture, origin/method, fixed anonymous GET, bounds, version fields and What's-new parity OK");

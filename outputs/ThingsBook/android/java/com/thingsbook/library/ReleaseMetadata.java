@@ -175,6 +175,15 @@ final class ReleaseMetadata {
         return list ? null : new String[]{cleaned, "0", "1"};
       return new String[]{cleaned, (list || !cleaned.equals(line)) ? "1" : "0", "1"};
     }
+    // Generic colon descriptors ("Details:", "- Details:", "- `Details:`")
+    // scope like core labels; a bare plain one is still possibleBrief,
+    // so a flattened brief line ending in a colon survives reparse.
+    Matcher generic = Pattern.compile("^([A-Za-z][A-Za-z' ]{1,38}):$").matcher(cleaned);
+    if (generic.matches() && generic.group(1).split("\\s+").length <= 4) {
+      boolean list = line.matches("(?:>\\s?)*(?:[-*+\u2022]|\\d+[.)])\\s+.*");
+      return new String[]{cleanOf(generic.group(1)),
+          (list || !cleaned.equals(line)) ? "1" : "0", "1"};
+    }
     Matcher colon = Pattern.compile("^([A-Za-z][A-Za-z' ]{1,38}):$").matcher(stripped);
     boolean colonLabel = colon.matches();
     boolean white = !stripped.matches("(?:[-*+\u2022]|\\d+[.)])\\s.*")
@@ -223,6 +232,7 @@ final class ReleaseMetadata {
     final String own = "android";
     java.util.List<String[]> found = new java.util.ArrayList<>();
     java.util.List<int[]> stack = new java.util.ArrayList<>();
+    boolean structured = false;
     boolean fenced = false;
     String htmlSkip = "";
     String[] lines = ((String) raw).replace("\r\n", "\n").replace('\r', '\n').split("\n", -1);
@@ -250,7 +260,8 @@ final class ReleaseMetadata {
             if (!lowerLine.contains("</details>")) htmlSkip = "</details>";
             continue;
           }
-          pushHeading(stack, 2, summary, own);
+          structured = true;
+          pushLabel(stack, summary, own, indentOf(rawLine), true);
         }
         continue;
       }
@@ -258,16 +269,19 @@ final class ReleaseMetadata {
       Matcher htmlHeading = Pattern.compile("(?i)^<h([1-6])\\b[^>]*>(.*?)(?:</h\\1>)?\\s*$")
           .matcher(unquoted);
       if (htmlHeading.matches()) {
+        structured = true;
         pushHeading(stack, Integer.parseInt(htmlHeading.group(1)), htmlHeading.group(2), own);
         continue;
       }
       Matcher atx = Pattern.compile("^(#{1,6})\\s*(.+?)\\s*#*$").matcher(unquoted);
       if (unquoted.matches("#{1,6}(?:\\s|[^#\\s]).*") && atx.matches()) {
+        structured = true;
         pushHeading(stack, atx.group(1).length(), atx.group(2), own);
         continue;
       }
       String next = i + 1 < lines.length ? lines[i + 1].trim() : "";
       if (next.matches("(?:=+|-+)") && !line.contains("|") && !line.matches("(?:[-*+•]|\\d+[.)])\\s.*")) {
+        structured = true;
         pushHeading(stack, next.startsWith("=") ? 1 : 2, line, own);
         i++;
         continue;
@@ -275,21 +289,25 @@ final class ReleaseMetadata {
       // Labels scope like headings (colon inside bold, joint and app/only/
       // version forms included); a plain possible-brief note scopes only
       // when structured section content follows it (see possibleBrief).
+      // A label is subordinate to the enclosing heading (pushLabel), so
+      // it inherits that scope instead of popping it.
       String[] label = labelOf(line);
       if (label != null && label[2].equals("1")
           && (label[1].equals("1") || !possibleBrief(label[0], own)
               || structuredAhead(lines, i, own))) {
-        pushHeading(stack, 2, label[0], own);
+        structured = true;
+        pushLabel(stack, label[0], own, indentOf(rawLine), false);
         continue;
       }
       if (line.matches("(?:-{3,}|\\*{3,}|_{3,})") || line.matches("\\[[^\\]]+\\]:\\s*\\S+.*")) continue;
       if (line.contains("|") && (line.startsWith("|") || line.endsWith("|")
           || line.split("\\|", -1).length > 2 || line.matches("[\\s|:-]+"))) continue;
       if (rawLine.matches("^(?:\\t| {4,}).*") && !line.matches("(?:[-*+•]|\\d+[.)])\\s.*")) continue;
+      boolean bullet = line.matches("(?:>\\s?)*(?:[-*+•]|\\d+[.)])\\s+.*");
+      if (bullet) structured = true;
       boolean keep = true, whats = false, ownSection = false;
       for (int[] section : stack) { if (section[1] == 0) keep = false; if (section[2] == 1) whats = true; if (section.length > 3 && section[3] == 1) ownSection = true; }
       if (!keep) continue;
-      boolean bullet = line.matches("(?:>\\s?)*(?:[-*+•]|\\d+[.)])\\s+.*");
       String clean = cleanOf(line);
       if (clean.length() < 3 || !clean.matches(".*[a-zA-Z].*")
           || NOTE_NOISE.matcher(clean).find()) continue;
@@ -308,9 +326,10 @@ final class ReleaseMetadata {
     java.util.List<String[]> pool = new java.util.ArrayList<>();
     for (String[] item : found) if (!anyWhats || item[2].equals("1")) pool.add(item);
     for (String[] item : pool) if (item[1].equals("1")) anyBullet = true;
-    // Own-platform first for structured notes; plain lines (the native
-    // brief reparsed for the popup) keep their written order.
-    if (anyBullet) {
+    // Own-platform first whenever the notes are heading/label/list
+    // structured, plain prose included; a flattened brief (plain lines
+    // only, reparsed for the popup) keeps its written order.
+    if (structured) {
       java.util.List<String[]> ordered = new java.util.ArrayList<>();
       for (String[] item : pool) if (item.length > 3 && item[3].equals("1")) ordered.add(item);
       for (String[] item : pool) if (item.length <= 3 || item[3].equals("0")) ordered.add(item);
@@ -334,15 +353,66 @@ final class ReleaseMetadata {
     return out.toString();
   }
 
+  // Stack entry: {level, keep, whats, own, label, indent, platMask, noise}.
   private static void pushHeading(java.util.List<int[]> stack, int level, String text, String own) {
+    push(stack, level, text, own, false, 0);
+  }
+
+  // A section label is subordinate to the enclosing real heading: it
+  // pushes one level deeper, so it inherits that heading's keep/whats/
+  // own scope instead of popping it (a generic label under a Windows
+  // or Downloads heading must not resurrect its bullets). Sibling
+  // labels at that tier replace each other; an indented label nests
+  // under the nearest shallower label and inherits it too. The one
+  // switch: an unindented own-platform label under an other-platform
+  // heading starts this platform's section at the heading's level.
+  private static void pushLabel(java.util.List<int[]> stack, String text, String own,
+      int indent, boolean summary) {
     String head = cleanOf(text).toLowerCase(Locale.ROOT);
     java.util.List<String> plats = platformsIn(head);
-    boolean keep = !NOTE_NOISE.matcher(head).find() && !HEADING_NOISE.matcher(head).find()
-        && (plats.isEmpty() || plats.contains(own));
+    int hi = -1;
+    for (int i = 0; i < stack.size(); i++) if (stack.get(i)[4] == 0) hi = i;
+    int[] enclosing = hi >= 0 ? stack.get(hi) : null;
+    int level = -1;
+    if (indent > 0) {
+      for (int i = stack.size() - 1; i > hi && level < 0; i--)
+        if (stack.get(i)[5] == indent) level = stack.get(i)[0];
+      for (int i = stack.size() - 1; i > hi && level < 0; i--)
+        if (stack.get(i)[5] < indent) level = stack.get(i)[0] + 1;
+    }
+    if (level < 0 && !summary && indent == 0 && enclosing != null
+        && plats.contains(own) && enclosing[6] != 0
+        && (enclosing[6] & platBit(own)) == 0
+        && enclosing[7] == 0 && enclosing[2] == 0) level = enclosing[0];
+    if (level < 0) level = enclosing != null ? enclosing[0] + 1 : 2;
+    push(stack, level, text, own, true, indent);
+  }
+
+  private static int platBit(String name) {
+    for (int i = 0; i < PLATFORM_NAMES.length; i++)
+      if (PLATFORM_NAMES[i].equals(name)) return 1 << i;
+    return 0;
+  }
+
+  private static int indentOf(String raw) {
+    int width = 0;
+    for (int i = 0; i < raw.length() && (raw.charAt(i) == ' ' || raw.charAt(i) == '\t'); i++)
+      width = raw.charAt(i) == '\t' ? width + 4 - width % 4 : width + 1;
+    return width;
+  }
+
+  private static void push(java.util.List<int[]> stack, int level, String text, String own,
+      boolean label, int indent) {
+    String head = cleanOf(text).toLowerCase(Locale.ROOT);
+    java.util.List<String> plats = platformsIn(head);
+    boolean noise = NOTE_NOISE.matcher(head).find() || HEADING_NOISE.matcher(head).find();
+    boolean keep = !noise && (plats.isEmpty() || plats.contains(own));
+    int mask = 0;
+    for (String plat : plats) mask |= platBit(plat);
     while (!stack.isEmpty() && stack.get(stack.size() - 1)[0] >= level)
       stack.remove(stack.size() - 1);
     stack.add(new int[]{level, keep ? 1 : 0, WHATS_NEW.matcher(head).find() ? 1 : 0,
-        plats.contains(own) ? 1 : 0});
+        plats.contains(own) ? 1 : 0, label ? 1 : 0, indent, mask, noise ? 1 : 0});
   }
 
   interface Transport { HttpURLConnection connect(URL url) throws IOException; }

@@ -312,6 +312,96 @@ async function main() {
       ['Real fix', 'Clearer shelves', 'Faster sync']],
     ['- Windows:\n  - Tray fix\n- Changes:\n  - Real fix',
       'android', ['Real fix']],
+    // Nested section labels inherit the enclosing heading's scope:
+    // a generic/platform/noise label under a Windows or Downloads
+    // heading pushes deeper instead of popping it, in plain, bold,
+    // list, code, emphasis, indented and summary forms, so its
+    // bullets never leak; the following own heading still lands.
+    ['## Windows\n- Features:\n  - Better tray\n## Android\n- Faster resume',
+      'android', ['Faster resume']],
+    ['## Downloads\n- Changes:\n  - Run setup\n## Android\n- Faster resume',
+      'android', ['Faster resume']],
+    ['## Windows\nFeatures:\n- Better tray\n## Android\n- Faster resume',
+      'android', ['Faster resume']],
+    ['## Windows\n**Features:**\n- Better tray\n## Android\n- Faster resume',
+      'android', ['Faster resume']],
+    ['## Windows\n- Improvements:\n  - Better tray\n## Android\n- Faster resume',
+      'android', ['Faster resume']],
+    ['## Windows\n- **Features:**\n  - Better tray\n## Android\n- Faster resume',
+      'android', ['Faster resume']],
+    ['## Windows\n- *Features:*\n  - Better tray\n## Android\n- Faster resume',
+      'android', ['Faster resume']],
+    ['## Windows\n- `Features:`\n  - Better tray\n## Android\n- Faster resume',
+      'android', ['Faster resume']],
+    ['## Windows\n  - Features:\n    - Better tray\n## Android\n- Faster resume',
+      'android', ['Faster resume']],
+    ['## Windows\n  Features:\n  - Better tray\n## Android\n- Faster resume',
+      'android', ['Faster resume']],
+    ['## Windows\n- Details:\n  - Better tray\n## Android\n- Faster resume',
+      'android', ['Faster resume']],
+    ['## Windows\nDetails:\n- Better tray\n## Android\n- Faster resume',
+      'android', ['Faster resume']],
+    ['## Windows\n**Details:**\n- Better tray\n## Android\n- Faster resume',
+      'android', ['Faster resume']],
+    ['## Downloads\n- Windows:\n  - Run setup\n## Windows\n- Tray fix',
+      'windows', ['Tray fix']],
+    ['## Downloads\n- Android:\n  - Run setup\n## Android\n- Resume fix',
+      'android', ['Resume fix']],
+    ['## Windows\n<details><summary>Features</summary>\n- Better tray\n</details>\n'
+      + '## Android\n- Faster resume', 'android', ['Faster resume']],
+    ['## Downloads\n<details><summary>Android</summary>\n- Run setup\n</details>\n'
+      + '## Android\n- Resume fix', 'android', ['Resume fix']],
+    // Label inside a label: an indented label inherits the outer
+    // label's scope; sibling indented labels replace each other and
+    // still inherit the outer own-platform scope.
+    ['- Windows:\n  - Features:\n    - Better tray\n- Android:\n  - Resume fix',
+      'android', ['Resume fix']],
+    ['- Windows:\n  - **Features:**\n    - Better tray\n- Android:\n  - Resume fix',
+      'android', ['Resume fix']],
+    ['- Downloads:\n  - Android:\n    - Run setup\n- What\'s new:\n  - Real fix',
+      'android', ['Real fix']],
+    ['## What\'s new\n- Windows:\n  - Features:\n    - Better tray\n'
+      + '- Android:\n  - Resume fix', 'android', ['Resume fix']],
+    ['- Android:\n  - Features:\n    - Resume fix\n  - Fixes:\n    - Clearer shelves\n'
+      + '- Windows:\n  - Tray fix', 'android', ['Resume fix', 'Clearer shelves']],
+    ['## Windows\n- Features:\n  - Details:\n    - Better tray\n'
+      + '## Android\n- Faster resume', 'android', ['Faster resume']],
+    // Following own notes are not wiped by a nested noise/other
+    // label: a sibling label under the own heading scopes them again.
+    ['## Android\n- Installing:\n  - Run setup\n- Features:\n  - Resume fix',
+      'android', ['Resume fix']],
+    ['## Android\n- Windows:\n  - Tray fix\n- Features:\n  - Resume fix',
+      'android', ['Resume fix']],
+    // An unindented own-platform label under an other-platform
+    // heading switches section; indented, it is nested and inherits.
+    ['## Windows\n- Tray fix\n- Android:\n  - Resume fix',
+      'android', ['Resume fix']],
+    ['## Windows\n- Tray fix\nAndroid:\n- Resume fix',
+      'android', ['Resume fix']],
+    ['## Windows\n- Tray fix\n**Android**\n- Resume fix',
+      'android', ['Resume fix']],
+    ['## Android\n- Resume fix\n- Windows:\n  - Tray fix',
+      'windows', ['Tray fix']],
+    ['## Windows\n  - Android:\n    - Resume fix\n## Android\n- Faster resume',
+      'android', ['Faster resume']],
+    ["## What's new\n### Windows\n- Tray fix\n- Android:\n  - Resume fix",
+      'android', ['Resume fix']],
+    ['## Downloads\n### Windows\n- Android:\n  - Resume fix\n'
+      + '## Android\n- Faster resume', 'android', ['Faster resume']],
+    // Own-platform priority is keyed on structure, not bullets:
+    // heading-structured plain prose puts the own section first,
+    // while a flattened brief keeps its written order on reparse.
+    ['## Shared improvements\nPlain one\nPlain two\nPlain three\n'
+      + '## Windows\nTray fix', 'windows', ['Tray fix', 'Plain one', 'Plain two']],
+    ['## Shared improvements\nPlain one\nPlain two\nPlain three\n'
+      + '## Android\nResume fix', 'android', ['Resume fix', 'Plain one', 'Plain two']],
+    ['## Shared improvements\nPlain one\nPlain two\nPlain three\n'
+      + 'Android:\nResume fix', 'android', ['Resume fix', 'Plain one', 'Plain two']],
+    ['Tray fix\nSyncs with Android desktop\nClearer shelves',
+      'android', ['Tray fix', 'Syncs with Android desktop', 'Clearer shelves']],
+    ['- Shared one\n- Android tray fix\n- Clearer shelves',
+      'android', ['Android tray fix', 'Shared one', 'Clearer shelves']],
+    ['Details:\nClearer shelves', 'android', ['Details:', 'Clearer shelves']],
     [null, 'android', []], [42, 'windows', []], ['', 'linux', []],
   ];
   for (const [body, platform, expected] of noteCases) {

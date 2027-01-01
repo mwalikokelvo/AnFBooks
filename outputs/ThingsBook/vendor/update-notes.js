@@ -47,14 +47,53 @@ function briefLines(raw, platform) {
     .replace(/&quot;/gi, '"').replace(/&#39;|&apos;/gi, "'").replace(/&amp;/gi, '&')
     .replace(/[<>]/g, '').replace(/\s+/g, ' ').trim();
   const found = [], stack = [];
+  let structured = false;
   let fenced = false, htmlSkip = '';
   const lines = raw.replace(/\r\n?/g, '\n').split('\n');
-  const heading = (level, text) => {
+  const heading = (level, text, meta = {}) => {
     const head = cleanOf(text).toLowerCase(), fps = platsIn(head);
     const keep = !NOISE.test(head) && !HNOISE.test(head)
       && (!fps.length || (own !== '' && fps.includes(own)));
+    if (!meta.label) structured = true;
     while (stack.length && stack[stack.length - 1].level >= level) stack.pop();
-    stack.push({ level, keep, whats: WHATS_NEW.test(head), own: own !== '' && fps.includes(own) });
+    stack.push({ level, keep, whats: WHATS_NEW.test(head),
+      own: own !== '' && fps.includes(own), plats: fps,
+      noise: NOISE.test(head) || HNOISE.test(head),
+      label: !!meta.label, indent: meta.indent || 0 });
+  };
+  // A section label is subordinate to the enclosing real heading: it
+  // pushes one level deeper, so it inherits that heading's keep/whats/
+  // own scope instead of popping it (a generic label under a Windows
+  // or Downloads heading must not resurrect its bullets). Sibling
+  // labels at that tier replace each other; an indented label nests
+  // under the nearest shallower label and inherits it too. The one
+  // switch: an unindented own-platform label under an other-platform
+  // heading starts this platform's section at the heading's level.
+  const labelHeading = (text, indent, summary = false) => {
+    structured = true;
+    const head = cleanOf(text).toLowerCase(), fps = platsIn(head);
+    let hi = -1;
+    stack.forEach((entry, index) => { if (!entry.label) hi = index; });
+    const enclosing = hi >= 0 ? stack[hi] : null;
+    const chain = stack.slice(hi + 1);
+    let level;
+    const sameIndent = indent > 0
+      ? [...chain].reverse().find(entry => entry.indent === indent) : null;
+    const parent = indent > 0
+      ? [...chain].reverse().find(entry => entry.indent < indent) : null;
+    if (sameIndent) level = sameIndent.level;
+    else if (parent) level = parent.level + 1;
+    else if (!summary && indent === 0 && enclosing && fps.includes(own)
+        && enclosing.plats.length && !enclosing.plats.includes(own)
+        && !enclosing.noise && !enclosing.whats) level = enclosing.level;
+    else level = enclosing ? enclosing.level + 1 : 2;
+    heading(level, text, { label: true, indent });
+  };
+  const indentOf = raw => {
+    let width = 0;
+    for (const ch of (/^[ \t]*/.exec(raw) || [''])[0])
+      width = ch === '\t' ? width + 4 - width % 4 : width + 1;
+    return width;
   };
   // A plain label line that could itself be a brief note (the native brief
   // is plain lines, reparsed for the popup) must not scope the notes after
@@ -85,6 +124,14 @@ function briefLines(raw, platform) {
       if (COMBO_PAIR.test(cleaned))
         return list ? null : { text: cleaned, marked: false, gate: true };
       return { text: cleaned, marked: list || cleaned !== line, gate: true };
+    }
+    // Generic colon descriptors ('Details:', '- Details:', '- `Details:`')
+    // scope like core labels; a bare plain one is still possibleBrief,
+    // so a flattened brief line ending in a colon survives reparse.
+    const generic = /^([A-Za-z][A-Za-z' ]{1,38}):$/.exec(cleaned);
+    if (generic && generic[1].split(/\s+/).length <= 4) {
+      const list = /^(?:>\s?)*(?:[-*+•]|\d+[.)])\s+/.test(line);
+      return { text: cleanOf(generic[1]), marked: list || cleaned !== line, gate: true };
     }
     const colon = /^([A-Za-z][A-Za-z' ]{1,38}):$/.exec(stripped);
     const white = !/^(?:[-*+•]|\d+[.)])\s/.test(stripped) && stripped.split(/\s+/).length <= 5
@@ -132,7 +179,7 @@ function briefLines(raw, platform) {
           if (!lowLine.includes('</details>')) htmlSkip = '</details>';
           continue;
         }
-        heading(2, summary);
+        labelHeading(summary, indentOf(rawLine), true);
       }
       continue;
     }
@@ -150,14 +197,15 @@ function briefLines(raw, platform) {
     const label = labelOf(line);
     if (label && label.gate
         && (label.marked || !possibleBrief(label.text) || structuredAhead(i))) {
-      heading(2, label.text); continue;
+      labelHeading(label.text, indentOf(rawLine)); continue;
     }
     if (/^(?:-{3,}|\*{3,}|_{3,})$/.test(line) || /^\[[^\]]+\]:\s*\S+/.test(line)) continue;
     if (line.includes('|') && (line.startsWith('|') || line.endsWith('|')
         || line.split('|').length > 2 || /^[\s|:-]+$/.test(line))) continue;
     if (/^(?:\t| {4,})/.test(rawLine) && !/^(?:[-*+•]|\d+[.)])\s/.test(line)) continue;
-    if (!stack.every(x => x.keep)) continue;
     const bullet = /^(?:>\s?)*(?:[-*+•]|\d+[.)])\s+/.test(line);
+    if (bullet) structured = true;
+    if (!stack.every(x => x.keep)) continue;
     const clean = cleanOf(line), low = clean.toLowerCase();
     if (clean.length < 3 || !/[a-z]/i.test(clean) || NOISE.test(clean)) continue;
     if (/^(?:what'?s new|what changed|highlights?|changes|features|fixes|improvements)$/i.test(clean)) continue;
@@ -170,12 +218,11 @@ function briefLines(raw, platform) {
         own: plats.includes(own) || stack.some(x => x.own) });
   }
   let pool = found.some(i => i.whats) ? found.filter(i => i.whats) : found;
-  // Own-platform first for structured notes; plain lines (the native
-  // brief reparsed for the popup) keep their written order.
-  if (pool.some(i => i.bullet)) {
-    pool = pool.filter(i => i.bullet);
-    pool = [...pool.filter(i => i.own), ...pool.filter(i => !i.own)];
-  }
+  // Own-platform first whenever the notes are heading/label/list
+  // structured, plain prose included; a flattened brief (plain lines
+  // only, reparsed for the popup) keeps its written order.
+  if (pool.some(i => i.bullet)) pool = pool.filter(i => i.bullet);
+  if (structured) pool = [...pool.filter(i => i.own), ...pool.filter(i => !i.own)];
   const out = [];
   for (const item of pool) {
     let text = item.text;
