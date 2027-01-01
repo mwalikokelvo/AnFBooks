@@ -31,7 +31,8 @@ const ThingsComic = (() => {
       const doc = new DOMParser().parseFromString(text, 'application/xml'), value = name => doc.getElementsByTagName(name)[0]?.textContent.trim() || '';
       const series = value('Series'), number = value('Number');
       return {title:value('Title') || (series ? `${series}${number ? ` #${number}` : ''}` : ''), authors:value('Writer').split(/\s*,\s*/).filter(Boolean),
-        description:value('Summary'), language:value('LanguageISO'), date:value('Year')};
+        description:value('Summary'), language:value('LanguageISO'), date:value('Year'),
+        subjects:[value('Genre'),value('Tags')].flatMap(v=>v.split(/\s*,\s*/)).filter(Boolean)};
     } catch { return {}; }
   }
 
@@ -52,7 +53,7 @@ const ThingsComic = (() => {
       parts.push({path:`page${index + 1}.xhtml`, title:`Page ${index + 1}`, xhtml:ThingsEpubWriter.xhtml(`Page ${index + 1}`, `<img src="${path}" alt="Page ${index + 1}"/>`, ['styles/comic.css'])});
     }
     const toc = [{href:parts[0].path, label:title, children:[]}];
-    return {epub:ThingsEpubWriter.build({title, authors:meta.authors, language:meta.language, description:meta.description, date:meta.date, parts, resources, toc}, zip), kind:'CBZ', title, parts:parts.length};
+    return {epub:ThingsEpubWriter.build({title, authors:meta.authors, language:meta.language, description:meta.description, date:meta.date, subjects:meta.subjects, parts, resources, toc}, zip), kind:'CBZ', title, parts:parts.length};
   }
 
   return Object.freeze({toEPUB, pages});

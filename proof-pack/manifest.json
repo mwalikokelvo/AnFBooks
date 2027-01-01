@@ -1,8 +1,8 @@
 {
- "journey": "Every tappable on gate, home, dialogs, reader and tools measures at least 48px",
+ "journey": "Open my library after the database connection closed, then home to PDF & photos, make a text PDF, import a photo, back to library",
  "artifacts": [
   {
-   "path": "proof-pack/thumb-targets-receipt.txt",
+   "path": "proof-pack/tools-journey-receipt.txt",
    "kind": "receipt"
   }
  ]

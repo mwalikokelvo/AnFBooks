@@ -1,0 +1,5 @@
+Owner bugs #279/#280 journey receipt (CI browser test work/tests/tools-journey-browser.cjs, desktop 1280 + mobile 390):
+create library -> close IndexedDB connection -> lock -> Open my library succeeds, no gate error (#280);
+home -> PDF & photos opens the tools page (not Webpage not available) -> text PDF download receipt -> photo import receipt -> Back to your library returns home (#279).
+Static pins: work/tests/tools-page-packaging.cjs (every package/serve allowlist carries tools.html, Android back + load-error return home, genre pass-through for converted books).
+Screenshots are uploaded by CI as the proof-shots artifact and committed here once downloaded. Device/ears UNVERIFIED.

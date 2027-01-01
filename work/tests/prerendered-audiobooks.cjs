@@ -79,7 +79,7 @@ assert.strictEqual(core.formatTime(3725), '1:02:05');
 const read = name => fs.readFileSync(path.join(root, name), 'utf8');
 assert.match(read('outputs/ThingsBook/index.html'), /vendor\/prerendered\.js/, 'module ships');
 const app = read('outputs/ThingsBook/app.js'), module_ = read('outputs/ThingsBook/vendor/prerendered.js');
-assert.match(app, /createObjectStore\('audiobooks'/); assert.match(app, /createObjectStore\('audiochunks'/);
+assert.match(app, /\['audiobooks','id'\]/); assert.match(app, /\['audiochunks',\['book','index'\]\]/); assert.match(app, /createObjectStore\(n,k\?\{keyPath:k\}:undefined\)/);
 assert.match(app, /ThingsPrerendered\?\.clear\(\)/, 'lock clears audiobook playback');
 assert.match(app, /ThingsPrerendered\?\.isPlaying\(\)/, 'idle lock does not fire mid-audiobook');
 assert.match(module_, /ThingsChunks\.write/, 'audio sealed with the library key, like books');

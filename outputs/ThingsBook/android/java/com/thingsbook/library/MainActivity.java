@@ -206,6 +206,7 @@ public class MainActivity extends Activity {
           launchReleaseChecked=true; checkRelease(true);
         }
       }
+      @Override public void onReceivedError(WebView w,WebResourceRequest r,WebResourceError e){if(w==web&&r.isForMainFrame()&&!origin.equals(r.getUrl().toString())&&!r.getUrl().toString().endsWith("/index.html"))w.loadUrl(origin);}
       @Override public boolean shouldOverrideUrlLoading(WebView w,WebResourceRequest r){
         String url=r.getUrl().toString();
         if(ReleaseMetadata.ACTION.equals(url)){
@@ -223,7 +224,7 @@ public class MainActivity extends Activity {
         if(!"https".equals(u.getScheme())||!"appassets.androidplatform.net".equals(u.getHost()))return blocked();
         String path=u.getPath();if("/shared-file".equals(path))return "GET".equals(r.getMethod())&&u.getQueryParameterNames().size()==1?sharedFile(u.getQueryParameter("ticket")):blocked();if("/personal-audio".equals(path))return "GET".equals(r.getMethod())&&u.getQueryParameterNames().size()==1?personal.serve(u.getQueryParameter("ticket"),r.getRequestHeaders().get("Range")):blocked();if("/catalog".equals(path))return "GET".equals(r.getMethod())?BookCatalog.fetch(u):blocked();if("/link-media".equals(path))return "GET".equals(r.getMethod())?BookCatalog.fetchMedia(u,r.getRequestHeaders().get("Range")):blocked();if("/free-shelf-check".equals(path))return "GET".equals(r.getMethod())?BookCatalog.checkFreeShelf(u):blocked();if("/".equals(path))path="/index.html";
         if(path==null||path.contains("..")||path.contains("\\"))return blocked();
-        if(!Arrays.asList("/index.html","/style.css","/app.js","/reader.js","/reader.css","/thumb-targets.css","/pdf.worker.mjs").contains(path)&&!path.startsWith("/vendor/")&&!path.startsWith("/cmaps/")&&!path.startsWith("/wasm/")&&!path.startsWith("/standard_fonts/"))return blocked();
+        if(!Arrays.asList("/index.html","/tools.html","/style.css","/app.js","/reader.js","/reader.css","/thumb-targets.css","/pdf.worker.mjs").contains(path)&&!path.startsWith("/vendor/")&&!path.startsWith("/cmaps/")&&!path.startsWith("/wasm/")&&!path.startsWith("/standard_fonts/"))return blocked();
         String mime=path.endsWith(".js")||path.endsWith(".mjs")?"text/javascript":path.endsWith(".css")?"text/css":path.endsWith(".wasm")?"application/wasm":path.endsWith(".html")?"text/html":path.endsWith(".mp3")?"audio/mpeg":path.endsWith(".wav")?"audio/wav":"application/octet-stream";
         try{return new WebResourceResponse(mime,"UTF-8",getAssets().open("web"+path));}catch(IOException e){return blocked();}
       }
@@ -311,7 +312,7 @@ public class MainActivity extends Activity {
     else { closeReleaseWanted=true; checkRelease(true); }
     web.postDelayed(() -> { if (closeReleaseWanted) { closeReleaseWanted=false; moveTaskToBack(true); } }, 6000);
   }
-  @Override public void onBackPressed(){web.evaluateJavascript("window.nativeBack && window.nativeBack()",handled->{if(!"true".equals(handled))checkReleaseOnClose();});}
+  @Override public void onBackPressed(){String url=web.getUrl();if(url!=null&&!origin.equals(url)&&!url.endsWith("/index.html")&&web.canGoBack()){web.goBack();return;}web.evaluateJavascript("window.nativeBack && window.nativeBack()",handled->{if(!"true".equals(handled))checkReleaseOnClose();});}
 
   public class LocalFiles {
     @JavascriptInterface public void backgroundListening(boolean enabled,boolean reading,boolean playing){runOnUiThread(()->{backgroundPlaying=playing;if(enabled&&reading&&(playing||backgroundRunning)){try{if(!backgroundRunning&&android.os.Build.VERSION.SDK_INT>=33&&checkSelfPermission("android.permission.POST_NOTIFICATIONS")!=android.content.pm.PackageManager.PERMISSION_GRANTED)requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"},98);Intent service=new Intent(MainActivity.this,ListeningService.class);if(!backgroundRunning)startForegroundService(service);else startService(service);backgroundRunning=true;web.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT,false);}catch(Exception e){backgroundRunning=false;stopService(new Intent(MainActivity.this,ListeningService.class));web.evaluateJavascript("window.ThingsBackground && window.ThingsBackground.disabled()",null);notice("Android did not allow background listening. Keep the app open and try again.");}}else{backgroundRunning=false;stopService(new Intent(MainActivity.this,ListeningService.class));if(web!=null)web.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT,true);}});}

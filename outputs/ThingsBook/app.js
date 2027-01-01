@@ -51,7 +51,10 @@ const unseal = (record, vaultKey = key) => ThingsVault.unseal(record, vaultKey);
 const sealJSON = value => ThingsVault.sealJSON(value, key);
 const readJSON = (record, vaultKey = key) => ThingsVault.readJSON(record, vaultKey);
 function request(req) { return new Promise((resolve,reject) => { req.onsuccess = () => resolve(req.result); req.onerror = () => reject(req.error); }); }
-function transaction(stores, action) { return new Promise((resolve,reject) => { const tx = db.transaction(stores, 'readwrite'); tx.oncomplete = resolve; tx.onerror = event => reject(tx.error || event.target?.error || new Error('Storage transaction failed')); tx.onabort = () => reject(tx.error || new Error('Storage transaction cancelled')); try { action(tx); } catch (e) { tx.abort(); reject(e); } }); }
+async function openDb(){const o=indexedDB.open(DB_NAME,DB_VERSION);o.onupgradeneeded=()=>{for(const[n,k]of[['settings'],['books','id'],['chunks',['book','index']],['staging',['book','index']],['ocr',['book','page']],['audiobooks','id'],['audiochunks',['book','index']]])if(!o.result.objectStoreNames.contains(n))o.result.createObjectStore(n,k?{keyPath:k}:undefined);};db=await request(o);db.onversionchange=()=>{db.close();location.reload();};db.onclose=()=>{db=null;};}
+// A closing connection (backgrounded WebView, another page upgrading) reopens on the next tap instead of trapping the gate (#280).
+async function liveDb(){if(!db)await openDb();}
+async function transaction(stores, action) { await liveDb(); let tx; try { tx = db.transaction(stores, 'readwrite'); } catch (e) { if (e?.name !== 'InvalidStateError') throw e; await openDb(); tx = db.transaction(stores, 'readwrite'); } return new Promise((resolve,reject) => { tx.oncomplete = resolve; tx.onerror = event => reject(tx.error || event.target?.error || new Error('Storage transaction failed')); tx.onabort = () => reject(tx.error || new Error('Storage transaction cancelled')); try { action(tx); } catch (e) { tx.abort(); reject(e); } }); }
 async function getRecord(id) { return request(db.transaction('books').objectStore('books').get(id)); }
 async function allRecords() { return request(db.transaction('books').objectStore('books').getAll()); }
 // Chunked books (ThingsChunks): pieces live in the "chunks" store under [bookId, index].
@@ -295,7 +298,9 @@ async function unlock(event) {
     let password = $('password').value;
     if (!config && !pendingBackup && password && password !== $('confirm-password').value) throw new Error('The passwords do not match.');
     // A settings commit issued before lock can finish after its callback is stale.
-    const source = pendingBackup ? pendingBackup.config : config && await request(db.transaction('settings').objectStore('settings').get('vault'));
+    await liveDb();
+    const readSource = () => pendingBackup ? pendingBackup.config : config && request(db.transaction('settings').objectStore('settings').get('vault'));
+    let source; try { source = await readSource(); } catch (e) { if (e?.name !== 'InvalidStateError') throw e; await openDb(); source = await readSource(); }
     if (config && !source) throw new Error('The existing library settings are unavailable. Your books have not changed.');
     const salt = source?.salt || crypto.getRandomValues(new Uint8Array(16));
     let candidateKey, remembered;
@@ -3736,7 +3741,7 @@ async function restoreFile(file) { if (!file || busy) return; busy = true; try {
 async function init() {
   try { if (!crypto.subtle || !window.indexedDB) throw new Error('Use Start AnF Books.cmd to open this app at its localhost address.');
     // Version 2 adds the "chunks" store, version 3 "staging" and version 4 "ocr", version 5 the pre-rendered audiobook stores; existing settings and books are untouched.
-    const opening = indexedDB.open(DB_NAME,DB_VERSION); opening.onupgradeneeded = () => { if(!opening.result.objectStoreNames.contains('settings'))opening.result.createObjectStore('settings');if(!opening.result.objectStoreNames.contains('books'))opening.result.createObjectStore('books',{keyPath:'id'});if(!opening.result.objectStoreNames.contains('chunks'))opening.result.createObjectStore('chunks',{keyPath:['book','index']});if(!opening.result.objectStoreNames.contains('staging'))opening.result.createObjectStore('staging',{keyPath:['book','index']});if(!opening.result.objectStoreNames.contains('ocr'))opening.result.createObjectStore('ocr',{keyPath:['book','page']});if(!opening.result.objectStoreNames.contains('audiobooks'))opening.result.createObjectStore('audiobooks',{keyPath:'id'});if(!opening.result.objectStoreNames.contains('audiochunks'))opening.result.createObjectStore('audiochunks',{keyPath:['book','index']}); }; db = await request(opening); db.onversionchange = () => { db.close(); location.reload(); }; config = await request(db.transaction('settings').objectStore('settings').get('vault')); hasDeviceAccess = !!(config && await request(db.transaction('settings').objectStore('settings').get('device-access'))); gateState();
+    await openDb(); config = await request(db.transaction('settings').objectStore('settings').get('vault')); hasDeviceAccess = !!(config && await request(db.transaction('settings').objectStore('settings').get('device-access'))); gateState();
   } catch(e) { $('gate-error').textContent = e.message || 'Browser storage is unavailable. Use a normal browser window.'; $('unlock-button').disabled = true; return; }
   $('unlock-form').addEventListener('submit',unlock); $('lock').onclick = lock;
   $('cancel-restore').onclick = () => { if (!busy) { pendingBackup = null; gateState(); } };

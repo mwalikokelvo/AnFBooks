@@ -104,7 +104,7 @@ const ThingsFB2 = (() => {
     const description = meta.description ? new DOMParser().parseFromString(`<!doctype html><body>${meta.description}`, 'text/html').body.textContent.trim() : '';
     const title = meta.title || 'Untitled';
     const epub = ThingsEpubWriter.build({title, authors:(meta.author || []).map(a => typeof a === 'string' ? a : a?.name).filter(Boolean), language:meta.language,
-      publisher:meta.publisher, description, date:meta.published, identifier:meta.identifier ? `urn:thingsbook:fb2:${meta.identifier}` : undefined,
+      publisher:meta.publisher, subjects:meta.subject, description, date:meta.published, identifier:meta.identifier ? `urn:thingsbook:fb2:${meta.identifier}` : undefined,
       parts:parts.map(({path, title, xhtml}) => ({path, title, xhtml})), resources, toc:toc(book.toc)}, zip);
     book.destroy?.();
     return {epub, kind:'FB2', title, parts:parts.length};

@@ -162,10 +162,11 @@ const ThingsKindle = (() => {
       if (cover) { const bytes = new Uint8Array(await cover.arrayBuffer()), type = sniff(bytes); if (type.startsWith('image/')) { add(`res/cover.${extensions[type]}`, type, bytes, 'cover-image'); coverId = manifest.at(-1).id; } }
     } catch { /* a book without a usable cover still imports */ }
     const authors = (Array.isArray(meta.author) ? meta.author : meta.author ? [meta.author] : []).map(name => `<dc:creator>${escape(name)}</dc:creator>`).join('');
+    const subjects = (Array.isArray(meta.subject) ? meta.subject : meta.subject ? [meta.subject] : []).filter(Boolean).slice(0,12).map(s => `<dc:subject>${escape(String(s).slice(0,120))}</dc:subject>`).join('');
     const opf = `<?xml version="1.0" encoding="utf-8"?>
 <package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="uid"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
 <dc:identifier id="uid">urn:thingsbook:kindle:${escape(meta.identifier || 'unknown')}</dc:identifier><dc:title>${escape(title)}</dc:title>${authors}
-<dc:language>${escape(meta.language || 'und')}</dc:language>${meta.publisher ? `<dc:publisher>${escape(meta.publisher)}</dc:publisher>` : ''}${meta.description ? `<dc:description>${escape(meta.description)}</dc:description>` : ''}${meta.published ? `<dc:date>${escape(meta.published)}</dc:date>` : ''}
+<dc:language>${escape(meta.language || 'und')}</dc:language>${subjects}${meta.publisher ? `<dc:publisher>${escape(meta.publisher)}</dc:publisher>` : ''}${meta.description ? `<dc:description>${escape(meta.description)}</dc:description>` : ''}${meta.published ? `<dc:date>${escape(meta.published)}</dc:date>` : ''}
 ${coverId ? `<meta name="cover" content="${coverId}"/>` : ''}<meta property="dcterms:modified">${new Date().toISOString().replace(/\.\d+Z$/, 'Z')}</meta></metadata>
 <manifest>${manifest.map(item => `<item id="${item.id}" href="${escape(item.path)}" media-type="${escape(item.type)}"${item.properties ? ` properties="${item.properties}"` : ''}/>`).join('')}</manifest>
 <spine>${parts.map(part => `<itemref idref="${manifest.find(item => item.path === part.path).id}"/>`).join('')}</spine></package>`;

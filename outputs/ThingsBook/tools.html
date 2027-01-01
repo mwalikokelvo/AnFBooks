@@ -5,8 +5,9 @@
 <style>
  body{font-family:Georgia,serif;background:#10241c;color:#f3ead8;margin:0;padding:20px;max-width:960px;margin-inline:auto}
  a{color:#e8c877} section{background:#183528;border:1px solid #2c5240;border-radius:14px;padding:18px;margin:16px 0}
- button{background:#e8c877;color:#10241c;border:0;border-radius:9px;padding:9px 14px;font-weight:700;cursor:pointer;margin:4px 4px 4px 0}
- input,select,textarea{background:#0c1d16;color:#f3ead8;border:1px solid #2c5240;border-radius:8px;padding:8px;margin:4px 4px 4px 0}
+ button{background:#e8c877;color:#10241c;border:0;border-radius:9px;padding:9px 14px;min-height:48px;font-weight:700;cursor:pointer;margin:4px 4px 4px 0}
+ .backbar{position:sticky;top:0;background:#10241c;padding:10px 0;z-index:2} .backbar a{display:inline-flex;align-items:center;min-height:48px;padding:0 18px;border:1px solid #e8c877;border-radius:10px;font-weight:700;text-decoration:none}
+ input,select,textarea{background:#0c1d16;color:#f3ead8;border:1px solid #2c5240;border-radius:8px;padding:8px;min-height:48px;box-sizing:border-box;margin:4px 4px 4px 0}
  textarea{width:100%;min-height:110px} .fine{opacity:.85;font-size:.92em} .receipt{white-space:pre-wrap;overflow-wrap:anywhere;background:#0c1d16;padding:10px;border-radius:9px}
  #grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
  figure{margin:0;background:#0c1d16;border-radius:10px;padding:8px} figure img{width:100%;height:120px;object-fit:cover;border-radius:7px}
@@ -19,7 +20,7 @@
  .wd .bar-num{min-width:48px;text-align:right} .wd ins{background:#1e5c3a;text-decoration:none}
  .wd del{background:#6b2a2a} .wd label{display:block;margin:8px 0 2px}
 </style><link rel="stylesheet" href="thumb-targets.css"></head><body>
-<p><a href="index.html">← Back to your library</a></p>
+<nav class="backbar"><a href="index.html">← Back to your library</a></nav>
 <h1>PDF &amp; photo tools</h1>
 <p>Everything here runs <b>on this device</b>. No uploads, no account, no server.
 Listening/read-aloud, the encrypted library vault, and the offline survival
@@ -157,6 +158,7 @@ with the model pulled, and its browser access may need allowing.</p>
 <script src="vendor/backup-verify.js"></script>
 <script>
 'use strict';
+window.nativeBack = () => { location.href = 'index.html'; return true; };
 const T = ThingsPdfPhoto, $ = id => document.getElementById(id);
 const say = (id, msg) => { $(id).textContent = msg; };
 const fail = (id, e) => say(id, 'Not done: ' + (e && e.message || e));

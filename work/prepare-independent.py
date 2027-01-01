@@ -2,7 +2,7 @@ from pathlib import Path
 import shutil,json
 root=Path(__file__).resolve().parents[1];app=root/'outputs/ThingsBook';desktop=root/'work/thingsbook-desktop';web=desktop/'web'
 web.mkdir(exist_ok=True)
-for name in ('index.html','style.css','reader.css','thumb-targets.css','reader.js','app.js','pdf.worker.mjs','vendor','cmaps','standard_fonts','wasm'):
+for name in ('index.html','tools.html','style.css','reader.css','thumb-targets.css','reader.js','app.js','pdf.worker.mjs','vendor','cmaps','standard_fonts','wasm'):
  src=app/name;dst=web/name
  if src.is_dir():shutil.copytree(src,dst,dirs_exist_ok=True)
  else:shutil.copyfile(src,dst)

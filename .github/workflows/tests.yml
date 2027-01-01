@@ -44,7 +44,17 @@ jobs:
           git worktree add --detach "$RUNNER_TEMP/previous" c740c89
           echo "THINGSBOOK_RELEASED_DIR=$RUNNER_TEMP/previous/outputs/ThingsBook" >> "$GITHUB_ENV"
       - name: Run portable regression suite (Chromium tests must run)
+        env:
+          PROOF_SHOTS: proof-shots
         run: node work/run-tests.cjs --require-browser
+      - name: Proof screenshots (core journeys, desktop + mobile)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: proof-shots
+          path: proof-shots/
+          if-no-files-found: ignore
+          retention-days: 7
 
   core:
     name: Rust core

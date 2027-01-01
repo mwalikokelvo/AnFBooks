@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Owner bugs #279/#280: PDF & photos no longer opens a dead "Webpage not available" page on Android (or desktop/web) — tools.html was missing from every package/serve allowlist and is now in all of them; Android back from the tools page returns to the library instead of backgrounding the app, a failed page load returns home instead of trapping the user, and the tools page gets a sticky 48px Back-to-library bar with 48px controls. "Open my library" no longer fails forever with "The database connection is closing": a closing/closed IndexedDB connection now reopens on the next tap. Converted FB2/CBZ/Kindle books keep their genre/subjects as tags (#107). Covered by `work/tests/tools-page-packaging.cjs` + `work/tests/tools-journey-browser.cjs` (desktop + mobile). Device/ears UNVERIFIED; no release in this change.
 
 ## 1.21.0 — 2026-12-31
 - Update notice is now a native modal dialog: it enters the top layer above an open reader or other modal (whose outside controls are inert), so Download now / Remind me later / Skip version stay reachable during save-and-close; Esc snoozes like Remind me later. Covered by `work/tests/update-check.cjs`. Device UNVERIFIED.
