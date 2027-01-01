@@ -1,0 +1,21 @@
+{
+  "books": [
+    {
+      "id": "b1",
+      "title": "Synthetic One",
+      "tags": [
+        "a",
+        "a",
+        "b"
+      ]
+    },
+    {
+      "id": "b2",
+      "title": "Synthetic Two"
+    }
+  ],
+  "shelfNames": [
+    "Home",
+    "Home"
+  ]
+}
