@@ -21,6 +21,7 @@ import re
 import shutil
 import struct
 import subprocess
+import time
 import zlib
 
 root = Path(__file__).resolve().parents[1]
@@ -228,8 +229,19 @@ shutil.copytree(app, staging / 'AnF Books.app', symlinks=True)
 dmg = root / f'outputs/AnF-Books-macOS-{version}-{arch}.dmg'
 if dmg.exists():
     dmg.unlink()
-subprocess.run([hdiutil, 'create', '-volname', 'AnF Books', '-srcfolder', str(staging),
-                '-ov', '-format', 'UDZO', str(dmg)], check=True)
+# hdiutil intermittently fails 'Resource busy' while the system indexes the
+# freshly staged folder (seen on CI, macos-15-intel); that is transient, so
+# retry a bounded number of times instead of failing the whole package.
+for attempt in range(6):
+    made = subprocess.run([hdiutil, 'create', '-volname', 'AnF Books', '-srcfolder', str(staging),
+                           '-ov', '-format', 'UDZO', str(dmg)], capture_output=True, text=True)
+    if made.returncode == 0:
+        break
+    if 'Resource busy' not in (made.stderr or '') or attempt == 5:
+        raise SystemExit(f"hdiutil create failed: {(made.stderr or made.stdout or '').strip()}")
+    if dmg.exists():
+        dmg.unlink()
+    time.sleep(5 * (attempt + 1))
 digest = hashlib.sha256(dmg.read_bytes()).hexdigest()
 (dmg.with_suffix('.dmg.sha256')).write_text(f'{digest}  {dmg.name}\n', encoding='utf-8')
 print(f'macOS package verified: {dmg.name} {dmg.stat().st_size:,} bytes, sha256 {digest}; '

@@ -1,15 +1,6 @@
 'use strict';
-// Books opened with, or shared to, ThingsBook on Android ("Open with", the share sheet). MainActivity keeps
-// each incoming file as a one-time ticket; once the library is unlocked and idle, they are fetched from
-// /shared-file (streamed from the sending app, readable once) and the usual import dialog opens with them
-// selected, so shelf and details can still be chosen. Nothing is imported without that confirmation.
 const ThingsSharedFiles = (() => {
   const MAX = 20;
-  // The largest book import accepts at all (a 500 MB PDF, app.js). A
-  // shared file is judged against it BEFORE and WHILE it streams in:
-  // before this, another app could share multi-gigabyte files and the
-  // size check only ran after the whole blob was in memory. The native
-  // side caps the same stream too (MainActivity.sharedFile).
   const MAX_BYTES = 500 * 1024 * 1024;
   async function cappedBlob(response, limit = MAX_BYTES) {
     if (!response.body?.getReader) { const blob = await response.blob(); if (blob.size > limit) throw new Error('shared file too large'); return blob; }

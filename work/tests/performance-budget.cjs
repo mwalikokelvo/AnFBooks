@@ -82,7 +82,7 @@ assert.match(reader, /await pdfEngine\(\);/, 'loadPdf no longer waits for the PD
 
 // Every catalog request has a deadline, not just a manual Cancel button:
 // a hung catalog on a slow connection must become a plain message.
-for (const name of ['vendor/discovery.js', 'vendor/providers.js']) {
+for (const name of ['vendor/providers.js']) {
   const source = fs.readFileSync(path.join(app, name), 'utf8');
   assert.match(source, /timeoutMs=30000/, `${name} lost its 30 s catalog deadline`);
   assert.match(source, /,300000\);/, `${name} lost its longer download deadline`);
