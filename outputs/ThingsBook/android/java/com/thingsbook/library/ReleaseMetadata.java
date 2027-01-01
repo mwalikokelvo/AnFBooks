@@ -57,7 +57,9 @@ final class ReleaseMetadata {
       "\\b(?:uninstall\\w*|checksum\\w*|sha-?(?:1|256|512)\\w*|md5\\w*"
       + "|smartscreen|gatekeeper|notar\\w+|tarball|licen[cs]\\w*|copyright"
       + "|apk|exe|msi|dmg|pkg|appimage|deb|rpm|ipa|installer)\\b"
-      + "|\\bdownload\\w*\\s+(?:the\\s+|this\\s+)?(?:update|app|apk|installer|release|file|here|below|now|from|at)\\b"
+      + "|\\bdownload\\w*\\s+(?:the\\s+|this\\s+)?(?:update|app|apk|installer|release|file)"
+      + "(?:\\s+(?:from|here|below|now)\\b|\\s*[.!:]?\\s*$)"
+      + "|\\bdownload\\w*\\s+(?:here|below|now|from|at)\\b"
       + "|\\binstall\\w*\\s+(?:the\\s+|this\\s+)?(?:update|app|apk|over|before|after)\\b"
       + "|\\bverif\\w+\\s+(?:the\\s+)?(?:checksum|sha|signature|download|update|file|installer)\\b"
       + "|\\bextract\\w*\\s+(?:the\\s+)?(?:tarball|archive|update|file|folder)\\b"
@@ -67,13 +69,52 @@ final class ReleaseMetadata {
       + "|third-party (?:notices|licen[cs]es)|release page|release assets)\\b|^[a-f0-9]{32,}$",
       Pattern.CASE_INSENSITIVE);
   private static final Pattern HEADING_NOISE = Pattern.compile(
-      "^(?:downloads?|install(?:er|ation)?|licen[cs]e|checksum\\w*|assets?|changelog|notices"
+      "^(?:downloads?|install(?:er|ation|ing)?|licen[cs]es?|checksums?|sha-?(?:1|256|512)\\w*|assets?|changelog|notices"
       + "|verification|signatures?)\\b"
       + "|\\b(?:download|install)\\b.*\\b(?:update|app|android|windows|linux|macos|ios|apk|exe|dmg)\\b"
       + "|\\b(?:changelog|notices)\\b", Pattern.CASE_INSENSITIVE);
   private static final Pattern WHATS_NEW = Pattern.compile(
       "\\b(?:what'?s new|what changed|highlights?|new in this (?:version|release))\\b",
       Pattern.CASE_INSENSITIVE);
+  // Section labels in every written form: platform labels (joint, app/only/
+  // version/users/download suffixes, for-prefixes, aliases), download/
+  // checksum/licence labels and what's-new labels, plain or as list items.
+  private static final String PLAT =
+      "(?:android|windows|win32|win|linux|macos|mac os|mac|osx|os x|ios|iphone|ipad)";
+  private static final String PLATS =
+      PLAT + "(?:\\s*(?:,|&|/)\\s*" + PLAT + "|\\s+and\\s+" + PLAT + ")*";
+  private static final String PLAT_LABEL = "(?:(?:only\\s+for|for)\\s+)?" + PLATS
+      + "(?:\\s+(?:only|users?|app|version|updates?|notes?|downloads?|install(?:ing|ation)?|instructions?|guide|steps?|\\d+(?:\\.\\d+)*))*"
+      + "|(?:app|version|updates?|notes?|downloads?|install(?:ing|ation)?)"
+      + "(?:\\s+(?:app|version|updates?|notes?|instructions?|guide))*\\s+for\\s+" + PLATS
+      + "(?:\\s+(?:only|users?))*";
+  private static final String NOISE_CORE =
+      "(?:downloads?|install(?:ing|ation|er)?|licen[cs]es?|checksums?|sha-?(?:1|256|512)\\w*|assets?|changelog|verification|signatures?|notices?)";
+  private static final String NOISE_LABEL = NOISE_CORE
+      + "(?:\\s+(?:instructions?|information|details|notes?|page|links?|guide|steps?))?"
+      + "(?:\\s+(?:and|&)\\s+" + NOISE_CORE
+      + "(?:\\s+(?:instructions?|information|details|notes?|page|links?|guide|steps?))?)?";
+  private static final String SECTION_LABEL =
+      "(?:what'?s new|what changed|highlights?|changes|features|fixes|improvements"
+      + "|version\\s+v?\\d+(?:\\.\\d+)+|v?\\d+\\.\\d+(?:\\.\\d+)*)";
+  private static final Pattern CORE_LABEL = Pattern.compile(
+      "^(?:" + PLAT_LABEL + "|" + NOISE_LABEL + "|" + SECTION_LABEL + "):?$",
+      Pattern.CASE_INSENSITIVE);
+  private static final Pattern LIST_LABEL = Pattern.compile(
+      "^(?:>\\s?)*(?:[-*+\u2022]|\\d+[.)])\\s+(?:"
+      + PLAT_LABEL + "|" + NOISE_LABEL + "|" + SECTION_LABEL + "):?$",
+      Pattern.CASE_INSENSITIVE);
+  // 'Download and install' as a list item is a feature note (pinned
+  // fixture), never a section label; plain it scopes structured content.
+  private static final Pattern COMBO_PAIR = Pattern.compile(
+      "^(?:downloads?\\s+(?:and|&)\\s+install(?:ing|ation)?"
+      + "|install(?:ing|ation)?\\s+(?:and|&)\\s+downloads?):?$",
+      Pattern.CASE_INSENSITIVE);
+  private static final Pattern WHITELIST_WORD = Pattern.compile(
+      "^(?:downloads?|installs?|installation|installing|checksums?|sha-?256(?:sums)?"
+      + "|licen[cs]e|assets|windows|android|linux|macos|mac|ios|instructions?"
+      + "|verification|notes?|only|for|changes|fixes|features|improvements"
+      + "|highlights?|what'?s|new|updates?|guide|steps?|and)$");
 
   private static java.util.List<String> platformsIn(String text) {
     java.util.List<String> found = new java.util.ArrayList<>();
@@ -99,6 +140,70 @@ final class ReleaseMetadata {
         .replaceAll("(?i)&quot;", "\"").replaceAll("(?i)&#39;|&apos;", "'")
         .replaceAll("(?i)&amp;", "&")
         .replaceAll("[<>]", "").replaceAll("\\s+", " ").trim();
+  }
+
+
+  // A plain label line that could itself be a brief note (the native brief
+  // is plain lines, reparsed for the popup) must not scope the notes after
+  // it: it is a heading only when structured section content follows.
+  // Core labels can never be brief notes (their list form is a label), and
+  // noise/other-platform lines can never be this platform's brief notes,
+  // so those always scope. Marked labels (bold/list) are never brief text.
+  private static boolean possibleBrief(String text, String own) {
+    java.util.List<String> plats = platformsIn(text.toLowerCase(Locale.ROOT));
+    return (!CORE_LABEL.matcher(text).matches() || COMBO_PAIR.matcher(text).matches())
+        && !NOTE_NOISE.matcher(text).find()
+        && (plats.isEmpty() || plats.contains(own))
+        && !text.matches("(?i)anf books v?\\d+\\.\\d+\\.\\d+\\.?");
+  }
+
+  // {text, marked, gate} or null when the line is not a label at all.
+  private static String[] labelOf(String line) {
+    Matcher bold = Pattern.compile("^(?:\\*\\*|__)(.+?)(?:\\*\\*|__):?$").matcher(line);
+    if (bold.matches()) return new String[]{cleanOf(bold.group(1)), "1", "1"};
+    String stripped = line.replaceAll("(\\*\\*|__)", "");
+    if (LIST_LABEL.matcher(stripped).matches()) {
+      String text = cleanOf(stripped);
+      return COMBO_PAIR.matcher(text).matches() ? null : new String[]{text, "1", "1"};
+    }
+    if (CORE_LABEL.matcher(stripped).matches())
+      return new String[]{cleanOf(stripped), "0", "1"};
+    Matcher colon = Pattern.compile("^([A-Za-z][A-Za-z' ]{1,38}):$").matcher(stripped);
+    boolean colonLabel = colon.matches();
+    boolean white = !stripped.matches("(?:[-*+\u2022]|\\d+[.)])\\s.*")
+        && stripped.split("\\s+").length <= 5 && !stripped.matches(".*[.!]")
+        && java.util.Arrays.stream(stripped.toLowerCase(Locale.ROOT).split("\\s+"))
+            .allMatch(word -> WHITELIST_WORD.matcher(word).matches());
+    if (!colonLabel && !white) return null;
+    String text = cleanOf(colonLabel ? colon.group(1) : stripped);
+    boolean gate = !platformsIn(text.toLowerCase(Locale.ROOT)).isEmpty()
+        || NOTE_NOISE.matcher(text).find() || HEADING_NOISE.matcher(text).find()
+        || WHATS_NEW.matcher(text).find();
+    return new String[]{text, "0", gate ? "1" : "0"};
+  }
+
+  private static boolean structuredAhead(String[] lines, int start, String own) {
+    for (int j = start + 1; j < lines.length; j++) {
+      String t = lines[j].trim();
+      if (t.isEmpty()) continue;
+      String unq = t.replaceAll("^(?:>\\s?)+", "");
+      String next = j + 1 < lines.length ? lines[j + 1].trim() : "";
+      if (t.startsWith("```") || t.startsWith("~~~")
+          || unq.matches("#{1,6}(?:\\s|[^#\\s]).*")
+          || unq.matches("(?i)<h[1-6]\\b.*")
+          || t.toLowerCase(Locale.ROOT).matches(".*<(?:details|summary|script|style)\\b.*")
+          || t.matches("(?:-{3,}|\\*{3,}|_{3,})")
+          || t.matches("\\[[^\\]]+\\]:\\s*\\S+.*")
+          || (t.contains("|") && (t.startsWith("|") || t.endsWith("|")
+              || t.split("\\|", -1).length > 2))
+          || lines[j].matches("^(?:\\t| {4,}).*")
+          || next.matches("(?:=+|-+)")) return true;
+      if (t.matches("(?:>\\s?)*(?:[-*+\u2022]|\\d+[.)])\\s+.*")) return true;
+      String[] info = labelOf(t);
+      if (info != null && (info[1].equals("1") || !possibleBrief(info[0], own))) return true;
+      if (info == null) return false;
+    }
+    return false;
   }
 
   /** What's new, brief and plain: at most 3 bullets / 240 chars, Android
@@ -160,28 +265,15 @@ final class ReleaseMetadata {
         i++;
         continue;
       }
-      // List labels scope like headings, colon inside bold included:
-      // '- **Windows:**', '- **Downloads:**', joint '- Windows and Android:'.
-      Matcher label = Pattern.compile("^(?:\\*\\*|__)(.+?)(?:\\*\\*|__):?$").matcher(line);
-      boolean boldLabel = label.matches();
-      if (!boldLabel) label = Pattern.compile("^([A-Za-z][A-Za-z' ]{1,38}):$").matcher(line);
-      if (!boldLabel && !label.matches() && line.matches(
-          "(?i)(?:android|windows|linux|macos|mac|ios|downloads?|install|licen[cs]e|what'?s new|changes|fixes)"
-          + "|(?i)(?:>\\s?)*(?:[-*+•]|\\d+[.)])\\s+(?:\\*\\*|__)?(?:for\\s+)?(?:\\*\\*|__)?(?:(?:android|windows|linux|macos|mac os|mac|osx|os x|ios|iphone|ipad)(?:\\s*(?:,|&|/|\\band\\b)\\s*(?:android|windows|linux|macos|mac os|mac|osx|os x|ios|iphone|ipad))*(?:\\s+(?:only|users?))?|downloads?|licen[cs]es?|checksums?)(?:(?::(?:\\*\\*|__))|(?:(?:\\*\\*|__)?:?))"
-          + "|(?i)(?:for\\s+)?(?:android|windows|linux|macos|mac|ios)(?:\\s+(?:only|download|install|users?))?"
-          + "|(?i)(?:downloads?|install(?:ation)?|licen[cs]es?|checksums?)(?:\\s+(?:instructions|information|details|notes|page|links?))?"
-          // Bare multiword heading: every word whitelisted (max 5), so
-          // plain notes are never eaten; list items cannot match.
-          + "|(?i)(?:downloads?|installs?|installation|checksums?|sha-?256(?:sums)?|licen[cs]e|assets|windows|android|linux|macos|mac|ios|instructions?|verification|notes?|only|for|changes|fixes|what'?s|new|updates?|guide|steps?|and)(?:\\s+(?:downloads?|installs?|installation|checksums?|sha-?256(?:sums)?|licen[cs]e|assets|windows|android|linux|macos|mac|ios|instructions?|verification|notes?|only|for|changes|fixes|what'?s|new|updates?|guide|steps?|and)){0,4}"))
-        label = Pattern.compile("^(.+)$").matcher(line);
-      if (boldLabel || label.matches()) {
-        String text = cleanOf(label.group(1));
-        java.util.List<String> plats = platformsIn(text.toLowerCase(Locale.ROOT));
-        if (boldLabel || !plats.isEmpty() || NOTE_NOISE.matcher(text).find()
-            || HEADING_NOISE.matcher(text).find() || WHATS_NEW.matcher(text).find()) {
-          pushHeading(stack, 2, text, own);
-          continue;
-        }
+      // Labels scope like headings (colon inside bold, joint and app/only/
+      // version forms included); a plain possible-brief note scopes only
+      // when structured section content follows it (see possibleBrief).
+      String[] label = labelOf(line);
+      if (label != null && label[2].equals("1")
+          && (label[1].equals("1") || !possibleBrief(label[0], own)
+              || structuredAhead(lines, i, own))) {
+        pushHeading(stack, 2, label[0], own);
+        continue;
       }
       if (line.matches("(?:-{3,}|\\*{3,}|_{3,})") || line.matches("\\[[^\\]]+\\]:\\s*\\S+.*")) continue;
       if (line.contains("|") && (line.startsWith("|") || line.endsWith("|")
@@ -209,10 +301,14 @@ final class ReleaseMetadata {
     java.util.List<String[]> pool = new java.util.ArrayList<>();
     for (String[] item : found) if (!anyWhats || item[2].equals("1")) pool.add(item);
     for (String[] item : pool) if (item[1].equals("1")) anyBullet = true;
-    java.util.List<String[]> ordered = new java.util.ArrayList<>();
-    for (String[] item : pool) if (item.length > 3 && item[3].equals("1")) ordered.add(item);
-    for (String[] item : pool) if (item.length <= 3 || item[3].equals("0")) ordered.add(item);
-    pool = ordered;
+    // Own-platform first for structured notes; plain lines (the native
+    // brief reparsed for the popup) keep their written order.
+    if (anyBullet) {
+      java.util.List<String[]> ordered = new java.util.ArrayList<>();
+      for (String[] item : pool) if (item.length > 3 && item[3].equals("1")) ordered.add(item);
+      for (String[] item : pool) if (item.length <= 3 || item[3].equals("0")) ordered.add(item);
+      pool = ordered;
+    }
     StringBuilder out = new StringBuilder();
     int kept = 0;
     for (String[] item : pool) {

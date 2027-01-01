@@ -204,6 +204,79 @@ public final class ReleaseMetadataTest {
         "- **Windows and Android:**\n  - Shared sync fix\n  - Clearer shelves\n"
         + "  - Faster resume"),
         "Shared sync fix\nClearer shelves\nFaster resume");
+    // Native brief reparsed for the popup: a whitelist note line must not
+    // become a non-keep heading scoping the notes after it (shared with
+    // vendor/desktop fixtures, incl. end-to-end native -> popup).
+    equal(ReleaseMetadata.briefNotes(
+        "Download and install\nClearer shelves"),
+        "Download and install\nClearer shelves");
+    equal(ReleaseMetadata.briefNotes(ReleaseMetadata.briefNotes(
+        "## What's new\n- Download and install\n- Clearer shelves")),
+        "Download and install\nClearer shelves");
+    // Download noise needs its trailing word/end: feature notes that
+    // merely start with download + update/app survive in every parser.
+    equal(ReleaseMetadata.briefNotes(
+        "## What's new\n- Download update packs for offline shelves\n"
+        + "- Download the app update faster\n- Clearer shelves"),
+        "Download update packs for offline shelves\n"
+        + "Download the app update faster\nClearer shelves");
+    equal(ReleaseMetadata.briefNotes(ReleaseMetadata.briefNotes(
+        "## What's new\n- Download update packs for offline shelves\n"
+        + "- Download the app update faster\n- Clearer shelves")),
+        "Download update packs for offline shelves\n"
+        + "Download the app update faster\nClearer shelves");
+    // Installing is a download heading in ATX, plain and list form.
+    equal(ReleaseMetadata.briefNotes(
+        "## Installing\n- Run setup now\n## What changed\n- Faster sync"),
+        "Faster sync");
+    equal(ReleaseMetadata.briefNotes(
+        "Installing\n- Run setup now\n## What changed\n- Faster sync"),
+        "Faster sync");
+    equal(ReleaseMetadata.briefNotes(
+        "- Installing\n  - Run setup now\n- Android:\n  - Resume fix"),
+        "Resume fix");
+    // Joint plain label, app/only/version/alias platform labels and
+    // download/section list labels scope like headings; no brief slot.
+    equal(ReleaseMetadata.briefNotes(
+        "Android & Windows:\n- Shared fix\n- Clearer shelves\n- Faster sync"),
+        "Shared fix\nClearer shelves\nFaster sync");
+    equal(ReleaseMetadata.briefNotes(
+        "Windows app\n- Tray fix\nAndroid:\n- Resume fix"), "Resume fix");
+    equal(ReleaseMetadata.briefNotes(
+        "- Windows app only:\n  - Tray fix\n- Android:\n  - Resume fix"),
+        "Resume fix");
+    equal(ReleaseMetadata.briefNotes(
+        "1. __Windows app:__\n   - Tray fix\n2. __Android:__\n   - Resume fix"),
+        "Resume fix");
+    equal(ReleaseMetadata.briefNotes(
+        "App for Windows\n- Tray fix\nAndroid:\n- Resume fix"), "Resume fix");
+    equal(ReleaseMetadata.briefNotes(
+        "Windows 11\n- Tray fix\nAndroid 14\n- Resume fix"), "Resume fix");
+    equal(ReleaseMetadata.briefNotes(
+        "Win32\n- Tray fix\nAndroid:\n- Resume fix"), "Resume fix");
+    equal(ReleaseMetadata.briefNotes(
+        "Mac OS\n- Plat fix\nAndroid:\n- Resume fix"), "Resume fix");
+    equal(ReleaseMetadata.briefNotes(
+        "iPhone\n- Plat fix\nAndroid:\n- Resume fix"), "Resume fix");
+    equal(ReleaseMetadata.briefNotes(
+        "- Android app:\n  - Resume fix\n  - Clearer shelves\n  - Faster sync"),
+        "Resume fix\nClearer shelves\nFaster sync");
+    equal(ReleaseMetadata.briefNotes(
+        "- Downloads and checksums:\n  - Get it here\n- Android:\n"
+        + "  - Resume fix\n  - Clearer shelves\n  - Faster sync"),
+        "Resume fix\nClearer shelves\nFaster sync");
+    equal(ReleaseMetadata.briefNotes(
+        "- Verification notes:\n  - abc123\n- Android:\n  - Resume fix"),
+        "Resume fix");
+    equal(ReleaseMetadata.briefNotes(
+        "- Changelog:\n  - Old stuff\n- Android:\n  - Resume fix"),
+        "Resume fix");
+    equal(ReleaseMetadata.briefNotes(
+        "- Windows:\n  - Tray fix\n- What's new:\n  - Real fix\n"
+        + "  - Clearer shelves\n  - Faster sync"),
+        "Real fix\nClearer shelves\nFaster sync");
+    equal(ReleaseMetadata.briefNotes(
+        "- Windows:\n  - Tray fix\n- Changes:\n  - Real fix"), "Real fix");
     equal(ReleaseMetadata.briefNotes(null), "");
     equal(ReleaseMetadata.briefNotes(42), "");
     System.out.println("Android/JVM: gesture, origin/method, fixed anonymous GET, bounds, version fields and What's-new parity OK");

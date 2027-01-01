@@ -7,6 +7,28 @@ const ALIASES = [['android', /\bandroid\b/], ['windows', /\b(?:windows|win32|win
 const NOISE = /\b(?:uninstall\w*|checksum\w*|sha-?(?:1|256|512)\w*|md5\w*|smartscreen|gatekeeper|notar\w+|tarball|licen[cs]\w*|copyright|apk|exe|msi|dmg|pkg|appimage|deb|rpm|ipa|installer)\b|\bdownload\w*\s+(?:the\s+|this\s+)?(?:update|app|apk|installer|release|file)(?:\s+(?:from|here|below|now)\b|\s*[.!:]?\s*$)|\bdownload\w*\s+(?:here|below|now|from|at)\b|\binstall\w*\s+(?:the\s+|this\s+)?(?:update|app|apk|over|before|after)\b|\bverif\w+\s+(?:the\s+)?(?:checksum|sha|signature|download|update|file|installer)\b|\bextract\w*\s+(?:the\s+)?(?:tarball|archive|update|file|folder)\b|\.(?:apk|exe|dmg|appimage|tar\.gz|zip|msi|pkg|deb|rpm|ipa)\b|\bdownloads?\s+(?:are|is)\s+available\b|\bget\s+(?:the\s+)?(?:update|app)\s+(?:from|at|here)\b|\b(?:play store|app store|microsoft store|full changelog|third-party (?:notices|licen[cs]es)|release page|release assets)\b|^[a-f0-9]{32,}$/i;
 const HNOISE = /^(?:downloads?|install(?:er|ation|ing)?|licen[cs]es?|checksums?|sha-?(?:1|256|512)\w*|assets?|changelog|notices|verification|signatures?)\b|\b(?:download|install)\b.*\b(?:update|app|android|windows|linux|macos|ios|apk|exe|dmg)\b|\b(?:changelog|notices)\b/i;
 const WHATS_NEW = /\b(?:what'?s new|what changed|highlights?|new in this (?:version|release))\b/i;
+// Section labels in every written form: platform labels (joint, app/only/
+// version/users/download suffixes, for-prefixes, aliases), download/
+// checksum/licence labels and what's-new labels, plain or as list items.
+const PLAT = '(?:android|windows|win32|win|linux|macos|mac os|mac|osx|os x|ios|iphone|ipad)';
+const PLATS = PLAT + '(?:\\s*(?:,|&|\\/)\\s*' + PLAT + '|\\s+and\\s+' + PLAT + ')*';
+const PLAT_LABEL = '(?:(?:only\\s+for|for)\\s+)?' + PLATS
+  + '(?:\\s+(?:only|users?|app|version|updates?|notes?|downloads?|install(?:ing|ation)?|instructions?|guide|steps?|\\d+(?:\\.\\d+)*))*'
+  + '|(?:app|version|updates?|notes?|downloads?|install(?:ing|ation)?)'
+  + '(?:\\s+(?:app|version|updates?|notes?|instructions?|guide))*\\s+for\\s+' + PLATS
+  + '(?:\\s+(?:only|users?))*';
+const NOISE_CORE = '(?:downloads?|install(?:ing|ation|er)?|licen[cs]es?|checksums?|sha-?(?:1|256|512)\\w*|assets?|changelog|verification|signatures?|notices?)';
+const NOISE_LABEL = NOISE_CORE + '(?:\\s+(?:instructions?|information|details|notes?|page|links?|guide|steps?))?'
+  + '(?:\\s+(?:and|&)\\s+' + NOISE_CORE + '(?:\\s+(?:instructions?|information|details|notes?|page|links?|guide|steps?))?)?';
+const SECTION_LABEL = "(?:what'?s new|what changed|highlights?|changes|features|fixes|improvements"
+  + '|version\\s+v?\\d+(?:\\.\\d+)+|v?\\d+\\.\\d+(?:\\.\\d+)*)';
+const CORE_LABEL = new RegExp('^(?:' + PLAT_LABEL + '|' + NOISE_LABEL + '|' + SECTION_LABEL + '):?$', 'i');
+const LIST_LABEL = new RegExp('^(?:>\\s?)*(?:[-*+•]|\\d+[.)])\\s+(?:'
+  + PLAT_LABEL + '|' + NOISE_LABEL + '|' + SECTION_LABEL + '):?$', 'i');
+// 'Download and install' as a list item is a feature note (pinned fixture),
+// never a section label; as a plain line it scopes only structured content.
+const COMBO_PAIR = /^(?:downloads?\s+(?:and|&)\s+install(?:ing|ation)?|install(?:ing|ation)?\s+(?:and|&)\s+downloads?):?$/i;
+const WHITELIST_WORD = /^(?:downloads?|installs?|installation|installing|checksums?|sha-?256(?:sums)?|licen[cs]e|assets|windows|android|linux|macos|mac|ios|instructions?|verification|notes?|only|for|changes|fixes|features|improvements|highlights?|what'?s|new|updates?|guide|steps?|and)$/;
 function briefLines(raw, platform) {
   if (typeof raw !== 'string') return [];
   const ownRaw = (platform || '').toLowerCase();
@@ -34,6 +56,54 @@ function briefLines(raw, platform) {
       && (!fps.length || (own !== '' && fps.includes(own)));
     while (stack.length && stack[stack.length - 1].level >= level) stack.pop();
     stack.push({ level, keep, whats: WHATS_NEW.test(head), own: own !== '' && fps.includes(own) });
+  };
+  // A plain label line that could itself be a brief note (the native brief
+  // is plain lines, reparsed for the popup) must not scope the notes after
+  // it: it is a heading only when structured section content follows.
+  // Core labels can never be brief notes (their list form is a label), and
+  // noise/other-platform lines can never be this platform's brief notes,
+  // so those always scope. Marked labels (bold/list) are never brief text.
+  const possibleBrief = text => {
+    const plats = platsIn(text.toLowerCase());
+    return (!CORE_LABEL.test(text) || COMBO_PAIR.test(text))
+      && !NOISE.test(text) && (!plats.length || plats.includes(own))
+      && !/^anf books v?\d+\.\d+\.\d+\.?$/i.test(text);
+  };
+  const labelOf = line => {
+    const bold = /^(?:\*\*|__)(.+?)(?:\*\*|__):?$/.exec(line);
+    if (bold) return { text: cleanOf(bold[1]), marked: true, gate: true };
+    const stripped = line.replace(/(\*\*|__)/g, '');
+    if (LIST_LABEL.test(stripped)) {
+      const text = cleanOf(stripped);
+      return COMBO_PAIR.test(text) ? null : { text, marked: true, gate: true };
+    }
+    if (CORE_LABEL.test(stripped)) return { text: cleanOf(stripped), marked: false, gate: true };
+    const colon = /^([A-Za-z][A-Za-z' ]{1,38}):$/.exec(stripped);
+    const white = !/^(?:[-*+•]|\d+[.)])\s/.test(stripped) && stripped.split(/\s+/).length <= 5
+      && !/[.!]$/.test(stripped)
+      && stripped.toLowerCase().split(/\s+/).every(word => WHITELIST_WORD.test(word));
+    if (!colon && !white) return null;
+    const text = cleanOf(colon ? colon[1] : stripped);
+    return { text, marked: false, gate: platsIn(text.toLowerCase()).length > 0
+      || NOISE.test(text) || HNOISE.test(text) || WHATS_NEW.test(text) };
+  };
+  const structuredAhead = start => {
+    for (let j = start + 1; j < lines.length; j++) {
+      const t = lines[j].trim();
+      if (!t) continue;
+      const unq = t.replace(/^(?:>\s?)+/, '');
+      if (/^(?:```|~~~)/.test(t) || /^#{1,6}(?:\s|[^#\s])/.test(unq)
+          || /^<h[1-6]\b/i.test(unq) || /<(?:details|summary|script|style)\b/i.test(t)
+          || /^(?:-{3,}|\*{3,}|_{3,})$/.test(t) || /^\[[^\]]+\]:\s*\S+/.test(t)
+          || (t.includes('|') && (t.startsWith('|') || t.endsWith('|') || t.split('|').length > 2))
+          || /^(?:\t| {4,})/.test(lines[j])
+          || /^(?:=+|-+)$/.test((lines[j + 1] || '').trim())) return true;
+      if (/^(?:>\s?)*(?:[-*+•]|\d+[.)])\s+/.test(t)) return true;
+      const info = labelOf(t);
+      if (info && (info.marked || !possibleBrief(info.text))) return true;
+      if (!info) return false;
+    }
+    return false;
   };
   for (let i = 0; i < lines.length; i++) {
     const rawLine = lines[i], line = rawLine.trim();
@@ -69,23 +139,10 @@ function briefLines(raw, platform) {
     if (/^(?:=+|-+)$/.test(next) && !line.includes('|') && !/^(?:[-*+•]|\d+[.)])\s/.test(line)) {
       heading(next.startsWith('=') ? 1 : 2, line); i++; continue;
     }
-    const label = /^(?:\*\*|__)(.+?)(?:\*\*|__):?$/.exec(line)
-      || /^([A-Za-z][A-Za-z' ]{1,38}):$/.exec(line)
-      || (/^(?:android|windows|linux|macos|mac|ios|downloads?|install|licen[cs]e|what'?s new|changes|fixes)$/i.test(line)
-      || /^(?:>\s?)*(?:[-*+•]|\d+[.)])\s+(?:\*\*|__)?(?:for\s+)?(?:\*\*|__)?(?:(?:android|windows|linux|macos|mac os|mac|osx|os x|ios|iphone|ipad)(?:\s*(?:,|&|\/|\band\b)\s*(?:android|windows|linux|macos|mac os|mac|osx|os x|ios|iphone|ipad))*(?:\s+(?:only|users?))?|downloads?|licen[cs]es?|checksums?)(?:(?::(?:\*\*|__))|(?:(?:\*\*|__)?:?))$/i.test(line)
-        ? [line, line] : null)
-      || (/^(?:for\s+)?(?:android|windows|linux|macos|mac|ios)(?:\s+(?:only|download|install|users?))?$/i.test(line)
-        || /^(?:downloads?|install(?:ation)?|licen[cs]es?|checksums?)(?:\s+(?:instructions|information|details|notes|page|links?))?$/i.test(line)
-        ? [line, line] : null)
-      || (!/^(?:[-*+•]|\d+[.)])\s/.test(line) && line.split(/\s+/).length <= 5
-        && !/[.!]$/.test(line)
-        && line.toLowerCase().split(/\s+/).every(word =>
-          /^(?:downloads?|installs?|installation|checksums?|sha-?256(?:sums)?|licen[cs]e|assets|windows|android|linux|macos|mac|ios|instructions?|verification|notes?|only|for|changes|fixes|what'?s|new|updates?|guide|steps?|and)$/.test(word))
-        ? [line, line] : null);
-    if (label) {
-      const text = cleanOf(label[1]), low = text.toLowerCase(), plats = platsIn(low);
-      if (line.startsWith('*') || line.startsWith('_') || plats.length
-          || NOISE.test(text) || HNOISE.test(text) || WHATS_NEW.test(text)) { heading(2, text); continue; }
+    const label = labelOf(line);
+    if (label && label.gate
+        && (label.marked || !possibleBrief(label.text) || structuredAhead(i))) {
+      heading(2, label.text); continue;
     }
     if (/^(?:-{3,}|\*{3,}|_{3,})$/.test(line) || /^\[[^\]]+\]:\s*\S+/.test(line)) continue;
     if (line.includes('|') && (line.startsWith('|') || line.endsWith('|')
@@ -105,8 +162,12 @@ function briefLines(raw, platform) {
         own: plats.includes(own) || stack.some(x => x.own) });
   }
   let pool = found.some(i => i.whats) ? found.filter(i => i.whats) : found;
-  if (pool.some(i => i.bullet)) pool = pool.filter(i => i.bullet);
-  pool = [...pool.filter(i => i.own), ...pool.filter(i => !i.own)];
+  // Own-platform first for structured notes; plain lines (the native
+  // brief reparsed for the popup) keep their written order.
+  if (pool.some(i => i.bullet)) {
+    pool = pool.filter(i => i.bullet);
+    pool = [...pool.filter(i => i.own), ...pool.filter(i => !i.own)];
+  }
   const out = [];
   for (const item of pool) {
     let text = item.text;

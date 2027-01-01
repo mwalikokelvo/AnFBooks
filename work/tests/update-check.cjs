@@ -229,6 +229,72 @@ async function main() {
     ['- **Windows and Android:**\n  - Shared sync fix\n  - Clearer shelves\n'
       + '  - Faster resume', 'android',
       ['Shared sync fix', 'Clearer shelves', 'Faster resume']],
+    // Native brief reparsed for the popup: a whitelist note line must not
+    // become a non-keep heading scoping the notes after it.
+    ['Download and install\nClearer shelves', 'android',
+      ['Download and install', 'Clearer shelves']],
+    ['Install steps for Windows\nClearer shelves', 'windows',
+      ['Install steps for Windows', 'Clearer shelves']],
+    ["## What's new\n- Download and install\n- Clearer shelves", 'android',
+      ['Download and install', 'Clearer shelves']],
+    ["## What's new\n- Install steps for Windows\n- Clearer shelves", 'windows',
+      ['Install steps for Windows', 'Clearer shelves']],
+    // Download noise needs its trailing word/end: feature notes that
+    // merely start with download + update/app survive in every parser.
+    ["## What's new\n- Download update packs for offline shelves\n"
+      + '- Download the app update faster\n- Clearer shelves', 'android',
+      ['Download update packs for offline shelves',
+        'Download the app update faster', 'Clearer shelves']],
+    // Installing is a download heading in ATX, plain and list form.
+    ['## Installing\n- Run setup now\n## What changed\n- Faster sync',
+      'android', ['Faster sync']],
+    ['Installing\n- Run setup now\n## What changed\n- Faster sync',
+      'android', ['Faster sync']],
+    ['- Installing\n  - Run setup now\n- Android:\n  - Resume fix',
+      'android', ['Resume fix']],
+    // Joint plain labels scope to exactly the named platforms, every
+    // separator form; the label itself never takes a brief slot.
+    ['Android & Windows:\n- Shared fix\n- Clearer shelves\n- Faster sync',
+      'linux', []],
+    ['Android & Windows:\n- Shared fix\n- Clearer shelves\n- Faster sync',
+      'android', ['Shared fix', 'Clearer shelves', 'Faster sync']],
+    ['Windows, Android\n- Shared fix', 'linux', []],
+    ['Windows/Android\n- Shared fix', 'linux', []],
+    // Platform labels with app/only/version/users and aliases, plain,
+    // list, numbered and __bold__ forms, scope like headings.
+    ['Windows app\n- Tray fix\nAndroid:\n- Resume fix',
+      'android', ['Resume fix']],
+    ['- Windows app only:\n  - Tray fix\n- Android:\n  - Resume fix',
+      'android', ['Resume fix']],
+    ['1. __Windows app:__\n   - Tray fix\n2. __Android:__\n   - Resume fix',
+      'android', ['Resume fix']],
+    ['App for Windows\n- Tray fix\nAndroid:\n- Resume fix',
+      'android', ['Resume fix']],
+    ['Windows users only\n- Tray fix\nAndroid:\n- Resume fix',
+      'android', ['Resume fix']],
+    ['- Only for Windows:\n  - Tray fix\n- Android:\n  - Resume fix',
+      'android', ['Resume fix']],
+    ['Windows 11\n- Tray fix\nAndroid 14\n- Resume fix',
+      'android', ['Resume fix']],
+    ['Win32\n- Tray fix\nAndroid:\n- Resume fix', 'android', ['Resume fix']],
+    ['Mac OS\n- Plat fix\nAndroid:\n- Resume fix', 'android', ['Resume fix']],
+    ['iPhone\n- Plat fix\nAndroid:\n- Resume fix', 'android', ['Resume fix']],
+    ['- Android app:\n  - Resume fix\n  - Clearer shelves\n  - Faster sync',
+      'android', ['Resume fix', 'Clearer shelves', 'Faster sync']],
+    // Download/checksum and what's-new list labels scope nested bullets
+    // and reset the section; labels never take a brief slot.
+    ['- Downloads and checksums:\n  - Get it here\n- Android:\n  - Resume fix\n'
+      + '  - Clearer shelves\n  - Faster sync', 'android',
+      ['Resume fix', 'Clearer shelves', 'Faster sync']],
+    ['- Verification notes:\n  - abc123\n- Android:\n  - Resume fix',
+      'android', ['Resume fix']],
+    ['- Changelog:\n  - Old stuff\n- Android:\n  - Resume fix',
+      'android', ['Resume fix']],
+    ["- Windows:\n  - Tray fix\n- What's new:\n  - Real fix\n"
+      + '  - Clearer shelves\n  - Faster sync', 'android',
+      ['Real fix', 'Clearer shelves', 'Faster sync']],
+    ['- Windows:\n  - Tray fix\n- Changes:\n  - Real fix',
+      'android', ['Real fix']],
     [null, 'android', []], [42, 'windows', []], ['', 'linux', []],
   ];
   for (const [body, platform, expected] of noteCases) {
@@ -236,6 +302,10 @@ async function main() {
       `vendor notes ${platform}: ${JSON.stringify(body).slice(0, 80)}`);
     assert.equal(briefNotes(body, platform), expected.join('\n'),
       `desktop notes ${platform}: ${JSON.stringify(body).slice(0, 80)}`);
+    // End to end native -> popup: reparsing the native brief (plain
+    // lines) in the vendor parser returns the same brief, never wipes it.
+    assert.deepEqual(briefLines(briefNotes(body, platform), platform), expected,
+      `native->popup ${platform}: ${JSON.stringify(body).slice(0, 80)}`);
   }
   // Cap: 3 bullets / 240 chars total; an over-long bullet is skipped for a
   // later short one that fits, never truncated into the cap breach.
