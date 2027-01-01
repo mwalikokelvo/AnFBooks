@@ -213,6 +213,7 @@ async function main() {
     if (shots) await page.screenshot({path: path.join(shots, 'chrome-reader-hidden-mobile.png')});
     for (let i = 0; i < 3 && await chrome() !== 'visible'; i++) { await page.touchscreen.tap(195, 420); await sleep(400); }
     await page.waitForFunction(() => document.getElementById('reader-dialog').dataset.chrome === 'visible', null, {polling: 100});
+    await page.evaluate(() => document.getElementById('reader-dialog').classList.remove('chrome-scroll-hidden')); await sleep(350);
     const mBox = await handle.boundingBox();
     await page.mouse.move(mBox.x + mBox.width / 2, mBox.y + mBox.height / 2);
     await page.mouse.down();
