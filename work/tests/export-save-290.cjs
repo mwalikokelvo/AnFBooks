@@ -23,29 +23,89 @@ const tools = require(path.join(app, 'vendor/pdf-photo-tools.js'));
 assert.equal(tools.saveType('feeds.opml', ''), 'text/x-opml');
 assert.equal(tools.saveType('feeds.opml', 'text/x-opml'), 'text/x-opml');
 assert.equal(tools.saveType('book-print.html', ''), 'text/html');
+// A known extension wins over a wrong clean type, in both normalisers.
+for (const [name, wrong, want] of [
+    ['feeds.opml', 'text/xml', 'text/x-opml'],
+    ['journal.md', 'text/plain', 'text/markdown'],
+    ['notes.csv', 'text/plain', 'text/csv'],
+    ['book-print.html', 'text/plain', 'text/html'],
+    ['book.epub', 'text/html', 'application/epub+zip'],
+    ['book.txt', 'text/html', 'text/plain']]) {
+  assert.equal(saveMime(name, wrong), want, 'saveMime ' + name);
+  assert.equal(tools.saveType(name, wrong), want, 'saveType ' + name);
+}
+// Unknown extension still trusts a clean type / alias.
+assert.equal(saveMime('backup.thingsbook', 'application/json'), 'application/json');
+assert.equal(tools.saveType('photo.unknownext', 'image/jpg'), 'image/jpeg');
 // The Android shell picker allowlist accepts what the normalisers emit.
 const java = read('android/java/com/thingsbook/library/MainActivity.java');
 for (const mime of ['"text/x-opml"', '"text/html"', '"text/markdown"'])
   assert.ok(java.includes(mime), 'MainActivity allowlist missing ' + mime);
 
 // --- Scan pin: no user-facing export uses a raw blob anchor any more.
-// The only anchor downloads left are the guarded browser fallbacks in
-// the save helpers themselves (Android branch first / app helper first).
-const anchorAllowed = new Set(['app.js', 'reader.js', 'vendor/pdf-photo-tools.js',
-  'vendor/reading-proof.js', 'vendor/voice-generate.js']);
-const jsFiles = [];
+// Scanner counts four raw-anchor shapes in .js AND .html: `.download =`,
+// setAttribute('download', ...), an HTML <a ... download ...> tag, and
+// createObjectURL with an anchor created + clicked nearby (the shape
+// that saves/navigates a blob even without a download attribute).
+// Playback/preview object URLs (audio/img, no anchor nearby) count 0.
+// The only anchors left are the guarded browser fallbacks in the save
+// helpers; each exempt file is pinned to its EXACT count per shape, so
+// a second raw anchor in an exempt file fails too. Vendored minified
+// libraries and the dictionary data are excluded by name, nothing else.
+function scanAnchors(src) {
+  const count = re => (src.match(re) || []).length;
+  let objectUrlAnchor = 0;
+  for (const m of src.matchAll(/createObjectURL/g)) {
+    const near = src.slice(Math.max(0, m.index - 500), m.index + 500);
+    if (/(?:createElement|el)\(\s*['"]a['"]\s*\)/.test(near) && /\.click\s*\(/.test(near))
+      objectUrlAnchor++;
+  }
+  return {
+    downloadAssign: count(/\.download\s*=(?!=)/g),
+    setAttrDownload: count(/setAttribute\(\s*['"`]download['"`]/g),
+    htmlDownloadAttr: count(/<a\b[^>]*\bdownload\b[^>]*>/gi),
+    objectUrlAnchor,
+  };
+}
+const ZERO = { downloadAssign: 0, setAttrDownload: 0, htmlDownloadAttr: 0, objectUrlAnchor: 0 };
+// The scanner itself is pinned against synthetic violations of each
+// shape, and against playback/preview shapes it must NOT flag.
+assert.deepEqual(scanAnchors("const a=document.createElement('a');a.download='x.md';a.click();"),
+  { ...ZERO, downloadAssign: 1 });
+assert.deepEqual(scanAnchors("a.setAttribute('download', 'x.md');"),
+  { ...ZERO, setAttrDownload: 1 });
+assert.deepEqual(scanAnchors('<a href="blob:x" download="x.md">save</a>'),
+  { ...ZERO, htmlDownloadAttr: 1 });
+assert.deepEqual(scanAnchors(
+  "const u=URL.createObjectURL(b),a=document.createElement('a');a.href=u;a.click();"),
+  { ...ZERO, objectUrlAnchor: 1 });
+assert.deepEqual(scanAnchors(
+  "audio.src=URL.createObjectURL(blob);audio.play();img.src=URL.createObjectURL(p.blob);"),
+  ZERO, 'playback/preview object URLs are not anchors');
+assert.equal(scanAnchors("a.download='1';b.download='2';").downloadAssign, 2,
+  'count pin sees a second anchor in an exempt file');
+const anchorPinned = {
+  'app.js': { ...ZERO, downloadAssign: 1, objectUrlAnchor: 1 },
+  'reader.js': { ...ZERO, downloadAssign: 1, objectUrlAnchor: 1 },
+  'vendor/pdf-photo-tools.js': { ...ZERO, downloadAssign: 1, objectUrlAnchor: 1 },
+  'vendor/reading-proof.js': { ...ZERO, downloadAssign: 1, objectUrlAnchor: 1 },
+  'vendor/voice-generate.js': { ...ZERO, downloadAssign: 1, objectUrlAnchor: 1 },
+};
+const scanFiles = [];
 (function walk(dir, rel) {
   for (const name of fs.readdirSync(dir)) {
     const full = path.join(dir, name), r = rel ? rel + '/' + name : name;
     if (fs.statSync(full).isDirectory()) { if (name !== 'dictionary') walk(full, r); }
-    else if (name.endsWith('.js')) jsFiles.push(r);
+    else if (name.endsWith('.js') || name.endsWith('.html')) scanFiles.push(r);
   }
 })(app, '');
 const minified = /reader-libs|pdf-main-thread|tesseract|mammoth|marked|foliate|archive-libs/;
-for (const rel of jsFiles) {
-  if (minified.test(rel) || anchorAllowed.has(rel)) continue;
-  assert.ok(!/\.download\s*=/.test(read(rel)),
-    rel + ' has a raw blob-anchor download: route it through ThingsDownloadBlob');
+assert.ok(scanFiles.includes('index.html') && scanFiles.includes('tools.html'),
+  'scan covers the HTML pages');
+for (const rel of scanFiles) {
+  if (minified.test(rel)) continue;
+  assert.deepEqual(scanAnchors(read(rel)), anchorPinned[rel] || ZERO,
+    rel + ' raw-anchor counts drifted: route exports through ThingsDownloadBlob');
 }
 // Every fixed caller really calls the helper (not just lost its anchor).
 for (const rel of ['vendor/reading-sources.js', 'vendor/writing-course.js',
@@ -137,6 +197,141 @@ async function writingCourseExport(saveImpl) {
   }
 }
 
+// --- Behaviour: book-studio export includes the just-typed draft ---
+// Regression: exp(name, toEpub(current), type) evaluated the generator
+// before readChapter(), exporting the stale draft while claiming Saved.
+class El2 {
+  constructor(tag) { this.tagName = tag; this.children = []; this.dataset = {};
+    this.style = {}; this.listeners = {}; this._text = ''; this.value = '';
+    this.attrs = {}; this.className = ''; this.id = ''; }
+  set textContent(v) { this._text = String(v); this.children = []; }
+  get textContent() { return this._text +
+    this.children.map(c => c.textContent || '').join(''); }
+  append(...nodes) { for (const n of nodes) this.appendChild(n); }
+  appendChild(n) { const node = typeof n === 'string'
+      ? { textContent: n, children: [] } : n;
+    if (node && typeof node === 'object') node.parent = this;
+    // A real <select> defaults to its first option's value.
+    if (this.tagName === 'select' && !this.value && node.value !== undefined)
+      this.value = node.value;
+    this.children.push(node); return node; }
+  replaceChildren(...nodes) { this.children = []; this._text = ''; this.append(...nodes); }
+  addEventListener(t, fn) { (this.listeners[t] = this.listeners[t] || []).push(fn); }
+  setAttribute(k, v) { this.attrs[k] = v; }
+  getAttribute(k) { return this.attrs[k]; }
+  removeAttribute(k) { delete this.attrs[k]; if (k === 'id') this.id = ''; }
+  remove() { if (this.parent) this.parent.children =
+    this.parent.children.filter(c => c !== this); }
+  focus() {}
+  showModal() { this.open = true; }
+  close() { this.open = false; }
+  getContext() { return { fillRect() {}, fillText() {},
+    measureText: () => ({ width: 10 }) }; }
+  toBlob(cb) { cb(new Blob(['png-bytes'], { type: 'image/png' })); }
+  querySelector(sel) { return this.querySelectorAll(sel)[0] || null; }
+  querySelectorAll(sel) {
+    const out = [];
+    const match = n => sel.startsWith('#') ? n.id === sel.slice(1)
+      : sel === '[data-restore]' ? !!(n.dataset && n.dataset.restore)
+      : n.tagName === sel;
+    const walk = n => { for (const c of n.children || []) {
+      if (match(c)) out.push(c); walk(c); } };
+    walk(this); return out;
+  }
+}
+function fakeDom() {
+  const made = [];
+  const document = { body: new El2('body'),
+    createElement: tag => { const n = new El2(tag); made.push(n); return n; },
+    createTextNode: text => ({ textContent: text, children: [] }),
+    getElementById: () => null };
+  return { document, made };
+}
+const fakeStorage = () => { const m = new Map(); return {
+  getItem: k => (m.has(k) ? m.get(k) : null),
+  setItem: (k, v) => m.set(k, String(v)), removeItem: k => m.delete(k) }; };
+
+async function bookStudioExport() {
+  const { document } = fakeDom();
+  const calls = [];
+  const sandbox = { console, URL, Blob, TextEncoder, setTimeout, clearTimeout,
+    crypto, document, localStorage: fakeStorage(), ThingsBookAndroid: {},
+    ThingsDownloadBlob: async (blob, name) => { calls.push([blob, name]); } };
+  sandbox.window = sandbox; sandbox.globalThis = sandbox;
+  vm.createContext(sandbox);
+  vm.runInContext(read('vendor/book-studio.js'), sandbox);
+  const project = sandbox.BookStudio.newProject(
+    { title: 'Draft Book', idea: 'An idea', structure: 'memoir', goalWords: 40000 });
+  project.chapters[0].draft = 'OLD STALE DRAFT';
+  sandbox.localStorage.setItem(sandbox.BookStudio.STORE_KEY, JSON.stringify([project]));
+  sandbox.BookStudio.open();
+  const dlg = document.body.children.find(n => n.tagName === 'dialog');
+  assert.ok(dlg, 'book-studio dialog opened');
+  dlg.isConnected = true;
+  dlg.querySelector('#bs-draft').value = 'FRESH TYPED DRAFT alpha';
+  dlg.querySelector('#bs-md').onclick();
+  await tick();
+  assert.equal(calls.length, 1);
+  assert.match(calls[0][1], /\.md$/);
+  const md = await calls[0][0].text();
+  assert.ok(md.includes('FRESH TYPED DRAFT alpha'), 'md export has typed draft');
+  assert.ok(!md.includes('OLD STALE DRAFT'), 'md export is not stale');
+  dlg.querySelector('#bs-draft').value = 'EVEN FRESHER DRAFT beta';
+  dlg.querySelector('#bs-epub').onclick();
+  await tick();
+  assert.equal(calls.length, 2);
+  assert.match(calls[1][1], /\.epub$/);
+  const epub = await calls[1][0].text();
+  assert.ok(epub.includes('EVEN FRESHER DRAFT beta'), 'epub export has typed draft');
+  assert.ok(!epub.includes('FRESH TYPED DRAFT alpha'), 'epub export is not stale');
+}
+
+// --- Behaviour: radar share-card cancel is not "ready" ---
+async function radarShare(navigator, withSaver) {
+  const { document, made } = fakeDom();
+  const sandbox = { console, URL, Blob, File, setTimeout, clearTimeout,
+    document, navigator };
+  if (withSaver) sandbox.ThingsDownloadBlob = async () => {};
+  sandbox.window = sandbox; sandbox.globalThis = sandbox;
+  vm.createContext(sandbox);
+  vm.runInContext(read('vendor/radar-books.js'), sandbox);
+  const panel = new El2('section');
+  sandbox.ThingsRadar.renderPanel(panel, {
+    books: [{ title: 'T', finishedAt: Date.now(), pages: 10, highlights: 1 }],
+    storage: fakeStorage() });
+  const btn = made.find(n => n._text === 'Download share card (PNG)');
+  assert.ok(btn, 'radar share-card button rendered');
+  btn.onclick();
+  await tick();
+  return made.map(n => n._text).filter(Boolean);
+}
+
+// --- Behaviour: free-shelf pinned EPUB type forced, HTML refused ---
+async function freeShelfDownload(blob) {
+  const { document, made } = fakeDom();
+  const calls = [];
+  const sandbox = { console, URL, Blob, setTimeout, clearTimeout, document,
+    ThingsBookAndroid: {},
+    ThingsDownloadBlob: async (b, name) => { calls.push([b, name]); } };
+  sandbox.window = sandbox; sandbox.globalThis = sandbox;
+  vm.createContext(sandbox);
+  vm.runInContext(read('vendor/free-shelf.js'), sandbox);
+  const panel = new El2('section'); panel.ownerDocument = document;
+  sandbox.FreeShelf.renderPanel(panel, fakeStorage(), {
+    now: new Date(),
+    fetch: async () => ({ ok: true, status: 200, blob: async () => blob }) });
+  // Catalogue sorts A-Z; search to the pinned Gutenberg card first.
+  const search = made.find(n => n.type === 'search');
+  search.value = 'Project Gutenberg';
+  (search.listeners.input || []).forEach(fn => fn());
+  await new Promise(r => setTimeout(r, 300));
+  const btn = made.find(n => n._text.startsWith('Download in app'));
+  assert.ok(btn, 'free-shelf pinned download button rendered');
+  btn.onclick();
+  await tick(); await tick();
+  return { calls, texts: made.map(n => n._text).filter(Boolean) };
+}
+
 (async () => {
   // Android, picker confirms the write: saved wording, right file/type.
   let r = await readingSourcesExport(async () => {});
@@ -162,6 +357,33 @@ async function writingCourseExport(saveImpl) {
     throw new Error('Save cancelled. Nothing was saved.'); });
   assert.match(w.status, /Not saved: Save cancelled/);
   assert.ok(!/Journal saved/.test(w.status));
+
+  await bookStudioExport();
+
+  const abort = new Error('cancelled'); abort.name = 'AbortError';
+  let texts = await radarShare(
+    { canShare: () => true, share: async () => { throw abort; } }, true);
+  assert.ok(texts.includes('Share cancelled. Nothing was saved.'),
+    'share cancel wording: ' + texts.join(' | '));
+  assert.ok(!texts.includes('Share card ready.'), 'cancel must not say ready');
+  texts = await radarShare({ canShare: () => true, share: async () => {} }, true);
+  assert.ok(texts.includes('Share card ready.'), 'share success still ready');
+  texts = await radarShare({}, false);
+  assert.ok(texts.includes(
+    'Saving the share card is unavailable here. Nothing was saved.'),
+    'missing saver guarded: ' + texts.join(' | '));
+
+  let shelf = await freeShelfDownload(
+    new Blob(['<html><body>error</body></html>'], { type: 'text/html' }));
+  assert.equal(shelf.calls.length, 0, 'HTML error body must not save as .epub');
+  assert.ok(shelf.texts.some(t => /web page instead of the EPUB/.test(t)),
+    'HTML refusal wording: ' + shelf.texts.join(' | '));
+  shelf = await freeShelfDownload(
+    new Blob(['PK\x03\x04epub-bytes'], { type: 'application/octet-stream' }));
+  assert.equal(shelf.calls.length, 1);
+  assert.match(shelf.calls[0][1], /\.epub$/);
+  assert.equal(shelf.calls[0][0].type, 'application/epub+zip',
+    'pinned EPUB mime forced by filename');
 
   console.log('export-save-290: ok');
 })().catch(e => { console.error(e); process.exit(1); });

@@ -369,15 +369,17 @@
         render(r.ok ? `Restored (${r.words} words). A before-restore snapshot was kept.` : r.reason);
       });
       const slug = current.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'book';
-      const exp = (name, data, type) => { readChapter(); persist();
-        download(name, data, type).then(
+      // Generate AFTER readChapter: evaluating toEpub(current) as an
+      // argument would export the pre-edit draft while claiming Saved.
+      const exp = (name, make, type) => { readChapter(); persist();
+        download(name, make(), type).then(
           () => { if (dlg.isConnected) render(root.ThingsBookAndroid
             ? 'Saved ' + name + ' to your chosen location.' : 'Download started: ' + name); },
           e => { if (dlg.isConnected) render('Not saved: ' + (e.message || e)); }); };
-      dlg.querySelector('#bs-epub').onclick = () => exp(slug + '.epub', toEpub(current), 'application/epub+zip');
-      dlg.querySelector('#bs-md').onclick = () => exp(slug + '.md', toMarkdown(current), 'text/markdown');
-      dlg.querySelector('#bs-txt').onclick = () => exp(slug + '.txt', toText(current), 'text/plain');
-      dlg.querySelector('#bs-print').onclick = () => exp(slug + '-print.html', toPrintHtml(current), 'text/html');
+      dlg.querySelector('#bs-epub').onclick = () => exp(slug + '.epub', () => toEpub(current), 'application/epub+zip');
+      dlg.querySelector('#bs-md').onclick = () => exp(slug + '.md', () => toMarkdown(current), 'text/markdown');
+      dlg.querySelector('#bs-txt').onclick = () => exp(slug + '.txt', () => toText(current), 'text/plain');
+      dlg.querySelector('#bs-print').onclick = () => exp(slug + '-print.html', () => toPrintHtml(current), 'text/html');
     }
     document.body.append(dlg);
     render();

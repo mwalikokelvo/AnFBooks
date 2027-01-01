@@ -873,6 +873,15 @@
         })
         .then(function (blob) {
           if (!blob.size) throw new Error('empty');
+          // A pinned .epub must never be an HTML error page in disguise,
+          // and its type is forced by filename, not trusted from fetch.
+          if (/\.epub$/i.test(e.file.filename)) {
+            if (/^text\/html\b/i.test(blob.type || '')) {
+              status.textContent = 'Not saved: the source returned a web page instead of the EPUB. Nothing was saved; try the official site.';
+              return null;
+            }
+            blob = new Blob([blob], { type: 'application/epub+zip' });
+          }
           return root.ThingsDownloadBlob(blob, e.file.filename).then(function () {
             status.textContent = (root.ThingsBookAndroid
               ? 'Saved ' + e.file.name + ' (' + e.file.licence + ') to your chosen location. '

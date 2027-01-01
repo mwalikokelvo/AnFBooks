@@ -22,16 +22,21 @@
       'image/x-ms-bmp':'image/bmp','image/svg':'image/svg+xml','audio/mp3':'audio/mpeg',
       'audio/x-mp3':'audio/mpeg','audio/wave':'audio/wav','audio/x-wav':'audio/wav',
       'text/x-markdown':'text/markdown'};
-    if (alias[clean]) return alias[clean];
-    if (clean && clean !== 'application/octet-stream') return clean;
+    // A known filename extension wins over a wrong clean type (a fetched
+    // .epub typed text/html, an .opml typed text/xml): the extension is
+    // what the user sees and what the picker must accept.
     const ext = String(filename || '').split('.').pop().toLowerCase();
-    if (['png','gif','webp','heic','heif','bmp','avif','jxl'].includes(ext)) return 'image/' + ext;
-    return {jpg:'image/jpeg',jpeg:'image/jpeg',svg:'image/svg+xml',ico:'image/x-icon',
+    const byExt = {jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',gif:'image/gif',
+      webp:'image/webp',heic:'image/heic',heif:'image/heif',bmp:'image/bmp',avif:'image/avif',
+      jxl:'image/jxl',svg:'image/svg+xml',ico:'image/x-icon',
       tif:'image/tiff',tiff:'image/tiff',mp3:'audio/mpeg',wav:'audio/wav',pdf:'application/pdf',
       epub:'application/epub+zip',txt:'text/plain',md:'text/markdown',csv:'text/csv',
       json:'application/json',zip:'application/zip',opml:'text/x-opml',
-      html:'text/html',htm:'text/html'}[ext]
-      || clean || 'application/octet-stream';
+      html:'text/html',htm:'text/html'};
+    if (byExt[ext]) return byExt[ext];
+    if (alias[clean]) return alias[clean];
+    return (clean && clean !== 'application/octet-stream' ? clean : '')
+      || 'application/octet-stream';
   }
   function b64(buffer) {
     const bytes = new Uint8Array(buffer); let binary = '';

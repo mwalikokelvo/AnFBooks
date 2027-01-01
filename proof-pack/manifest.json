@@ -1,5 +1,5 @@
 {
- "journey": "Reading sources Export feeds (OPML) and writing-course Export journal on Android save through the native picker with saved wording only after the write confirms and honest Not saved on cancel; every same-class export routed the same way; browser anchor unchanged",
+ "journey": "Reading sources Export feeds (OPML) and writing-course Export journal on Android save through the native picker with saved wording only after the write confirms and honest Not saved on cancel; book-studio exports contain the just-typed draft; radar share cancel and free-shelf HTML-as-EPUB are refused honestly; every same-class export routed the same way; browser anchor unchanged",
  "artifacts": [
   {
    "path": "proof-pack/export-save-290-receipt.txt",
@@ -11,6 +11,8 @@
   "work/tests/reading-sources.cjs",
   "work/tests/writing-course.cjs",
   "work/tests/book-studio.cjs",
-  "work/tests/performance-budget.cjs"
+  "work/tests/performance-budget.cjs",
+  "work/tests/radar-books.cjs",
+  "work/tests/free-shelf.cjs"
  ]
 }

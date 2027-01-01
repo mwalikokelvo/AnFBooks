@@ -264,7 +264,18 @@
         var finish = function () { status.textContent = 'Share card ready.'; };
         if (navigator.canShare && navigator.share) {
           var file = new File([blob], 'my-' + select.value + '-in-books.png', { type: 'image/png' });
-          if (navigator.canShare({ files: [file] })) { navigator.share({ files: [file], title: 'My ' + select.value + ' in books' }).then(finish, finish); return; }
+          if (navigator.canShare({ files: [file] })) {
+            navigator.share({ files: [file], title: 'My ' + select.value + ' in books' }).then(finish, function (e) {
+              status.textContent = e && e.name === 'AbortError'
+                ? 'Share cancelled. Nothing was saved.'
+                : 'Share failed: ' + ((e && e.message) || e) + ' Nothing was saved.';
+            });
+            return;
+          }
+        }
+        if (typeof root.ThingsDownloadBlob !== 'function') {
+          status.textContent = 'Saving the share card is unavailable here. Nothing was saved.';
+          return;
         }
         root.ThingsDownloadBlob(blob, 'my-' + select.value + '-in-books.png').then(
           function () { status.textContent = root.ThingsBookAndroid
