@@ -76,7 +76,7 @@ window.ThingsChromeAutohide = (() => {
   }
   new MutationObserver(syncChrome).observe(dialog, {attributes: true, attributeFilter: ['data-chrome', 'open']});
 
-  function showReader() { dialog.classList.remove('chrome-scroll-hidden'); if (dialog.dataset.chrome !== 'visible') dialog.dataset.chrome = 'visible'; }
+  function showReader() { dialog.classList.remove('chrome-scroll-hidden'); if (dialog.dataset.chrome !== 'visible') dialog.dataset.chrome = 'visible'; syncChrome(); }
   let suppressHideUntil = 0;
   function hideReader() {
     if (!enabled || !dialog.open || sheetOpen() || (keyboardFocus && focusInChrome()) || editing() ||
