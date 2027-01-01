@@ -7,15 +7,24 @@
 const fs = require('fs');
 const crypto = require('crypto');
 
+function stable(value) {
+  if (Array.isArray(value)) return value.map(stable);
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(Object.keys(value).sort().map((k) => [k, stable(value[k])]));
+  }
+  return value;
+}
 function hash(value) {
-  return crypto.createHash('sha256').update(JSON.stringify(value)).digest('hex').slice(0, 16);
+  return crypto.createHash('sha256').update(JSON.stringify(stable(value))).digest('hex').slice(0, 16);
 }
 
 function collections(data) {
   const found = {};
   const walk = (node, path) => {
     if (Array.isArray(node)) {
-      if (node.length && node.every((x) => x && typeof x === 'object')) found[path] = node;
+      // Object collections keyed by id; primitive arrays counted by value so
+      // losing tags/values is never invisible.
+      if (node.length) found[path] = node.map((x) => (x && typeof x === 'object' ? x : { id: String(x) }));
       return;
     }
     if (node && typeof node === 'object') {
@@ -36,8 +45,20 @@ function compare(before, after) {
   const names = [...new Set([...Object.keys(a), ...Object.keys(b)])].sort();
   const report = { collections: {}, lost: 0, added: 0, changed: 0 };
   for (const name of names) {
-    const aItems = new Map((a[name] || []).map((x, i) => [idOf(x, i), x]));
-    const bItems = new Map((b[name] || []).map((x, i) => [idOf(x, i), x]));
+    const index = (items) => {
+      const map = new Map();
+      items.forEach((x, i) => {
+        const base = idOf(x, i);
+        // Duplicate ids must not collapse: suffix repeats so counts and
+        // loss stay truthful.
+        let id = base; let n = 2;
+        while (map.has(id)) id = `${base}#dup${n++}`;
+        map.set(id, x);
+      });
+      return map;
+    };
+    const aItems = index(a[name] || []);
+    const bItems = index(b[name] || []);
     const removed = [...aItems.keys()].filter((id) => !bItems.has(id));
     const added = [...bItems.keys()].filter((id) => !aItems.has(id));
     const changed = [...aItems.keys()].filter(

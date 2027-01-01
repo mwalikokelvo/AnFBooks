@@ -22,3 +22,18 @@ assert.strictEqual(r.lost, 1);
 assert.ok(r.collections['state.highlights']);
 
 console.log('verify-export: all tests pass');
+
+// Duplicate ids must not collapse into silent loss
+r = compare({ books: [{ id: 'a' }, { id: 'a' }] }, { books: [{ id: 'a' }] });
+assert.strictEqual(r.lost, 1);
+assert.strictEqual(r.collections.books.before, 2);
+
+// Primitive arrays are counted, not invisible
+r = compare({ tags: ['x', 'y'] }, { tags: [] });
+assert.strictEqual(r.lost, 2);
+
+// Key-order-only difference is not a change
+r = compare({ books: [{ id: 'a', x: 1, y: 2 }] }, { books: [{ y: 2, id: 'a', x: 1 }] });
+assert.strictEqual(r.changed, 0);
+
+console.log('verify-export: gap fixtures pass');
