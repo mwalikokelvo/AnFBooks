@@ -4,7 +4,8 @@ const { EventEmitter } = require('node:events');
 const fs = require('node:fs'), path = require('node:path');
 const { readRelease, metadataHandler } = require('../thingsbook-desktop/release-metadata.cjs');
 const { message, shouldPop, formatSize } = require('../../outputs/ThingsBook/vendor/update-check.js');
-const { updateAsset } = require('../thingsbook-desktop/release-metadata.cjs');
+const { briefLines } = require('../../outputs/ThingsBook/vendor/update-notes.js');
+const { updateAsset, briefNotes, updateInfo } = require('../thingsbook-desktop/release-metadata.cjs');
 
 const stable = { tag_name: 'v1.20.0', draft: false, prerelease: false, body: 'ignored', assets: [{ name: 'ignored.exe' }] };
 function mocked({ status = 200, body = JSON.stringify(stable), headers, stall, fail } = {}) {
@@ -72,18 +73,33 @@ async function main() {
   assert.equal(await next, null);
   assert.equal(calls, 2);
   assert.match(message('1.19.0', '1.20.0', { name: 'AnF-Books-Independent-1.20.0.exe', size: 123 }),
-    /1\.20\.0 is available\. Download it here in the app — no browser, no download page\..*do not uninstall first, or your on-device library is deleted\. Your system will show its own installer screen/);
+    /1\.20\.0 is available \(1 KB\)\. Download it here in the app\. It installs over this app — do not uninstall first, or your on-device library is deleted\./);
   // No pinned asset (name+size): no download is promised, honestly.
   for (const info of [undefined, '1.20.0', { version: '1.20.0' },
       { name: 'AnF-Books-Independent-1.20.0.exe' }, { size: 123 }]) {
-    assert.match(message('1.19.0', '1.20.0', info), /pinned in-app download is not ready/);
+    assert.match(message('1.19.0', '1.20.0', info), /no in-app download for this device yet/);
     assert.doesNotMatch(message('1.19.0', '1.20.0', info), /Download it here/);
   }
   // Linux tarball: manual extract copy, never an installer-screen promise.
   const linux = message('1.19.0', '1.20.0', { name: 'AnF-Books-Linux-1.20.0.tar.gz', size: 123 });
-  assert.match(linux, /extract the Linux tarball over your previous folder \(manual install\)/);
+  assert.match(linux, /Manual install at the end\./);
   assert.doesNotMatch(linux, /installer screen/);
-  assert.equal(formatSize(41162252), '39 MB');
+  // Size rounds up, never understates the download.
+  assert.equal(formatSize(41162252), '40 MB');
+  assert.equal(formatSize(39 * 1024 * 1024), '39 MB');
+  assert.equal(formatSize(39 * 1024 * 1024 + 1), '40 MB');
+  assert.equal(formatSize(1025), '2 KB');
+  // Footer/popup and download panel use one size rule (ceil, never
+  // understate): both formatters must agree on the same bytes.
+  global.window = {};
+  require('../../outputs/ThingsBook/vendor/update-download-ui.js');
+  const panelFormatSize = global.window.ThingsUpdateDownload.formatSize;
+  for (const bytes of [1, 512, 1023, 1024, 1536, 1024 * 1024 - 1,
+      1024 * 1024, 41162252, 178889728])
+    assert.equal(panelFormatSize(bytes), formatSize(bytes),
+      `size formatters agree for ${bytes} bytes`);
+  assert.equal(panelFormatSize(41162252), '40 MB');
+  delete global.window;
   // The in-app download asset is pinned exactly: name, size, SHA-256 digest
   // and address must all match this app's own release shape.
   const asset = { name: 'AnF-Books-Independent-1.20.1.exe', size: 178889728,
@@ -91,7 +107,151 @@ async function main() {
     browser_download_url: 'https://github.com/mwalikokelvo/AnFBooks/releases/download/v1.20.1/AnF-Books-Independent-1.20.1.exe' };
   const release = { tag_name: 'v1.20.1', draft: false, prerelease: false, assets: [asset] };
   assert.deepEqual(updateAsset(release, 'win32'),
-    { version: '1.20.1', name: asset.name, size: asset.size, sha256: 'a'.repeat(64), url: asset.browser_download_url });
+    { version: '1.20.1', name: asset.name, size: asset.size, sha256: 'a'.repeat(64), url: asset.browser_download_url, notes: '' });
+  const noted = { ...release, body: '## Download\n- Android: install the APK\n## What changed\n- Faster playback resume\n- **Clearer** update dialog\nSHA256SUMS below\n- Fixed highlight jump\n- A fourth change' };
+  assert.equal(updateAsset(noted, 'win32').notes, 'Faster playback resume\nClearer update dialog\nFixed highlight jump',
+    'max 3 brief bullets; other-platform and checksum lines dropped');
+  // Shared What's-new fixtures: vendor and desktop parsers must agree
+  // exactly (the Android fixture test pins the same cases for Java).
+  const noteCases = [
+    ["## What's new\n### Windows\n#### Fixes\n- Windows sync fix\n### Android\n- Android resume fix\n- Shared shelf fix",
+      'android', ['Android resume fix', 'Shared shelf fix']],
+    ["## What's new\n### Windows\n#### Fixes\n- Windows sync fix\n### Android\n- Android resume fix",
+      'windows', ['Windows sync fix']],
+    ['## Windows\n- Faster sync\n## Highlights\n- Clearer shelves', '', ['Clearer shelves']],
+    ['## Machine learning\n- Smarter shelves\n## Sharing\n- Easier lending',
+      'android', ['Smarter shelves', 'Easier lending']],
+    ['## Licence\n- MIT terms apply here\n<details><summary>Licence</summary>\n- GPL terms wall\n</details>\n'
+      + "## What's new\n- Faster resume\nLicensed under the MIT licence\n"
+      + 'Download the update from the release page\nSHA256SUMS and checksums below\n- Clearer dialog',
+      'windows', ['Faster resume', 'Clearer dialog']],
+    ["## What's new\n- ![shot](https://x.example/y.png) **Faster** [resume](https://example.com) &amp; _clearer_ shelves <b>today</b>\n"
+      + '- [x] Fixed `highlight` jump https://example.com/x\n1. Numbered **shelf** fix',
+      'android', ['Faster resume & clearer shelves today', 'Fixed highlight jump', 'Numbered shelf fix']],
+    ["## What's new\n- iPhone layout fix\n- Mac OS window fix\n- Win32 tray fix\n"
+      + '- Android Auto resume\n- Sync between Android and Windows shelves',
+      'android', ['Android Auto resume', 'Sync between Android and Windows shelves']],
+    ["## What's new\n- iPhone layout fix\n- Win32 tray fix\n- Sync between Android and Windows shelves",
+      'windows', ['Win32 tray fix', 'Sync between Android and Windows shelves']],
+    ['Intro paragraph here\n- Bullet one\n- Bullet two', 'linux', ['Bullet one', 'Bullet two']],
+    ['Faster resume\nClearer shelves', 'linux', ['Faster resume', 'Clearer shelves']],
+    ["What's new\n===\n**Windows**\n- Windows only fix\n**Android**\n- Android only fix",
+      'android', ['Android only fix']],
+    ["## What's new\n```\n- code line\n```\n| Windows | file.exe |\n---\n- Real fix",
+      'android', ['Real fix']],
+    ["<script>\n- evil line\n</script>\n## What's new\n- Real fix", 'android', ['Real fix']],
+    ['- See [the guide][g] and ![pic][p] <https://x.example>\n[g]: https://example.com',
+      'android', ['See the guide and']],
+    ["## What's new\n- Download books for offline reading\n- Install voice packs in one tap\n"
+      + '- Verify your library backup\n- Extract text from scanned pages',
+      'android', ['Download books for offline reading', 'Install voice packs in one tap',
+        'Verify your library backup']],
+    ["## What's new\n- Downloads are available below\n- Get the update from the release page\n"
+      + '- Install the update over this app\n- Real fix', 'android', ['Real fix']],
+    [['## Windows and Android', '- Shared sync fix', '## Shared improvements',
+      '- Faster downloads for everyone', 'Machine learning notes:', '- Smarter suggestions',
+      'Android:', '- Android-only polish', 'Windows:', '- Windows-only polish',
+      '- SHA256SUMS'].join('\n'), 'android',
+      ['Shared sync fix', 'Android-only polish', 'Faster downloads for everyone']],
+    [['## Windows and Android', '- Shared sync fix', '## Shared improvements',
+      '- Faster downloads for everyone', 'Machine learning notes:', '- Smarter suggestions',
+      'Android:', '- Android-only polish', 'Windows:', '- Windows-only polish',
+      '- SHA256SUMS'].join('\n'), 'windows',
+      ['Shared sync fix', 'Windows-only polish', 'Faster downloads for everyone']],
+    ['- Android: faster resume\n- Windows: tray fix', 'android', ['faster resume']],
+    ['## Downloads\n- Get it here\n## SHA256SUMS\n- abc123\n## Licences\n- MIT terms\n'
+      + "## What's new\n- Real fix", 'android', ['Real fix']],
+    [['Download instructions', '- Run setup now', 'Windows download',
+      '- Windows-only thing', '## What changed', '- Faster sync',
+      '- Download the app update faster'].join('\n'), 'windows',
+      ['Faster sync', 'Download the app update faster']],
+    // Bare multiword headings: every word whitelisted, sections skipped
+    // or platform-scoped exactly like marked-up headings.
+    [['Download and install', '- Run setup now', 'Licence and verification',
+      '- MIT terms wall', 'SHA256SUMS and checksums', '- abc123',
+      "What's new", '- Real fix'].join('\n'), 'android', ['Real fix']],
+    [['Download and install', '- Run setup now', 'Licence and verification',
+      '- MIT terms wall', 'SHA256SUMS and checksums', '- abc123',
+      "What's new", '- Real fix'].join('\n'), 'windows', ['Real fix']],
+    [['Windows and Android', '- Shared sync fix',
+      'Windows update instructions', '- Windows-only polish',
+      'Android update notes', '- Android-only polish',
+      '## Improvements', '- Faster sync'].join('\n'), 'android',
+      ['Shared sync fix', 'Android-only polish', 'Faster sync']],
+    [['Windows and Android', '- Shared sync fix',
+      'Windows update instructions', '- Windows-only polish',
+      'Android update notes', '- Android-only polish',
+      '## Improvements', '- Faster sync'].join('\n'), 'windows',
+      ['Shared sync fix', 'Windows-only polish', 'Faster sync']],
+    [['Install steps for Windows', '- Run setup now',
+      '## What changed', '- Faster sync'].join('\n'), 'windows', ['Faster sync']],
+    // Whitelist words in a list item are a note, never a heading.
+    ["## What's new\n- Download and install\n- Install voice packs in one tap\n- Clearer shelves",
+      'android', ['Download and install', 'Install voice packs in one tap', 'Clearer shelves']],
+    // HTML, block-quoted and list-label headings scope their sections
+    // exactly like ATX headings; other-platform bullets never leak.
+    ['<h2>Windows</h2>\n- Tray fix\n<h2>Android</h2>\n- Resume fix',
+      'android', ['Resume fix']],
+    ['> ## Windows\n- Tray fix\n> ## Android\n- Resume fix',
+      'android', ['Resume fix']],
+    ['- Windows\n  - Tray fix\n- Android\n  - Resume fix',
+      'android', ['Resume fix']],
+    ["<h2>What's new</h2>\n- Resume fix", 'android', ['Resume fix']],
+    ['- Windows:\n  - Tray fix\n- Android:\n  - Resume fix',
+      'android', ['Resume fix']],
+    ['- **Windows**\n  - Tray fix\n- **Android**\n  - Resume fix',
+      'android', ['Resume fix']],
+    // Colon inside bold in a list label scopes like a heading: nested
+    // other-platform/download bullets never leak, and the label itself
+    // never takes a brief slot (all 3 nested own bullets survive).
+    ['- **Windows:**\n  - Tray fix\n- **Android:**\n  - Resume fix\n'
+      + '  - Clearer shelves\n  - Faster sync',
+      'android', ['Resume fix', 'Clearer shelves', 'Faster sync']],
+    ['- **Windows:**\n  - Tray fix\n- **Android:**\n  - Resume fix',
+      'windows', ['Tray fix']],
+    ['- **Downloads:**\n  - Get it here\n- **Android:**\n  - Resume fix\n'
+      + '  - Clearer shelves\n  - Faster sync',
+      'android', ['Resume fix', 'Clearer shelves', 'Faster sync']],
+    ['- __Windows:__\n  - Tray fix\n- __Android:__\n  - Resume fix',
+      'android', ['Resume fix']],
+    // Joint list label scopes to exactly the named platforms: included
+    // for Android and Windows, excluded for Linux, label takes no slot.
+    [['- Windows and Android:', '  - Shared sync fix', '  - Clearer shelves',
+      '  - Faster resume', '- Linux:', '  - Linux polish'].join('\n'), 'android',
+      ['Shared sync fix', 'Clearer shelves', 'Faster resume']],
+    [['- Windows and Android:', '  - Shared sync fix', '  - Clearer shelves',
+      '  - Faster resume', '- Linux:', '  - Linux polish'].join('\n'), 'windows',
+      ['Shared sync fix', 'Clearer shelves', 'Faster resume']],
+    [['- Windows and Android:', '  - Shared sync fix', '  - Clearer shelves',
+      '  - Faster resume', '- Linux:', '  - Linux polish'].join('\n'), 'linux',
+      ['Linux polish']],
+    ['- **Windows and Android:**\n  - Shared sync fix', 'linux', []],
+    ['- **Windows and Android:**\n  - Shared sync fix\n  - Clearer shelves\n'
+      + '  - Faster resume', 'android',
+      ['Shared sync fix', 'Clearer shelves', 'Faster resume']],
+    [null, 'android', []], [42, 'windows', []], ['', 'linux', []],
+  ];
+  for (const [body, platform, expected] of noteCases) {
+    assert.deepEqual(briefLines(body, platform), expected,
+      `vendor notes ${platform}: ${JSON.stringify(body).slice(0, 80)}`);
+    assert.equal(briefNotes(body, platform), expected.join('\n'),
+      `desktop notes ${platform}: ${JSON.stringify(body).slice(0, 80)}`);
+  }
+  // Cap: 3 bullets / 240 chars total; an over-long bullet is skipped for a
+  // later short one that fits, never truncated into the cap breach.
+  const long = n => `- ${'word '.repeat(30).trim()} ${n}`;
+  const capped = briefLines([long(1), long(2), long(3), '- Short fix'].join('\n'), 'android');
+  assert.equal(capped.length, 3);
+  assert.ok(capped.join('\n').length <= 240, capped.join('\n').length);
+  assert.equal(capped[2], 'Short fix');
+  // No asset for this device still answers with version + filtered notes
+  // from the same fetch; a pinned asset adds name/size only.
+  assert.deepEqual(updateInfo({ ...noted, assets: [] }, 'darwin'),
+    { version: '1.20.1', notes: 'Faster playback resume\nClearer update dialog\nFixed highlight jump' });
+  assert.deepEqual(updateInfo(noted, 'win32'),
+    { version: '1.20.1', notes: 'Faster playback resume\nClearer update dialog\nFixed highlight jump',
+      name: asset.name, size: asset.size });
+  assert.equal(updateInfo({ ...noted, draft: true }, 'win32'), null);
   for (const bad of [
     { ...release, assets: [{ ...asset, browser_download_url: 'https://evil.example/x.exe' }] },
     { ...release, assets: [{ ...asset, digest: 'sha256:xyz' }] },
@@ -100,7 +260,8 @@ async function main() {
     { ...release, draft: true }, { ...release, assets: null },
   ]) assert.equal(updateAsset(bad, 'win32'), null, JSON.stringify(bad).slice(0, 120));
   assert.equal(updateAsset(release, 'darwin'), null, 'no asset, no download');
-  for (const latest of ['1.19.0','1.18.9']) assert.match(message('1.19.0', latest), /No newer stable version/);
+  assert.match(message('1.19.0', '1.19.0'), /You're up to date/);
+  assert.match(message('1.19.0', '1.18.9'), /No newer stable version.*latest stable is 1\.18\.9; this app is 1\.19\.0/);
   for (const latest of [null,'0.9.0-rc', '1.20.0\n', {}, '9999999.0.0']) assert.match(message('1.19.0',latest), /Could not check/);
 
   // Launch notice pops only for a newer version the user has not snoozed/skipped.
@@ -119,7 +280,8 @@ async function main() {
   const main = src('work/thingsbook-desktop/main.cjs'), preload = src('work/thingsbook-desktop/preload.cjs');
   const android = src('outputs/ThingsBook/android/java/com/thingsbook/library/MainActivity.java');
   const html = src('outputs/ThingsBook/index.html'), manifest = src('outputs/ThingsBook/android/AndroidManifest.xml');
-  assert.match(main, /thingsbook:check-release',metadataHandler\(trusted,async\(\)=>\{const asset=await readUpdateAsset\(process\.platform\)/);
+  assert.match(main, /thingsbook:check-release',metadataHandler\(trusted,\(\)=>readUpdateInfo\(process\.platform\)\)/);
+  assert.doesNotMatch(main, /readRelease/, 'one fetch per check: no-asset never becomes a false error');
   assert.match(preload, /navigator\.userActivation\.isActive \? ipcRenderer\.invoke\('thingsbook:check-release'\)/);
   assert.match(main, /cancel:!\(ownUrl\(details\.url\)\|\|details\.url\.startsWith\('blob:'/);
   assert.match(android, /ReleaseMetadata\.allows\(w\.getUrl\(\),url,r\.getMethod\(\),r\.isForMainFrame\(\),r\.hasGesture\(\)\)\)checkRelease/);
@@ -130,7 +292,7 @@ async function main() {
   assert.doesNotMatch(main+preload+android+html, /releases\/tag|Get the update|api\.github\.com/);
   // Launch notice: native starts it once, renderer only receives; no polling.
   const renderer = src('outputs/ThingsBook/vendor/update-check.js');
-  assert.match(main, /readUpdateAsset\(process\.platform\)\.then\(asset=>\{[\s\S]*?thingsbook:release-notice/);
+  assert.match(main, /readUpdateInfo\(process\.platform\)\.then\(info=>\{[\s\S]*?thingsbook:release-notice/);
   // A long-running app rechecks on return, throttled, never by polling:
   // desktop window focus and Android resume, at most every 6 hours.
   assert.match(main, /window\.on\('focus',\(\)=>releaseNoticeCheck\(false\)\)/);
@@ -150,14 +312,38 @@ async function main() {
   // labelled manual in the lazy panel; desktop bridge refuses non-newer
   // downloads and Android clears a stale asset pin on every fresh check.
   const panel = src('outputs/ThingsBook/vendor/update-download-ui.js');
-  assert.match(panel, /manual install/); assert.match(panel, /Manual install: extract the downloaded Linux tarball/);
+  assert.match(panel, /manual install/); assert.match(panel, /Manual install: extract it over your previous AnF Books folder/);
   assert.match(main, /app\.getVersion\(\)/); assert.match(android, /pendingUpdate=null;/);
   assert.doesNotMatch(panel+renderer, /releases\/tag/, 'no release-page link in the update UI');
   assert.match(panel, /Download update in app/);
   // The offer itself is gated on a pinned asset (name+size) in both the
   // eager checker and the lazy panel, so version-only info offers nothing.
-  assert.match(renderer, /if\(!info\?\.name\|\|!info\?\.size\)return;/);
+  assert.match(renderer, /if\(!info\?\.name\|\|!info\?\.size\)\{if\(dlUi\)dlUi\.panel\.hidden=true;/);
   assert.match(panel, /if \(!info\?\.name \|\| !info\?\.size\) \{ panel\.hidden = true; return; \}/);
+  // Manual check bypasses snooze/skip; no-asset Download now is visible
+  // but disabled; Download now yields to the progress panel, whose
+  // licence stays a collapsed labelled disclosure (never display:none)
+  // and whose duplicate start button hides only while idle in the popup.
+  assert.match(renderer, /showNotice\(info, false, true\)/);
+  assert.match(renderer, /downloadNow\.disabled = !\(info\?\.name && info\?\.size\)/);
+  assert.match(renderer, /release-notice-error/);
+  assert.match(panel, /classList\.toggle\('yield'/);
+  assert.match(panel, /Licence and verification/);
+  assert.match(panel, /lastState && !\['idle', 'cancelled'\]/,
+    're-offer preserves an in-flight/paused/done/error panel, Retry included');
+  // Android notes are wired from the release body into the popup info,
+  // and a duplicate mount returns before creating a second footer area.
+  assert.match(android, /\.put\("notes",ReleaseMetadata\.briefNotes\(release\.optString\("body",""\)\)\)/,
+    'Android briefNotes wired from release body');
+  assert.match(renderer, /if \(document\.querySelector\('\.release-check'\)\) return;/,
+    'duplicate mount is a real early return, not a detached no-op');
+  const css = src('outputs/ThingsBook/style.css');
+  assert.doesNotMatch(css, /\.inapp-download details\{display:none\}/,
+    'licence disclosure must not be hidden forever');
+  assert.match(css, /\[data-state="idle"\]>\:is\(progress,\.fine,\[data-action="start"\]\)\{display:none\}/,
+    'only the idle duplicate note/start/progress hide inside the popup');
+  assert.match(css, /\.release-notice\.yield \.download-now\{display:none\}/);
+  assert.match(css, /\.inapp-download summary\{[^}]*min-height:48px/);
   assert.doesNotMatch(renderer, /target = '_blank'|releaseUrl|github\.com/);
   assert.match(preload, /onReleaseNotice:handler=>ipcRenderer\.on\('thingsbook:release-notice'/);
   assert.match(android, /onPageFinished[\s\S]*?!launchReleaseChecked[\s\S]*?checkRelease\(true\)/);

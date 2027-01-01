@@ -1,16 +1,45 @@
-Update popup + name scrub receipt (Dec 31)
-Audit of main before change: 56 files / 212 lines matched personal/assistant
-name variants (including dictionary/temperature and substring false
-positives); 2 filenames matched. After change, work/tests/name-scrub.cjs
-asserts zero hits outside the functional exceptions (account username in
-URLs/API paths/CODEOWNERS, dictionary/temperature entries).
-Voice sample renamed with identical blob bytes; saved voice id unchanged.
-Update journey wiring asserted by name-scrub + update-check tests:
-automatic check on start and on close (desktop close handshake, Android
-back-to-background), manual Check for a newer release, popup Download now /
-Remind me later / Skip version with persisted choice, one-click in-app
-download with progress installing over the existing app.
-Screenshot/device/ears: UNVERIFIED. Local execution of repo code was blocked
-by an execution-risk check in this session, so no honest screenshot could be
-produced here; CI browser/portable tests are the proof on this PR.
+Update popup receipt (feat/update-popup-notes-polish)
+Date: 2027-01-01 (UTC)
+
+Journey: manual/auto update check -> popup (Download now / Remind me
+later / Skip version) -> in-app download panel (progress, pause, resume,
+install over the existing app; never uninstall first, never a browser).
+
+What the popup does now:
+- Brief "What's new": at most 3 bullets / 240 chars for this platform
+  only. Android, desktop and vendor parsers share one spec and shared
+  test fixtures: other-platform sections (nested headings included),
+  download/checksum/licence walls, markdown/HTML/links/images stripped.
+- Manual check always answers honestly (up to date / newer / could not
+  check / no download for this device) and bypasses snooze/skip.
+  No-asset Download now stays visible but disabled, reason in the popup.
+- Download now yields to the progress panel in the popup
+  (pause/resume/cancel/retry/install); dismissing the popup leaves the
+  panel reachable in the footer. The licence disclosure stays collapsed
+  and labelled; only the duplicate idle note/start/progress hide inside
+  the popup.
+- CSS/eager-JS budgets kept by shrinking the popup rules, not raising
+  caps (performance-budget test).
+
+Screenshots anfbooks-update-popup-{desktop,mobile}.png are real Chromium
+renders of the shipped popup from work/tests/update-check-browser.cjs
+(fake native bridge, synthetic version/notes), captured with
+ANF_RELEASE_CHECK_SHOTS. Device/ears UNVERIFIED; no release/tag.
+
 — AnF
+
+Round 11 (executed behavioral regression, not source-only):
+- Android/desktop browser flows assert the exact native action sequence
+  start/cancel/restart/pause/resume/retry; CI installs a JDK and the
+  Android fixture fails instead of skipping there, so its assertions run.
+- Stale tests fixed: size rounds up (40 MB), error re-offer keeps Retry.
+- Duplicate mount returns early: one footer area, one dialog, one
+  Download now / Remind me later / Skip version after a duplicate load,
+  auto notice reuses the same dialog (mutation-checked).
+- Headings: HTML, block-quoted and list-label platform sections scope
+  like ATX headings in Android/desktop/vendor parsers (shared fixtures).
+- Error dismissal + manual re-offer keeps Retry in footer and popup;
+  cancel/restart and SHA-error restart complete with exact bytes;
+  streamed SHA-256 matches one-shot over 9 MiB.
+- Lazy panel load failure keeps Download now visible/enabled in the
+  popup; retry loads the panel and starts the native download.

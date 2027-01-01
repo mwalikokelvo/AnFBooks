@@ -26,6 +26,12 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      # The Android parser fixture needs a JDK; without one it would skip
+      # and the suite would pass with no Android assertion.
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
       # Cheap static gate first: 48px thumb target, 44px labelled
       # floor only, exact allowlist with reasons, seeded self-test.
       - name: Thumb gate (48px target, 44px labelled floor)

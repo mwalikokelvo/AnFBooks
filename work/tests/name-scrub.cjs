@@ -47,7 +47,7 @@ assert.match(renderer, /checkReleaseAuto/, 'desktop close check request');
 assert.match(renderer, /closeApp/, 'android close after reminder/skip');
 const panel = src('outputs/ThingsBook/vendor/update-download-ui.js');
 assert.match(panel, /<progress|createElement\('progress'\)/, 'download progress bar');
-assert.match(panel, /start: \(\) => send\('start'\)/, 'Download now starts in-app download');
+assert.match(panel, /function start\(\) \{[\s\S]*?send\(state === 'paused' \? 'resume' : 'start'\)/, 'Download now starts in-app download');
 const main = src('work/thingsbook-desktop/main.cjs');
 assert.match(main, /releaseNoticeCheck\(true\)/, 'desktop start check');
 assert.match(main, /thingsbook:check-release-auto/, 'desktop auto check IPC');

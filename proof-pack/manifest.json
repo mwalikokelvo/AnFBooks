@@ -1,21 +1,23 @@
 {
- "journey": "Reading Radar: open a book, highlight a span (context saved), add labelled commentary in Bookmarks/highlights/notes and see it beside the passage; open Reading Radar for year-in-review share card, granular AI controls and saved library catalogue; open book details for legit borrow links (Libby copy-search, Open Library, WorldCat). Screenshots: radar-reader-desktop.png, radar-panel-desktop.png, radar-panel-mobile.png, radar-borrow-desktop.png (borrow section now above the edit form; shot taken before that move). Device/ears UNVERIFIED; install over existing, never uninstall.",
+ "journey": "Update popup: Download now yields to in-app progress panel, brief platform-only What's new, manual check bypasses snooze/skip, 48px targets",
  "artifacts": [
   {
-   "path": "proof-pack/radar-reader-desktop.png",
+   "path": "proof-pack/update-popup-receipt.txt",
+   "kind": "receipt"
+  },
+  {
+   "path": "proof-pack/anfbooks-update-popup-desktop.png",
    "kind": "screenshot"
   },
   {
-   "path": "proof-pack/radar-panel-desktop.png",
-   "kind": "screenshot"
-  },
-  {
-   "path": "proof-pack/radar-panel-mobile.png",
-   "kind": "screenshot"
-  },
-  {
-   "path": "proof-pack/radar-borrow-desktop.png",
+   "path": "proof-pack/anfbooks-update-popup-mobile.png",
    "kind": "screenshot"
   }
+ ],
+ "tests": [
+  "work/tests/update-check.cjs",
+  "work/tests/update-check-browser.cjs",
+  "work/tests/update-check-android.cjs",
+  "work/tests/inapp-download.cjs"
  ]
 }

@@ -139,7 +139,8 @@ public class MainActivity extends Activity {
           JSONObject release=new JSONObject(response);
           String version=ReleaseMetadata.stableVersion(release.opt("draft"),release.opt("prerelease"),release.opt("tag_name"));
           if (version!=null) {
-            info=new JSONObject().put("version",version);
+            info=new JSONObject().put("version",version)
+              .put("notes",ReleaseMetadata.briefNotes(release.optString("body","")));
             // Pin the exact Android asset: name, size, SHA-256 digest and
             // address must all match this app's own release shape.
             String name="AnF-Books-Android-"+version+".apk";
