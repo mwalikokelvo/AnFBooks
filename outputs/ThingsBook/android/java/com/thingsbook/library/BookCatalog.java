@@ -405,6 +405,9 @@ final class BookCatalog {
   "https://producerlibrary.carrd.co/",
   "https://comicsflow.com/",
   "https://github.com/unslothai/notebooks",
+  "https://speechma.com/text-to-speech",
+  "https://lovevoice.ai/pricing",
+  "https://www.naturalreaders.com",
   "https://voicenotebook.com/"
  };
 // free-shelf-urls:end

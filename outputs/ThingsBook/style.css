@@ -83,3 +83,4 @@
 @media(max-width:560px){.free-shelf-controls>*{flex:1 1 100%}.free-shelf-check{flex:1 1 auto}}
 .backup-ack,.catalog-consent,.import-copies,.primary,.secondary{min-height:48px}
 .ic{--g:16px;width:48px;height:48px;padding:var(--g);margin:calc(-1*var(--g));box-sizing:border-box;vertical-align:-.12em;flex:none}.nav-item .ic{--g:14.5px}.view-toggle .ic{--g:15px}.search .ic{--g:15.5px}.privacy-icon .ic{--g:11.5px}.upload-symbol .ic{--g:13px}.drop-spark .ic{--g:10px}.intro-stamp .ic{--g:14.5px}.brand-mark .ic{--g:14px}.book-ornament .ic{--g:11px}
+#paste-box{margin:10px 0}#paste-text{width:100%;box-sizing:border-box;margin:6px 0;padding:10px;border:1px solid #d9e0d1;border-radius:8px;font:inherit}

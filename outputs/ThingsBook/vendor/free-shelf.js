@@ -453,6 +453,11 @@
     ['producer-library', 'Producer Library', 'https://producerlibrary.carrd.co/', 'music', 'verify', 'check', false, false, 'Curated music-production tutorials organised by topic. Licence/cost not verified — check terms at source.'],
     ['comicsflow', 'ComicsFlow', 'https://comicsflow.com/', 'tools', 'verify', 'check', true, false, 'Organise and schedule comic and illustration projects. Licence/cost not verified — check terms at source.'],
     ['unsloth-notebooks', 'Unsloth Notebooks', 'https://github.com/unslothai/notebooks', 'learning', 'verify', 'check', false, false, 'Hands-on notebooks for fine-tuning language models. Licence/cost not verified — check terms at source.'],
+    // Dec 31 voice-services truth slice: checked against the official
+    // pages; limits and licence walls stated, never "unlimited free".
+    ['speechma', 'Speechma', 'https://speechma.com/text-to-speech', 'audiobooks', 'freemium', 'ads', false, false, 'Free TTS, no sign-up: 2,300+ voices, 75+ languages, commercial audio included. Limit: 2,000 chars/conversion, captcha, ads; API paid.'],
+    ['lovevoice', 'Lovevoice', 'https://lovevoice.ai/pricing', 'audiobooks', 'freemium', 'freemium', false, false, 'TTS, NOT unlimited free: 1,000-char guest box, then sign-in and paid character packs; commercial use is paid.'],
+    ['naturalreader', 'NaturalReader', 'https://www.naturalreaders.com', 'audiobooks', 'freemium', 'freemium', true, false, 'Read-aloud app. Free/personal plans are personal listening only; cloning paid; commercial use is a separate paid version.'],
     ['voice-notebook', 'VoiceNotebook', 'https://voicenotebook.com/', 'tools', 'verify', 'check', true, false, 'Transcribe voice notes into searchable text. Licence/cost not verified — check terms at source.'],
   ];
 

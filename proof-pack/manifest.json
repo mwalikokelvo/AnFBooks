@@ -1,9 +1,1 @@
-{
- "journey": "Every tappable on gate, home, dialogs, reader and tools measures at least 48px",
- "artifacts": [
-  {
-   "path": "proof-pack/thumb-targets-receipt.txt",
-   "kind": "receipt"
-  }
- ]
-}
+{"journey": "Add books -> paste an owned transcript (timestamps stripped, rights chosen, narration-chunk count shown) -> encrypted book in library -> open in reader with cleaned text; Read aloud sentence highlight + resume are the existing reader path. Free Shelf gains Speechma/Lovevoice/NaturalReader truth entries (389).", "artifacts": ["proof-pack/paste-text-desktop.png", "proof-pack/paste-text-mobile.png"], "tests": ["work/tests/paste-text.cjs", "work/tests/paste-text-browser.cjs", "work/tests/free-shelf.cjs"]}
