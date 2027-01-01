@@ -1,0 +1,3 @@
+Journey: sidebar -> lazy vendor/fresh-probe.js -> FreshProbe.mount -> plan/answers/report/export.
+Proof route: CI work/tests/fresh-probe.cjs + untrusted-content-xss (no markup assignment) + performance-budget lazyOnly guard.
+Device UNVERIFIED; install over existing, never uninstall.

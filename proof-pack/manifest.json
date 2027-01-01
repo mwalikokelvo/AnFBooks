@@ -1,1 +1,9 @@
-{"artifacts":[{"kind":"test-output","path":"proof-pack/release-1.21.0-receipt.txt"}],"journey":"Release 1.21.0: app carries version 1.21.0 everywhere (footer and update-check meta) so the in-app update check sees the new release; no feature or layout change in this bump"}
+{
+ "journey": "Sidebar Book-claim probe opens dialog, build plan, paste answers, read report, export",
+ "artifacts": [
+  {
+   "path": "proof-pack/fresh-probe-receipt.txt",
+   "kind": "receipt"
+  }
+ ]
+}
