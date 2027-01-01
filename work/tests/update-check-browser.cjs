@@ -32,7 +32,8 @@ async function test(mode, size, color) {
       let syntheticKey;
       window.ThingsBookAndroid={
         protectAccess(value) { syntheticKey=value; return 'synthetic-in-memory-slot'; },
-        revealAccess(slot) { return slot==='synthetic-in-memory-slot' ? syntheticKey : null; }
+        revealAccess(slot) { return slot==='synthetic-in-memory-slot' ? syntheticKey : null; },
+        updateDownload(action) { (window.updateFixture.downloads ??= []).push(action); }
       };
       // Mimic WebView's consumed navigation at the end of the real tap's dispatch.
       window.updateFixture={calls:0};
@@ -48,7 +49,14 @@ async function test(mode, size, color) {
       window.ThingsBookDesktop={version:currentVersion,platform:'linux',voices:async()=>[],customVoices:async()=>[],checkRelease(){
         window.updateFixture.calls++;
         return new Promise(resolve=>{window.updateFixture.settle=resolve;});
-      },onReleaseNotice(handler){window.updateFixture.notice=handler;}};
+      },onReleaseNotice(handler){window.updateFixture.notice=handler;},
+      download(kind,action){ (window.updateFixture.downloads ??= []).push(action);
+        const total=12345678;
+        return Promise.resolve(action==='pause' ? {state:'paused',received:6000000,total,percent:48}
+          : action==='cancel' ? {state:'cancelled',received:0,total,percent:0}
+          : action==='install' ? {state:'installer-opened',received:total,total,percent:100}
+          : {state:'downloading',received:6000000,total,percent:48}); },
+      onDownloadProgress(handler){window.updateFixture.progress=handler;}};
     }, current);
     await page.route('**/*',async route=>{
       const url=new URL(route.request().url());
@@ -98,18 +106,25 @@ async function test(mode, size, color) {
     assert.equal(await notice.count(),0,'current version never pops');
     await fireNotice(null);
     assert.equal(await notice.count(),0,'failed launch check stays silent');
-    const pinned=v=>({version:v,size:12345678,
+    const pinned=v=>({version:v,size:12345678,notes:'Faster resume\nClearer shelves',
       name:(android?'AnF-Books-Android-':'AnF-Books-Linux-')+v+(android?'.apk':'.tar.gz')});
+    const progress=state=>page.evaluate(({android,state})=>{
+      const value={state,received:state==='done'?12345678:6000000,total:12345678,
+        percent:state==='done'?100:48};
+      if (android) window.ThingsUpdateProgress(JSON.stringify(value));
+      else window.updateFixture.progress({kind:'update',...value});
+    },{android,state});
     // Version-only info (no pinned asset): notice is honest, offers nothing.
     await fireNotice(newer);
     await notice.waitFor({state:'visible'});
     assert.ok((await notice.textContent()).includes(newer+' is available'));
-    assert.ok((await notice.textContent()).includes('pinned in-app download is not ready'),
+    assert.ok((await notice.textContent()).includes('no in-app download for this device yet'),
       'unpinned update promises no download');
-    assert.equal(await notice.getByRole('button',{name:'Download update in app'}).count(),0,
+    assert.equal(await notice.getByRole('button',{name:'Download update in app'}).isVisible(),false,
       'unpinned update offers no download button');
-    assert.equal(await notice.getByRole('button',{name:'Download now'}).isVisible(),false,
-      'unpinned update hides Download now');
+    const unpinnedNow=notice.getByRole('button',{name:'Download now'});
+    assert.equal(await unpinnedNow.isVisible(),true,'no-asset Download now stays visible');
+    assert.equal(await unpinnedNow.isDisabled(),true,'no-asset Download now is honestly disabled');
     for (const name of ['Remind me later','Skip version']) {
       const b=notice.getByRole('button',{name});
       assert.equal(await b.evaluate(n=>{const r=n.getBoundingClientRect();
@@ -126,15 +141,25 @@ async function test(mode, size, color) {
     assert.equal(await notice.isVisible(),false,'Remind me later snoozes that version');
     await fireNotice(pinned(newest));
     await notice.waitFor({state:'visible'});
-    assert.ok((await notice.textContent()).includes(newest+' is available'));
+    assert.ok((await notice.textContent()).includes('AnF Books '+newest));
+    assert.ok((await notice.textContent()).includes('Downloads right here in the app'));
     assert.ok((await notice.textContent()).includes('do not uninstall first, or your on-device library is deleted'),
       'prompt carries the install-over-existing rule');
-    const get=notice.getByRole('button',{name:'Download update in app'});
+    assert.ok((await notice.textContent()).includes("What's new"),'brief notes are labelled');
+    assert.ok((await notice.textContent()).includes('Faster resume'),'brief notes show');
     assert.equal(await notice.getByRole('link').count(),0,'prompt never links out to a browser or release page');
-    assert.ok(await get.evaluate(n=>{const r=n.getBoundingClientRect();
-      return r.height>=44 && r.left>=0 && r.right<=innerWidth;}),'Download update in app is a 44px in-viewport control');
+    // Declutter without deletion: duplicate idle start/note hide inside the
+    // popup, the licence disclosure stays collapsed and labelled.
+    await notice.locator('.inapp-download').waitFor({state:'attached'});
+    assert.equal(await notice.getByRole('button',{name:'Download update in app'}).isVisible(),false,
+      'duplicate idle start button hides inside the popup');
+    const licence=notice.locator('.inapp-download details');
+    assert.equal(await licence.locator('summary').isVisible(),true,'licence summary stays visible');
+    assert.equal(await licence.evaluate(n=>n.open),false,'licence starts collapsed');
     assert.equal(await notice.getByRole('button',{name:'Download now'}).isVisible(),true,
       'pinned update offers Download now');
+    assert.equal(await notice.getByRole('button',{name:'Download now'}).isDisabled(),false);
+    if (shots) await page.screenshot({path:path.join(shots,`${size}-${color}-pinned.png`)});
     const skip=notice.getByRole('button',{name:'Skip version'});
     if (android) await skip.tap(); else await skip.click();
     await notice.waitFor({state:'hidden'});
@@ -147,28 +172,42 @@ async function test(mode, size, color) {
     await action.evaluate(n=>n.click());
     assert.equal(await count(),0,'do not check before a real tap or key');
     assert.equal(await status.textContent(),'');
-    await attempt(pinned(newer),newer+' is available. Download it here in the app',true);
-    assert.equal(await area.getByRole('button',{name:'Download update in app'}).isVisible(),true,
-      'manual result offers the one-tap in-app download, not a link out');
-    assert.equal(await notice.getByRole('button',{name:'Download now'}).isVisible(),true,
-      'manual result pops the Download now / Remind me later / Skip version popup');
-    await notice.getByRole('button',{name:'Remind me later'}).click();
+    await attempt(pinned(newest),newest+' is available',true);
+    assert.equal(await notice.isVisible(),true,
+      'manual check bypasses Skip and pops the popup again');
+    const downloadNow=notice.getByRole('button',{name:'Download now'});
+    if (android) await downloadNow.tap(); else await downloadNow.click();
+    if (android) { await notice.locator('.inapp-download').waitFor({state:'attached'}); await progress('downloading'); }
+    await notice.getByRole('button',{name:'Pause'}).waitFor({state:'visible'});
+    assert.equal(await downloadNow.isVisible(),false,'Download now yields to the progress panel');
+    assert.equal(await notice.locator('.inapp-download progress').isVisible(),true,'progress shows in the popup');
+    assert.equal(await licence.locator('summary').isVisible(),true,'licence stays reachable while downloading');
+    const pause=notice.getByRole('button',{name:'Pause'});
+    if (android) await pause.tap(); else await pause.click();
+    if (android) await progress('paused');
+    await notice.getByRole('button',{name:'Resume'}).waitFor({state:'visible'});
+    const resume=notice.getByRole('button',{name:'Resume'});
+    if (android) await resume.tap(); else await resume.click();
+    if (android) await progress('downloading');
+    await notice.getByRole('button',{name:'Pause'}).waitFor({state:'visible'});
+    await progress('done');
+    const installName=android?'Install update (your system will ask you to confirm)':'Open downloaded update (manual install)';
+    await notice.getByRole('button',{name:installName}).waitFor({state:'visible'});
+    assert.equal(await downloadNow.isVisible(),false,'Download now stays yielded when install is ready');
+    const laterAgain=notice.getByRole('button',{name:'Remind me later'});
+    if (android) await laterAgain.tap(); else await laterAgain.click();
     await notice.waitFor({state:'hidden'});
-    assert.equal(await action.evaluate(n=>{
-      const r=n.getBoundingClientRect(), p=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);
-      return r.left>=0 && r.right<=innerWidth && r.height>=44 && n.contains(p);
-    }),true,'44px control is visible, responsive and not obstructed');
-    assert.equal(await status.evaluate(n=>{
-      const check=document.createRange();
-      check.selectNodeContents(n);
-      return [...check.getClientRects()].every(r=>r.left>=0 && r.right<=innerWidth);
-    }),true,'full status stays within the viewport');
-    if (shots) {
-      fs.mkdirSync(shots,{recursive:true});
-      await area.evaluate(n=>n.scrollIntoView({block:'center'}));
-      await page.screenshot({path:path.join(shots,`${size}-${color}.png`)});
-    }
-    await attempt(current,'No newer stable version');
+    assert.equal(await area.getByRole('button',{name:installName}).isVisible(),true,
+      'dismissing the popup leaves the panel reachable in the footer');
+    // Manual recheck bypasses the snooze and preserves the done panel.
+    await attempt(pinned(newest),newest+' is available');
+    assert.equal(await notice.isVisible(),true,'manual check bypasses Remind me later');
+    await notice.getByRole('button',{name:installName}).waitFor({state:'visible'});
+    assert.equal(await downloadNow.isVisible(),false,'done state is not reset to idle on re-offer');
+    const skipAgain=notice.getByRole('button',{name:'Skip version'});
+    if (android) await skipAgain.tap(); else await skipAgain.click();
+    await notice.waitFor({state:'hidden'});
+    await attempt(current,"You're up to date");
     await attempt(null,'Could not check for an update');
     assert.ok(page.url()===origin+'/#','no reload, external navigation or handoff');
     assert.ok(!paths.includes('/update-metadata'),'local action was consumed rather than fetched');

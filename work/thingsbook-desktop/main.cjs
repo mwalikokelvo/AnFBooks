@@ -11,7 +11,7 @@ const accountSync=require('./account-sync.cjs');
 const {findPiper,findVoiceModel,synthesizeWithPiper}=require('./piper-engine.cjs');
 const {isExternalLink}=require('./external-links.cjs');
 const {createFileStore}=require('./readaloud-file-store.cjs');
-const {metadataHandler,readRelease,readUpdateAsset}=require('./release-metadata.cjs');
+const {metadataHandler,readUpdateAsset,readUpdateInfo}=require('./release-metadata.cjs');
 const {InAppDownload,extractArchive,piperFiles,PIPER_LICENCE}=require('./inapp-download.cjs');
 const coreName=process.platform==='win32'?'thingsbook-core.exe':'thingsbook-core';
 const nativeCore=new NativeCore(app.isPackaged?path.join(process.resourcesPath,coreName):path.join(__dirname,'native',coreName));
@@ -219,15 +219,14 @@ async function downloadAction(kind,action){
  return job.snapshot();
 }
 function configureIpc(){
- ipcMain.handle('thingsbook:check-release',metadataHandler(trusted,async()=>{const asset=await readUpdateAsset(process.platform);return asset?{version:asset.version,size:asset.size,name:asset.name,notes:asset.notes||''}:readRelease();}));
+ ipcMain.handle('thingsbook:check-release',metadataHandler(trusted,()=>readUpdateInfo(process.platform)));
  // Automatic start/close check: same pinned metadata, no user gesture needed,
  // throttled with a cached result so close never waits on a repeat request.
  let lastAutoCheck=0,lastAutoInfo=null;
  ipcMain.handle('thingsbook:check-release-auto',metadataHandler(trusted,async()=>{
   if(Date.now()-lastAutoCheck<10000)return lastAutoInfo;
   lastAutoCheck=Date.now();
-  const asset=await readUpdateAsset(process.platform);
-  lastAutoInfo=asset?{version:asset.version,size:asset.size,name:asset.name,notes:asset.notes||''}:await readRelease();
+  lastAutoInfo=await readUpdateInfo(process.platform);
   return lastAutoInfo;
  }));
  ipcMain.handle('thingsbook:download',async(event,value)=>{if(!trusted(event)||!value)throw new Error('Unavailable');return downloadAction(value.kind,value.action);});
@@ -326,9 +325,9 @@ async function start(){
   if(process.env.THINGSBOOK_SMOKE_RESULT)return;
   if(!force&&Date.now()-lastReleaseCheck<6*60*60*1000)return;
   lastReleaseCheck=Date.now();
-  readUpdateAsset(process.platform).then(asset=>{
-   if(asset&&window&&!window.isDestroyed()&&ownUrl(window.webContents.getURL()))
-    window.webContents.send('thingsbook:release-notice',{version:asset.version,size:asset.size,name:asset.name,notes:asset.notes||''});
+  readUpdateInfo(process.platform).then(info=>{
+   if(info&&window&&!window.isDestroyed()&&ownUrl(window.webContents.getURL()))
+    window.webContents.send('thingsbook:release-notice',info);
   }).catch(()=>{});
  };
  releaseNoticeCheck(true);

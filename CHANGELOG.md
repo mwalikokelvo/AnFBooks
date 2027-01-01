@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Update popup: brief platform-only What's new (max 3 bullets / 240 chars, other-platform and download/checksum/licence sections filtered identically on Android, desktop and in the renderer), manual check always answers honestly and bypasses snooze/skip, no-asset Download now visible but disabled, Download now yields to the in-app progress panel (pause/resume/install over the existing app) with the licence disclosure collapsed and labelled. Covered by `work/tests/update-check.cjs`, `update-check-browser.cjs` and the Android parser fixture. Device/ears UNVERIFIED; no release in this change.
 
 ## 1.21.0 — 2026-12-31
 - Update notice is now a native modal dialog: it enters the top layer above an open reader or other modal (whose outside controls are inert), so Download now / Remind me later / Skip version stay reachable during save-and-close; Esc snoozes like Remind me later. Covered by `work/tests/update-check.cjs`. Device UNVERIFIED.

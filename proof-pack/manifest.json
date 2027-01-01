@@ -1,9 +1,17 @@
 {
- "journey": "Update popup: direct Download now in-app, brief What's new summary, elevated styling, 48px thumb targets",
+ "journey": "Update popup: Download now yields to in-app progress panel, brief platform-only What's new, manual check bypasses snooze/skip, 48px targets",
  "artifacts": [
   {
    "path": "proof-pack/update-popup-receipt.txt",
    "kind": "receipt"
+  },
+  {
+   "path": "proof-pack/anfbooks-update-popup-desktop.png",
+   "kind": "screenshot"
+  },
+  {
+   "path": "proof-pack/anfbooks-update-popup-mobile.png",
+   "kind": "screenshot"
   }
  ]
 }

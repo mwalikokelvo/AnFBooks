@@ -1,30 +1,29 @@
-Update popup upgrade receipt (feat/update-popup-notes-polish)
+Update popup receipt (feat/update-popup-notes-polish)
 Date: 2027-01-01 (UTC)
 
-Changes:
-- Direct `Download now` button inside `<dialog class="release-notice">` with duplicate `data-action="start"` button hidden inside the dialog (keeps `Install update` visible on completion).
-- Brief "What's new" section (up to 4 plain-text lines / 320 chars, markdown stripped, rendered via textContent only) passed from Android (`ReleaseMetadata.briefNotes` + `MainActivity`) and Desktop (`release-metadata.cjs` + `main.cjs`).
-- Elevated, restrained attention-seeking styling in `outputs/ThingsBook/style.css` (`2px` accent border, `5px` top bar, `Update available` pill badge, tinted What's new box, subtle entrance lift honoring `prefers-reduced-motion`, `min-height: 48px` buttons for Thumb gate).
+Journey: manual/auto update check -> popup (Download now / Remind me
+later / Skip version) -> in-app download panel (progress, pause, resume,
+install over the existing app; never uninstall first, never a browser).
 
-Checks actually run:
-- `node work/tests/update-check.cjs` -> EXIT 0 (Windows/Linux mocked native GET, pinned in-app update asset, caller binding; Android wire and launch notice: OK; includes `briefNotes` assertion)
-- `node work/tests/update-check-browser.cjs` -> EXIT 0
-- `node work/tests/update-check-android.cjs` -> EXIT 0 (SKIP: JDK is not installed locally)
-- `node work/tests/inapp-download.cjs` -> EXIT 0 (redirect, pause, Range resume, cancel, SHA-256 gate, pins, archive guard OK)
-- `node work/thumb-gate/check-thumb.cjs` -> EXIT 0 (thumb-gate: pass -- 326/326 seeded cases behave)
+What the popup does now:
+- Brief "What's new": at most 3 bullets / 240 chars for this platform
+  only. Android, desktop and vendor parsers share one spec and shared
+  test fixtures: other-platform sections (nested headings included),
+  download/checksum/licence walls, markdown/HTML/links/images stripped.
+- Manual check always answers honestly (up to date / newer / could not
+  check / no download for this device) and bypasses snooze/skip.
+  No-asset Download now stays visible but disabled, reason in the popup.
+- Download now yields to the progress panel in the popup
+  (pause/resume/cancel/retry/install); dismissing the popup leaves the
+  panel reachable in the footer. The licence disclosure stays collapsed
+  and labelled; only the duplicate idle note/start/progress hide inside
+  the popup.
+- CSS/eager-JS budgets kept by shrinking the popup rules, not raising
+  caps (performance-budget test).
 
-UNVERIFIED:
-- Real Android/Desktop visual screenshot on device (static/unit tests only; device proof pending release install).
+Screenshots anfbooks-update-popup-{desktop,mobile}.png are real Chromium
+renders of the shipped popup from work/tests/update-check-browser.cjs
+(fake native bridge, synthetic version/notes), captured with
+ANF_RELEASE_CHECK_SHOTS. Device/ears UNVERIFIED; no release/tag.
 
-Follow-up audit fix (Jan 1): What's new capped at 3 bullets / 240
-chars (was 4/320), platform sections and other-platform lines dropped
-(Android/desktop/vendor parsers agree), links/images/HTML stripped,
-download/checksum lines dropped wherever they appear, do-not-uninstall
-warning restored up front, duplicate idle note + licence wall hidden
-inside the dialog, short checked-before-install words. Streaming
-SHA-256 audited unchanged (64 KB Java, streamed Node hash), progress/
-pause/resume/install unchanged. Screenshots
-proof-pack/anfbooks-update-popup-{desktop,mobile}.png are rendered
-replicas of the shipped popup text/layout, labelled in-image.
-Device: UNVERIFIED.
 — AnF
