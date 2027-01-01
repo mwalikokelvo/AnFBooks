@@ -25,6 +25,7 @@ window.ThingsUpdateDownload = (() => {
         ['install', 'Install update (your system will ask you to confirm)']]) {
       const button = document.createElement('button');
       button.type = 'button'; button.className = id === 'start' || id === 'install' ? 'primary' : 'secondary';
+      button.dataset.action = id;
       button.textContent = label; button.hidden = true;
       button.addEventListener('click', () => send(id === 'retry' ? 'start' : id));
       buttons[id] = button; panel.append(button);

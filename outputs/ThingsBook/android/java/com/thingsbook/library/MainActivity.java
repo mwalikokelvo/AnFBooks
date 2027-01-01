@@ -137,6 +137,8 @@ public class MainActivity extends Activity {
           String version=ReleaseMetadata.stableVersion(release.opt("draft"),release.opt("prerelease"),release.opt("tag_name"));
           if (version!=null) {
             info=new JSONObject().put("version",version);
+            String notes=ReleaseMetadata.briefNotes(release.opt("body"));
+            if (!notes.isEmpty()) info.put("notes",notes);
             // Pin the exact Android asset: name, size, SHA-256 digest and
             // address must all match this app's own release shape.
             String name="AnF-Books-Android-"+version+".apk";

@@ -48,6 +48,28 @@ final class ReleaseMetadata {
     return match.matches() ? match.group(1) : null;
   }
 
+  /** Brief plain-text summary of release notes (up to 4 lines, max 320 chars). */
+  static String briefNotes(Object raw) {
+    if (!(raw instanceof String)) return "";
+    String[] lines = ((String)raw).replace("\r\n", "\n").split("\n");
+    StringBuilder out = new StringBuilder();
+    int kept = 0;
+    for (String line : lines) {
+      String clean = line.trim();
+      if (clean.isEmpty() || clean.startsWith("#") || clean.startsWith("```") || clean.startsWith("|")) continue;
+      clean = clean.replaceAll("^[-*•]\\s+", "").replace("**", "").replace("`", "").trim();
+      String lower = clean.toLowerCase(Locale.ROOT);
+      if (clean.isEmpty() || lower.startsWith("sha256") || lower.startsWith("checksum")
+          || lower.startsWith("install over") || lower.startsWith("verify the sha")) continue;
+      if (clean.length() > 140) clean = clean.substring(0, 139).trim() + "…";
+      if (out.length() + clean.length() + (out.length() > 0 ? 1 : 0) > 320) break;
+      if (out.length() > 0) out.append('\n');
+      out.append(clean);
+      if (++kept >= 4) break;
+    }
+    return out.toString();
+  }
+
   interface Transport { HttpURLConnection connect(URL url) throws IOException; }
 
   static String fetch() {

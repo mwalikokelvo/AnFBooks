@@ -18,6 +18,25 @@ const ThingsUpdate = (() => {
     if (!info?.name || !info?.size) return `AnF Books ${latest} is available, but its pinned in-app download is not ready here yet. Nothing was downloaded.`;
     return `AnF Books ${latest} is available. Download it here in the app — no browser, no download page. It installs over this app; do not uninstall first, or your on-device library is deleted. ${info.name.endsWith('.tar.gz') ? 'Then extract the Linux tarball over your previous folder (manual install).' : 'Your system will show its own installer screen to confirm at the end.'}`;
   }
+  function briefLines(raw) {
+    if (typeof raw !== 'string') return [];
+    const out = [];
+    let total = 0;
+    for (const line of raw.replace(/\r\n/g, '\n').split('\n')) {
+      let clean = line.trim();
+      if (!clean || clean.startsWith('#') || clean.startsWith('```') || clean.startsWith('|')) continue;
+      clean = clean.replace(/^[-*•]\s+/, '').replace(/\*\*|`/g, '').trim();
+      const lower = clean.toLowerCase();
+      if (!clean || lower.startsWith('sha256') || lower.startsWith('checksum') ||
+          lower.startsWith('install over') || lower.startsWith('verify the sha')) continue;
+      if (clean.length > 140) clean = `${clean.slice(0, 139).trim()}…`;
+      if (total + clean.length + (out.length ? 1 : 0) > 320) break;
+      out.push(clean);
+      total += clean.length + (out.length > 1 ? 1 : 0);
+      if (out.length >= 4) break;
+    }
+    return out;
+  }
   function shouldPop(current, latest, stored, now) {
     if (!newer(current, latest)) return false;
     if (!stored || stored.version !== latest) return true;
@@ -73,7 +92,25 @@ const ThingsUpdate = (() => {
         notice.className = 'release-notice';
         notice.setAttribute('role', 'alertdialog');
         notice.setAttribute('aria-label', 'Update available');
+        const head = document.createElement('div');
+        head.className = 'release-notice-head';
+        const badge = document.createElement('span');
+        badge.className = 'release-notice-badge';
+        badge.textContent = 'Update available';
+        const title = document.createElement('h3');
+        title.className = 'release-notice-title';
+        head.append(badge, title);
         const text = document.createElement('p');
+        text.className = 'release-notice-body';
+        const whatsNew = document.createElement('div');
+        whatsNew.className = 'release-notice-whatsnew';
+        const whatsNewLabel = document.createElement('strong');
+        whatsNewLabel.textContent = "What's new";
+        const whatsNewList = document.createElement('ul');
+        whatsNew.append(whatsNewLabel, whatsNewList);
+        whatsNew.hidden = true;
+        const actions = document.createElement('div');
+        actions.className = 'release-notice-actions';
         const now = document.createElement('button');
         now.type = 'button'; now.className = 'primary download-now'; now.textContent = 'Download now';
         now.addEventListener('click', () => {
@@ -97,16 +134,27 @@ const ThingsUpdate = (() => {
         // persists the snooze and completes a pending save-and-close.
         notice.addEventListener('cancel', event => { event.preventDefault();
           save({ version: notice.dataset.version, until: Date.now() + 24 * 60 * 60 * 1000 }); });
-        notice.append(text, now, later, skip);
+        actions.append(now, later, skip);
+        notice.append(head, text, whatsNew, actions);
         document.body.append(notice);
       }
       notice.dataset.version = version;
       notice._info = info;
       if (closing) notice.dataset.closing = '1'; else delete notice.dataset.closing;
       const size = typeof info === 'object' && info?.size ? ` (${formatSize(info.size)} download — mind mobile data)` : '';
-      notice.querySelector('p').textContent = info?.name && info?.size
-        ? `AnF Books ${version} is available${size}. One tap downloads it here in the app — no browser. Install it over this app when ready; do not uninstall first, or your on-device library is deleted.`
+      notice.querySelector('.release-notice-title').textContent = `AnF Books ${version}`;
+      notice.querySelector('.release-notice-body').textContent = info?.name && info?.size
+        ? `Ready to download right here in the app${size} — no browser needed. Installs over your current app without deleting your library.`
         : `AnF Books ${version} is available, but its pinned in-app download is not ready here yet. Nothing was downloaded.`;
+      const list = notice.querySelector('.release-notice-whatsnew ul');
+      list.textContent = '';
+      const lines = briefLines(info?.notes);
+      for (const line of lines) {
+        const li = document.createElement('li');
+        li.textContent = line;
+        list.append(li);
+      }
+      notice.querySelector('.release-notice-whatsnew').hidden = lines.length === 0;
       notice.querySelector('.download-now').hidden = !(info?.name && info?.size);
       notice.hidden = false;
       // Native modal dialog: enters the top layer above any open reader or
@@ -165,6 +213,6 @@ const ThingsUpdate = (() => {
     footer.after(area);
   }
   if (typeof document !== 'undefined' && typeof module === 'undefined') mount();
-  return Object.freeze({ message, shouldPop, formatSize });
+  return Object.freeze({ message, shouldPop, formatSize, briefLines });
 })();
 if (typeof module !== 'undefined') module.exports = ThingsUpdate;

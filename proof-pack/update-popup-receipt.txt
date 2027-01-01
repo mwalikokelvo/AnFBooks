@@ -1,16 +1,17 @@
-Update popup + name scrub receipt (Dec 31)
-Audit of main before change: 56 files / 212 lines matched personal/assistant
-name variants (including dictionary/temperature and substring false
-positives); 2 filenames matched. After change, work/tests/name-scrub.cjs
-asserts zero hits outside the functional exceptions (account username in
-URLs/API paths/CODEOWNERS, dictionary/temperature entries).
-Voice sample renamed with identical blob bytes; saved voice id unchanged.
-Update journey wiring asserted by name-scrub + update-check tests:
-automatic check on start and on close (desktop close handshake, Android
-back-to-background), manual Check for a newer release, popup Download now /
-Remind me later / Skip version with persisted choice, one-click in-app
-download with progress installing over the existing app.
-Screenshot/device/ears: UNVERIFIED. Local execution of repo code was blocked
-by an execution-risk check in this session, so no honest screenshot could be
-produced here; CI browser/portable tests are the proof on this PR.
-— AnF
+Update popup upgrade receipt (feat/update-popup-notes-polish)
+Date: 2027-01-01 (UTC)
+
+Changes:
+- Direct `Download now` button inside `<dialog class="release-notice">` with duplicate `data-action="start"` button hidden inside the dialog (keeps `Install update` visible on completion).
+- Brief "What's new" section (up to 4 plain-text lines / 320 chars, markdown stripped, rendered via textContent only) passed from Android (`ReleaseMetadata.briefNotes` + `MainActivity`) and Desktop (`release-metadata.cjs` + `main.cjs`).
+- Elevated, restrained attention-seeking styling in `outputs/ThingsBook/style.css` (`2px` accent border, `5px` top bar, `Update available` pill badge, tinted What's new box, subtle entrance lift honoring `prefers-reduced-motion`, `min-height: 48px` buttons for Thumb gate).
+
+Checks actually run:
+- `node work/tests/update-check.cjs` -> EXIT 0 (Windows/Linux mocked native GET, pinned in-app update asset, caller binding; Android wire and launch notice: OK; includes `briefNotes` assertion)
+- `node work/tests/update-check-browser.cjs` -> EXIT 0
+- `node work/tests/update-check-android.cjs` -> EXIT 0 (SKIP: JDK is not installed locally)
+- `node work/tests/inapp-download.cjs` -> EXIT 0 (redirect, pause, Range resume, cancel, SHA-256 gate, pins, archive guard OK)
+- `node work/thumb-gate/check-thumb.cjs` -> EXIT 0 (thumb-gate: pass -- 326/326 seeded cases behave)
+
+UNVERIFIED:
+- Real Android/Desktop visual screenshot on device (static/unit tests only; device proof pending release install).

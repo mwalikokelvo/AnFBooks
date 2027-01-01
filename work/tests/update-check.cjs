@@ -91,7 +91,9 @@ async function main() {
     browser_download_url: 'https://github.com/mwalikokelvo/AnFBooks/releases/download/v1.20.1/AnF-Books-Independent-1.20.1.exe' };
   const release = { tag_name: 'v1.20.1', draft: false, prerelease: false, assets: [asset] };
   assert.deepEqual(updateAsset(release, 'win32'),
-    { version: '1.20.1', name: asset.name, size: asset.size, sha256: 'a'.repeat(64), url: asset.browser_download_url });
+    { version: '1.20.1', name: asset.name, size: asset.size, sha256: 'a'.repeat(64), url: asset.browser_download_url, notes: '' });
+  const noted = { ...release, body: '## Release 1.20.1\n- Faster playback resume\n- **Clearer** update dialog\nSHA256SUMS below\n- Fixed highlight jump' };
+  assert.equal(updateAsset(noted, 'win32').notes, 'Faster playback resume\nClearer update dialog\nFixed highlight jump');
   for (const bad of [
     { ...release, assets: [{ ...asset, browser_download_url: 'https://evil.example/x.exe' }] },
     { ...release, assets: [{ ...asset, digest: 'sha256:xyz' }] },

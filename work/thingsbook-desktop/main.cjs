@@ -219,7 +219,7 @@ async function downloadAction(kind,action){
  return job.snapshot();
 }
 function configureIpc(){
- ipcMain.handle('thingsbook:check-release',metadataHandler(trusted,async()=>{const asset=await readUpdateAsset(process.platform);return asset?{version:asset.version,size:asset.size,name:asset.name}:readRelease();}));
+ ipcMain.handle('thingsbook:check-release',metadataHandler(trusted,async()=>{const asset=await readUpdateAsset(process.platform);return asset?{version:asset.version,size:asset.size,name:asset.name,notes:asset.notes||''}:readRelease();}));
  // Automatic start/close check: same pinned metadata, no user gesture needed,
  // throttled with a cached result so close never waits on a repeat request.
  let lastAutoCheck=0,lastAutoInfo=null;
@@ -227,7 +227,7 @@ function configureIpc(){
   if(Date.now()-lastAutoCheck<10000)return lastAutoInfo;
   lastAutoCheck=Date.now();
   const asset=await readUpdateAsset(process.platform);
-  lastAutoInfo=asset?{version:asset.version,size:asset.size,name:asset.name}:await readRelease();
+  lastAutoInfo=asset?{version:asset.version,size:asset.size,name:asset.name,notes:asset.notes||''}:await readRelease();
   return lastAutoInfo;
  }));
  ipcMain.handle('thingsbook:download',async(event,value)=>{if(!trusted(event)||!value)throw new Error('Unavailable');return downloadAction(value.kind,value.action);});
@@ -328,7 +328,7 @@ async function start(){
   lastReleaseCheck=Date.now();
   readUpdateAsset(process.platform).then(asset=>{
    if(asset&&window&&!window.isDestroyed()&&ownUrl(window.webContents.getURL()))
-    window.webContents.send('thingsbook:release-notice',{version:asset.version,size:asset.size,name:asset.name});
+    window.webContents.send('thingsbook:release-notice',{version:asset.version,size:asset.size,name:asset.name,notes:asset.notes||''});
   }).catch(()=>{});
  };
  releaseNoticeCheck(true);

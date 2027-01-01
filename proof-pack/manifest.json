@@ -1,8 +1,8 @@
 {
- "journey": "Open a book: reading surface in Always Forever Serif; switch typeface to Always Forever Sans and back",
+ "journey": "Update popup: direct Download now in-app, brief What's new summary, elevated styling, 48px thumb targets",
  "artifacts": [
   {
-   "path": "proof-pack/house-fonts-receipt.txt",
+   "path": "proof-pack/update-popup-receipt.txt",
    "kind": "receipt"
   }
  ]
