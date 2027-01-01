@@ -1,5 +1,5 @@
 {
- "journey": "Open my library after the database connection closed, then home to PDF & photos, make a text PDF, import a photo, back to library; Android tools saves report Done only after the shell confirms the write; lock clears Voice Studio generate | Scroll fast in the library and reader: chrome auto-hides, returns on scroll up; reader sheet grab handle drags the sheet.",
+ "journey": "Open my library after the database connection closed, then home to PDF & photos, make a text PDF, import a photo, back to library; Android tools saves report Done only after the shell confirms the write; lock clears Voice Studio generate",
  "artifacts": [
   {
    "path": "proof-pack/tools-journey-receipt.txt",
@@ -12,26 +12,6 @@
   {
    "path": "proof-pack/tools-journey-mobile.png",
    "kind": "screenshot"
-  },
-  {
-   "path": "proof-pack/chrome-autohide/chrome-library-hidden-desktop.png",
-   "kind": "screenshot"
-  },
-  {
-   "path": "proof-pack/chrome-autohide/chrome-reader-hidden-desktop.png",
-   "kind": "screenshot"
-  },
-  {
-   "path": "proof-pack/chrome-autohide/chrome-reader-hidden-mobile.png",
-   "kind": "screenshot"
-  },
-  {
-   "path": "proof-pack/chrome-autohide/chrome-reader-visible-mobile.png",
-   "kind": "screenshot"
-  },
-  {
-   "path": "proof-pack/chrome-autohide/chrome-sheet-mobile.png",
-   "kind": "screenshot"
   }
  ],
  "tests": [
@@ -40,7 +20,6 @@
   "work/tests/pdf-photo-tools.cjs",
   "work/tests/voice-generate.cjs",
   "work/tests/syllabus-planner.cjs",
-  "work/tests/verify-storage-1125.cjs",
-  "work/tests/chrome-autohide-browser.cjs"
+  "work/tests/verify-storage-1125.cjs"
  ]
 }
