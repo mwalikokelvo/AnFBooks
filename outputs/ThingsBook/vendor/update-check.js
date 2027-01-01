@@ -16,24 +16,49 @@ const ThingsUpdate = (() => {
     if (!parse(current) || !parse(latest)) return 'Could not check for an update. You can try again.';
     if (!newer(current, latest)) return 'No newer stable version is available.';
     if (!info?.name || !info?.size) return `AnF Books ${latest} is available, but its pinned in-app download is not ready here yet. Nothing was downloaded.`;
-    return `AnF Books ${latest} is available. Download it here in the app — no browser, no download page. It installs over this app; do not uninstall first, or your on-device library is deleted. ${info.name.endsWith('.tar.gz') ? 'Then extract the Linux tarball over your previous folder (manual install).' : 'Your system will show its own installer screen to confirm at the end.'}`;
+    return `AnF Books ${latest} is available (${formatSize(info.size)}). Download it here in the app. It installs over this app — do not uninstall first, or your on-device library is deleted.${info.name.endsWith('.tar.gz') ? ' Manual install at the end.' : ''}`;
   }
-  function briefLines(raw) {
+  const PLATFORMS = ['android', 'windows', 'linux', 'macos', 'mac', 'ios'];
+  const NOTE_NOISE = /\b(download|install|uninstall|checksum|sha-?256|verify|signature|smartscreen|extract|tarball|full changelog|licen[cs]e|assets?)\b|\.(apk|exe|dmg|appimage|tar\.gz|zip|msi)\b/i;
+  // What's new, brief and plain: at most 3 short bullets for THIS platform.
+  // Markdown walls, other platforms' sections and download/checksum lines
+  // never reach the popup; marks are stripped, text only.
+  function briefLines(raw, platform) {
     if (typeof raw !== 'string') return [];
+    const own = (platform || '').toLowerCase();
     const out = [];
-    let total = 0;
-    for (const line of raw.replace(/\r\n/g, '\n').split('\n')) {
-      let clean = line.trim();
-      if (!clean || clean.startsWith('#') || clean.startsWith('```') || clean.startsWith('|')) continue;
-      clean = clean.replace(/^[-*•]\s+/, '').replace(/\*\*|`/g, '').trim();
+    let section = '', fenced = false;
+    for (const line0 of raw.replace(/\r\n?/g, '\n').split('\n')) {
+      const line = line0.trim();
+      if (line.startsWith('```')) { fenced = !fenced; continue; }
+      if (fenced || !line || line.startsWith('|')) continue;
+      if (/^#{1,6}\s/.test(line)) {
+        const head = line.toLowerCase();
+        section = PLATFORMS.find(p => head.includes(p)) ?? '';
+        if (/download|install|checksum|sha|verify|assets/.test(head)) section = 'skip';
+        continue;
+      }
+      if (section === 'skip') continue;
+      if (section && own && section !== own && !(section === 'mac' && own === 'macos')) continue;
+      let clean = line
+        .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
+        .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+        .replace(/https?:\/\/\S+/g, '')
+        .replace(/<[^>]+>/g, '')
+        .replace(/^>\s?/, '')
+        .replace(/^(?:[-*•]|\d+[.)])\s+/, '')
+        .replace(/(\*\*|__|~~|`)/g, '')
+        .replace(/(^|\s)[*_]([^*_]+)[*_](?=\s|$|[.,;:])/g, '$1$2')
+        .replace(/\s+/g, ' ')
+        .trim();
+      if (!clean || NOTE_NOISE.test(clean)) continue;
       const lower = clean.toLowerCase();
-      if (!clean || lower.startsWith('sha256') || lower.startsWith('checksum') ||
-          lower.startsWith('install over') || lower.startsWith('verify the sha')) continue;
-      if (clean.length > 140) clean = `${clean.slice(0, 139).trim()}…`;
-      if (total + clean.length + (out.length ? 1 : 0) > 320) break;
+      if (PLATFORMS.some(p => p !== own && !(p === 'mac' && own === 'macos')
+          && new RegExp(`\\b${p}\\b`).test(lower))) continue;
+      if (clean.length > 90) clean = `${clean.slice(0, 89).trimEnd()}…`;
+      if (out.join(' ').length + clean.length > 240) break;
       out.push(clean);
-      total += clean.length + (out.length > 1 ? 1 : 0);
-      if (out.length >= 4) break;
+      if (out.length >= 3) break;
     }
     return out;
   }
@@ -144,11 +169,15 @@ const ThingsUpdate = (() => {
       const size = typeof info === 'object' && info?.size ? ` (${formatSize(info.size)} download — mind mobile data)` : '';
       notice.querySelector('.release-notice-title').textContent = `AnF Books ${version}`;
       notice.querySelector('.release-notice-body').textContent = info?.name && info?.size
-        ? `Ready to download right here in the app${size} — no browser needed. Installs over your current app without deleting your library.`
+        ? `Downloads right here in the app${size}. Installs over your current app — do not uninstall first, or your on-device library is deleted.`
         : `AnF Books ${version} is available, but its pinned in-app download is not ready here yet. Nothing was downloaded.`;
       const list = notice.querySelector('.release-notice-whatsnew ul');
       list.textContent = '';
-      const lines = briefLines(info?.notes);
+      const ownPlatform = info?.name?.endsWith('.apk') ? 'android'
+        : info?.name?.endsWith('.exe') ? 'windows'
+        : info?.name?.endsWith('.tar.gz') ? 'linux'
+        : info?.name?.endsWith('.dmg') ? 'macos' : '';
+      const lines = briefLines(info?.notes, ownPlatform);
       for (const line of lines) {
         const li = document.createElement('li');
         li.textContent = line;

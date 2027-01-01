@@ -15,3 +15,16 @@ Checks actually run:
 
 UNVERIFIED:
 - Real Android/Desktop visual screenshot on device (static/unit tests only; device proof pending release install).
+
+Follow-up audit fix (Jan 1): What's new capped at 3 bullets / 240
+chars (was 4/320), platform sections and other-platform lines dropped
+(Android/desktop/vendor parsers agree), links/images/HTML stripped,
+download/checksum lines dropped wherever they appear, do-not-uninstall
+warning restored up front, duplicate idle note + licence wall hidden
+inside the dialog, short checked-before-install words. Streaming
+SHA-256 audited unchanged (64 KB Java, streamed Node hash), progress/
+pause/resume/install unchanged. Screenshots
+proof-pack/anfbooks-update-popup-{desktop,mobile}.png are rendered
+replicas of the shipped popup text/layout, labelled in-image.
+Device: UNVERIFIED.
+— AnF

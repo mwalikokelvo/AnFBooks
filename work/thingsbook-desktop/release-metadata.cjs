@@ -61,24 +61,54 @@ async function readRelease(request, timeout) {
   const tag = typeof value?.tag_name === 'string' && TAG.exec(value.tag_name);
   return value?.draft === false && value?.prerelease === false && tag ? tag[1] : null;
 }
-function briefNotes(raw) {
-  if (typeof raw !== 'string') return '';
+const PLATFORMS = ['android', 'windows', 'linux', 'macos', 'mac', 'ios'];
+const NOTE_NOISE = /\b(download|install|uninstall|checksum|sha-?256|verify|signature|smartscreen|extract|tarball|full changelog|licen[cs]e|assets?)\b|\.(apk|exe|dmg|appimage|tar\.gz|zip|msi)\b/i;
+// What's new, brief and plain: at most 3 short bullets for THIS platform.
+// Markdown walls, other platforms' sections and download/checksum lines
+// never reach the popup; marks are stripped, text only.
+function briefLines(raw, platform) {
+  if (typeof raw !== 'string') return [];
+  const own = (platform || '').toLowerCase();
   const out = [];
-  let total = 0;
-  for (const line of raw.replace(/\r\n/g, '\n').split('\n')) {
-    let clean = line.trim();
-    if (!clean || clean.startsWith('#') || clean.startsWith('```') || clean.startsWith('|')) continue;
-    clean = clean.replace(/^[-*•]\s+/, '').replace(/\*\*|`/g, '').trim();
+  let section = '', fenced = false;
+  for (const line0 of raw.replace(/\r\n?/g, '\n').split('\n')) {
+    const line = line0.trim();
+    if (line.startsWith('```')) { fenced = !fenced; continue; }
+    if (fenced || !line || line.startsWith('|')) continue;
+    if (/^#{1,6}\s/.test(line)) {
+      const head = line.toLowerCase();
+      section = PLATFORMS.find(p => head.includes(p)) ?? '';
+      if (/download|install|checksum|sha|verify|assets/.test(head)) section = 'skip';
+      continue;
+    }
+    if (section === 'skip') continue;
+    if (section && own && section !== own && !(section === 'mac' && own === 'macos')) continue;
+    let clean = line
+      .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
+      .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+      .replace(/https?:\/\/\S+/g, '')
+      .replace(/<[^>]+>/g, '')
+      .replace(/^>\s?/, '')
+      .replace(/^(?:[-*•]|\d+[.)])\s+/, '')
+      .replace(/(\*\*|__|~~|`)/g, '')
+      .replace(/(^|\s)[*_]([^*_]+)[*_](?=\s|$|[.,;:])/g, '$1$2')
+      .replace(/\s+/g, ' ')
+      .trim();
+    if (!clean || NOTE_NOISE.test(clean)) continue;
     const lower = clean.toLowerCase();
-    if (!clean || lower.startsWith('sha256') || lower.startsWith('checksum') ||
-        lower.startsWith('install over') || lower.startsWith('verify the sha')) continue;
-    if (clean.length > 140) clean = `${clean.slice(0, 139).trim()}…`;
-    if (total + clean.length + (out.length ? 1 : 0) > 320) break;
+    if (PLATFORMS.some(p => p !== own && !(p === 'mac' && own === 'macos')
+        && new RegExp(`\\b${p}\\b`).test(lower))) continue;
+    if (clean.length > 90) clean = `${clean.slice(0, 89).trimEnd()}…`;
+    if (out.join(' ').length + clean.length > 240) break;
     out.push(clean);
-    total += clean.length + (out.length > 1 ? 1 : 0);
-    if (out.length >= 4) break;
+    if (out.length >= 3) break;
   }
-  return out.join('\n');
+  return out;
+}
+function briefNotes(raw, platform) {
+  const own = platform === 'win32' ? 'windows'
+    : platform === 'darwin' ? 'macos' : platform;
+  return briefLines(raw, own).join('\n');
 }
 // The exact installer asset for this platform from the same latest-release
 // metadata: name, size and SHA-256 digest are pinned from the response only
@@ -96,7 +126,7 @@ function updateAsset(value, platform) {
   const url = `https://github.com/mwalikokelvo/AnFBooks/releases/download/v${version}/${name}`;
   if (!asset || !digest || asset.browser_download_url !== url ||
       !Number.isSafeInteger(asset.size) || asset.size <= 0 || asset.size > 512 * 1024 * 1024) return null;
-  return { version, name, size: asset.size, sha256: digest[1], url, notes: briefNotes(value.body) };
+  return { version, name, size: asset.size, sha256: digest[1], url, notes: briefNotes(value.body, platform) };
 }
 async function readUpdateAsset(platform, request, timeout) {
   return updateAsset(await fetchRelease(request, timeout), platform);

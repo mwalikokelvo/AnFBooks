@@ -48,24 +48,53 @@ final class ReleaseMetadata {
     return match.matches() ? match.group(1) : null;
   }
 
-  /** Brief plain-text summary of release notes (up to 4 lines, max 320 chars). */
+  /** What's new, brief and plain: at most 3 short bullets, Android only.
+   *  Markdown walls, other platforms' sections and download/checksum
+   *  lines never reach the popup; marks are stripped, text only. */
   static String briefNotes(Object raw) {
     if (!(raw instanceof String)) return "";
-    String[] lines = ((String)raw).replace("\r\n", "\n").split("\n");
+    String[] platforms = {"android", "windows", "linux", "macos", "mac", "ios"};
     StringBuilder out = new StringBuilder();
     int kept = 0;
-    for (String line : lines) {
-      String clean = line.trim();
-      if (clean.isEmpty() || clean.startsWith("#") || clean.startsWith("```") || clean.startsWith("|")) continue;
-      clean = clean.replaceAll("^[-*•]\\s+", "").replace("**", "").replace("`", "").trim();
+    String section = "";
+    boolean fenced = false;
+    for (String line0 : ((String)raw).replace("\r\n", "\n").split("\n")) {
+      String line = line0.trim();
+      if (line.startsWith("```")) { fenced = !fenced; continue; }
+      if (fenced || line.isEmpty() || line.startsWith("|")) continue;
+      if (line.matches("#{1,6}\\s.*")) {
+        String head = line.toLowerCase(Locale.ROOT);
+        section = "";
+        for (String p : platforms) if (head.contains(p)) section = p;
+        if (head.matches(".*(download|install|checksum|sha|verify|assets).*")) section = "skip";
+        continue;
+      }
+      if (section.equals("skip")) continue;
+      if (!section.isEmpty() && !section.equals("android")) continue;
+      String clean = line
+          .replaceAll("!\\[[^\\]]*\\]\\([^)]*\\)", "")
+          .replaceAll("\\[([^\\]]+)\\]\\([^)]*\\)", "$1")
+          .replaceAll("https?://\\S+", "")
+          .replaceAll("<[^>]+>", "")
+          .replaceAll("^>\\s?", "")
+          .replaceAll("^(?:[-*•]|\\d+[.)])\\s+", "")
+          .replaceAll("(\\*\\*|__|~~|`)", "")
+          .replaceAll("\\s+", " ")
+          .trim();
       String lower = clean.toLowerCase(Locale.ROOT);
-      if (clean.isEmpty() || lower.startsWith("sha256") || lower.startsWith("checksum")
-          || lower.startsWith("install over") || lower.startsWith("verify the sha")) continue;
-      if (clean.length() > 140) clean = clean.substring(0, 139).trim() + "…";
-      if (out.length() + clean.length() + (out.length() > 0 ? 1 : 0) > 320) break;
+      if (clean.isEmpty() || lower.matches(
+          ".*\\b(download|install|uninstall|checksum|sha-?256|verify|signature|"
+          + "smartscreen|extract|tarball|full changelog|licence|license|assets?)\\b.*")
+          || lower.matches(".*\\.(apk|exe|dmg|appimage|tar\\.gz|zip|msi)\\b.*")) continue;
+      boolean other = false;
+      for (String p : platforms)
+        if (!p.equals("android") && lower.matches(".*\\b" + p + "\\b.*")) other = true;
+      if (other) continue;
+      if (clean.length() > 90) clean = clean.substring(0, 89).trim() + "…";
+      if (out.length() + clean.length() > 240) break;
       if (out.length() > 0) out.append('\n');
       out.append(clean);
-      if (++kept >= 4) break;
+      if (++kept >= 3) break;
     }
     return out.toString();
   }

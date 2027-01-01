@@ -72,7 +72,7 @@ async function main() {
   assert.equal(await next, null);
   assert.equal(calls, 2);
   assert.match(message('1.19.0', '1.20.0', { name: 'AnF-Books-Independent-1.20.0.exe', size: 123 }),
-    /1\.20\.0 is available\. Download it here in the app — no browser, no download page\..*do not uninstall first, or your on-device library is deleted\. Your system will show its own installer screen/);
+    /1\.20\.0 is available \(1 KB\)\. Download it here in the app\. It installs over this app — do not uninstall first, or your on-device library is deleted\./);
   // No pinned asset (name+size): no download is promised, honestly.
   for (const info of [undefined, '1.20.0', { version: '1.20.0' },
       { name: 'AnF-Books-Independent-1.20.0.exe' }, { size: 123 }]) {
@@ -81,7 +81,7 @@ async function main() {
   }
   // Linux tarball: manual extract copy, never an installer-screen promise.
   const linux = message('1.19.0', '1.20.0', { name: 'AnF-Books-Linux-1.20.0.tar.gz', size: 123 });
-  assert.match(linux, /extract the Linux tarball over your previous folder \(manual install\)/);
+  assert.match(linux, /Manual install at the end\./);
   assert.doesNotMatch(linux, /installer screen/);
   assert.equal(formatSize(41162252), '39 MB');
   // The in-app download asset is pinned exactly: name, size, SHA-256 digest
@@ -92,8 +92,9 @@ async function main() {
   const release = { tag_name: 'v1.20.1', draft: false, prerelease: false, assets: [asset] };
   assert.deepEqual(updateAsset(release, 'win32'),
     { version: '1.20.1', name: asset.name, size: asset.size, sha256: 'a'.repeat(64), url: asset.browser_download_url, notes: '' });
-  const noted = { ...release, body: '## Release 1.20.1\n- Faster playback resume\n- **Clearer** update dialog\nSHA256SUMS below\n- Fixed highlight jump' };
-  assert.equal(updateAsset(noted, 'win32').notes, 'Faster playback resume\nClearer update dialog\nFixed highlight jump');
+  const noted = { ...release, body: '## Download\n- Android: install the APK\n## What changed\n- Faster playback resume\n- **Clearer** update dialog\nSHA256SUMS below\n- Fixed highlight jump\n- A fourth change' };
+  assert.equal(updateAsset(noted, 'win32').notes, 'Faster playback resume\nClearer update dialog\nFixed highlight jump',
+    'max 3 brief bullets; other-platform and checksum lines dropped');
   for (const bad of [
     { ...release, assets: [{ ...asset, browser_download_url: 'https://evil.example/x.exe' }] },
     { ...release, assets: [{ ...asset, digest: 'sha256:xyz' }] },
@@ -152,7 +153,7 @@ async function main() {
   // labelled manual in the lazy panel; desktop bridge refuses non-newer
   // downloads and Android clears a stale asset pin on every fresh check.
   const panel = src('outputs/ThingsBook/vendor/update-download-ui.js');
-  assert.match(panel, /manual install/); assert.match(panel, /Manual install: extract the downloaded Linux tarball/);
+  assert.match(panel, /manual install/); assert.match(panel, /Manual install: extract it over your previous AnF Books folder/);
   assert.match(main, /app\.getVersion\(\)/); assert.match(android, /pendingUpdate=null;/);
   assert.doesNotMatch(panel+renderer, /releases\/tag/, 'no release-page link in the update UI');
   assert.match(panel, /Download update in app/);
