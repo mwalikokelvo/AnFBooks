@@ -71,5 +71,5 @@ assert.ok(Buffer.from(epub).toString('latin1').includes('content.opf')); assert.
 const fs2 = require('node:fs'), path2 = require('node:path');
 const read2 = n => fs2.readFileSync(path2.join(__dirname,'../..',n),'utf8');
 assert.doesNotMatch(read2('outputs/ThingsBook/index.html'), /<script src="vendor\/book-studio\.js"/, 'book-studio loads on first use, not eagerly');
-assert.match(read2('outputs/ThingsBook/app.js'), /sc\.src='vendor\/book-studio\.js'/, 'app.js lazy-loads book-studio');
+assert.match(read2('outputs/ThingsBook/vendor/tool-openers.js'), /sc\.src='vendor\/book-studio\.js'/, 'tool-openers lazy-loads book-studio');
 assert.doesNotMatch(read2('outputs/ThingsBook/vendor/book-studio.js'), /\.innerHTML\s*=/, 'dialog is DOM-built, never markup');

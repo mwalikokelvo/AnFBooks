@@ -1,8 +1,8 @@
 {
- "journey": "Sidebar Write a book, create outline, draft chapter, claim-check, export EPUB",
+ "journey": "Use named destinations, open Paved Paths from sidebar, pave a dirt path, one-tap jump",
  "artifacts": [
   {
-   "path": "proof-pack/book-studio-receipt.txt",
+   "path": "proof-pack/paved-paths-receipt.txt",
    "kind": "receipt"
   }
  ]

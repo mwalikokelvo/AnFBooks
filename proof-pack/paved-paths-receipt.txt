@@ -1,0 +1,3 @@
+Journey: eager recorder counts safe named taps -> sidebar -> lazy vendor/paved-paths.js mount -> suggestions/pave/jump/export.
+Proof route: CI work/tests/paved-paths.cjs (fence, dismiss-doubling, stale, import) + performance-budget lazyOnly guard.
+Device UNVERIFIED; install over existing, never uninstall.
