@@ -69,7 +69,7 @@ assert.equal(t.call(`readingGoalProgress(${jun15})`),
   'You have not set a reading goal yet. Say "set my reading goal to 24 books" to set one.');
 t = makeRunner([]);
 assert.equal(t.call(`setReadingGoal(24, ${jun15})`), 'Your reading goal for 2026 is 24 books.');
-assert.equal(t.call(`readingGoalProgress(${jun15})`), 'Your library is empty.');
+assert.equal(t.call(`readingGoalProgress(${jun15})`), 'You\'ve finished 0 of your 24 books this year — 0% of your 2026 goal, 24 to go. That\'s about 4 books a month from here.');
 
 // Invalid targets are rejected and leave the goal unchanged.
 t = makeRunner(library);
