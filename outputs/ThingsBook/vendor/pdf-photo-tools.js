@@ -178,7 +178,7 @@ const ThingsPdfPhoto = (() => {
       if (file.size > MAX_FILE) throw new Error(file.name + ' is over 60 MB.');
       const data = new Uint8Array(await file.arrayBuffer());
       const info = inspectPdf(data);
-      if (info.encrypted) throw new Error(file.name + ' is password-protected; unlock it in the reader first. Nothing was written.');
+      if (info.encrypted) throw new Error(file.name + ' is password-protected; enter its password in the reader first. Nothing was written.');
       const doc = await pdfjs.getDocument({ data }).promise;
       try {
         const wanted = files.length === 1 && spec ? parsePageRange(spec, doc.numPages)

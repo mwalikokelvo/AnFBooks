@@ -13,7 +13,7 @@ const m = require(path.join(root, 'outputs/ThingsBook/vendor/writing-course.js')
 const appSource = read('outputs/ThingsBook/app.js');
 assert.match(appSource, /drop-overlay/, 'drop overlay wiring survives');
 assert.match(appSource, /dragDepth/, 'drag depth tracking survives');
-assert.match(appSource, /Unlock first, then drop the books again/, 'locked drop toast survives');
+assert.match(appSource, /Open the library first, then drop the books again/, 'closed-library drop toast survives');
 assert.match(appSource, /writing-course.*openWritingCourse/, 'writing course wiring present');
 
 // Syllabus: 16 entries, lectures #1-#12 plus .5 Q&As, unique ids, both languages.

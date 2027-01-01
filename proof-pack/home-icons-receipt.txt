@@ -1,0 +1,3 @@
+Journey: gate -> home icons/labels -> footer links open externally, icons are not links.
+Proof route: CI home-icons + external-links (anchor-only footer scan) + pages/update browser tests.
+Device UNVERIFIED; install over existing, never uninstall.

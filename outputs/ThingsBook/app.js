@@ -1,5 +1,8 @@
 'use strict';
 const $ = id => document.getElementById(id);
+// Original inline SVG icons (sprite in index.html, currentColor); decorative, labels carry meaning.
+function thingsIcon(name) { const svg = document.createElementNS('http://www.w3.org/2000/svg','svg'); svg.setAttribute('class','ic'); svg.setAttribute('aria-hidden','true'); const use = document.createElementNS('http://www.w3.org/2000/svg','use'); use.setAttribute('href','#i-'+name); svg.append(use); return svg; }
+window.ThingsIcon = thingsIcon;
 const DB_NAME = 'thingsbook-encrypted-v1', DB_VERSION = 5;
 // PDFs are streamed at import and opened by byte range, so they may be larger; other formats are
 // still read whole when imported and opened.
@@ -32,7 +35,7 @@ function reportUnexpectedError(reason) {
   if (isBenignError(reason)) return;
   try { console.error(reason); } catch {}
   const now = Date.now(); if (now - lastErrorToast < 10000) return; lastErrorToast = now;
-  toast('Something went wrong. Your library is safe; if this keeps happening, lock and unlock AnF Books or restart it.');
+  toast('Something went wrong. Your library is safe; if this keeps happening, close and reopen AnF Books or restart it.');
 }
 if (typeof window.addEventListener === 'function') {
   window.addEventListener('unhandledrejection', e => reportUnexpectedError(e.reason));
@@ -352,7 +355,7 @@ function bookButton(book, index, grid) {
   button.style.animationDelay = `${Math.min(index * .04, .4)}s`;
   const read = Math.round(book.progress?.percent || 0); const sizeNote = book.size ? ` · ${size(book.size)}` : ''; const pagesNote = book.pages ? ` · ${book.pages} pages` : ''; const yearNote = book.year ? ` · ${book.year}` : ''; const langNote = book.language ? ` · ${book.language}` : ''; const publisherNote = book.publisher ? ` · ${book.publisher}` : ''; const seriesNote = book.series ? ` · ${book.series}${book.seriesNumber ? ' #' + book.seriesNumber : ''}` : ''; const isbnNote = book.isbn ? ` · ISBN ${book.isbn}` : ''; const formatNote = book.format ? ` · ${book.format}` : ''; const ratingNote = book.rating ? ` · ${book.rating}★` : ''; const tagsNote = (book.tags && book.tags.length) ? ` · Tags: ${book.tags.slice(0,3).join(', ')}` : ''; const statusNote = book.status && book.status !== 'unread' ? ` · ${book.status}` : ''; const shelf = shelves.find(s => s.id === book.shelfId); const shelfNote = shelf && shelf.name !== DEFAULT_SHELF_NAME ? ` · Shelf: ${shelf.name}` : ''; const addedNote = book.added ? ` · Added ${new Date(book.added).toLocaleDateString()}` : ''; const lastReadNote = book.lastRead ? ` · Last read ${new Date(book.lastRead).toLocaleDateString()}` : ''; button.title = `${book.title} — ${book.author}${read ? ` · ${read}% read` : ''}${sizeNote}${pagesNote}${yearNote}${langNote}${publisherNote}${seriesNote}${isbnNote}${formatNote}${ratingNote}${tagsNote}${statusNote}${shelfNote}${addedNote}${lastReadNote}`; button.setAttribute('aria-label',`Open ${book.title} by ${book.author}`);
   if(cover&&/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(book.cover||'')){button.classList.add('has-cover');const image=el('img','custom-cover');image.src=book.cover;image.alt='';image.loading='lazy';image.decoding='async';button.append(image);}
-  if (cover) button.append(el('span','book-format',book.format),el('span','book-ornament','✦'));
+  if (cover) button.append(el('span','book-format',book.format),(()=>{const o=el('span','book-ornament');o.append(thingsIcon('spark'));return o})());
   button.append(el('span','book-title',book.title),el('span','book-author',book.author==='Unknown author'&&!cover?'':book.author));
   if (cover) button.append(el('span','book-rating',book.rating ? '★'.repeat(book.rating) : 'ANF BOOKS'));
   if (book.progress?.percent) { const bar = el('span','reading-progress'); const fill = el('i'); fill.style.width = Math.max(0,Math.min(100,book.progress.percent))+'%'; bar.append(fill); button.append(bar); }
@@ -1031,7 +1034,7 @@ window.librarySummary = librarySummary;
 // "Am I ready offline?" — lazy-loads vendor/offline-ready.js on first use
 // (eager-JS budget), then checks every book's local record and names gaps.
 async function offlineReadyCheck() {
-  if (!key) return 'Unlock the library first.';
+  if (!key) return 'Open the library first.';
   const session = key;
   if (!window.OfflineReady) await new Promise((resolve, reject) => {
     const sc = document.createElement('script'); sc.src = 'vendor/offline-ready.js';
@@ -3332,7 +3335,7 @@ function render() {
   const current = shelves.find(s => s.id === filter), statusView = STATUS_VIEWS[filter]; $('location').textContent = current?.name || statusView?.name || 'All books'; $('library-heading').textContent = current?.name || statusView?.name || 'Your bookshelf'; $('result-count').textContent = books.length ? `${found.length} ${found.length === 1 ? 'book' : 'books'}${tagName ? ` tagged ${tagName}` : ''} · a little world of your own` : 'A collection that grows with you';
   renderTagRow(tags);
   $('all-books').classList.toggle('active',filter === 'all'); for (const status of Object.keys(STATUS_VIEWS)) $(`${status}-filter`).classList.toggle('active',filter === status);
-  $('shelf-nav').replaceChildren(); for (const shelf of shelves) { const btn = el('button',`nav-item ${filter === shelf.id ? 'active' : ''}`); btn.append(el('span','','▱'),document.createTextNode(shelf.name),el('b','',String(books.filter(b => b.shelfId === shelf.id).length))); btn.onclick = () => { filter = shelf.id; render(); }; $('shelf-nav').append(btn); }
+  $('shelf-nav').replaceChildren(); for (const shelf of shelves) { const btn = el('button',`nav-item ${filter === shelf.id ? 'active' : ''}`); const shelfIcon = el('span'); shelfIcon.append(thingsIcon('bookmark')); btn.append(shelfIcon,document.createTextNode(shelf.name),el('b','',String(books.filter(b => b.shelfId === shelf.id).length))); btn.onclick = () => { filter = shelf.id; render(); }; $('shelf-nav').append(btn); }
   $('shelves').replaceChildren(); const groups = statusView ? [{id:filter,name:statusView.group}] : shelves.filter(s => !current || s.id === current.id);
   const ordered=[];for(let offset=0;offset<found.length;offset+=60){const page=found.slice(offset,offset+60);ordered.push(...(statusView?page:groups.flatMap(shelf=>page.filter(book=>book.shelfId===shelf.id))));}window.ThingsSanctuary?.selectionChanged(ordered.map(book=>book.id),signature+'|'+$('sort').value+'|'+view);
   let shown = 0;
@@ -3542,11 +3545,11 @@ function rescanLibraryMetadata() {
 function showDetail(id, fromReader = false) {
   activeBook = id; const book = books.find(b => b.id === id); if (!book) return;
   const content = $('book-detail'); content.replaceChildren();
-  const cover = el('div','detail-cover'); cover.style.setProperty('--book-color',/^#[0-9a-f]{6}$/i.test(book.color) ? book.color : '#31534a'); cover.append(el('span','',book.title),el('span','book-ornament','✦'),el('span','book-format',book.format));
+  const cover = el('div','detail-cover'); cover.style.setProperty('--book-color',/^#[0-9a-f]{6}$/i.test(book.color) ? book.color : '#31534a'); cover.append(el('span','',book.title),(()=>{const o=el('span','book-ornament');o.append(thingsIcon('spark'));return o})(),el('span','book-format',book.format));
   if (/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(book.cover||'')) {const image=el('img','detail-cover-image');image.src=book.cover;image.alt='';cover.append(image);}
   content.append(cover,el('h2','detail-title',book.title),el('p','detail-meta',`${book.author}\n${book.format}${book.pages?' · '+book.pages+' pages':''} · ${size(book.size)} · ${book.rating ? '★'.repeat(book.rating) : 'Not rated'}${book.progress?.percent ? ` · ${Math.round(book.progress.percent)}% read` : ''}${readingLeft(book)}`));
   dueBadge(book,content,'detail-meta reading-due');
-  const actions = el('div','detail-actions'), read = el('button','primary','Open book →'), download = el('button','secondary',book.sourceFormat ? 'Download EPUB ↓' : 'Download original ↓'); if (book.sourceFormat) download.title = `Converted from ${book.sourceFilename || book.sourceFormat} when imported; the original file was not kept.`; read.onclick = () => readBook(id); download.onclick = () => downloadBook(id); actions.append(read,download); const narrate = el('button','secondary','🎧 Narrate with…'); narrate.type = 'button'; narrate.id = 'narrate-book'; narrate.title = 'Pick any pack voice for this book. Your computer renders the chapters in order; each plays here as it arrives.'; narrate.onclick = () => window.ThingsPrerendered?.narrate(id); actions.append(narrate); if (!fromReader) content.append(actions);
+  const actions = el('div','detail-actions'), read = el('button','primary','Open book →'), download = el('button','secondary',book.sourceFormat ? 'Download EPUB ↓' : 'Download original ↓'); if (book.sourceFormat) download.title = `Converted from ${book.sourceFilename || book.sourceFormat} when imported; the original file was not kept.`; read.onclick = () => readBook(id); download.onclick = () => downloadBook(id); actions.append(read,download); const narrate = el('button','secondary'); narrate.append(thingsIcon('phones'),document.createTextNode(' Narrate with…')); narrate.type = 'button'; narrate.id = 'narrate-book'; narrate.title = 'Pick any pack voice for this book. Your computer renders the chapters in order; each plays here as it arrives.'; narrate.onclick = () => window.ThingsPrerendered?.narrate(id); actions.append(narrate); if (!fromReader) content.append(actions);
   content.append(el('p','fine','Read and listen inside your library. Downloaded originals are unencrypted files.'));
   const form = el('form','detail-form'),owner=key;
   function field(labelText, input) { const label = el('label','',labelText); label.append(input); form.append(label); return input; }
@@ -3771,7 +3774,7 @@ async function init() {
   window.addEventListener('dragover', e => { e.preventDefault(); if (fileDrag(e)) e.dataTransfer.dropEffect = key && !busy ? 'copy' : 'none'; });
   window.addEventListener('dragleave', e => { if (fileDrag(e) && --dragDepth <= 0) { dragDepth = 0; showDrop(false); } });
   window.addEventListener('drop', e => { e.preventDefault(); dragDepth = 0; showDrop(false); const files = e.dataTransfer?.files; if (!files?.length) return;
-    if (!key) toast('Unlock first, then drop the books again — nothing was added.');
+    if (!key) toast('Open the library first, then drop the books again — nothing was added.');
     else if (busy) toast('Wait for the current save, then drop again — nothing was added.');
     else openUpload(files); });
   $('rescan-metadata').onclick = rescanLibraryMetadata; $('what-was-i-reading').onclick = () => toast(whatWasIReading()); $('writing-course').onclick = () => openWritingCourse().catch(() => toast('Could not load.')); $('survival-library').onclick = () => openSurvivalLibrary().catch(() => toast('Could not load.')); $('free-shelf').onclick = () => openFreeShelf().catch(() => toast('Could not load.')); $('account-sync-open').onclick = () => { const show = () => document.querySelector('.account-sync-panel')?.scrollIntoView({behavior:'smooth'}); if (document.querySelector('.account-sync-panel')) show(); else { const sc = document.createElement('script'); sc.src = 'vendor/account-sync.js'; sc.onload = show; sc.onerror = () => toast('Could not load.'); document.head.append(sc); } }; $('mobile-rescan').onclick = rescanLibraryMetadata; $('backup').onclick = prepareBackup; $('book-wiki').onclick = exportBookWiki;

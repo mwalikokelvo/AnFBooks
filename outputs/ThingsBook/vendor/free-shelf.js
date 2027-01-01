@@ -88,7 +88,7 @@
     ['phet', 'PhET Simulations', 'https://phet.colorado.edu/', 'learning', 'CC', 'free', false, true, 'Interactive science and maths simulations under CC BY.'],
     ['language-transfer', 'Language Transfer: Complete Spanish', 'https://www.languagetransfer.org/complete-spanish', 'spanish', 'free-tier', 'free', false, false, 'A full spoken Spanish course, free and donation-funded.'],
     ['fsi-spanish', 'FSI Spanish (public domain)', 'https://fsi-languages.yojik.eu/', 'spanish', 'PD', 'free', false, true, 'US Foreign Service Institute language courses, public domain.'],
-    ['dreaming-spanish', 'Dreaming Spanish', 'https://www.dreamingspanish.com/', 'spanish', 'freemium', 'freemium', true, false, 'Free graded listening library; Premium adds more and costs money.'],
+    ['dreaming-spanish', 'Dreaming Spanish', 'https://www.dreamingspanish.com/', 'spanish', 'freemium', 'freemium', true, false, 'Free graded listening library; the paid tier adds more and costs money.'],
     ['cervantes-virtual-centre', 'Centro Virtual Cervantes', 'https://cvc.cervantes.es/', 'spanish', 'free-tier', 'free', false, false, 'Instituto Cervantes readings, games and teaching material; AVE courses paid.'],
     ['biblioteca-cervantes', 'Biblioteca Virtual Miguel de Cervantes', 'https://www.cervantesvirtual.com/', 'spanish', 'PD', 'free', false, true, 'Spanish-language classics and scholarship, largely public domain.'],
     ['bne-digital', 'Biblioteca Nacional de España', 'https://www.bne.es/en', 'spanish', 'PD', 'free', false, true, 'Spain national library digital collections; rights stated per item.'],

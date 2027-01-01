@@ -56,7 +56,7 @@ async function main() {
   await rejects({...a.record, id:'book-b'}, a.parts, 'record id changed');
   const flipped = structuredClone(a.parts); new Uint8Array(flipped[1].data)[5] ^= 1;
   await rejects(a.record, flipped, 'flipped byte');
-  await assert.rejects(ThingsChunks.read(a.record, null, reader(a.parts)), /Unlock/);
+  await assert.rejects(ThingsChunks.read(a.record, null, reader(a.parts)), /Open your library/);
   await ThingsChunks.verify(a.record, a.parts, key);
   await assert.rejects(ThingsChunks.verify(a.record, a.parts.slice(0, 2), key), /damaged/);
   const otherKey = await ThingsVault.derive('Another password', crypto.getRandomValues(new Uint8Array(16)));

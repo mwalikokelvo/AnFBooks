@@ -70,7 +70,7 @@ async function main() {
   // Locked: a drop adds nothing and says so (files are never held for
   // whoever unlocks next), and the page does not navigate away.
   await dropFiles(page, [['locked.txt', Buffer.from('Locked drop\n\nShould not be added.\n')]]);
-  assert.match(await page.evaluate(() => $('toast').textContent), /Unlock first/);
+  assert.match(await page.evaluate(() => $('toast').textContent), /Open the library first/);
   assert.equal(await page.evaluate(() => $('upload-dialog').open), false);
   assert.match(page.url(), /127\.0\.0\.1:8765\/$/);
   report.push('drop while locked: refused out loud, nothing added, no navigation');

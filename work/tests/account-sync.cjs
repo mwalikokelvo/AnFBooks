@@ -705,7 +705,7 @@ console.log('wrong-password login rejected, fake salt for unknown email: ok');
   const enginePk = new SyncEngine({ client: clientPk, namespace: NS, storage: makeStorage(), now });
   putCount = 0;
   await assert.rejects(() => clientPk.unlockWithPassword('wrong-password-entirely', {}),
-    /does not unlock|incorrect/, 'wrong password on fresh passkey device is refused');
+    /not correct|incorrect/, 'wrong password on fresh passkey device is refused');
   assert.equal(clientPk.masterKey, null, 'wrong password adopts no key');
   assert.equal(clientPk.masterKeyProven, false);
   await assert.rejects(() => enginePk.put('book:evil', { title: 'wrong-key record' }),
@@ -727,7 +727,7 @@ console.log('wrong-password login rejected, fake salt for unknown email: ok');
   await clientEmpty.login(emptyEmail, 'empty-password-one', 'Passkey device');
   await clientEmpty.setMasterKey(null);
   putCount = 0;
-  await assert.rejects(() => clientEmpty.unlockWithPassword('not-the-password', {}), /does not unlock/);
+  await assert.rejects(() => clientEmpty.unlockWithPassword('not-the-password', {}), /not correct/);
   assert.equal(clientEmpty.masterKey, null);
   assert.equal(putCount, 0, 'empty-account wrong password uploads nothing');
   assert.equal(await clientEmpty.unlockWithPassword('empty-password-one', {}),

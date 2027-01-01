@@ -98,7 +98,7 @@ for (const url of [
 // Every footer link on main is an allowed destination.
 const html = fs.readFileSync(path.join(__dirname, '../../outputs/ThingsBook/index.html'), 'utf8');
 const footer = (html.match(/<footer>[\s\S]*?<\/footer>/) || [])[0] || '';
-const hrefs = [...footer.matchAll(/href="([^"]*)"/g)].map((m) => m[1]);
+const hrefs = [...footer.matchAll(/<a[^>]+href="([^"]*)"/g)].map((m) => m[1]); // anchors only: svg <use href="#i-..."> is an icon, not a link
 assert(hrefs.length > 0, 'footer has links');
 for (const href of hrefs) assert.equal(isExternalLink(href), true, `footer link ${href} opens externally`);
 
