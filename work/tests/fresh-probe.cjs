@@ -27,5 +27,5 @@ console.log('fresh-probe books ok');
 const fs2 = require('node:fs'), path2 = require('node:path');
 const read2 = n => fs2.readFileSync(path2.join(__dirname,'../..',n),'utf8');
 assert.doesNotMatch(read2('outputs/ThingsBook/index.html'), /<script src="vendor\/fresh-probe\.js"/, 'fresh-probe loads on first use, not eagerly');
-assert.match(read2('outputs/ThingsBook/app.js'), /sc\.src='vendor\/fresh-probe\.js'/, 'app.js lazy-loads fresh-probe');
+assert.match(read2('outputs/ThingsBook/vendor/tool-openers.js'), /sc\.src='vendor\/fresh-probe\.js'/, 'tool-openers lazy-loads fresh-probe');
 assert.doesNotMatch(read2('outputs/ThingsBook/vendor/fresh-probe.js'), /\.innerHTML\s*=/, 'panel clears with replaceChildren, never markup');

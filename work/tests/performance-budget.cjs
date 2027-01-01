@@ -37,10 +37,12 @@ const lazyOnly = ['vendor/reader-libs.js', 'vendor/pdf-main-thread.js', 'pdf.wor
   'vendor/docx.js', 'vendor/odt.js', 'vendor/rtf.js', 'vendor/cbz.js', 'vendor/more-formats.js',
   // Reading wiki export: loaded by app.js exportBookWiki() on first use.
   'vendor/book-wiki.js',
-  // Book-claim probe: loaded by app.js openFreshProbe() on first use.
+  // Book-claim probe: loaded by vendor/tool-openers.js openFreshProbe() on first use.
   'vendor/fresh-probe.js',
-  // Book Writing Studio: loaded by app.js openBookStudio() on first use.
+  // Book Writing Studio: loaded by vendor/tool-openers.js openBookStudio() on first use.
   'vendor/book-studio.js',
+  // Paved Paths panel: loaded by vendor/tool-openers.js openPavedPaths() on first use; only the tiny recorder is eager.
+  'vendor/paved-paths.js',
   ];
 for (const name of lazyOnly) {
   assert.ok(!scripts.some(script => script.name === name),
