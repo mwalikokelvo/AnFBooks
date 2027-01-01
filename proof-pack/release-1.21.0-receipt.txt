@@ -1,0 +1,4 @@
+Release 1.21.0 version bump receipt
+All 13 version numbers say 1.21.0.
+app-version" content="1.21.0"
+AnF Books 1.21.0
