@@ -81,7 +81,7 @@ window.ThingsUpdateDownload = (() => {
       // Re-offering the same asset (popup reopened, manual recheck) must
       // not reset a download in flight, paused or done back to idle and
       // hide its pause/resume/install controls.
-      if (same && lastState && !['idle', 'cancelled', 'error'].includes(lastState.state)) show(lastState);
+      if (same && lastState && !['idle', 'cancelled'].includes(lastState.state)) show(lastState);
       else show({ state: 'idle', total: latestInfo?.size || 0, received: 0, percent: 0 });
     }
     function start() {
