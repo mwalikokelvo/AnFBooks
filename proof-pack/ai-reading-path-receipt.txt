@@ -1,0 +1,3 @@
+Journey: sidebar -> lazy vendor/ai-reading-path.js -> AiReadingPath.open -> sealed store progress.
+Proof route: CI work/tests/ai-reading-path.cjs + study-plan wiring test + performance-budget lazyOnly guard.
+Device UNVERIFIED; install over existing, never uninstall.
