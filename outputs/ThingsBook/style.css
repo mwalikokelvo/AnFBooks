@@ -50,7 +50,7 @@
 .release-check a:focus-visible{outline:2px solid var(--green);outline-offset:3px}
 .release-check [aria-disabled="true"]{opacity:.65;cursor:wait}
 .release-check p{margin:8px 0 0;line-height:1.45}
-.syllabus-planner{border:1px solid #d9e0d1;border-radius:9px;background:#fbfaf5;padding:16px 22px;margin:-14px 0 30px}.syllabus-planner h2{margin:4px 0 8px;font:20px Georgia}.syllabus-planner textarea{width:100%;box-sizing:border-box;margin:10px 0}.syllabus-planner ul{margin:8px 0;padding-left:18px}.syllabus-planner li{margin:6px 0;line-height:1.45}.syllabus-planner li label{display:flex;gap:8px;align-items:flex-start}.syllabus-planner input[type=checkbox]{width:auto;flex:none;margin-top:3px}.syllabus-planner input[type=number]{width:90px}
+.syllabus-planner{border:1px solid #d9e0d1;border-radius:9px;background:#fbfaf5;padding:16px 22px;margin:-14px 0 30px}.syllabus-planner h2{margin:4px 0 8px;font:20px Georgia}.syllabus-planner textarea{width:100%;margin:10px 0}.syllabus-planner ul{margin:8px 0;padding-left:18px}.syllabus-planner li{margin:6px 0;line-height:1.45}.syllabus-planner li label{display:flex;gap:8px;align-items:flex-start}.syllabus-planner input[type=checkbox]{width:auto;flex:none;margin-top:3px}.syllabus-planner input[type=number]{width:90px}
 .library-triage{border:1px solid #d9e0d1;border-radius:9px;background:#fbfaf5;padding:16px 22px;margin:-14px 0 30px}
 .library-triage h2{margin:4px 0 8px;font:20px Georgia}
 
@@ -62,7 +62,7 @@
 .offline-share{border:1px solid #d9e0d1;border-radius:9px;background:#fbfaf5;padding:16px 22px;margin:-14px 0 30px}
 .offline-share h2{margin:4px 0 8px;font:20px Georgia}
 .offline-share button{margin:6px 6px 6px 0}
-.offline-share textarea,.offline-share input,.offline-share select{width:100%;box-sizing:border-box;margin:6px 0;padding:10px;border:1px solid #d9e0d1;border-radius:8px;background:#fff}
+.offline-share textarea,.offline-share input,.offline-share select{width:100%;margin:6px 0;padding:10px;border:1px solid #d9e0d1;border-radius:8px;background:#fff}
 .share-row{display:grid;grid-template-columns:1fr 1fr auto;gap:8px;align-items:start}
 .share-queue-item{border:1px solid #d9e0d1;border-radius:9px;padding:10px 12px;margin:8px 0}
 @media (max-width:640px){.library-triage{padding:14px}.offline-share{padding:14px}.share-row{grid-template-columns:1fr}}
@@ -73,7 +73,7 @@
 @media(prefers-reduced-motion:no-preference){#unlock-button:disabled + #gate-error:empty + .gate-progress span{animation:gate-progress-turn .9s linear infinite}}
 .account-sync-panel{margin:16px 0;padding:16px;border:1px solid #d9e0d1;border-radius:14px}
 .account-sync-panel label{display:block;margin:10px 0}
-.account-sync-panel input[type=url],.account-sync-panel input[type=email],.account-sync-panel input[type=password],.account-sync-panel input[type=text]{display:block;width:100%;box-sizing:border-box;margin-top:4px;padding:10px;border-radius:8px}
+.account-sync-panel input[type=url],.account-sync-panel input[type=email],.account-sync-panel input[type=password],.account-sync-panel input[type=text]{display:block;width:100%;margin-top:4px;padding:10px;border-radius:8px}
 .account-sync-panel button{margin:6px 6px 6px 0}
 .account-sync-recovery-key{font-family:monospace;word-break:break-all}
 @media(max-width:560px){.account-sync-panel{padding:12px}}
@@ -95,5 +95,7 @@
 .free-shelf-bookmarks{margin-top:26px;border-top:1px solid var(--line,#ddd);padding-top:18px}
 @media(max-width:560px){.free-shelf-controls>*{flex:1 1 100%}.free-shelf-check{flex:1 1 auto}}
 .backup-ack,.catalog-consent,.import-copies,.primary,.secondary{min-height:48px}
-.ic{--g:16px;width:48px;height:48px;padding:var(--g);margin:calc(-1*var(--g));box-sizing:border-box;vertical-align:-.12em;flex:none}.nav-item .ic{--g:14.5px}.view-toggle .ic{--g:15px}.search .ic{--g:15.5px}.privacy-icon .ic{--g:11.5px}.upload-symbol .ic{--g:13px}.drop-spark .ic{--g:10px}.intro-stamp .ic{--g:14.5px}.brand-mark .ic{--g:14px}.book-ornament .ic{--g:11px}
-#paste-box{margin:10px 0}#paste-text{width:100%;box-sizing:border-box}
+.ic{--g:16px;width:48px;height:48px;padding:var(--g);margin:calc(-1*var(--g));vertical-align:-.12em;flex:none}.nav-item .ic{--g:14.5px}.view-toggle .ic{--g:15px}.search .ic{--g:15.5px}.privacy-icon .ic{--g:11.5px}.upload-symbol .ic{--g:13px}.drop-spark .ic{--g:10px}.intro-stamp .ic{--g:14.5px}.brand-mark .ic{--g:14px}.book-ornament .ic{--g:11px}
+#paste-box{margin:10px 0}#paste-text{width:100%}
+@media(max-width:640px){input,textarea,select{font-size:16px!important}}
+.ai-reading-shelf{margin:18px 0}

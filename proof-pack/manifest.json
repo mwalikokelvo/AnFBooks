@@ -1,23 +1,9 @@
 {
- "journey": "Update popup: Download now yields to in-app progress panel, brief platform-only What's new, manual check bypasses snooze/skip, 48px targets",
+ "journey": "Open Free Shelf and use the AI reading shelf borrow/own routes; on mobile, tap an input and labels stay visible with no focus zoom.",
  "artifacts": [
   {
-   "path": "proof-pack/update-popup-receipt.txt",
+   "path": "proof-pack/ai-reading-shelf-receipt.txt",
    "kind": "receipt"
-  },
-  {
-   "path": "proof-pack/anfbooks-update-popup-desktop.png",
-   "kind": "screenshot"
-  },
-  {
-   "path": "proof-pack/anfbooks-update-popup-mobile.png",
-   "kind": "screenshot"
   }
- ],
- "tests": [
-  "work/tests/update-check.cjs",
-  "work/tests/update-check-browser.cjs",
-  "work/tests/update-check-android.cjs",
-  "work/tests/inapp-download.cjs"
  ]
 }
