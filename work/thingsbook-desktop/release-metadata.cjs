@@ -126,8 +126,11 @@ function briefLines(raw, platform) {
       }
       continue;
     }
-    if (/^#{1,6}(?:\s|[^#\s])/.test(line)) {
-      const match = /^(#{1,6})\s*(.+?)\s*#*$/.exec(line);
+    const unquoted = line.replace(/^(?:>\s?)+/, '');
+    const htmlHeading = /^<h([1-6])\b[^>]*>(.*?)(?:<\/h\1>)?\s*$/i.exec(unquoted);
+    if (htmlHeading) { heading(Number(htmlHeading[1]), htmlHeading[2]); continue; }
+    if (/^#{1,6}(?:\s|[^#\s])/.test(unquoted)) {
+      const match = /^(#{1,6})\s*(.+?)\s*#*$/.exec(unquoted);
       if (match) { heading(match[1].length, match[2]); continue; }
     }
     const next = (lines[i + 1] || '').trim();
@@ -137,6 +140,7 @@ function briefLines(raw, platform) {
     const label = /^(?:\*\*|__)(.+?)(?:\*\*|__):?$/.exec(line)
       || /^([A-Za-z][A-Za-z' ]{1,38}):$/.exec(line)
       || (/^(?:android|windows|linux|macos|mac|ios|downloads?|install|licen[cs]e|what'?s new|changes|fixes)$/i.test(line)
+        || /^(?:[-*+•]|\d+[.)])\s+(?:android|windows|linux|macos|mac|ios|downloads?|licen[cs]es?|checksums?)$/i.test(line)
         ? [line, line] : null)
       || (/^(?:for\s+)?(?:android|windows|linux|macos|mac|ios)(?:\s+(?:only|download|install|users?))?$/i.test(line)
         || /^(?:downloads?|install(?:ation)?|licen[cs]es?|checksums?)(?:\s+(?:instructions|information|details|notes|page|links?))?$/i.test(line)

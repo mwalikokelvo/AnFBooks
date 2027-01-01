@@ -163,6 +163,17 @@ public final class ReleaseMetadataTest {
         "## What's new\n- Download and install\n"
         + "- Install voice packs in one tap\n- Clearer shelves"),
         "Download and install\nInstall voice packs in one tap\nClearer shelves");
+    equal(ReleaseMetadata.briefNotes(
+        "<h2>Windows</h2>\n- Tray fix\n<h2>Android</h2>\n- Resume fix"),
+        "Resume fix");
+    equal(ReleaseMetadata.briefNotes(
+        "> ## Windows\n- Tray fix\n> ## Android\n- Resume fix"),
+        "Resume fix");
+    equal(ReleaseMetadata.briefNotes(
+        "- Windows\n  - Tray fix\n- Android\n  - Resume fix"),
+        "Resume fix");
+    equal(ReleaseMetadata.briefNotes(
+        "<h2>What's new</h2>\n- Resume fix"), "Resume fix");
     equal(ReleaseMetadata.briefNotes(null), "");
     equal(ReleaseMetadata.briefNotes(42), "");
     System.out.println("Android/JVM: gesture, origin/method, fixed anonymous GET, bounds, version fields and What's-new parity OK");

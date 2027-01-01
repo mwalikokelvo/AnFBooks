@@ -87,8 +87,11 @@ const ThingsUpdate = (() => {
         }
         continue;
       }
-      if (/^#{1,6}(?:\s|[^#\s])/.test(line)) {
-        const match = /^(#{1,6})\s*(.+?)\s*#*$/.exec(line);
+      const unquoted = line.replace(/^(?:>\s?)+/, '');
+      const htmlHeading = /^<h([1-6])\b[^>]*>(.*?)(?:<\/h\1>)?\s*$/i.exec(unquoted);
+      if (htmlHeading) { heading(Number(htmlHeading[1]), htmlHeading[2]); continue; }
+      if (/^#{1,6}(?:\s|[^#\s])/.test(unquoted)) {
+        const match = /^(#{1,6})\s*(.+?)\s*#*$/.exec(unquoted);
         if (match) { heading(match[1].length, match[2]); continue; }
       }
       const next = (lines[i + 1] || '').trim();
@@ -98,6 +101,7 @@ const ThingsUpdate = (() => {
       const label = /^(?:\*\*|__)(.+?)(?:\*\*|__):?$/.exec(line)
         || /^([A-Za-z][A-Za-z' ]{1,38}):$/.exec(line)
         || (/^(?:android|windows|linux|macos|mac|ios|downloads?|install|licen[cs]e|what'?s new|changes|fixes)$/i.test(line)
+        || /^(?:[-*+•]|\d+[.)])\s+(?:android|windows|linux|macos|mac|ios|downloads?|licen[cs]es?|checksums?)$/i.test(line)
           ? [line, line] : null)
         || (/^(?:for\s+)?(?:android|windows|linux|macos|mac|ios)(?:\s+(?:only|download|install|users?))?$/i.test(line)
           || /^(?:downloads?|install(?:ation)?|licen[cs]es?|checksums?)(?:\s+(?:instructions|information|details|notes|page|links?))?$/i.test(line)
@@ -160,6 +164,10 @@ const ThingsUpdate = (() => {
     const desktop = globalThis.ThingsBookDesktop;
     const android = !!globalThis.ThingsBookAndroid;
     if (!android && typeof desktop?.checkRelease !== 'function') return;
+    // A second load/mount must not create a duplicate footer area, notice
+    // or Later/Skip pair, nor overwrite the live handlers with closures
+    // bound to a detached area (which would trap the download panel).
+    if (document.querySelector('.release-check')) return;
     const current = desktop?.version || document.querySelector('meta[name="app-version"]')?.content;
     const area = document.createElement('div');
     area.className = 'release-check';
@@ -242,8 +250,13 @@ const ThingsUpdate = (() => {
           now.disabled = true;
           // Download now yields to the progress panel (pause/resume/install
           // live there); it only comes back if the panel cannot load.
-          if (await offer(info, notice)) { downloadUi.start(); downloadUi.panel.focus?.(); }
-          else now.disabled = false;
+          try {
+            if (await offer(info, notice)) { downloadUi.start(); downloadUi.panel.focus?.(); }
+            else now.disabled = false;
+          } catch { now.disabled = false;
+            const slot = notice.querySelector('.release-notice-error');
+            slot.textContent = 'The in-app download could not start. Nothing was downloaded; tap Download now to retry.';
+            slot.hidden = false; }
         });
         const later = document.createElement('button');
         later.type = 'button'; later.className = 'secondary'; later.textContent = 'Remind me later';
@@ -355,7 +368,7 @@ const ThingsUpdate = (() => {
     });
     action.addEventListener('auxclick', event => event.preventDefault());
     area.append(action, status);
-    if (!document.querySelector('.release-check')) footer.after(area);
+    footer.after(area);
   }
   if (typeof document !== 'undefined' && typeof module === 'undefined') mount();
   return Object.freeze({ message, shouldPop, formatSize, briefLines });

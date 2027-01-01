@@ -142,8 +142,15 @@ final class ReleaseMetadata {
         }
         continue;
       }
-      Matcher atx = Pattern.compile("^(#{1,6})\\s*(.+?)\\s*#*$").matcher(line);
-      if (line.matches("#{1,6}(?:\\s|[^#\\s]).*") && atx.matches()) {
+      String unquoted = line.replaceAll("^(?:>\\s?)+", "");
+      Matcher htmlHeading = Pattern.compile("(?i)^<h([1-6])\\b[^>]*>(.*?)(?:</h\\1>)?\\s*$")
+          .matcher(unquoted);
+      if (htmlHeading.matches()) {
+        pushHeading(stack, Integer.parseInt(htmlHeading.group(1)), htmlHeading.group(2), own);
+        continue;
+      }
+      Matcher atx = Pattern.compile("^(#{1,6})\\s*(.+?)\\s*#*$").matcher(unquoted);
+      if (unquoted.matches("#{1,6}(?:\\s|[^#\\s]).*") && atx.matches()) {
         pushHeading(stack, atx.group(1).length(), atx.group(2), own);
         continue;
       }
@@ -158,6 +165,7 @@ final class ReleaseMetadata {
       if (!boldLabel) label = Pattern.compile("^([A-Za-z][A-Za-z' ]{1,38}):$").matcher(line);
       if (!boldLabel && !label.matches() && line.matches(
           "(?i)(?:android|windows|linux|macos|mac|ios|downloads?|install|licen[cs]e|what'?s new|changes|fixes)"
+          + "|(?i)(?:[-*+•]|\\d+[.)])\\s+(?:android|windows|linux|macos|mac|ios|downloads?|licen[cs]es?|checksums?)"
           + "|(?i)(?:for\\s+)?(?:android|windows|linux|macos|mac|ios)(?:\\s+(?:only|download|install|users?))?"
           + "|(?i)(?:downloads?|install(?:ation)?|licen[cs]es?|checksums?)(?:\\s+(?:instructions|information|details|notes|page|links?))?"
           // Bare multiword heading: every word whitelisted (max 5), so

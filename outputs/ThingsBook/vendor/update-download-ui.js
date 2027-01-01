@@ -6,7 +6,7 @@
 // screen, labelled as such. Install over the app, never uninstall first.
 window.ThingsUpdateDownload = (() => {
   const formatSize = bytes => !Number.isFinite(bytes) || bytes <= 0 ? ''
-    : bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(0)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`;
+    : bytes >= 1024 * 1024 ? `${Math.ceil(bytes / 1024 / 1024)} MB` : `${Math.max(1, Math.ceil(bytes / 1024))} KB`;
   const LICENCE = 'This update is AnF Books itself, checked before it installs. '
     + 'Third-party licences are listed in the app.';
   function mount({ android, desktop }) {
@@ -69,8 +69,10 @@ window.ThingsUpdateDownload = (() => {
     }
     function send(actionName) {
       if (android) { try { globalThis.ThingsBookAndroid.updateDownload(actionName); } catch { show({ state: 'error' }); } return; }
-      Promise.resolve(desktop.download?.('update', actionName)).then(show, error =>
-        show({ state: 'error', error: error?.message }));
+      try {
+        Promise.resolve(desktop.download?.('update', actionName)).then(show, error =>
+          show({ state: 'error', error: error?.message }));
+      } catch (error) { show({ state: 'error', error: error?.message }); }
     }
     if (android) globalThis.ThingsUpdateProgress = json => { try { show(JSON.parse(json)); } catch { /* malformed native note */ } };
     else desktop.onDownloadProgress?.(value => { if (value?.kind === 'update') show(value); });

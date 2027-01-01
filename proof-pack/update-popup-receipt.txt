@@ -27,3 +27,19 @@ renders of the shipped popup from work/tests/update-check-browser.cjs
 ANF_RELEASE_CHECK_SHOTS. Device/ears UNVERIFIED; no release/tag.
 
 — AnF
+
+Round 11 (executed behavioral regression, not source-only):
+- Android/desktop browser flows assert the exact native action sequence
+  start/cancel/restart/pause/resume/retry; CI installs a JDK and the
+  Android fixture fails instead of skipping there, so its assertions run.
+- Stale tests fixed: size rounds up (40 MB), error re-offer keeps Retry.
+- Duplicate mount returns early: one footer area, one dialog, one
+  Download now / Remind me later / Skip version after a duplicate load,
+  auto notice reuses the same dialog (mutation-checked).
+- Headings: HTML, block-quoted and list-label platform sections scope
+  like ATX headings in Android/desktop/vendor parsers (shared fixtures).
+- Error dismissal + manual re-offer keeps Retry in footer and popup;
+  cancel/restart and SHA-error restart complete with exact bytes;
+  streamed SHA-256 matches one-shot over 9 MiB.
+- Lazy panel load failure keeps Download now visible/enabled in the
+  popup; retry loads the panel and starts the native download.

@@ -83,7 +83,11 @@ async function main() {
   const linux = message('1.19.0', '1.20.0', { name: 'AnF-Books-Linux-1.20.0.tar.gz', size: 123 });
   assert.match(linux, /Manual install at the end\./);
   assert.doesNotMatch(linux, /installer screen/);
-  assert.equal(formatSize(41162252), '39 MB');
+  // Size rounds up, never understates the download.
+  assert.equal(formatSize(41162252), '40 MB');
+  assert.equal(formatSize(39 * 1024 * 1024), '39 MB');
+  assert.equal(formatSize(39 * 1024 * 1024 + 1), '40 MB');
+  assert.equal(formatSize(1025), '2 KB');
   // The in-app download asset is pinned exactly: name, size, SHA-256 digest
   // and address must all match this app's own release shape.
   const asset = { name: 'AnF-Books-Independent-1.20.1.exe', size: 178889728,
@@ -172,6 +176,15 @@ async function main() {
     // Whitelist words in a list item are a note, never a heading.
     ["## What's new\n- Download and install\n- Install voice packs in one tap\n- Clearer shelves",
       'android', ['Download and install', 'Install voice packs in one tap', 'Clearer shelves']],
+    // HTML, block-quoted and list-label headings scope their sections
+    // exactly like ATX headings; other-platform bullets never leak.
+    ['<h2>Windows</h2>\n- Tray fix\n<h2>Android</h2>\n- Resume fix',
+      'android', ['Resume fix']],
+    ['> ## Windows\n- Tray fix\n> ## Android\n- Resume fix',
+      'android', ['Resume fix']],
+    ['- Windows\n  - Tray fix\n- Android\n  - Resume fix',
+      'android', ['Resume fix']],
+    ["<h2>What's new</h2>\n- Resume fix", 'android', ['Resume fix']],
     [null, 'android', []], [42, 'windows', []], ['', 'linux', []],
   ];
   for (const [body, platform, expected] of noteCases) {
@@ -272,8 +285,14 @@ async function main() {
   assert.match(renderer, /release-notice-error/);
   assert.match(panel, /classList\.toggle\('yield'/);
   assert.match(panel, /Licence and verification/);
-  assert.match(panel, /lastState && !\['idle', 'cancelled', 'error'\]/,
-    're-offer preserves an in-flight/paused/done panel');
+  assert.match(panel, /lastState && !\['idle', 'cancelled'\]/,
+    're-offer preserves an in-flight/paused/done/error panel, Retry included');
+  // Android notes are wired from the release body into the popup info,
+  // and a duplicate mount returns before creating a second footer area.
+  assert.match(android, /\.put\("notes",ReleaseMetadata\.briefNotes\(release\.optString\("body",""\)\)\)/,
+    'Android briefNotes wired from release body');
+  assert.match(renderer, /if \(document\.querySelector\('\.release-check'\)\) return;/,
+    'duplicate mount is a real early return, not a detached no-op');
   const css = src('outputs/ThingsBook/style.css');
   assert.doesNotMatch(css, /\.inapp-download details\{display:none\}/,
     'licence disclosure must not be hidden forever');
