@@ -377,34 +377,7 @@ function whatWasIReading() {
   return `You were reading ${recent.title}${by}, ${Math.round(recent.progress?.percent || 0)} percent read.`;
 }
 window.whatWasIReading = whatWasIReading;
-// Reading handoff, restored on reopen from what the library already
-// holds: exact place in the half-finished chapter, open questions
-// from the book's notes, the next three reads, and this session's
-// failed imports with why. Nothing invented; absent parts are omitted.
-function readingHandoff() {
-  const recent = lastBookInProgress();
-  const parts = [whatWasIReading()];
-  if (recent) {
-    const place = recent.progress || {};
-    if (Number.isSafeInteger(place.location)) {
-      parts.push(`You stopped in chapter ${place.location + 1}` +
-        (Number.isSafeInteger(place.paragraph) ? `, passage ${place.paragraph + 1}` : '') + '.');
-    }
-    const notes = String(recent.notes || '').split('\n').map(l => l.trim()).filter(Boolean);
-    const questions = notes.filter(l => l.endsWith('?')).slice(-3);
-    if (questions.length) parts.push('Open questions: ' + questions.join(' '));
-    else if (notes.length) parts.push('Latest note: ' + notes[notes.length - 1]);
-    const next = [...books]
-      .filter(b => b !== recent && b.status !== 'finished' && b.progress?.percent !== 100)
-      .sort((a, b) => (b.lastRead || 0) - (a.lastRead || 0) || (b.added || 0) - (a.added || 0))
-      .slice(0, 3).map(b => b.title);
-    if (next.length) parts.push('Next reads: ' + next.join('; ') + '.');
-  }
-  if (lastFailedImports.length) {
-    parts.push('Failed imports: ' + lastFailedImports.map(f => `${f.name} — ${f.message}`).join('; '));
-  }
-  return parts.join(' ');
-}
+function readingHandoff(){return ThingsSafeLinks.readingHandoff(books,lastFailedImports);}
 window.readingHandoff = readingHandoff;
 
 // "What was this book about?" for the last in-progress book. The library

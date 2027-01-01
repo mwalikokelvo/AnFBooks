@@ -83,13 +83,21 @@ window.ThingsImport = (() => {
     const asciiHead = String.fromCharCode(...head.subarray(0, 8192));
     if((bytes[0]===0x4d&&bytes[1]===0x5a)||(bytes[0]===0x7f&&asciiHead.startsWith('\u007fELF'))||
        [0xfeedface,0xfeedfacf,0xcefaedfe,0xcffaedfe,0xcafebabe].includes((bytes[0]<<24|bytes[1]<<16|bytes[2]<<8|bytes[3])>>>0))
-      throw new Error('This file is a program, not a book, whatever its name says. It was not imported.');
+      throw new Error('This file is a program, not a book, whatever its name says. It was not imported. Choose PDF, EPUB or TXT books instead.');
     if(asciiHead.startsWith('#!'))
-      throw new Error('This file is a script, not a book, whatever its name says. It was not imported.');
+      throw new Error('This file is a script, not a book, whatever its name says. It was not imported. Choose PDF, EPUB or TXT books instead.');
     if(extension==='svg'||/^\s*(?:<\?xml[^?]*\?>\s*)?<svg[\s>]/i.test(asciiHead))
       throw new Error('SVG images are not imported as books (they can carry scripts). A JPEG, PNG or WebP page image will import.');
     const textLike = (() => {
       if(!head.length) return false;
+      // UTF-16 text (with or without BOM) is a real book encoding
+      // here: NULs sit on one side of every pair, not scattered.
+      if(head.length>=4){
+        let odd=0,even=0,pairs=Math.floor(head.length/2);
+        for(let i=0;i<pairs;i++){ if(head[2*i]===0)even++; if(head[2*i+1]===0)odd++; }
+        if(odd/pairs>0.3&&even/pairs<0.05) return true;
+        if(even/pairs>0.3&&odd/pairs<0.05) return true;
+      }
       let control = 0;
       for(const b of head){ if(b===0) return false; if(b<0x20&&![9,10,12,13].includes(b)) control++; }
       return control / head.length <= 0.02;

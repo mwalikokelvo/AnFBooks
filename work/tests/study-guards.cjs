@@ -54,6 +54,7 @@ assert.equal(I.clean(`Du${ZW}ne${BIDI}`), 'Dune', 'invisible stripped from impor
 assert.equal(I.format('book.txt', enc('Chapter one\nIt was a bright day.')), 'TXT');
 assert.equal(I.format('notes.md', enc('# Title\n\nSome *markdown* text.')), 'MD');
 assert.equal(I.format('page.html', enc('<!doctype html><html><body><p>Hi</p></body></html>')), 'HTML');
+assert.equal(I.format('harbour.txt', Buffer.from('Hi\n\nBye now.\n', 'utf16le')), 'TXT', 'UTF-16 text still imports');
 assert.equal(I.format('book.pdf', enc('%PDF-1.7\nrest')), 'PDF', 'content sniff still wins for real books');
 // Programs/scripts/binary renamed to book extensions fail honestly.
 const mz = new Uint8Array([0x4d, 0x5a, 0x90, 0, 3, 0, 0, 0]);
@@ -105,23 +106,23 @@ assert.equal(A.sanitiseProgress({ location: 2, percent: 50, evil: 'x' }).evil, u
 
 // Handoff on reopen: exact place + note + next reads + failed imports.
 {
-  const source = fs.readFileSync(path.join(app, 'app.js'), 'utf8').replace(/\r\n/g, '\n');
-  const pick = name => { const m = source.match(new RegExp(`\nfunction ${name}\(\)[\s\S]*?\n}\n`)); assert(m, name); return m[0]; };
-  const context = { books: [
+  const handoff = S.readingHandoff([
     { title: 'Dune', author: 'Frank Herbert', lastRead: 5, status: 'reading',
       progress: { percent: 62, location: 9, paragraph: 3 },
       notes: 'The spice must flow.\nWhy does Paul fear the water?' },
     { title: 'Next One', lastRead: 4, status: 'reading', progress: { percent: 10 } },
     { title: 'Queued', added: 9, status: 'unread', progress: { percent: 0 } },
     { title: 'Done', lastRead: 9, status: 'finished', progress: { percent: 100 } },
-  ], lastFailedImports: [{ name: 'evil.txt', message: 'This file is a program, not a book' }] };
-  vm.createContext(context);
-  vm.runInContext(pick('lastBookInProgress') + pick('whatWasIReading') + pick('readingHandoff'), context);
-  const handoff = vm.runInContext('readingHandoff()', context);
+  ], [{ name: 'evil.txt', message: 'This file is a program, not a book' }]);
   assert.match(handoff, /chapter 10, passage 4/, 'exact place restored: ' + handoff);
   assert.match(handoff, /Open questions: Why does Paul fear the water\?/, 'note restored');
   assert.match(handoff, /Next reads: Next One; Queued\./, 'next reads named, finished excluded');
   assert.match(handoff, /Failed imports: evil\.txt — This file is a program/, 'failed import and why');
+  const appSource = fs.readFileSync(path.join(app, 'app.js'), 'utf8');
+  assert.ok(appSource.includes('ThingsSafeLinks.readingHandoff(books,lastFailedImports)'),
+    'handoff wired to the What was I reading button surface');
+  assert.ok(appSource.includes('lastFailedImports=failed.slice(0,10)'),
+    'failed imports recorded with why');
 }
 // Synced note + place restore together (close mid-book, reopen fresh).
 plan = A.planBooksApply({ 'book:b1': { fingerprint: 'c1:x', notes: 'Remember the map.',

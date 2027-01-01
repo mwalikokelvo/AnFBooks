@@ -145,7 +145,43 @@
     return { ok: true, title: title || 'Untitled article', date: date,
       source: source, paragraphs: paras };
   }
-  var api = { cleanLink: cleanLink, extractArticle: extractArticle, inspectSourceLink: inspectSourceLink, stripInvisible: stripInvisible };
+  // Reading handoff, restored on reopen from what the library
+  // already holds: exact place in the half-finished chapter, open
+  // questions from the book's notes, the next three reads, and this
+  // session's failed imports with why. Nothing invented.
+  function readingHandoff(books, failedImports) {
+    var list = Array.isArray(books) ? books : [];
+    var recent = list.filter(function (b) {
+      return b && b.lastRead && b.status !== 'finished' && (!b.progress || b.progress.percent !== 100);
+    }).sort(function (a, b) { return b.lastRead - a.lastRead; })[0];
+    if (!recent) return 'You have no books in progress.';
+    var by = recent.author && recent.author !== 'Unknown author' ? ' by ' + recent.author : '';
+    var parts = ['You were reading ' + recent.title + by + ', ' +
+      Math.round((recent.progress && recent.progress.percent) || 0) + ' percent read.'];
+    var place = recent.progress || {};
+    if (Number.isSafeInteger(place.location)) {
+      parts.push('You stopped in chapter ' + (place.location + 1) +
+        (Number.isSafeInteger(place.paragraph) ? ', passage ' + (place.paragraph + 1) : '') + '.');
+    }
+    var notes = String(recent.notes || '').split('\n').map(function (l) { return l.trim(); }).filter(Boolean);
+    var questions = notes.filter(function (l) { return l.endsWith('?'); }).slice(-3);
+    if (questions.length) parts.push('Open questions: ' + questions.join(' '));
+    else if (notes.length) parts.push('Latest note: ' + notes[notes.length - 1]);
+    var next = list.filter(function (b) {
+      return b && b !== recent && b.status !== 'finished' && (!b.progress || b.progress.percent !== 100);
+    }).sort(function (a, b) {
+      return (b.lastRead || 0) - (a.lastRead || 0) || (b.added || 0) - (a.added || 0);
+    }).slice(0, 3).map(function (b) { return b.title; });
+    if (next.length) parts.push('Next reads: ' + next.join('; ') + '.');
+    var failed = Array.isArray(failedImports) ? failedImports : [];
+    if (failed.length) {
+      parts.push('Failed imports: ' + failed.map(function (f) {
+        return f.name + ' — ' + f.message;
+      }).join('; '));
+    }
+    return parts.join(' ');
+  }
+  var api = { cleanLink: cleanLink, extractArticle: extractArticle, inspectSourceLink: inspectSourceLink, stripInvisible: stripInvisible, readingHandoff: readingHandoff };
   if (typeof module !== 'undefined') module.exports = api;
   root.ThingsSafeLinks = api;
 })(typeof window !== 'undefined' ? window : globalThis);
