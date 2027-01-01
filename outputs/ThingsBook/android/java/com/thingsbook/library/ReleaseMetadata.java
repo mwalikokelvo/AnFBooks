@@ -141,7 +141,6 @@ final class ReleaseMetadata {
   private static final Pattern SCRIPT_OR_STYLE = Pattern.compile(".*<(?:script|style)\\b.*");
   private static final Pattern SCRIPT_OR_STYLE_CLOSE =
       Pattern.compile(".*</(?:script|style)>.*");
-  private static final Pattern SUMMARY_OPEN = Pattern.compile("(?i).*<summary[^>]*>");
   private static final Pattern SUMMARY_CLOSE = Pattern.compile("(?i)</summary>.*");
   private static final Pattern RULE = Pattern.compile("(?:-{3,}|\\*{3,}|_{3,})");
   private static final Pattern LINK_REF = Pattern.compile("\\[[^\\]]+\\]:\\s*\\S+.*");
@@ -154,14 +153,20 @@ final class ReleaseMetadata {
       "(?i)(?:what'?s new|what changed|highlights?|changes|features|fixes|improvements)");
   private static final Pattern OWN_PREFIX =
       Pattern.compile("(?i)^(?:android|mac os|win32):\\s+");
+  // Span bounds are identical in all three parsers: unbounded comment/
+  // image/link/autolink/tag spans rescan to end-of-line from every
+  // repeated opener ('[' or '<' filling a near-cap line froze the
+  // worker for tens of seconds; a closing-char guard does not help
+  // when the closer sits at the end). Bounds stay generous against
+  // the 90-char brief; an over-bound span is left as plain text.
   private static final Pattern[] CLEAN_PATTERNS = {
-      Pattern.compile("<!--.*?-->"),
-      Pattern.compile("!\\[[^\\]]*\\](?:\\([^)]*\\)|\\[[^\\]]*\\])?"),
-      Pattern.compile("\\[([^\\]]+)\\](?:\\([^)]*\\)|\\[[^\\]]*\\])"),
-      Pattern.compile("<https?://[^>\\s]+>"), Pattern.compile("https?://\\S+"),
+      Pattern.compile("<!--.{0,1024}?-->"),
+      Pattern.compile("!\\[[^\\]]{0,256}\\](?:\\([^)]{0,1024}\\)|\\[[^\\]]{0,512}\\])?"),
+      Pattern.compile("\\[([^\\]]{1,256})\\](?:\\([^)]{0,1024}\\)|\\[[^\\]]{0,512}\\])"),
+      Pattern.compile("<https?://[^>\\s]{1,1024}>"), Pattern.compile("https?://\\S+"),
       Pattern.compile("\\bwww\\.\\S+"),
       Pattern.compile("\\b[\\w.+-]+@[\\w-]+\\.[\\w.]+\\b"),
-      Pattern.compile("<[^>]+>"),
+      Pattern.compile("<[^>]{1,256}>"),
       Pattern.compile("^(?:>\\s?)+"),
       Pattern.compile("^(?:[-*+\u2022]|\\d+[.)])\\s+"),
       Pattern.compile("^\\[[ xX]\\]\\s+"),
@@ -188,6 +193,36 @@ final class ReleaseMetadata {
     for (int i = 0; i < CLEAN_PATTERNS.length; i++)
       out = CLEAN_PATTERNS[i].matcher(out).replaceAll(CLEAN_REPLACEMENTS[i]);
     return out.trim();
+  }
+
+  // Summary text after the last <summary...> tag, as the old
+  // (?i).*<summary[^>]*> replace took it, but scanned once: that
+  // pattern (even span-bounded) rescans from every repeated
+  // '<summary' opener and froze on a near-cap line of them. The
+  // first line-terminator segment holding a closed summary tag
+  // wins, matching where the old match could start.
+  private static String summaryOf(String line) {
+    int lastGt = line.lastIndexOf('>');
+    int from = 0, at = -1;
+    for (int i = 0; i <= line.length(); i++) {
+      char c = i < line.length() ? line.charAt(i) : '\n';
+      if (c == '\n' || c == '\r' || c == '\u0085' || c == '\u2028' || c == '\u2029') {
+        if (at >= 0)
+          return line.substring(0, from) + line.substring(line.indexOf('>', at + 8) + 1);
+        from = i + 1;
+      } else if (c == '<' && i <= lastGt - 8 && summaryAt(line, i)) at = i;
+    }
+    return line;
+  }
+
+  private static boolean summaryAt(String line, int at) {
+    String tag = "<summary";
+    for (int k = 0; k < tag.length(); k++) {
+      char c = line.charAt(at + k);
+      if (c >= 'A' && c <= 'Z') c = (char) (c + ('a' - 'A'));
+      if (c != tag.charAt(k)) return false;
+    }
+    return true;
   }
 
 
@@ -320,7 +355,7 @@ final class ReleaseMetadata {
       }
       if (lowerLine.contains("<details") || lowerLine.contains("<summary")) {
         String summary = cleanOf(SUMMARY_CLOSE.matcher(
-            SUMMARY_OPEN.matcher(line).replaceAll("")).replaceAll(""));
+            summaryOf(line)).replaceAll(""));
         if (!summary.isEmpty()) {
           java.util.List<String> plats = platformsIn(summary.toLowerCase(Locale.ROOT));
           if (NOTE_NOISE.matcher(summary).find() || HEADING_NOISE.matcher(summary).find()

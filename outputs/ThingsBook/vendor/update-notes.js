@@ -33,12 +33,18 @@ function briefLines(raw, platform) {
   const ownRaw = (platform || '').toLowerCase();
   const own = { win32: 'windows', win: 'windows', darwin: 'macos', mac: 'macos' }[ownRaw] || (ALIASES.some(([n]) => n === ownRaw) ? ownRaw : '');
   const platsIn = text => ALIASES.filter(([, re]) => re.test(text)).map(([name]) => name);
+  // Span bounds are identical in all three parsers: unbounded comment/
+  // image/link/autolink/tag spans rescan to end-of-line from every
+  // repeated opener ('[' or '<' filling a near-cap line froze the
+  // popup for tens of seconds; a closing-char guard does not help
+  // when the closer sits at the end). Bounds stay generous against
+  // the 90-char brief; an over-bound span is left as plain text.
   const cleanOf = line => line
-    .replace(/<!--.*?-->/g, '')
-    .replace(/!\[[^\]]*\](?:\([^)]*\)|\[[^\]]*\])?/g, '')
-    .replace(/\[([^\]]+)\](?:\([^)]*\)|\[[^\]]*\])/g, '$1')
-    .replace(/<https?:\/\/[^>\s]+>/g, '').replace(/https?:\/\/\S+/g, '').replace(/\bwww\.\S+/g, '')
-    .replace(/\b[\w.+-]+@[\w-]+\.[\w.]+\b/g, '').replace(/<[^>]+>/g, '')
+    .replace(/<!--.{0,1024}?-->/g, '')
+    .replace(/!\[[^\]]{0,256}\](?:\([^)]{0,1024}\)|\[[^\]]{0,512}\])?/g, '')
+    .replace(/\[([^\]]{1,256})\](?:\([^)]{0,1024}\)|\[[^\]]{0,512}\])/g, '$1')
+    .replace(/<https?:\/\/[^>\s]{1,1024}>/g, '').replace(/https?:\/\/\S+/g, '').replace(/\bwww\.\S+/g, '')
+    .replace(/\b[\w.+-]+@[\w-]+\.[\w.]+\b/g, '').replace(/<[^>]{1,256}>/g, '')
     .replace(/^(?:>\s?)+/, '').replace(/^(?:[-*+•]|\d+[.)])\s+/, '').replace(/^\[[ xX]\]\s+/, '')
     .replace(/(\*\*|__|~~|`)/g, '')
     .replace(/(^|\s)[*_]([^*_]+)[*_](?=\s|$|[.,;:])/g, '$1$2')
@@ -46,6 +52,24 @@ function briefLines(raw, platform) {
     .replace(/&nbsp;/gi, ' ').replace(/&lt;/gi, '<').replace(/&gt;/gi, '>')
     .replace(/&quot;/gi, '"').replace(/&#39;|&apos;/gi, "'").replace(/&amp;/gi, '&')
     .replace(/[<>]/g, '').replace(/\s+/g, ' ').trim();
+  // Summary text after the last <summary...> tag, as the old
+  // /.*<summary[^>]*>/i replace took it, but scanned once: that
+  // pattern (even span-bounded) rescans from every repeated
+  // '<summary' opener and froze on a near-cap line of them. The
+  // first line-terminator segment holding a closed summary tag
+  // wins, matching where the old match could start.
+  const summaryOf = line => {
+    const lastGt = line.lastIndexOf('>');
+    let from = 0, at = -1;
+    for (let i = 0; i <= line.length; i++) {
+      if (i === line.length || '\n\r\u2028\u2029'.includes(line[i])) {
+        if (at >= 0) return line.slice(0, from) + line.slice(line.indexOf('>', at + 8) + 1);
+        from = i + 1;
+      } else if (line[i] === '<' && i <= lastGt - 8
+          && /^<summary/i.test(line.slice(i, i + 8))) at = i;
+    }
+    return line;
+  };
   const found = [], seen = new Set(), stack = [];
   let structured = false;
   let fenced = false, htmlSkip = '';
@@ -181,7 +205,7 @@ function briefLines(raw, platform) {
       continue;
     }
     if (/<details\b/.test(lowLine) || /<summary\b/.test(lowLine)) {
-      const summary = cleanOf(line.replace(/.*<summary[^>]*>/i, '').replace(/<\/summary>.*/i, ''));
+      const summary = cleanOf(summaryOf(line).replace(/<\/summary>.*/i, ''));
       if (summary) {
         const plats = platsIn(summary.toLowerCase());
         if (NOISE.test(summary) || HNOISE.test(summary)

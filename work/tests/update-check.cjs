@@ -435,6 +435,16 @@ async function main() {
     ['Installing\n'.repeat(2000) + '- Real fix', []],
     [plain20k, ['Plain note number 0 here', 'Plain note number 1 here',
       'Plain note number 2 here']],
+    // One near-cap line of repeated markup openers: unbounded
+    // comment/image/link/tag spans in cleanOf (and the old summary
+    // extraction) rescanned to end-of-line from every opener and
+    // froze for tens of seconds; span bounds keep it linear and
+    // the real note after the line still lands.
+    ['['.repeat(128000) + '\n- Real fix', ['Real fix']],
+    ['!['.repeat(64000) + '\n- Real fix', ['Real fix']],
+    ['<'.repeat(128000) + '\n- Real fix', ['Real fix']],
+    ['<!--'.repeat(32000) + '\n- Real fix', ['Real fix']],
+    ['<summary'.repeat(16000) + '\n- Real fix', ['Real fix']],
   ]) {
     for (const [name, parse] of [
       ['vendor', () => briefLines(body, 'android')],

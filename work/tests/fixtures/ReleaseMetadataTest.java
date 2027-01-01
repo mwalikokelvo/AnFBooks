@@ -428,13 +428,34 @@ public final class ReleaseMetadataTest {
     for (int i = 0; i < 2000; i++) installing.append("Installing\n");
     StringBuilder plain = new StringBuilder();
     for (int i = 0; i < 20000; i++) plain.append("Plain note number ").append(i).append(" here\n");
+    // One near-cap line of repeated markup openers: unbounded
+    // comment/image/link/tag spans in cleanOf (and the old summary
+    // extraction) rescanned to end-of-line from every opener and
+    // froze for tens of seconds; span bounds keep it linear and
+    // the real note after the line still lands. Shared with the
+    // vendor/desktop fixtures above.
+    StringBuilder brackets = new StringBuilder();
+    for (int i = 0; i < 128000; i++) brackets.append('[');
+    StringBuilder images = new StringBuilder();
+    for (int i = 0; i < 64000; i++) images.append("![");
+    StringBuilder angles = new StringBuilder();
+    for (int i = 0; i < 128000; i++) angles.append('<');
+    StringBuilder comments = new StringBuilder();
+    for (int i = 0; i < 32000; i++) comments.append("<!--");
+    StringBuilder summaries = new StringBuilder();
+    for (int i = 0; i < 16000; i++) summaries.append("<summary");
     String[][] largeNotes = {
         {details.toString(), "Details:"},
         {detailsBullet.toString(), "Real fix"},
         {installing.toString(), "Installing"},
         {installing + "- Real fix", ""},
         {plain.toString(),
-            "Plain note number 0 here\nPlain note number 1 here\nPlain note number 2 here"}};
+            "Plain note number 0 here\nPlain note number 1 here\nPlain note number 2 here"},
+        {brackets + "\n- Real fix", "Real fix"},
+        {images + "\n- Real fix", "Real fix"},
+        {angles + "\n- Real fix", "Real fix"},
+        {comments + "\n- Real fix", "Real fix"},
+        {summaries + "\n- Real fix", "Real fix"}};
     for (String[] fixture : largeNotes) {
       long parseStarted = System.nanoTime();
       equal(ReleaseMetadata.briefNotes(fixture[0]), fixture[1]);
