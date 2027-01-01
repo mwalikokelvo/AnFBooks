@@ -43,7 +43,7 @@ for (const mime of ['"text/x-opml"', '"text/html"', '"text/markdown"'])
   assert.ok(java.includes(mime), 'MainActivity allowlist missing ' + mime);
 
 // --- Scan pin: no user-facing export uses a raw blob anchor any more.
-// Scanner counts four raw-anchor shapes in .js AND .html: `.download =`,
+// Scanner counts four raw-anchor shapes in .js, .mjs AND .html: `.download =`,
 // setAttribute('download', ...), an HTML <a ... download ...> tag, and
 // createObjectURL with an anchor created + clicked nearby (the shape
 // that saves/navigates a blob even without a download attribute).
@@ -96,14 +96,40 @@ const scanFiles = [];
   for (const name of fs.readdirSync(dir)) {
     const full = path.join(dir, name), r = rel ? rel + '/' + name : name;
     if (fs.statSync(full).isDirectory()) { if (name !== 'dictionary') walk(full, r); }
-    else if (name.endsWith('.js') || name.endsWith('.html')) scanFiles.push(r);
+    else if (name.endsWith('.js') || name.endsWith('.mjs') ||
+      name.endsWith('.html')) scanFiles.push(r);
   }
 })(app, '');
-const minified = /reader-libs|pdf-main-thread|tesseract|mammoth|marked|foliate|archive-libs/;
+// Exclusions are exact vendored paths, never substrings: a future
+// vendor/marked-export.js (or any file merely containing a library
+// name) is app code and must be scanned.
+const vendoredExact = new Set([
+  'pdf.worker.mjs',
+  'vendor/archive-libs.js',
+  'vendor/foliate-fb2.js',
+  'vendor/foliate-mobi.js',
+  'vendor/mammoth.browser.min.js',
+  'vendor/marked.umd.js',
+  'vendor/ocr/tesseract-core-lstm.wasm.js',
+  'vendor/ocr/tesseract-core-relaxedsimd-lstm.wasm.js',
+  'vendor/ocr/tesseract-core-simd-lstm.wasm.js',
+  'vendor/ocr/tesseract.min.js',
+  'vendor/pdf-main-thread.js',
+  'vendor/reader-libs.js',
+]);
+const isVendored = rel => vendoredExact.has(rel);
+assert.ok(isVendored('vendor/marked.umd.js') && isVendored('pdf.worker.mjs'),
+  'exact vendored files excluded');
+assert.ok(!isVendored('vendor/marked-export.js') &&
+  !isVendored('vendor/foliate-export.js') &&
+  !isVendored('vendor/pdf.worker.mjs'),
+  'lookalike names are scanned, not excluded');
 assert.ok(scanFiles.includes('index.html') && scanFiles.includes('tools.html'),
   'scan covers the HTML pages');
+assert.ok(scanFiles.some(rel => rel.endsWith('.mjs') && !isVendored(rel)),
+  'scan covers app .mjs modules');
 for (const rel of scanFiles) {
-  if (minified.test(rel)) continue;
+  if (isVendored(rel)) continue;
   assert.deepEqual(scanAnchors(read(rel)), anchorPinned[rel] || ZERO,
     rel + ' raw-anchor counts drifted: route exports through ThingsDownloadBlob');
 }
@@ -373,17 +399,32 @@ async function freeShelfDownload(blob) {
     'Saving the share card is unavailable here. Nothing was saved.'),
     'missing saver guarded: ' + texts.join(' | '));
 
-  let shelf = await freeShelfDownload(
-    new Blob(['<html><body>error</body></html>'], { type: 'text/html' }));
-  assert.equal(shelf.calls.length, 0, 'HTML error body must not save as .epub');
-  assert.ok(shelf.texts.some(t => /web page instead of the EPUB/.test(t)),
-    'HTML refusal wording: ' + shelf.texts.join(' | '));
-  shelf = await freeShelfDownload(
-    new Blob(['PK\x03\x04epub-bytes'], { type: 'application/octet-stream' }));
+  // The Android catalog proxy retypes fetched files
+  // application/octet-stream whatever the source sent, so an HTML
+  // error body arrives octet-stream on device: the byte sniff, not
+  // blob.type, must refuse it, and the saver must never be called.
+  for (const type of ['application/octet-stream', 'text/html']) {
+    const shelf = await freeShelfDownload(
+      new Blob(['<html><body>error</body></html>'], { type }));
+    assert.equal(shelf.calls.length, 0,
+      'HTML error body (' + type + ') must not save as .epub');
+    assert.ok(shelf.texts.some(t => /did not return an EPUB/.test(t)),
+      'HTML refusal wording: ' + shelf.texts.join(' | '));
+    assert.ok(!shelf.texts.some(t => /^Saved /.test(t)),
+      'refusal must not claim Saved');
+  }
+  // Real zip magic bytes (PK 03 04 as bytes, not literal text).
+  const shelf = await freeShelfDownload(new Blob(
+    [new Uint8Array([0x50, 0x4b, 0x03, 0x04]), 'epub-bytes'],
+    { type: 'application/octet-stream' }));
   assert.equal(shelf.calls.length, 1);
   assert.match(shelf.calls[0][1], /\.epub$/);
   assert.equal(shelf.calls[0][0].type, 'application/epub+zip',
     'pinned EPUB mime forced by filename');
+  const savedHead = new Uint8Array(
+    await shelf.calls[0][0].slice(0, 4).arrayBuffer());
+  assert.deepEqual([...savedHead], [0x50, 0x4b, 0x03, 0x04],
+    'saved EPUB keeps its real zip bytes');
 
   console.log('export-save-290: ok');
 })().catch(e => { console.error(e); process.exit(1); });

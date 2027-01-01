@@ -11,23 +11,30 @@ Book studio: a just-typed, unsaved draft is what Markdown and EPUB exports
 contain (generator runs after readChapter, not as a stale argument).
 Radar share card: share-sheet cancel says "Share cancelled. Nothing was
 saved." (never "ready"); a missing saver is guarded with honest wording.
-Free-shelf pinned EPUB: an HTML error body is refused ("web page instead of
-the EPUB", nothing saved); a fetched blob's type is forced to
-application/epub+zip by filename.
+Free-shelf pinned EPUB: the first bytes are sniffed for zip magic
+(PK 03 04), because the Android catalog proxy retypes fetched files
+application/octet-stream whatever the source sent; an HTML error body
+arriving as octet-stream (or text/html) is refused ("did not return an
+EPUB", saver never called, nothing saved), and a real EPUB's type is
+forced to application/epub+zip by filename.
 Mime normalisation pinned in both normalisers (save-transfer.js,
 pdf-photo-tools.js): a known filename extension wins over a wrong clean
 type (.opml/.md/.csv/.html/.epub/.txt cases tested); Android shell
 allowlist (MainActivity) accepts text/x-opml, text/html, text/markdown.
 Scan pin (work/tests/export-save-290.cjs): counts four raw-anchor shapes
 (.download =, setAttribute('download'), HTML <a download>, and
-createObjectURL with an anchor created+clicked nearby) across .js and
-.html; playback/preview object URLs count zero. The scanner is itself
+createObjectURL with an anchor created+clicked nearby) across .js, .mjs
+and .html; playback/preview object URLs count zero. Those four shapes
+are all it claims to catch. The scanner is itself
 tested against synthetic violations of each shape. The five guarded
 browser-fallback files (app.js, reader.js, vendor/pdf-photo-tools.js,
 vendor/reading-proof.js, vendor/voice-generate.js) are pinned to exact
 per-shape counts (1 downloadAssign + 1 objectUrlAnchor each), every other
-file to zero; vendored minified libraries and dictionary data are the
-only exclusions. Same-class exports fixed in book-studio, paved-paths,
+file to zero; the only exclusions are exact vendored paths (pdf.worker.mjs
+by exact name, marked.umd.js, reader-libs.js, foliate-fb2/mobi.js,
+mammoth.browser.min.js, archive-libs.js, pdf-main-thread.js, the OCR
+tesseract files) and dictionary data — lookalike names such as a future
+marked-export.js are scanned. Same-class exports fixed in book-studio, paved-paths,
 fresh-probe, radar-books, offline-library-ui, link-audiobook,
 voice-studio, free-shelf (pinned file + bookmarks), account-sync, reader
 quote card. Eager JS budget holds with the cap untouched

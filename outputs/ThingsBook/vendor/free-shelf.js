@@ -873,23 +873,33 @@
         })
         .then(function (blob) {
           if (!blob.size) throw new Error('empty');
-          // A pinned .epub must never be an HTML error page in disguise,
-          // and its type is forced by filename, not trusted from fetch.
+          // A pinned .epub must really be a zip (EPUB), sniffed from its
+          // first bytes: the Android catalog proxy retypes every fetched
+          // file application/octet-stream, so blob.type cannot tell an
+          // HTML error page from a book. Its saved type is forced by
+          // filename, not trusted from fetch.
           if (/\.epub$/i.test(e.file.filename)) {
-            if (/^text\/html\b/i.test(blob.type || '')) {
-              status.textContent = 'Not saved: the source returned a web page instead of the EPUB. Nothing was saved; try the official site.';
-              return null;
-            }
-            blob = new Blob([blob], { type: 'application/epub+zip' });
+            return blob.slice(0, 4).arrayBuffer().then(function (head) {
+              var b = new Uint8Array(head);
+              if (b.length < 4 || b[0] !== 0x50 || b[1] !== 0x4b ||
+                  b[2] !== 0x03 || b[3] !== 0x04) {
+                status.textContent = 'Not saved: the source did not return an EPUB file — what arrived is not a book (it may be a web page or an error). Nothing was saved; try the official site.';
+                return null;
+              }
+              return save(new Blob([blob], { type: 'application/epub+zip' }));
+            });
           }
-          return root.ThingsDownloadBlob(blob, e.file.filename).then(function () {
-            status.textContent = (root.ThingsBookAndroid
-              ? 'Saved ' + e.file.name + ' (' + e.file.licence + ') to your chosen location. '
-              : 'Download started for ' + e.file.name + ' (' + e.file.licence + '). ') +
-              'Add it to your library with “Add books” if you want it on your shelf.';
-          }, function (err) {
-            status.textContent = 'Not saved: ' + (err.message || err);
-          });
+          return save(blob);
+          function save(toSave) {
+            return root.ThingsDownloadBlob(toSave, e.file.filename).then(function () {
+              status.textContent = (root.ThingsBookAndroid
+                ? 'Saved ' + e.file.name + ' (' + e.file.licence + ') to your chosen location. '
+                : 'Download started for ' + e.file.name + ' (' + e.file.licence + '). ') +
+                'Add it to your library with “Add books” if you want it on your shelf.';
+            }, function (err) {
+              status.textContent = 'Not saved: ' + (err.message || err);
+            });
+          }
         })
         .catch(function () {
           status.textContent = 'In-app download could not finish here (it needs the installed app). ' +
