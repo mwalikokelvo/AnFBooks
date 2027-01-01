@@ -13,104 +13,132 @@ const ThingsUpdate = (() => {
     return bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(0)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`;
   }
   function message(current, latest, info) {
-    if (!parse(current) || !parse(latest)) return 'Could not check for an update. You can try again.';
-    if (!newer(current, latest)) return 'No newer stable version is available.';
-    if (!info?.name || !info?.size) return `AnF Books ${latest} is available, but its pinned in-app download is not ready here yet. Nothing was downloaded.`;
+    if (!parse(current) || !parse(latest))
+      return 'Could not check for an update. Nothing was downloaded; you can try again.';
+    if (!newer(current, latest)) return latest === current
+      ? `You're up to date — AnF Books ${current} is the latest stable version.`
+      : `No newer stable version is available (latest stable is ${latest}; this app is ${current}). Nothing was downloaded.`;
+    if (!info?.name || !info?.size)
+      return `AnF Books ${latest} is available, but there is no in-app download for this device yet. Nothing was downloaded, and no browser was opened.`;
     return `AnF Books ${latest} is available (${formatSize(info.size)}). Download it here in the app. It installs over this app — do not uninstall first, or your on-device library is deleted.${info.name.endsWith('.tar.gz') ? ' Manual install at the end.' : ''}`;
   }
-  const PLATFORMS = ['android', 'windows', 'linux', 'macos', 'mac', 'ios'];
-  const normPlatform = p => p === 'mac' ? 'macos' : p;
-  const platformsIn = text => new Set(PLATFORMS
-    .filter(p => new RegExp(`\\b${p}\\b`).test(text)).map(normPlatform));
-  const NOTE_NOISE = /\bsha-?256(sums)?\b|\bchecksums?\b|do not uninstall|smartscreen|full changelog|\.(apk|exe|dmg|appimage|tar\.gz|zip|msi)\b|^(download|install|uninstall|verify|extract)\b[^.]*\b(file|installer|app|update|folder|image)\b|^(run|open)\b[^.]*\b(installer|file)\b|^[0-9a-f]{64}$/i;
-  const SKIP_HEAD = /\b(downloads?|installs?|installation|checksums?|sha-?256(sums)?|sha|verify|assets|licen[cs]e)\b/;
-
+  const PLATFORM_ALIASES = [['android', /\bandroid\b/], ['windows', /\b(?:windows|win32|win)\b/],
+    ['linux', /\blinux\b/], ['macos', /\b(?:macos|mac os|mac|osx|os x)\b/],
+    ['ios', /\b(?:ios|iphone|ipad)\b/]];
+  const NOTE_NOISE = /\b(?:uninstall\w*|checksum\w*|sha-?(?:1|256|512)\w*|md5\w*|smartscreen|gatekeeper|notar\w+|tarball|licen[cs]\w*|copyright|apk|exe|msi|dmg|pkg|appimage|deb|rpm|ipa|installer)\b|\bdownload\w*\s+(?:the\s+|this\s+)?(?:update|app|apk|installer|release|file|here|below|now|from|at)\b|\binstall\w*\s+(?:the\s+|this\s+)?(?:update|app|apk|over|before|after)\b|\bverif\w+\s+(?:the\s+)?(?:checksum|sha|signature|download|update|file|installer)\b|\bextract\w*\s+(?:the\s+)?(?:tarball|archive|update|file|folder)\b|\.(?:apk|exe|dmg|appimage|tar\.gz|zip|msi|pkg|deb|rpm|ipa)\b|\bdownloads?\s+(?:are|is)\s+available\b|\bget\s+(?:the\s+)?(?:update|app)\s+(?:from|at|here)\b|\b(?:play store|app store|microsoft store|full changelog|third-party (?:notices|licen[cs]es)|release page|release assets)\b|^[a-f0-9]{32,}$/i;
+  const HEADING_NOISE = /^(?:downloads?|install(?:er|ation|ing)?|licen[cs]es?|checksums?|sha-?(?:1|256|512)\w*|assets?|changelog|notices|verification|signatures?)\b|\b(?:download|install)\b.*\b(?:update|app|android|windows|linux|macos|ios|apk|exe|dmg)\b|\b(?:changelog|notices)\b/i;
+  const WHATS_NEW = /\b(?:what'?s new|what changed|highlights?|new in this (?:version|release))\b/i;
+  // What's new, brief and plain: at most 3 bullets / 240 chars for THIS
+  // platform. Other-platform and download/checksum/licence sections (nested
+  // headings included), markdown/HTML/links/images never reach the popup.
+  // The Android and desktop parsers implement this same spec; shared
+  // fixtures in the tests pin all three to identical output.
   function briefLines(raw, platform) {
     if (typeof raw !== 'string') return [];
-    const own = normPlatform((platform || '').toLowerCase());
-    const ownNotes = [], genericNotes = [];
-    // Section state with heading level: a deeper generic subheading
-    // keeps its parent section; a skipped (download) section stays
-    // skipped through subheadings until a same/shallower heading.
-    let section = null, sectionLevel = 0; // null generic, 'skip', Set
-    let fenced = false;
+    const ownRaw = (platform || '').toLowerCase();
+    const own = { win32: 'windows', win: 'windows', darwin: 'macos', mac: 'macos' }[ownRaw]
+      || (PLATFORM_ALIASES.some(([name]) => name === ownRaw) ? ownRaw : '');
+    const platformsIn = text => PLATFORM_ALIASES.filter(([, re]) => re.test(text)).map(([name]) => name);
+    const cleanOf = line => line
+      .replace(/<!--.*?-->/g, '')
+      .replace(/!\[[^\]]*\](?:\([^)]*\)|\[[^\]]*\])?/g, '')
+      .replace(/\[([^\]]+)\](?:\([^)]*\)|\[[^\]]*\])/g, '$1')
+      .replace(/<https?:\/\/[^>\s]+>/g, '').replace(/https?:\/\/\S+/g, '')
+      .replace(/\bwww\.\S+/g, '').replace(/\b[\w.+-]+@[\w-]+\.[\w.]+\b/g, '')
+      .replace(/<[^>]+>/g, '')
+      .replace(/^(?:>\s?)+/, '').replace(/^(?:[-*+•]|\d+[.)])\s+/, '')
+      .replace(/^\[[ xX]\]\s+/, '')
+      .replace(/(\*\*|__|~~|`)/g, '')
+      .replace(/(^|\s)[*_]([^*_]+)[*_](?=\s|$|[.,;:])/g, '$1$2')
+      .replace(/:[a-z][a-z0-9_+-]*:/g, '')
+      .replace(/&nbsp;/gi, ' ').replace(/&lt;/gi, '<').replace(/&gt;/gi, '>')
+      .replace(/&quot;/gi, '"').replace(/&#39;|&apos;/gi, "'").replace(/&amp;/gi, '&')
+      .replace(/[<>]/g, '').replace(/\s+/g, ' ').trim();
+    const found = [], stack = [];
+    let fenced = false, htmlSkip = '';
     const lines = raw.replace(/\r\n?/g, '\n').split('\n');
+    const heading = (level, text) => {
+      const head = cleanOf(text).toLowerCase(), foundPlatforms = platformsIn(head);
+      const keep = !NOTE_NOISE.test(head) && !HEADING_NOISE.test(head)
+        && (!foundPlatforms.length || (own !== '' && foundPlatforms.includes(own)));
+      while (stack.length && stack[stack.length - 1].level >= level) stack.pop();
+      stack.push({ level, keep, whats: WHATS_NEW.test(head), own: own !== '' && foundPlatforms.includes(own) });
+    };
     for (let i = 0; i < lines.length; i++) {
-      const line = lines[i].trim();
-      if (/^(```|~~~)/.test(line)) { fenced = !fenced; continue; }
-      if (fenced || !line || line.startsWith('|')) continue;
-      if (/^([-*_])(\s*\1){2,}$/.test(line)) continue; // rule
-      const bare = line.replace(/^(?:>\s?)+/, '');
-      let heading = null, level = 2;
-      const atx = /^(#{1,6})\s*(.+?)\s*#*$/.exec(bare);
-      const bold = /^(?:\*\*|__)(.+?)(?:\*\*|__):?$/.exec(bare);
-      const label = /^([A-Za-z][^:]{1,40}):$/.exec(bare);
-      const bareLabel = PLATFORMS.includes(bare.toLowerCase())
-        || /^(downloads?|installs?|checksums?|sha256sums|licen[cs]e|assets|what'?s new|changes|fixes)$/i.test(bare)
-        ? bare : null;
-      if (atx && /[A-Za-z]/.test(atx[2])) { heading = atx[2]; level = atx[1].length; }
-      else if (i + 1 < lines.length && /^\s*(=+|-+)\s*$/.test(lines[i + 1])
-          && !/^(?:[-*+]|\d+[.)])\s/.test(bare)) {
-        heading = bare; level = lines[i + 1].trim().startsWith('=') ? 1 : 2; i++;
-      }
-      else if (bold && bold[1].length <= 60) heading = bold[1];
-      else if (label && label[1].split(/\s+/).length <= 5) heading = label[1];
-      else if (bareLabel) heading = bareLabel;
-      if (heading !== null) {
-        const head = heading.toLowerCase();
-        const named = platformsIn(head);
-        if (section === 'skip' && level > sectionLevel) continue;
-        if (SKIP_HEAD.test(head) && !/\b(improvements?|fixes|changes)\b/.test(head)) {
-          section = 'skip'; sectionLevel = level;
-        } else if (named.size) { section = named; sectionLevel = level; }
-        else if (level <= sectionLevel || section === null) {
-          section = null; sectionLevel = level;
-        } // deeper generic subheading keeps the parent section
+      const rawLine = lines[i], line = rawLine.trim();
+      if (htmlSkip) { if (line.toLowerCase().includes(htmlSkip)) htmlSkip = ''; continue; }
+      if (/^(?:```|~~~)/.test(line)) { fenced = !fenced; continue; }
+      if (fenced || !line) continue;
+      const lowerLine = line.toLowerCase();
+      if (/<(?:script|style)\b/.test(lowerLine)) {
+        if (!/<\/(?:script|style)>/.test(lowerLine)) htmlSkip = lowerLine.includes('<script') ? '</script>' : '</style>';
         continue;
       }
-      if (section === 'skip') continue;
-      const inOwnSection = section instanceof Set && !!own && section.has(own);
-      if (section instanceof Set && !inOwnSection) continue;
-      let clean = line
-        .replace(/<!--.*?-->/g, '')
-        .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
-        .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
-        .replace(/\[([^\]]+)\]\[[^\]]*\]/g, '$1')
-        .replace(/https?:\/\/\S+/g, '').replace(/\bwww\.\S+/g, '')
-        .replace(/<[^>]+>/g, '')
-        .replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'")
-        .replace(/^>\s?/, '')
-        .replace(/^(?:[-*•]|\d+[.)])\s+/, '')
-        .replace(/^\[[ xX]\]\s+/, '')
-        .replace(/(\*\*|__|~~|`)/g, '')
-        .replace(/(^|\s)[*_]([^*_]+)[*_](?=\s|$|[.,;:])/g, '$1$2')
-        .replace(/\s+/g, ' ')
-        .trim();
-      if (!clean || NOTE_NOISE.test(clean)) continue;
-      const labelled = /^([a-z]+):\s+(.+)$/i.exec(clean);
-      let lineOwn = inOwnSection;
-      if (labelled && PLATFORMS.includes(labelled[1].toLowerCase())) {
-        if (normPlatform(labelled[1].toLowerCase()) !== own) continue;
-        clean = labelled[2].trim();
-        lineOwn = true;
-      } else {
-        const named = platformsIn(clean.toLowerCase());
-        if (named.size && !named.has(own)) continue;
-        if (named.has(own)) lineOwn = true;
+      if (/<details\b/.test(lowerLine) || /<summary\b/.test(lowerLine)) {
+        const summary = cleanOf(line.replace(/.*<summary[^>]*>/i, '').replace(/<\/summary>.*/i, ''));
+        if (summary) {
+          const plats = platformsIn(summary.toLowerCase());
+          if (NOTE_NOISE.test(summary) || HEADING_NOISE.test(summary)
+              || (plats.length && !plats.includes(own))) {
+            if (!lowerLine.includes('</details>')) htmlSkip = '</details>';
+            continue;
+          }
+          heading(2, summary);
+        }
+        continue;
       }
-      if (clean.length > 90) clean = `${clean.slice(0, 89).trimEnd()}…`;
-      const bucket = lineOwn ? ownNotes : genericNotes;
-      if (!bucket.includes(clean)) bucket.push(clean);
+      if (/^#{1,6}(?:\s|[^#\s])/.test(line)) {
+        const match = /^(#{1,6})\s*(.+?)\s*#*$/.exec(line);
+        if (match) { heading(match[1].length, match[2]); continue; }
+      }
+      const next = (lines[i + 1] || '').trim();
+      if (/^(?:=+|-+)$/.test(next) && !line.includes('|') && !/^(?:[-*+•]|\d+[.)])\s/.test(line)) {
+        heading(next.startsWith('=') ? 1 : 2, line); i++; continue;
+      }
+      const label = /^(?:\*\*|__)(.+?)(?:\*\*|__):?$/.exec(line)
+        || /^([A-Za-z][A-Za-z' ]{1,38}):$/.exec(line)
+        || (/^(?:android|windows|linux|macos|mac|ios|downloads?|install|licen[cs]e|what'?s new|changes|fixes)$/i.test(line)
+          ? [line, line] : null);
+      if (label) {
+        const text = cleanOf(label[1]), low = text.toLowerCase(), plats = platformsIn(low);
+        if (line.startsWith('*') || line.startsWith('_') || plats.length
+            || NOTE_NOISE.test(text) || HEADING_NOISE.test(text) || WHATS_NEW.test(text)) { heading(2, text); continue; }
+      }
+      if (/^(?:-{3,}|\*{3,}|_{3,})$/.test(line) || /^\[[^\]]+\]:\s*\S+/.test(line)) continue;
+      if (line.includes('|') && (line.startsWith('|') || line.endsWith('|')
+          || line.split('|').length > 2 || /^[\s|:-]+$/.test(line))) continue;
+      if (/^(?:\t| {4,})/.test(rawLine) && !/^(?:[-*+•]|\d+[.)])\s/.test(line)) continue;
+      if (!stack.every(section => section.keep)) continue;
+      const bullet = /^(?:>\s?)*(?:[-*+•]|\d+[.)])\s+/.test(line);
+      const clean = cleanOf(line), low = clean.toLowerCase();
+      if (clean.length < 3 || !/[a-z]/i.test(clean) || NOTE_NOISE.test(clean)) continue;
+      if (/^(?:what'?s new|what changed|highlights?|changes|features|fixes|improvements)$/i.test(clean)) continue;
+      if (/^anf books v?\d+\.\d+\.\d+\.?$/i.test(clean)) continue;
+      const plats = platformsIn(low);
+      if (plats.length && !plats.includes(own)) continue;
+      const text = clean.replace(new RegExp(`^(?:${own}|mac os|win32):\\s+`, 'i'), '');
+      if (!found.some(item => item.text === text))
+        found.push({ text, bullet, whats: stack.some(section => section.whats),
+          own: plats.includes(own) || stack.some(section => section.own) });
     }
+    let pool = found.some(item => item.whats) ? found.filter(item => item.whats) : found;
+    if (pool.some(item => item.bullet)) pool = pool.filter(item => item.bullet);
+  pool = [...pool.filter(item => item.own), ...pool.filter(item => !item.own)];
+    pool = [...pool.filter(item => item.own), ...pool.filter(item => !item.own)];
     const out = [];
-    for (const note of [...ownNotes, ...genericNotes]) {
+    for (const item of pool) {
+      let text = item.text;
+      if (text.length > 90) {
+        let cut = 89;
+        if (/[\uD800-\uDBFF]/.test(text[cut - 1])) cut--;
+        text = `${text.slice(0, cut).trimEnd()}…`;
+      }
+      if (out.join('\n').length + (out.length ? 1 : 0) + text.length > 240) continue;
+      out.push(text);
       if (out.length >= 3) break;
-      if (out.join(' ').length + note.length > 240) continue; // short later fits
-      if (!out.includes(note)) out.push(note);
     }
     return out;
   }
-
   function shouldPop(current, latest, stored, now) {
     if (!newer(current, latest)) return false;
     if (!stored || stored.version !== latest) return true;
@@ -133,11 +161,17 @@ const ThingsUpdate = (() => {
     const status = document.createElement('p');
     status.setAttribute('role', 'status');
     let downloadUi=null;
+    // Resolves true only when the progress panel is mounted in the host and
+    // offered this asset; a load failure is reported where the user is
+    // looking (inside the popup when it is open), never only behind it.
     function offer(info,host){
-      if(!info?.name||!info?.size)return;
+      if(!info?.name||!info?.size){if(downloadUi)downloadUi.panel.hidden=true;return Promise.resolve(false);}
       const load=window.ThingsUpdateDownload?Promise.resolve():new Promise((res,rej)=>{const s=document.createElement('script');s.src='vendor/update-download-ui.js';s.onload=res;s.onerror=rej;document.head.append(s);});
-      return load.then(()=>{downloadUi??=window.ThingsUpdateDownload.mount({android,desktop});(host||area).append(downloadUi.panel);downloadUi.offer(info);})
-        .catch(()=>{status.textContent='The in-app download panel could not load. Retry the check; nothing was downloaded.';});
+      return load.then(()=>{downloadUi??=window.ThingsUpdateDownload.mount({android,desktop});(host||area).append(downloadUi.panel);downloadUi.offer(info);return true;})
+        .catch(()=>{const text='The in-app download panel could not load. Nothing was downloaded; tap Download now to retry.';
+          const slot=host?.querySelector?.('.release-notice-error');
+          if(slot){slot.textContent=text;slot.hidden=false;}else status.textContent=text;
+          return false;});
     }
     let pending = false, timeout;
     function complete(info) {
@@ -147,7 +181,9 @@ const ThingsUpdate = (() => {
       action.removeAttribute('aria-disabled');
       const version = typeof info === 'string' ? info : info?.version;
       status.textContent = message(current, version, info);
-      if (version && newer(current, version)) { showNotice(info); offer(info); }
+      // A manual check always answers in full: snooze/skip never suppress
+      // the popup the user just asked for (auto/close checks still obey).
+      if (version && newer(current, version)) showNotice(info, false, true);
     }
     if (android) globalThis.ThingsUpdateAndroid = complete;
     const KEY = 'thingsbook-update-notice';
@@ -156,11 +192,12 @@ const ThingsUpdate = (() => {
       if (android) { try { globalThis.ThingsBookAndroid.closeApp(); } catch {} }
       else desktop?.closeReady?.();
     }
-    function showNotice(info, closing) {
+    function showNotice(info, closing, force) {
       const version = typeof info === 'string' ? info : info?.version;
       let stored = null;
       try { stored = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch {}
-      if (!shouldPop(current, version, stored, Date.now())) { if (closing) finishClose(); return; }
+      if (!force && !shouldPop(current, version, stored, Date.now())) { if (closing) finishClose(); return; }
+      if (!newer(current, version)) { if (closing) finishClose(); return; }
       if (!notice) {
         notice = document.createElement('dialog');
         notice.className = 'release-notice';
@@ -183,18 +220,20 @@ const ThingsUpdate = (() => {
         const whatsNewList = document.createElement('ul');
         whatsNew.append(whatsNewLabel, whatsNewList);
         whatsNew.hidden = true;
+        const error = document.createElement('p');
+        error.className = 'release-notice-error'; error.setAttribute('role', 'status'); error.hidden = true;
         const actions = document.createElement('div');
         actions.className = 'release-notice-actions';
         const now = document.createElement('button');
         now.type = 'button'; now.className = 'primary download-now'; now.textContent = 'Download now';
-        now.addEventListener('click', () => {
+        now.addEventListener('click', async () => {
           const info = notice._info; delete notice.dataset.closing; // staying open to download
-          if (info?.name && info?.size) {
-            Promise.resolve(offer(info, notice)).then(() => {
-              if (downloadUi) { now.hidden = true; downloadUi.start?.(); }
-              else now.hidden = false; // lazy load failed: keep Download
-            });
-          }
+          if (!info?.name || !info?.size || now.disabled) return;
+          now.disabled = true;
+          // Download now yields to the progress panel (pause/resume/install
+          // live there); it only comes back if the panel cannot load.
+          if (await offer(info, notice)) { downloadUi.start(); downloadUi.panel.focus?.(); }
+          else now.disabled = false;
         });
         const later = document.createElement('button');
         later.type = 'button'; later.className = 'secondary'; later.textContent = 'Remind me later';
@@ -203,6 +242,9 @@ const ThingsUpdate = (() => {
         const save = value => {
           try { localStorage.setItem(KEY, JSON.stringify(value)); } catch {}
           if (notice.open) notice.close(); notice.hidden = true;
+          // The panel (and any download in flight) stays reachable in the
+          // footer once the popup is dismissed, never trapped inside it.
+          if (downloadUi?.panel.parentElement === notice) area.append(downloadUi.panel);
           if (notice.dataset.closing) { delete notice.dataset.closing; finishClose(); }
         };
         later.addEventListener('click', () =>
@@ -214,7 +256,7 @@ const ThingsUpdate = (() => {
         notice.addEventListener('cancel', event => { event.preventDefault();
           save({ version: notice.dataset.version, until: Date.now() + 24 * 60 * 60 * 1000 }); });
         actions.append(now, later, skip);
-        notice.append(head, text, whatsNew, actions);
+        notice.append(head, text, whatsNew, error, actions);
         document.body.append(notice);
       }
       notice.dataset.version = version;
@@ -224,13 +266,16 @@ const ThingsUpdate = (() => {
       notice.querySelector('.release-notice-title').textContent = `AnF Books ${version}`;
       notice.querySelector('.release-notice-body').textContent = info?.name && info?.size
         ? `Downloads right here in the app${size}. Installs over your current app — do not uninstall first, or your on-device library is deleted.`
-        : `AnF Books ${version} is available, but its pinned in-app download is not ready here yet. Nothing was downloaded.`;
+        : `AnF Books ${version} is available, but there is no in-app download for this device yet. Nothing was downloaded, and no browser was opened.`;
+      const errorSlot = notice.querySelector('.release-notice-error');
+      errorSlot.hidden = true; errorSlot.textContent = '';
       const list = notice.querySelector('.release-notice-whatsnew ul');
       list.textContent = '';
-      const ownPlatform = info?.name?.endsWith('.apk') ? 'android'
+      const ownPlatform = android ? 'android' : desktop?.platform
+        || (info?.name?.endsWith('.apk') ? 'android'
         : info?.name?.endsWith('.exe') ? 'windows'
         : info?.name?.endsWith('.tar.gz') ? 'linux'
-        : info?.name?.endsWith('.dmg') ? 'macos' : '';
+        : info?.name?.endsWith('.dmg') ? 'macos' : '');
       const lines = briefLines(info?.notes, ownPlatform);
       for (const line of lines) {
         const li = document.createElement('li');
@@ -238,8 +283,14 @@ const ThingsUpdate = (() => {
         list.append(li);
       }
       notice.querySelector('.release-notice-whatsnew').hidden = lines.length === 0;
-      notice.querySelector('.download-now').hidden = !(info?.name && info?.size)
-        || ['done', 'installer-opened', 'downloading', 'paused'].includes(downloadUi?.state?.());
+      // No asset for this device: Download now stays visible but honestly
+      // disabled, with the reason in the body above — never hidden, never
+      // a browser reroute. A stale panel from an earlier offer is hidden.
+      const downloadNow = notice.querySelector('.download-now');
+      downloadNow.hidden = false;
+      downloadNow.disabled = !(info?.name && info?.size);
+      downloadNow.title = downloadNow.disabled ? 'No in-app download for this device yet' : '';
+      if (downloadNow.disabled) { notice.classList.remove('yield'); if (downloadUi) downloadUi.panel.hidden = true; }
       notice.hidden = false;
       // Native modal dialog: enters the top layer above any open reader or
       // other modal, whose outside controls would otherwise be inert and
