@@ -78,6 +78,7 @@ window.ThingsImport = (() => {
     // Allowlist by type AND content: the extension alone never earns
     // a text format. Programs, scripts and binary data renamed to a
     // book extension fail honestly, naming what the contents are.
+    if(!bytes.length)throw new Error('This file is empty, so there is no book to import.');
     const head = bytes.subarray(0, 65536);
     const asciiHead = String.fromCharCode(...head.subarray(0, 8192));
     if((bytes[0]===0x4d&&bytes[1]===0x5a)||(bytes[0]===0x7f&&asciiHead.startsWith('\u007fELF'))||
@@ -106,7 +107,7 @@ window.ThingsImport = (() => {
     }
     if(['html','htm','xhtml'].includes(extension)){
       if(!textLike)throw new Error('This file is named like a web page, but its contents are binary data, not a page. It was not imported.');
-      if(!/<(?:!doctype\s+html|html|head|body|p|div|article|section|h[1-6])[\s>]/i.test(asciiHead))
+      if(!/(?:<!doctype\s+html|<\/?[a-z][a-z0-9-]*(\s[^>]*)?>)/i.test(asciiHead))
         throw new Error('This file is named like a web page (.html), but its contents contain no web-page markup. It was not imported; rename it to .txt if it really is a text book.');
       return 'HTML';
     }

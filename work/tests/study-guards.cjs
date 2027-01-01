@@ -67,6 +67,8 @@ assert.throws(() => I.format('book.docx', enc('plain words pretending to be a do
   /named like a Word/);
 assert.throws(() => I.format('cover.svg', enc('<svg xmlns="http://www.w3.org/2000/svg"><script>1</script></svg>')),
   /SVG images are not imported/);
+assert.throws(() => I.format('book.txt', new Uint8Array()), /empty/);
+assert.equal(I.format('frag.html', enc('<span>A saved fragment.</span>')), 'HTML');
 assert.throws(() => I.format('book.exe', enc('plain words')), /contents were not recognized/,
   'unknown extension stays off the allowlist');
 
