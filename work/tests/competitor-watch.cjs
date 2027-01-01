@@ -8,7 +8,9 @@ const assert = require('node:assert/strict');
 const root = path.resolve(__dirname, '..', '..');
 const CW = require(path.join(root, 'outputs/ThingsBook/vendor/competitor-watch.js'));
 const index = fs.readFileSync(path.join(root, 'outputs/ThingsBook/index.html'), 'utf8');
-assert.ok(index.includes('vendor/competitor-watch.js'), 'index.html loads competitor-watch');
+assert.ok(!index.includes('vendor/competitor-watch.js'), 'competitor-watch is lazy, not eager');
+const openers = fs.readFileSync(path.join(root, 'outputs/ThingsBook/vendor/tool-openers.js'), 'utf8');
+assert.ok(openers.includes("sc.src='vendor/competitor-watch.js'"), 'tool-openers loads competitor-watch on first use');
 const src = fs.readFileSync(path.join(root, 'outputs/ThingsBook/vendor/competitor-watch.js'), 'utf8');
 assert.ok(src.includes("competitor-watch-open"), 'panel is wired into the sidebar');
 // Wiring into the real paths (review BLOCK): reader render + narration
