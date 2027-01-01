@@ -2322,3 +2322,27 @@ deleting deployments, storage, or data; messages to other people.
   - Research: Existing highlights array. Alexa-like recap of recent annotations. Local only.
   - Interview: none — read-only.
   - Real example/taste: short spoken highlight text.
+
+## Proposed by Grok (Builder) Dec 31 2026 (queue empty — waiting for claim)
+
+- Spoken current font size: voice "what font size am I using" reports the reader font size.
+  - Outcome: Replies with the current font size from the reader settings.
+  - Pass/fail: After setting to 18, replies "Font size is 18."; default stated; no change.
+  - Research: Existing reader font controls. Common query.
+  - Interview: none — read-only.
+  - Real example/taste: short "Font size is 18 points."
+
+- Spoken last read date: voice "when did I last read this" reports the last open date of the current book.
+  - Outcome: Replies with the date from existing history.
+  - Pass/fail: Synthetic last open: replies the date; no history stated; no write.
+  - Research: Existing reading history. Common in e-readers.
+  - Interview: none.
+  - Real example/taste: short "You last read this on December 30."
+
+- Voice search of library by author: voice "find books by Author Name" lists matching books.
+  - Outcome: Speaks the titles of books by that author from the library.
+  - Pass/fail: Synthetic library with two books by same author: lists them; none replies clearly; no write.
+  - Research: Existing library search. Voice extension of library search.
+  - Interview: none.
+  - Real example/taste: short "Books by A. Reader: The Lantern, The Keeper."
+
