@@ -1,17 +1,1 @@
-{
- "journey": "Open the library: bookshelf, search and add-books first; secondary panels and sidebar tools collapsed under labels and opening to working features",
- "artifacts": [
-  {
-   "path": "proof-pack/declutter-home-desktop.png",
-   "kind": "screenshot"
-  },
-  {
-   "path": "proof-pack/declutter-home-mobile.png",
-   "kind": "screenshot"
-  },
-  {
-   "path": "proof-pack/declutter-receipt.txt",
-   "kind": "test-output"
-  }
- ]
-}
+{"artifacts":[{"kind":"test-output","path":"proof-pack/release-1.21.0-receipt.txt"}],"journey":"Release 1.21.0: app carries version 1.21.0 everywhere (footer and update-check meta) so the in-app update check sees the new release; no feature or layout change in this bump"}

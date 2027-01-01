@@ -69,7 +69,7 @@ const ThingsUpdate = (() => {
       try { stored = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch {}
       if (!shouldPop(current, version, stored, Date.now())) { if (closing) finishClose(); return; }
       if (!notice) {
-        notice = document.createElement('div');
+        notice = document.createElement('dialog');
         notice.className = 'release-notice';
         notice.setAttribute('role', 'alertdialog');
         notice.setAttribute('aria-label', 'Update available');
@@ -86,13 +86,17 @@ const ThingsUpdate = (() => {
         skip.type = 'button'; skip.className = 'secondary'; skip.textContent = 'Skip version';
         const save = value => {
           try { localStorage.setItem(KEY, JSON.stringify(value)); } catch {}
-          notice.hidden = true;
+          if (notice.open) notice.close(); notice.hidden = true;
           if (notice.dataset.closing) { delete notice.dataset.closing; finishClose(); }
         };
         later.addEventListener('click', () =>
           save({ version: notice.dataset.version, until: Date.now() + 24 * 60 * 60 * 1000 }));
         skip.addEventListener('click', () =>
           save({ version: notice.dataset.version, skip: true }));
+        // Esc on the native dialog = Remind me later, so keyboard dismissal
+        // persists the snooze and completes a pending save-and-close.
+        notice.addEventListener('cancel', event => { event.preventDefault();
+          save({ version: notice.dataset.version, until: Date.now() + 24 * 60 * 60 * 1000 }); });
         notice.append(text, now, later, skip);
         document.body.append(notice);
       }
@@ -105,6 +109,10 @@ const ThingsUpdate = (() => {
         : `AnF Books ${version} is available, but its pinned in-app download is not ready here yet. Nothing was downloaded.`;
       notice.querySelector('.download-now').hidden = !(info?.name && info?.size);
       notice.hidden = false;
+      // Native modal dialog: enters the top layer above any open reader or
+      // other modal, whose outside controls would otherwise be inert and
+      // trap the save-and-close flow behind an unclickable notice.
+      if (!notice.open) { try { notice.showModal(); } catch { /* already modal / unsupported: shown non-modally */ } }
       offer(info,notice);
     }
     if (android) globalThis.ThingsUpdateAndroidAuto = showNotice;
