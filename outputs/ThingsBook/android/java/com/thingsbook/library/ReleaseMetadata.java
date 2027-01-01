@@ -48,183 +48,140 @@ final class ReleaseMetadata {
     return match.matches() ? match.group(1) : null;
   }
 
-  private static final String[] PLATFORM_NAMES = {"android", "windows", "linux", "macos", "ios"};
-  private static final Pattern[] PLATFORM_PATTERNS = {
-      Pattern.compile("\\bandroid\\b"), Pattern.compile("\\b(?:windows|win32|win)\\b"),
-      Pattern.compile("\\blinux\\b"), Pattern.compile("\\b(?:macos|mac os|mac|osx|os x)\\b"),
-      Pattern.compile("\\b(?:ios|iphone|ipad)\\b")};
-  private static final Pattern NOTE_NOISE = Pattern.compile(
-      "\\b(?:uninstall\\w*|checksum\\w*|sha-?(?:1|256|512)\\w*|md5\\w*"
-      + "|smartscreen|gatekeeper|notar\\w+|tarball|licen[cs]\\w*|copyright"
-      + "|apk|exe|msi|dmg|pkg|appimage|deb|rpm|ipa|installer)\\b"
-      + "|\\bdownload\\w*\\s+(?:the\\s+|this\\s+)?(?:update|app|apk|installer|release|file|here|below|now|from|at)\\b"
-      + "|\\binstall\\w*\\s+(?:the\\s+|this\\s+)?(?:update|app|apk|over|before|after)\\b"
-      + "|\\bverif\\w+\\s+(?:the\\s+)?(?:checksum|sha|signature|download|update|file|installer)\\b"
-      + "|\\bextract\\w*\\s+(?:the\\s+)?(?:tarball|archive|update|file|folder)\\b"
-      + "|\\.(?:apk|exe|dmg|appimage|tar\\.gz|zip|msi|pkg|deb|rpm|ipa)\\b"
-      + "|\\bdownloads?\\s+(?:are|is)\\s+available\\b|\\bget\\s+(?:the\\s+)?(?:update|app)\\s+(?:from|at|here)\\b"
-      + "|\\b(?:play store|app store|microsoft store|full changelog"
-      + "|third-party (?:notices|licen[cs]es)|release page|release assets)\\b|^[a-f0-9]{32,}$",
-      Pattern.CASE_INSENSITIVE);
-  private static final Pattern HEADING_NOISE = Pattern.compile(
-      "^(?:downloads?|install(?:er|ation)?|licen[cs]e|checksum\\w*|assets?|changelog|notices"
-      + "|verification|signatures?)\\b"
-      + "|\\b(?:download|install)\\b.*\\b(?:update|app|android|windows|linux|macos|ios|apk|exe|dmg)\\b"
-      + "|\\b(?:changelog|notices)\\b", Pattern.CASE_INSENSITIVE);
-  private static final Pattern WHATS_NEW = Pattern.compile(
-      "\\b(?:what'?s new|what changed|highlights?|new in this (?:version|release))\\b",
-      Pattern.CASE_INSENSITIVE);
-
-  private static java.util.List<String> platformsIn(String text) {
-    java.util.List<String> found = new java.util.ArrayList<>();
-    for (int i = 0; i < PLATFORM_NAMES.length; i++)
-      if (PLATFORM_PATTERNS[i].matcher(text).find()) found.add(PLATFORM_NAMES[i]);
-    return found;
-  }
-
-  private static String cleanOf(String line) {
-    return line
-        .replaceAll("<!--.*?-->", "")
-        .replaceAll("!\\[[^\\]]*\\](?:\\([^)]*\\)|\\[[^\\]]*\\])?", "")
-        .replaceAll("\\[([^\\]]+)\\](?:\\([^)]*\\)|\\[[^\\]]*\\])", "$1")
-        .replaceAll("<https?://[^>\\s]+>", "").replaceAll("https?://\\S+", "")
-        .replaceAll("\\bwww\\.\\S+", "").replaceAll("\\b[\\w.+-]+@[\\w-]+\\.[\\w.]+\\b", "")
-        .replaceAll("<[^>]+>", "")
-        .replaceAll("^(?:>\\s?)+", "").replaceAll("^(?:[-*+•]|\\d+[.)])\\s+", "")
-        .replaceAll("^\\[[ xX]\\]\\s+", "")
-        .replaceAll("(\\*\\*|__|~~|`)", "")
-        .replaceAll("(^|\\s)[*_]([^*_]+)[*_](?=\\s|$|[.,;:])", "$1$2")
-        .replaceAll(":[a-z][a-z0-9_+-]*:", "")
-        .replaceAll("(?i)&nbsp;", " ").replaceAll("(?i)&lt;", "<").replaceAll("(?i)&gt;", ">")
-        .replaceAll("(?i)&quot;", "\"").replaceAll("(?i)&#39;|&apos;", "'")
-        .replaceAll("(?i)&amp;", "&")
-        .replaceAll("[<>]", "").replaceAll("\\s+", " ").trim();
-  }
-
-  /** What's new, brief and plain: at most 3 bullets / 240 chars, Android
-   *  only. Other-platform and download/checksum/licence sections (nested
-   *  headings included), markdown/HTML/links/images never reach the popup.
-   *  The desktop and vendor parsers implement this same spec; shared
-   *  fixtures in the tests pin all three to identical output. */
+  /** What's new, brief and plain: at most 3 short bullets, Android first.
+   *  Same rules as the desktop and vendor parsers: heading hierarchy,
+   *  skipped download sections stay skipped through subheadings,
+   *  bare/bold platform labels, markdown stripped, text only. */
   static String briefNotes(Object raw) {
     if (!(raw instanceof String)) return "";
-    final String own = "android";
-    java.util.List<String[]> found = new java.util.ArrayList<>();
-    java.util.List<int[]> stack = new java.util.ArrayList<>();
+    String[] platforms = {"android", "windows", "linux", "macos", "mac", "ios"};
+    java.util.List<String> ownNotes = new java.util.ArrayList<>();
+    java.util.List<String> genericNotes = new java.util.ArrayList<>();
+    java.util.Set<String> section = null; // null generic, empty = skip
+    int sectionLevel = 0;
     boolean fenced = false;
-    String htmlSkip = "";
-    String[] lines = ((String) raw).replace("\r\n", "\n").replace('\r', '\n').split("\n", -1);
+    String[] lines = ((String)raw).replace("\r\n", "\n").split("\n");
     for (int i = 0; i < lines.length; i++) {
-      String rawLine = lines[i], line = rawLine.trim();
-      if (!htmlSkip.isEmpty()) {
-        if (line.toLowerCase(Locale.ROOT).contains(htmlSkip)) htmlSkip = "";
-        continue;
+      String line = lines[i].trim();
+      if (line.startsWith("```") || line.startsWith("~~~")) {
+        fenced = !fenced; continue;
       }
-      if (line.startsWith("```") || line.startsWith("~~~")) { fenced = !fenced; continue; }
-      if (fenced || line.isEmpty()) continue;
-      String lowerLine = line.toLowerCase(Locale.ROOT);
-      if (lowerLine.matches(".*<(?:script|style)\\b.*")) {
-        if (!lowerLine.matches(".*</(?:script|style)>.*"))
-          htmlSkip = lowerLine.contains("<script") ? "</script>" : "</style>";
-        continue;
-      }
-      if (lowerLine.contains("<details") || lowerLine.contains("<summary")) {
-        String summary = cleanOf(line.replaceAll("(?i).*<summary[^>]*>", "")
-            .replaceAll("(?i)</summary>.*", ""));
-        if (!summary.isEmpty()) {
-          java.util.List<String> plats = platformsIn(summary.toLowerCase(Locale.ROOT));
-          if (NOTE_NOISE.matcher(summary).find() || HEADING_NOISE.matcher(summary).find()
-              || (!plats.isEmpty() && !plats.contains(own))) {
-            if (!lowerLine.contains("</details>")) htmlSkip = "</details>";
-            continue;
-          }
-          pushHeading(stack, 2, summary, own);
-        }
-        continue;
-      }
-      Matcher atx = Pattern.compile("^(#{1,6})\\s*(.+?)\\s*#*$").matcher(line);
-      if (line.matches("#{1,6}(?:\\s|[^#\\s]).*") && atx.matches()) {
-        pushHeading(stack, atx.group(1).length(), atx.group(2), own);
-        continue;
-      }
-      String next = i + 1 < lines.length ? lines[i + 1].trim() : "";
-      if (next.matches("(?:=+|-+)") && !line.contains("|") && !line.matches("(?:[-*+•]|\\d+[.)])\\s.*")) {
-        pushHeading(stack, next.startsWith("=") ? 1 : 2, line, own);
+      if (fenced || line.isEmpty() || line.startsWith("|")) continue;
+      if (line.matches("([-*_])(\\s*\\1){2,}")) continue;
+      String bare = line.replaceAll("^(?:>\\s?)+", "");
+      String heading = null;
+      int level = 2;
+      java.util.regex.Matcher atx = java.util.regex.Pattern
+          .compile("(#{1,6})\\s*(.+?)\\s*#*$").matcher(bare);
+      java.util.regex.Matcher bold = java.util.regex.Pattern
+          .compile("(?:\\*\\*|__)(.+?)(?:\\*\\*|__):?$").matcher(bare);
+      java.util.regex.Matcher label = java.util.regex.Pattern
+          .compile("([A-Za-z][^:]{1,40}):$").matcher(bare);
+      boolean bareLabel = false;
+      for (String p : platforms) if (p.equalsIgnoreCase(bare)) bareLabel = true;
+      if (bare.matches("(?i)download|install|what'?s new|changes|fixes"))
+        bareLabel = true;
+      if (atx.matches() && atx.group(2).matches(".*[A-Za-z].*")) {
+        heading = atx.group(2); level = atx.group(1).length();
+      } else if (i + 1 < lines.length
+          && lines[i + 1].trim().matches("=+|-+")
+          && !bare.matches("(?:[-*+]|\\d+[.)])\\s.*")) {
+        heading = bare;
+        level = lines[i + 1].trim().startsWith("=") ? 1 : 2;
         i++;
+      } else if (bold.matches() && bold.group(1).length() <= 60) {
+        heading = bold.group(1);
+      } else if (label.matches()
+          && label.group(1).split("\\s+").length <= 5) {
+        heading = label.group(1);
+      } else if (bareLabel) {
+        heading = bare;
+      }
+      if (heading != null) {
+        String head = heading.toLowerCase(Locale.ROOT);
+        java.util.Set<String> named = new java.util.HashSet<>();
+        for (String p : platforms)
+          if (head.matches(".*\\b" + p + "\\b.*"))
+            named.add(p.equals("mac") ? "macos" : p);
+        boolean skipSection = section != null && section.isEmpty();
+        if (skipSection && level > sectionLevel) continue;
+        if (head.matches(".*\\b(downloads?|installs?|installation|checksums?|sha-?256(sums)?|sha|verify|assets)\\b.*")
+            && !head.matches(".*\\b(improvements?|fixes|changes)\\b.*")) {
+          section = new java.util.HashSet<>(); sectionLevel = level;
+        } else if (!named.isEmpty()) {
+          section = named; sectionLevel = level;
+        } else if (level <= sectionLevel || section == null) {
+          section = null; sectionLevel = level;
+        }
         continue;
       }
-      Matcher label = Pattern.compile("^(?:\\*\\*|__)(.+?)(?:\\*\\*|__):?$").matcher(line);
-      boolean boldLabel = label.matches();
-      if (!boldLabel) label = Pattern.compile("^([A-Za-z][A-Za-z' ]{1,38}):$").matcher(line);
-      if (!boldLabel && !label.matches() && line.matches(
-          "(?i)(?:android|windows|linux|macos|mac|ios|downloads?|install|licen[cs]e|what'?s new|changes|fixes)"))
-        label = Pattern.compile("^(.+)$").matcher(line);
-      if (boldLabel || label.matches()) {
-        String text = cleanOf(label.group(1));
-        java.util.List<String> plats = platformsIn(text.toLowerCase(Locale.ROOT));
-        if (boldLabel || !plats.isEmpty() || NOTE_NOISE.matcher(text).find()
-            || HEADING_NOISE.matcher(text).find() || WHATS_NEW.matcher(text).find()) {
-          pushHeading(stack, 2, text, own);
-          continue;
-        }
+      if (section != null && section.isEmpty()) continue;
+      boolean inOwn = section != null && section.contains("android");
+      if (section != null && !inOwn) continue;
+      String clean = line
+          .replaceAll("<!--.*?-->", "")
+          .replaceAll("!\\[[^\\]]*\\]\\([^)]*\\)", "")
+          .replaceAll("\\[([^\\]]+)\\]\\([^)]*\\)", "$1")
+          .replaceAll("\\[([^\\]]+)\\]\\[[^\\]]*\\]", "$1")
+          .replaceAll("https?://\\S+", "")
+          .replaceAll("\\bwww\\.\\S+", "")
+          .replaceAll("<[^>]+>", "")
+          .replace("&amp;", "&").replace("&quot;", "\"")
+          .replace("&#39;", "'").replace("&apos;", "'")
+          .replaceAll("^>\\s?", "")
+          .replaceAll("^(?:[-*•]|\\d+[.)])\\s+", "")
+          .replaceAll("^\\[[ xX]\\]\\s+", "")
+          .replaceAll("(\\*\\*|__|~~|`)", "")
+          .replaceAll("\\s+", " ")
+          .trim();
+      String lower = clean.toLowerCase(Locale.ROOT);
+      if (clean.isEmpty() || lower.matches(
+          ".*(\\bsha-?256(sums)?\\b|\\bchecksums?\\b|do not uninstall|"
+          + "smartscreen|full changelog|"
+          + "\\.(apk|exe|dmg|appimage|tar\\.gz|zip|msi)\\b).*")
+          || lower.matches(
+          "^(download|install|uninstall|verify|extract)\\b[^.]*"
+          + "\\b(file|installer|app|update|folder|image)\\b.*")
+          || lower.matches(
+          "^(run|open)\\b[^.]*\\b(installer|file)\\b.*")
+          || lower.matches("[0-9a-f]{64}")) continue;
+      boolean lineOwn = inOwn;
+      java.util.regex.Matcher lm = java.util.regex.Pattern
+          .compile("^([a-z]+):\\s+(.+)$",
+              java.util.regex.Pattern.CASE_INSENSITIVE).matcher(clean);
+      boolean labelled = false;
+      if (lm.matches())
+        for (String p : platforms)
+          if (p.equals(lm.group(1).toLowerCase(Locale.ROOT))) labelled = true;
+      if (labelled) {
+        if (!lm.group(1).equalsIgnoreCase("android")) continue;
+        clean = lm.group(2).trim();
+        lineOwn = true;
+      } else {
+        java.util.Set<String> named = new java.util.HashSet<>();
+        for (String p : platforms)
+          if (lower.matches(".*\\b" + p + "\\b.*"))
+            named.add(p.equals("mac") ? "macos" : p);
+        if (!named.isEmpty() && !named.contains("android")) continue;
+        if (named.contains("android")) lineOwn = true;
       }
-      if (line.matches("(?:-{3,}|\\*{3,}|_{3,})") || line.matches("\\[[^\\]]+\\]:\\s*\\S+.*")) continue;
-      if (line.contains("|") && (line.startsWith("|") || line.endsWith("|")
-          || line.split("\\|", -1).length > 2 || line.matches("[\\s|:-]+"))) continue;
-      if (rawLine.matches("^(?:\\t| {4,}).*") && !line.matches("(?:[-*+•]|\\d+[.)])\\s.*")) continue;
-      boolean keep = true, whats = false, ownSection = false;
-      for (int[] section : stack) { if (section[1] == 0) keep = false; if (section[2] == 1) whats = true; if (section.length > 3 && section[3] == 1) ownSection = true; }
-      if (!keep) continue;
-      boolean bullet = line.matches("(?:>\\s?)*(?:[-*+•]|\\d+[.)])\\s+.*");
-      String clean = cleanOf(line);
-      if (clean.length() < 3 || !clean.matches(".*[a-zA-Z].*")
-          || NOTE_NOISE.matcher(clean).find()) continue;
-      if (clean.matches("(?i)(?:what'?s new|what changed|highlights?|changes|features|fixes|improvements)")) continue;
-      if (clean.matches("(?i)anf books v?\\d+\\.\\d+\\.\\d+\\.?")) continue;
-      java.util.List<String> plats = platformsIn(clean.toLowerCase(Locale.ROOT));
-      if (!plats.isEmpty() && !plats.contains(own)) continue;
-      String text = clean.replaceAll("(?i)^(?:" + own + "|mac os|win32):\\s+", "");
-      boolean duplicate = false;
-      for (String[] item : found) if (item[0].equals(text)) duplicate = true;
-      if (!duplicate) found.add(new String[]{text, bullet ? "1" : "0", whats ? "1" : "0",
-          (plats.contains(own) || ownSection) ? "1" : "0"});
+      if (clean.length() > 90) clean = clean.substring(0, 89).trim() + "…";
+      java.util.List<String> bucket = lineOwn ? ownNotes : genericNotes;
+      if (!bucket.contains(clean)) bucket.add(clean);
     }
-    boolean anyWhats = false, anyBullet = false;
-    for (String[] item : found) if (item[2].equals("1")) anyWhats = true;
-    java.util.List<String[]> pool = new java.util.ArrayList<>();
-    for (String[] item : found) if (!anyWhats || item[2].equals("1")) pool.add(item);
-    for (String[] item : pool) if (item[1].equals("1")) anyBullet = true;
-    java.util.List<String[]> ordered = new java.util.ArrayList<>();
-    for (String[] item : pool) if (item.length > 3 && item[3].equals("1")) ordered.add(item);
-    for (String[] item : pool) if (item.length <= 3 || item[3].equals("0")) ordered.add(item);
-    pool = ordered;
     StringBuilder out = new StringBuilder();
     int kept = 0;
-    for (String[] item : pool) {
-      if (anyBullet && item[1].equals("0")) continue;
-      String text = item[0];
-      if (text.length() > 90) {
-        int cut = 89;
-        if (Character.isHighSurrogate(text.charAt(cut - 1))) cut--;
-        text = text.substring(0, cut).trim() + "…";
-      }
-      if (out.length() + (kept > 0 ? 1 : 0) + text.length() > 240) continue;
-      if (kept > 0) out.append('\n');
-      out.append(text);
-      if (++kept >= 3) break;
+    java.util.List<String> all = new java.util.ArrayList<>(ownNotes);
+    all.addAll(genericNotes);
+    for (String note : all) {
+      if (kept >= 3) break;
+      if (out.length() + note.length() > 240) continue;
+      if (out.toString().contains(note)) continue;
+      if (out.length() > 0) out.append('\n');
+      out.append(note);
+      kept++;
     }
     return out.toString();
-  }
-
-  private static void pushHeading(java.util.List<int[]> stack, int level, String text, String own) {
-    String head = cleanOf(text).toLowerCase(Locale.ROOT);
-    java.util.List<String> plats = platformsIn(head);
-    boolean keep = !NOTE_NOISE.matcher(head).find() && !HEADING_NOISE.matcher(head).find()
-        && (plats.isEmpty() || plats.contains(own));
-    while (!stack.isEmpty() && stack.get(stack.size() - 1)[0] >= level)
-      stack.remove(stack.size() - 1);
-    stack.add(new int[]{level, keep ? 1 : 0, WHATS_NEW.matcher(head).find() ? 1 : 0,
-        plats.contains(own) ? 1 : 0});
   }
 
   interface Transport { HttpURLConnection connect(URL url) throws IOException; }

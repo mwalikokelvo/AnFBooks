@@ -31,18 +31,12 @@ window.ThingsUpdateDownload = (() => {
       buttons[id] = button; panel.append(button);
     }
     panel.prepend(bar, note); panel.append(licence);
-    panel.tabIndex = -1;
-    let latestInfo = null, lastState = null;
+    let latestInfo = null;
     function show(state) {
       if (!state) return;
-      lastState = state;
       panel.hidden = false;
       panel.dataset.state = state.state || 'idle';
-      bar.hidden = panel.dataset.state === 'idle';
-      // The popup's Download now yields to this panel while a download is
-      // in flight, paused, done or failed (retry/start/install live here).
-      const notice = panel.closest?.('.release-notice');
-      if (notice) notice.classList.toggle('yield', panel.dataset.state !== 'idle');
+      bar.hidden = !state.state || state.state === 'idle';
       const total = state.total || latestInfo?.size || 0;
       const manual = !!latestInfo?.name?.endsWith('.tar.gz'); // Linux tarball: download is in-app, install is honestly manual
       buttons.install.textContent = manual ? 'Open downloaded update (manual install)' : 'Install update (your system will ask you to confirm)';
@@ -76,20 +70,10 @@ window.ThingsUpdateDownload = (() => {
     else desktop.onDownloadProgress?.(value => { if (value?.kind === 'update') show(value); });
     function offer(info) {
       if (!info?.name || !info?.size) { panel.hidden = true; return; } // unpinned: no download offer
-      const same = latestInfo?.name === info.name && latestInfo?.size === info.size;
       latestInfo = info;
-      // Re-offering the same asset (popup reopened, manual recheck) must
-      // not reset a download in flight, paused or done back to idle and
-      // hide its pause/resume/install controls.
-      if (same && lastState && !['idle', 'cancelled', 'error'].includes(lastState.state)) show(lastState);
-      else show({ state: 'idle', total: latestInfo?.size || 0, received: 0, percent: 0 });
+      show({ state: 'idle', total: latestInfo?.size || 0, received: 0, percent: 0 });
     }
-    function start() {
-      const state = lastState?.state;
-      if (['downloading', 'verifying', 'done', 'installer-opened'].includes(state)) { show(lastState); return; }
-      send(state === 'paused' ? 'resume' : 'start');
-    }
-    return { panel, offer, start };
+    return { panel, offer, start: () => send('start') };
   }
   return Object.freeze({ mount, formatSize, LICENCE });
 })();
