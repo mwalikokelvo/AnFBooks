@@ -12,10 +12,6 @@
   {
    "path": "proof-pack/tools-journey-mobile.png",
    "kind": "screenshot"
-  },
-  {
-   "path": "proof-pack/release-1.21.1-receipt.txt",
-   "kind": "receipt"
   }
  ],
  "tests": [
