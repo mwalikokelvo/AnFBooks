@@ -1,0 +1,3 @@
+Journey: sidebar -> lazy voice-generate panel -> BYOK confirm -> exact-host fetch -> waveform/download.
+Proof route: CI voice-generate.cjs hostile tests (key never persisted, exact host, byte math) + budget lazyOnly guard.
+Device/ears UNVERIFIED; no real generation run; install over existing, never uninstall.

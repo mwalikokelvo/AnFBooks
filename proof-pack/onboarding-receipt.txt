@@ -1,0 +1,3 @@
+Journey: unlock empty library -> lazy onboarding panel -> plan/goal/taste -> done/skip sealed, replay from sidebar.
+Proof route: CI onboarding.cjs + onboarding-browser.cjs synthetic journey + budget lazyOnly guard.
+Device/ears UNVERIFIED; install over existing, never uninstall.

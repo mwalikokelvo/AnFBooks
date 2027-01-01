@@ -168,7 +168,7 @@ def android(tools, jdk_home=None, sdk_root=None, signing=None, test=False, voice
         check_voice_pack(voice_pack)
     for folder in ('assets/web', 'classes', 'dex'):
         (build / folder).mkdir(parents=True, exist_ok=True)
-    for name in ('index.html', 'style.css', 'app.js', 'reader.js', 'reader.css', 'pdf.worker.mjs', 'vendor', 'cmaps', 'standard_fonts', 'wasm'):
+    for name in ('index.html', 'style.css', 'app.js', 'reader.js', 'reader.css', 'thumb-targets.css', 'pdf.worker.mjs', 'vendor', 'cmaps', 'standard_fonts', 'wasm'):
         source, destination = APP / name, build / 'assets/web' / name
         if source.is_dir():
             shutil.copytree(source, destination, dirs_exist_ok=True)
