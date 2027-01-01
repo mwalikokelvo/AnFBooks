@@ -349,7 +349,7 @@ async function unlock(event) {
     window.ThingsTriageOwner={};
     window.ThingsNoteIntegrityLocked=false;
     restoreVoiceSettings();proofGate+=proofGate%2?2:1;
-    $('password').value = ''; $('confirm-password').value = ''; filter = 'all'; tagFilter = ''; $('gate').hidden = true; $('app').hidden = false; render(); resetIdle(); if(!books.length&&config&&!config.onboardingSeen){try{loadOnboarding(false)}catch{}}
+    $('password').value = ''; $('confirm-password').value = ''; filter='all'; tagFilter=''; $('gate').hidden = true; $('app').hidden = false; render(); resetIdle(); if(!books.length&&config&&!config.onboardingSeen){try{loadOnboarding(false)}catch{}}
     if (navigator.storage?.persist) navigator.storage.persist().catch(() => {});
   } catch (e) { key = null; $('gate-error').textContent = e?.name==='QuotaExceededError'?'Not enough app storage to finish saving. Your existing library is unchanged. Free space, then retry or cancel this restore.':e?.message || storageError(e); }
   finally { busy = false; $('unlock-button').disabled = false; }
