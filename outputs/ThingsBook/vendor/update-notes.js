@@ -23,8 +23,7 @@ const NOISE_LABEL = NOISE_CORE + '(?:\\s+(?:instructions?|information|details|no
 const SECTION_LABEL = "(?:what'?s new|what changed|highlights?|changes|features|fixes|improvements"
   + '|version\\s+v?\\d+(?:\\.\\d+)+|v?\\d+\\.\\d+(?:\\.\\d+)*)';
 const CORE_LABEL = new RegExp('^(?:' + PLAT_LABEL + '|' + NOISE_LABEL + '|' + SECTION_LABEL + '):?$', 'i');
-const LIST_LABEL = new RegExp('^(?:>\\s?)*(?:[-*+•]|\\d+[.)])\\s+(?:'
-  + PLAT_LABEL + '|' + NOISE_LABEL + '|' + SECTION_LABEL + '):?$', 'i');
+const NOISE_LABEL_RE = new RegExp('^(?:' + NOISE_LABEL + '):?$', 'i');
 // 'Download and install' as a list item is a feature note (pinned fixture),
 // never a section label; as a plain line it scopes only structured content.
 const COMBO_PAIR = /^(?:downloads?\s+(?:and|&)\s+install(?:ing|ation)?|install(?:ing|ation)?\s+(?:and|&)\s+downloads?):?$/i;
@@ -60,12 +59,14 @@ function briefLines(raw, platform) {
   // A plain label line that could itself be a brief note (the native brief
   // is plain lines, reparsed for the popup) must not scope the notes after
   // it: it is a heading only when structured section content follows.
-  // Core labels can never be brief notes (their list form is a label), and
-  // noise/other-platform lines can never be this platform's brief notes,
-  // so those always scope. Marked labels (bold/list) are never brief text.
+  // Platform/section core labels can never be brief notes, and
+  // other-platform lines can never be this platform's brief notes, so
+  // those always scope. A plain download/install core label can be a
+  // brief note when only plain lines follow (structuredAhead still
+  // scopes it over bullets/headings). Marked labels are never brief.
   const possibleBrief = text => {
     const plats = platsIn(text.toLowerCase());
-    return (!CORE_LABEL.test(text) || COMBO_PAIR.test(text))
+    return (!CORE_LABEL.test(text) || COMBO_PAIR.test(text) || NOISE_LABEL_RE.test(text))
       && !NOISE.test(text) && (!plats.length || plats.includes(own))
       && !/^anf books v?\d+\.\d+\.\d+\.?$/i.test(text);
   };
@@ -73,11 +74,18 @@ function briefLines(raw, platform) {
     const bold = /^(?:\*\*|__)(.+?)(?:\*\*|__):?$/.exec(line);
     if (bold) return { text: cleanOf(bold[1]), marked: true, gate: true };
     const stripped = line.replace(/(\*\*|__)/g, '');
-    if (LIST_LABEL.test(stripped)) {
-      const text = cleanOf(stripped);
-      return COMBO_PAIR.test(text) ? null : { text, marked: true, gate: true };
+    // Label detection on cleaned text: single-asterisk/code emphasis
+    // ('- *Installing*', '- `Installing`') must not defeat the label
+    // that cleanOf would otherwise turn into a brief note. List form
+    // and any markup around a bare core label are marked; a bare
+    // plain core label stays unmarked (possibleBrief decides).
+    const cleaned = cleanOf(line);
+    if (CORE_LABEL.test(cleaned)) {
+      const list = /^(?:>\s?)*(?:[-*+•]|\d+[.)])\s+/.test(line);
+      if (COMBO_PAIR.test(cleaned))
+        return list ? null : { text: cleaned, marked: false, gate: true };
+      return { text: cleaned, marked: list || cleaned !== line, gate: true };
     }
-    if (CORE_LABEL.test(stripped)) return { text: cleanOf(stripped), marked: false, gate: true };
     const colon = /^([A-Za-z][A-Za-z' ]{1,38}):$/.exec(stripped);
     const white = !/^(?:[-*+•]|\d+[.)])\s/.test(stripped) && stripped.split(/\s+/).length <= 5
       && !/[.!]$/.test(stripped)

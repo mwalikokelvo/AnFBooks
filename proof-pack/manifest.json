@@ -1,6 +1,6 @@
 {
  "journey": "Update popup brief What's new notes survive native-to-popup reparse",
- "waiver": "Logic-only follow-up to #283: parser parity and reparse fix with no visual or layout change; desktop and mobile update-popup replicas already committed in #283, so no new screenshot can show this change; covered by the update-check tests listed here.",
+ "waiver": "Logic-only follow-up to #283/#287 re-review: parser parity, cleaned-text label detection (emphasis/code forms) and native-to-popup reparse fix with no visual or layout change; desktop and mobile update-popup replicas already committed in #283, so no new screenshot can show this change; covered by the update-check tests listed here.",
  "tests": [
   "work/tests/update-check.cjs",
   "work/tests/update-check-browser.cjs",

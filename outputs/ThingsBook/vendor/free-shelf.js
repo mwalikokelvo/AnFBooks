@@ -648,6 +648,64 @@
     return { list: list, added: added, skipped: skipped };
   }
 
+
+  // AI reading shelf: commercial titles to borrow or own, never bundled.
+  // Original why-read notes only; no copyrighted text, no download claim,
+  // no store link (shell allowlists stay exactly the free catalogue).
+  var AI_WANT_KEY = 'anfbooks-ai-reading-want-v1';
+  var AI_ROUTE = 'Borrow with a library card (Libby/hoopla where your library holds it) or import a copy you own. No text is bundled or downloaded here.';
+  var AI_READING = [
+    { id: 'co-intelligence', title: 'Co-Intelligence', author: 'Ethan Mollick', stance: 'builder', pair: 'ai-snake-oil',
+      why: 'The optimistic working case: treat AI as a co-worker, delegate, and learn by using it daily.',
+      question: 'Which of these gains survive when the demo becomes a routine job?' },
+    { id: 'i-am-not-a-robot', title: 'I Am Not a Robot', author: 'Joanna Stern', stance: 'witness', pair: 'new-age-of-sexism',
+      why: 'A reporter tests AI against ordinary life, so the claims meet kitchens, cars and family.',
+      question: 'Where does convenience quietly become dependence?' },
+    { id: 'infinity-machine', title: 'The Infinity Machine', author: 'Sebastian Mallaby', stance: 'builder', pair: 'empire-of-ai',
+      why: 'Inside the race to build frontier AI: the money, talent and belief driving the labs.',
+      question: 'Who checks the builders when speed is the prize?' },
+    { id: 'empire-of-ai', title: 'Empire of AI', author: 'Karen Hao', stance: 'sceptic', pair: 'infinity-machine',
+      why: 'The critical account of concentrated AI power, its costs to workers, data and places.',
+      question: 'What would the same technology look like under public control?' },
+    { id: 'nerd-reich', title: 'The Nerd Reich', author: 'Gil Durán', stance: 'sceptic', pair: 'co-intelligence',
+      why: 'How a tech-elite worldview can harden into politics; read it against the builder case.',
+      question: 'When does building the future become ruling it?' },
+    { id: 'new-age-of-sexism', title: 'The New Age of Sexism', author: 'Laura Bates', stance: 'sceptic', pair: 'i-am-not-a-robot',
+      why: 'How AI and online systems can scale old harms against women, with named mechanisms.',
+      question: 'Who is harmed first, and who gets believed?' },
+    { id: 'ai-snake-oil', title: 'AI Snake Oil', author: 'Arvind Narayanan and Sayash Kapoor', stance: 'sceptic', pair: 'co-intelligence',
+      why: 'The sceptic pairing for every AI claim: separate what works from what is sold.',
+      question: 'What evidence would change this claim from pitch to proof?' }
+  ];
+  function validateAiReading(list) {
+    var problems = [], ids = {};
+    (list || []).forEach(function (b) {
+      if (!b.id || ids[b.id]) problems.push('duplicate/missing id ' + b.id);
+      ids[b.id] = true;
+      ['title','author','stance','why','pair','question'].forEach(function (k) {
+        if (!b[k]) problems.push(b.id + ' missing ' + k);
+      });
+      if (['builder','sceptic','witness'].indexOf(b.stance) < 0) problems.push(b.id + ' bad stance');
+      if (b.url || b.download || b.file) problems.push(b.id + ' must not link/download commercial text');
+    });
+    (list || []).forEach(function (b) {
+      if (!ids[b.pair] || b.pair === b.id) problems.push(b.id + ' pair must be another shelf title');
+    });
+    if (!/library card/.test(AI_ROUTE) || !/copy you own/.test(AI_ROUTE) || !/No text is bundled/.test(AI_ROUTE))
+      problems.push('route must be library/owned only, nothing bundled');
+    return problems;
+  }
+  function loadWant(storage) {
+    try { var v = JSON.parse(storage.getItem(AI_WANT_KEY) || '[]'); return Array.isArray(v) ? v : []; }
+    catch (e) { return []; }
+  }
+  function toggleWant(storage, id) {
+    var list = loadWant(storage), i = list.indexOf(id);
+    if (i >= 0) list.splice(i, 1); else list.push(id);
+    storage.setItem(AI_WANT_KEY, JSON.stringify(list));
+    return list;
+  }
+
   var api = {
     CHECKED: CHECKED, STALE_DAYS: STALE_DAYS, BOOKMARK_KEY: BOOKMARK_KEY,
     CATEGORIES: CATEGORIES, LICENCES: LICENCES, COSTS: COSTS,
@@ -660,7 +718,9 @@
     classifyCheck: classifyCheck,
     cleanBookmark: cleanBookmark, loadBookmarks: loadBookmarks,
     saveBookmarks: saveBookmarks, exportBookmarks: exportBookmarks,
-    importBookmarks: importBookmarks, renderPanel: renderPanel
+    importBookmarks: importBookmarks, renderPanel: renderPanel,
+    AI_READING: AI_READING, AI_ROUTE: AI_ROUTE, AI_WANT_KEY: AI_WANT_KEY,
+    validateAiReading: validateAiReading, loadWant: loadWant, toggleWant: toggleWant
   };
 
   // --- Panel UI (browser only; pure helpers above are Node-tested). ---
@@ -677,6 +737,41 @@
       return n;
     };
 
+
+    function aiReadingSection() {
+      var wrap = el('section', 'ai-reading-shelf');
+      wrap.append(el('h3', '', 'AI reading shelf — borrow or own'));
+      wrap.append(el('p', 'fine',
+        'Seven current AI books, builder case paired with sceptic case. ' + AI_ROUTE));
+      var filterLabel = el('label', 'free-shelf-check', 'Stance ');
+      var filter = el('select'); filter.setAttribute('aria-label', 'AI reading stance'); filterLabel.append(filter);
+      [['all','All stances'],['builder','Builder'],['sceptic','Sceptic'],['witness','Witness']]
+        .forEach(function (v) { var o = el('option', '', v[1]); o.value = v[0]; filter.append(o); });
+      var status = el('p', 'fine', ''); status.setAttribute('role', 'status');
+      var list = el('div', 'free-shelf-list');
+      function drawAi() {
+        var want = loadWant(storage);
+        list.replaceChildren();
+        AI_READING.filter(function (b) { return filter.value === 'all' || b.stance === filter.value; })
+          .forEach(function (b) {
+            var pair = AI_READING.filter(function (x) { return x.id === b.pair; })[0];
+            var card = el('article', 'free-shelf-card');
+            card.append(el('h3', '', b.title + ' — ' + b.author));
+            card.append(el('p', 'fine', 'Why read: ' + b.why));
+            card.append(el('p', 'free-shelf-meta', b.stance + ' · pair with: ' +
+              (pair ? pair.title + ' (' + pair.author + ')' : b.pair) + ' · ask: ' + b.question));
+            card.append(el('p', 'fine', AI_ROUTE));
+            var btn = el('button', 'secondary', want.indexOf(b.id) >= 0 ? 'On my want-to-read list' : 'Want to read');
+            btn.type = 'button'; btn.setAttribute('aria-pressed', want.indexOf(b.id) >= 0 ? 'true' : 'false');
+            btn.onclick = function () { toggleWant(storage, b.id); drawAi(); };
+            card.append(btn); list.append(card);
+          });
+        status.textContent = want.length + ' of ' + AI_READING.length + ' on your want-to-read list (this device only).';
+      }
+      filter.addEventListener('change', drawAi);
+      wrap.append(filterLabel, status, list); drawAi();
+      return wrap;
+    }
     var intro = el('p', 'fine',
       'Legitimately free shelves only: public domain, openly licensed, ' +
       'library-card and official free tiers. Every card states its licence ' +
@@ -684,6 +779,7 @@
       'source instead of claiming free. Checked ' + CHECKED + '; entries older than ' + STALE_DAYS +
       ' days are flagged stale. Opening a site leaves the app.');
     panel.append(intro);
+    panel.append(aiReadingSection());
     var staleCount = CATALOGUE.filter(function (e) { return isStale(e, now); }).length;
     if (staleCount) panel.append(el('p', 'free-shelf-stale',
       staleCount + ' of ' + CATALOGUE.length + ' entries are stale (not re-checked in ' +

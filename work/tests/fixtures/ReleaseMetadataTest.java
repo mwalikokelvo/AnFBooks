@@ -235,6 +235,29 @@ public final class ReleaseMetadataTest {
     equal(ReleaseMetadata.briefNotes(
         "- Installing\n  - Run setup now\n- Android:\n  - Resume fix"),
         "Resume fix");
+    // Emphasis/code must not defeat a list label (cleaned-text label
+    // detection, shared with vendor/desktop incl. native -> popup):
+    // '*Installing*'/'`Installing`' scope like the bare list label,
+    // never become a brief note the popup reparse then wipes. The
+    // plain brief form survives when only plain lines follow.
+    equal(ReleaseMetadata.briefNotes("- *Installing*\n- Clearer shelves"), "");
+    equal(ReleaseMetadata.briefNotes("- `Installing`\n- Clearer shelves"), "");
+    equal(ReleaseMetadata.briefNotes(
+        "- *Installing*\n  - Run setup now\n- Android:\n  - Resume fix"),
+        "Resume fix");
+    equal(ReleaseMetadata.briefNotes(
+        "- `Installing`\n  - Run setup now\n- Android:\n  - Resume fix"),
+        "Resume fix");
+    equal(ReleaseMetadata.briefNotes("Installing\nClearer shelves"),
+        "Installing\nClearer shelves");
+    equal(ReleaseMetadata.briefNotes(ReleaseMetadata.briefNotes(
+        "Installing\nClearer shelves")), "Installing\nClearer shelves");
+    equal(ReleaseMetadata.briefNotes(
+        "- *Windows*\n  - Tray fix\n- *Android*\n  - Resume fix"),
+        "Resume fix");
+    equal(ReleaseMetadata.briefNotes(
+        "- `Windows`\n  - Tray fix\n- `Android`\n  - Resume fix"),
+        "Resume fix");
     // Joint plain label, app/only/version/alias platform labels and
     // download/section list labels scope like headings; no brief slot.
     equal(ReleaseMetadata.briefNotes(

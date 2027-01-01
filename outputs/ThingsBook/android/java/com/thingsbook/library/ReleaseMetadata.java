@@ -100,10 +100,8 @@ final class ReleaseMetadata {
   private static final Pattern CORE_LABEL = Pattern.compile(
       "^(?:" + PLAT_LABEL + "|" + NOISE_LABEL + "|" + SECTION_LABEL + "):?$",
       Pattern.CASE_INSENSITIVE);
-  private static final Pattern LIST_LABEL = Pattern.compile(
-      "^(?:>\\s?)*(?:[-*+\u2022]|\\d+[.)])\\s+(?:"
-      + PLAT_LABEL + "|" + NOISE_LABEL + "|" + SECTION_LABEL + "):?$",
-      Pattern.CASE_INSENSITIVE);
+  private static final Pattern NOISE_LABEL_RE = Pattern.compile(
+      "^(?:" + NOISE_LABEL + "):?$", Pattern.CASE_INSENSITIVE);
   // 'Download and install' as a list item is a feature note (pinned
   // fixture), never a section label; plain it scopes structured content.
   private static final Pattern COMBO_PAIR = Pattern.compile(
@@ -146,12 +144,15 @@ final class ReleaseMetadata {
   // A plain label line that could itself be a brief note (the native brief
   // is plain lines, reparsed for the popup) must not scope the notes after
   // it: it is a heading only when structured section content follows.
-  // Core labels can never be brief notes (their list form is a label), and
-  // noise/other-platform lines can never be this platform's brief notes,
-  // so those always scope. Marked labels (bold/list) are never brief text.
+  // Platform/section core labels can never be brief notes, and
+  // other-platform lines can never be this platform's brief notes, so
+  // those always scope. A plain download/install core label can be a
+  // brief note when only plain lines follow (structuredAhead still
+  // scopes it over bullets/headings). Marked labels are never brief.
   private static boolean possibleBrief(String text, String own) {
     java.util.List<String> plats = platformsIn(text.toLowerCase(Locale.ROOT));
-    return (!CORE_LABEL.matcher(text).matches() || COMBO_PAIR.matcher(text).matches())
+    return (!CORE_LABEL.matcher(text).matches() || COMBO_PAIR.matcher(text).matches()
+            || NOISE_LABEL_RE.matcher(text).matches())
         && !NOTE_NOISE.matcher(text).find()
         && (plats.isEmpty() || plats.contains(own))
         && !text.matches("(?i)anf books v?\\d+\\.\\d+\\.\\d+\\.?");
@@ -162,12 +163,18 @@ final class ReleaseMetadata {
     Matcher bold = Pattern.compile("^(?:\\*\\*|__)(.+?)(?:\\*\\*|__):?$").matcher(line);
     if (bold.matches()) return new String[]{cleanOf(bold.group(1)), "1", "1"};
     String stripped = line.replaceAll("(\\*\\*|__)", "");
-    if (LIST_LABEL.matcher(stripped).matches()) {
-      String text = cleanOf(stripped);
-      return COMBO_PAIR.matcher(text).matches() ? null : new String[]{text, "1", "1"};
+    // Label detection on cleaned text: single-asterisk/code emphasis
+    // ("- *Installing*", "- `Installing`") must not defeat the label
+    // that cleanOf would otherwise turn into a brief note. List form
+    // and any markup around a bare core label are marked; a bare
+    // plain core label stays unmarked (possibleBrief decides).
+    String cleaned = cleanOf(line);
+    if (CORE_LABEL.matcher(cleaned).matches()) {
+      boolean list = line.matches("(?:>\\s?)*(?:[-*+\u2022]|\\d+[.)])\\s+.*");
+      if (COMBO_PAIR.matcher(cleaned).matches())
+        return list ? null : new String[]{cleaned, "0", "1"};
+      return new String[]{cleaned, (list || !cleaned.equals(line)) ? "1" : "0", "1"};
     }
-    if (CORE_LABEL.matcher(stripped).matches())
-      return new String[]{cleanOf(stripped), "0", "1"};
     Matcher colon = Pattern.compile("^([A-Za-z][A-Za-z' ]{1,38}):$").matcher(stripped);
     boolean colonLabel = colon.matches();
     boolean white = !stripped.matches("(?:[-*+\u2022]|\\d+[.)])\\s.*")

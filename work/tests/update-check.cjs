@@ -252,6 +252,23 @@ async function main() {
       'android', ['Faster sync']],
     ['- Installing\n  - Run setup now\n- Android:\n  - Resume fix',
       'android', ['Resume fix']],
+    // Emphasis/code must not defeat a list label (cleaned-text label
+    // detection): '*Installing*'/'`Installing`' scope exactly like the
+    // bare list label, never become a brief note that the popup
+    // reparse then wipes. The plain brief form survives reparse when
+    // only plain lines follow; structured content still scopes it.
+    ['- *Installing*\n- Clearer shelves', 'android', []],
+    ['- `Installing`\n- Clearer shelves', 'android', []],
+    ['- *Installing*\n  - Run setup now\n- Android:\n  - Resume fix',
+      'android', ['Resume fix']],
+    ['- `Installing`\n  - Run setup now\n- Android:\n  - Resume fix',
+      'android', ['Resume fix']],
+    ['Installing\nClearer shelves', 'android',
+      ['Installing', 'Clearer shelves']],
+    ['- *Windows*\n  - Tray fix\n- *Android*\n  - Resume fix',
+      'android', ['Resume fix']],
+    ['- `Windows`\n  - Tray fix\n- `Android`\n  - Resume fix',
+      'android', ['Resume fix']],
     // Joint plain labels scope to exactly the named platforms, every
     // separator form; the label itself never takes a brief slot.
     ['Android & Windows:\n- Shared fix\n- Clearer shelves\n- Faster sync',
