@@ -59,6 +59,9 @@ public class MainActivity extends Activity {
     if(url.matches("https://librivox\\.org/[a-z0-9][a-z0-9-]{0,180}-by-[a-z0-9][a-z0-9-]{0,100}/?"))return true;
     // Borrow deep-link: exactly a work page, nothing beyond it.
     if(url.matches("https://openlibrary\\.org/works/OL[1-9][0-9]{0,12}W"))return true;
+    // Library borrowing search pages only (Reading Radar), same rule as desktop.
+    if(url.matches("https://openlibrary\\.org/search\\?q=[^&#\\s]{1,300}"))return true;
+    if(url.matches("https://search\\.worldcat\\.org/search\\?q=[^&#\\s]{1,300}"))return true;
     if(BookCatalog.isFreeShelfUrl(url))return true;
     String path=url.split("[?#]",2)[0];
     for(String seg:path.split("/",-1)){String d=seg.replace("%2e",".").replace("%2E",".");if(d.equals(".")||d.equals(".."))return false;}
@@ -136,7 +139,8 @@ public class MainActivity extends Activity {
           JSONObject release=new JSONObject(response);
           String version=ReleaseMetadata.stableVersion(release.opt("draft"),release.opt("prerelease"),release.opt("tag_name"));
           if (version!=null) {
-            info=new JSONObject().put("version",version);
+            info=new JSONObject().put("version",version)
+              .put("notes",ReleaseMetadata.briefNotes(release.optString("body","")));
             // Pin the exact Android asset: name, size, SHA-256 digest and
             // address must all match this app's own release shape.
             String name="AnF-Books-Android-"+version+".apk";

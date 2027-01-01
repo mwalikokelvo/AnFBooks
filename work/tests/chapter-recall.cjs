@@ -11,7 +11,7 @@ const appShell = read(app+'index.html'), reader = read(app+'reader.js');
 // Same local asset namespace in the tracked web, mobile and desktop builds.
 assert.match(appShell, /<details class="reader-notes">[^\n]*id="reader-recall"[^\n]*<\/details>/);
 assert.ok(!appShell.includes(asset), 'recall module is not eager');
-assert.match(reader, /if\(current\.epub\)import\('\.\/vendor\/reader-recall\.mjs'\)/);
+assert.match(reader, /if\(current\.epub&&window\.ThingsRadar\?\.aiControls\(localStorage\)\.recall!==false\)import\('\.\/vendor\/reader-recall\.mjs'\)/, 'recall mounts for EPUB unless turned off in Reading Radar AI controls');
 assert.match(reader, /session===current&&epoch===requestEpoch\)m\.mount/);
 assert.ok(reader.split("q('reader-recall')?.replaceChildren()").length === 3, 'clear at navigation and close');
 assert.match(read('work/build-apps.py'), /'pdf\.worker\.mjs', 'vendor'[\s\S]{0,300}shutil\.copytree/);

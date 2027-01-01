@@ -26,12 +26,23 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      # The Android parser fixture needs a JDK; without one it would skip
+      # and the suite would pass with no Android assertion.
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
       # Cheap static gate first: 48px thumb target, 44px labelled
       # floor only, exact allowlist with reasons, seeded self-test.
       - name: Thumb gate (48px target, 44px labelled floor)
         run: |
           node work/thumb-gate/check-thumb.cjs --self-test
           node work/thumb-gate/check-thumb.cjs
+      # Release notes stay short and plain; the check fails before publish.
+      - name: Release-notes check (length, template, jargon)
+        run: |
+          node work/release-notes/check-release-notes.cjs --self-test
+          node work/release-notes/check-release-notes.cjs release-notes/TEMPLATE.md release-notes/v*.md
       - name: Browser test tools (Playwright and Chromium)
         run: |
           npm install --prefix work/test-tools --no-audit --no-fund playwright@1.63.0

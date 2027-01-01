@@ -7,15 +7,22 @@
 const assert = require('node:assert/strict');
 const http = require('node:http'), crypto = require('node:crypto');
 const fs = require('node:fs'), os = require('node:os'), path = require('node:path');
-const { InAppDownload, extractArchive, piperFiles, PIPER_LICENCE } =
+const { InAppDownload, extractArchive, piperFiles, PIPER_LICENCE, sha256File } =
   require('../thingsbook-desktop/inapp-download.cjs');
 
 const data = crypto.randomBytes(300000);
 const sha = crypto.createHash('sha256').update(data).digest('hex');
 const ranges = [];
+let flakyServes = 0;
 const server = http.createServer((req, res) => {
   if (req.url === '/redir') { res.writeHead(302, { location: '/file' }); return res.end(); }
   if (req.url === '/evil-redir') { res.writeHead(302, { location: 'http://example.com/file' }); return res.end(); }
+  if (req.url === '/flaky') {
+    // First full serve is corrupt (same length); the retry serves exact bytes.
+    const wrong = Buffer.from(data); wrong[0] ^= 0xff;
+    res.writeHead(200, { 'content-length': data.length });
+    return res.end(flakyServes++ ? data : wrong);
+  }
   const match = /bytes=(\d+)-/.exec(req.headers.range || '');
   const start = match ? Number(match[1]) : 0;
   ranges.push(start);
@@ -72,6 +79,11 @@ async function main() {
     assert.equal(cancelled.state, 'cancelled');
     assert.ok(!fs.existsSync(path.join(dir, 'c.bin.part')), 'partial deleted on cancel');
     assert.ok(!fs.existsSync(path.join(dir, 'c.bin')), 'nothing activated on cancel');
+    // Restart after cancel: a fresh full fetch (Range from 0), exact bytes.
+    const rangesBeforeRestart = ranges.length;
+    assert.equal((await cancelled.start()).state, 'done', 'restart after cancel completes');
+    assert.ok(fs.readFileSync(path.join(dir, 'c.bin')).equals(data), 'bytes exact after cancel/restart');
+    assert.equal(ranges[rangesBeforeRestart], 0, 'restart after cancel fetches from the start');
 
     // Wrong pinned hash: discarded, error is retryable, nothing activated.
     const bad = new InAppDownload({ url: base + '/file', dest: path.join(dir, 'g.bin'),
@@ -80,6 +92,20 @@ async function main() {
     assert.equal(badResult.state, 'error');
     assert.match(badResult.error, /SHA-256/);
     assert.ok(!fs.existsSync(path.join(dir, 'g.bin')) && !fs.existsSync(path.join(dir, 'g.bin.part')));
+
+    // SHA error is retryable on the same object: corrupt serve discarded,
+    // restart fetches again and only the verified bytes activate.
+    const flaky = new InAppDownload({ url: base + '/flaky', dest: path.join(dir, 'h.bin'),
+      sha256: sha, size: data.length });
+    assert.equal((await flaky.start()).state, 'error', 'corrupt serve fails the SHA-256 gate');
+    assert.ok(!fs.existsSync(path.join(dir, 'h.bin')), 'corrupt bytes never activated');
+    assert.equal((await flaky.start()).state, 'done', 'restart after SHA error completes');
+    assert.ok(fs.readFileSync(path.join(dir, 'h.bin')).equals(data), 'bytes exact after SHA retry');
+    // Streaming SHA-256 over a multi-megabyte file matches the one-shot hash.
+    const big = crypto.randomBytes(9 * 1024 * 1024 + 123);
+    fs.writeFileSync(path.join(dir, 'big.bin'), big);
+    assert.equal(await sha256File(path.join(dir, 'big.bin')),
+      crypto.createHash('sha256').update(big).digest('hex'), 'streamed SHA-256 exact');
 
     // Redirect out of HTTPS refuses; unpinned downloads refuse up front.
     const evil = new InAppDownload({ url: base + '/evil-redir', dest: path.join(dir, 'e.bin'),
@@ -115,7 +141,7 @@ async function main() {
       await assert.rejects(extractArchive(archive, path.join(dir, 'out')), /unsafe path/);
       assert.ok(!fs.existsSync(path.join(dir, 'x.txt')), 'nothing climbed out');
     }
-    console.log('inapp-download: redirect, pause, Range resume, cancel, SHA-256 gate, pins, archive guard OK');
+    console.log('inapp-download: redirect, pause, Range resume, cancel/restart, SHA-256 gate + retry, streamed hash, pins, archive guard OK');
   } finally {
     server.close();
     fs.rmSync(dir, { recursive: true, force: true });

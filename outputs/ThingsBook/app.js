@@ -1,28 +1,25 @@
 'use strict';
 const $ = id => document.getElementById(id);
-// Original inline SVG icons (sprite in index.html, currentColor); decorative, labels carry meaning.
+// Inline SVG icons; labels carry meaning.
 function thingsIcon(name) { const svg = document.createElementNS('http://www.w3.org/2000/svg','svg'); svg.setAttribute('class','ic'); svg.setAttribute('aria-hidden','true'); const use = document.createElementNS('http://www.w3.org/2000/svg','use'); use.setAttribute('href','#i-'+name); svg.append(use); return svg; }
 window.ThingsIcon = thingsIcon;
-const DB_NAME = 'thingsbook-encrypted-v1', DB_VERSION = 5;
-// PDFs are streamed at import and opened by byte range, so they may be larger; other formats are
-// still read whole when imported and opened.
+const DB_NAME='thingsbook-encrypted-v1',DB_VERSION=5;
 const MAX_FILE = 100 * 1024 * 1024, MAX_PDF = 500 * 1024 * 1024;
 const isPdfFile = async file => { try { return new TextDecoder().decode(new Uint8Array(await file.slice(0,1024).arrayBuffer())).includes('%PDF-'); } catch { return false; } };
-const encoder = new TextEncoder(), decoder = new TextDecoder();
+const encoder=new TextEncoder(),decoder=new TextDecoder();
 const STATUS_VIEWS = {reading:{name:'Currently reading',group:'One chapter at a time',empty:'Open a book to begin your next chapter.'},unread:{name:'To read',group:'Waiting on your shelf',empty:'Every book here has been opened. Add a new one to read.'},finished:{name:'Finished',group:'Read and remembered',empty:'Books you finish will gather here.'}};
-let db, config, key, books = [], shelves = [], filter = 'all', tagFilter = '', view = 'shelf',libraryPage=0,libraryQuery='';
-let pendingBackup = null, activeBook = null, readerUrl = null, busy = false, idleTimer;
-let metadataQueue = Promise.resolve(), pendingLock = null;
+let db,config,key,books=[],shelves=[], filter = 'all', tagFilter = '', view = 'shelf',libraryPage=0,libraryQuery='';
+let pendingBackup=null,activeBook=null,readerUrl=null,busy=false,idleTimer;
+let metadataQueue=Promise.resolve(),pendingLock=null;
 let storagePreview=0;
 let libraryNeedsRender=false,searchTimer,importRun=null;
-let hasDeviceAccess = false;
-const palette = ['#31534a','#71564d','#8b754c','#5a637b','#747f59','#765668'];
-function el(tag, className, text) { const node = document.createElement(tag); if (className) node.className = className; if (text !== undefined) node.textContent = text; return node; }
+let hasDeviceAccess=false;
+const palette=['#31534a','#71564d','#8b754c','#5a637b','#747f59','#765668'];
+function el(tag,className,text) { const node = document.createElement(tag); if (className) node.className = className; if (text !== undefined) node.textContent = text; return node; }
 function toast(message) { $('toast').textContent = message; $('toast').classList.add('visible'); clearTimeout(toast.timer); toast.timer = setTimeout(() => $('toast').classList.remove('visible'), 5000); }
 // error-guard:start
-// Last-resort handler: an error nobody caught shows one short, generic toast instead of failing silently.
-// Known harmless cases (a PDF page drawing that was cancelled on purpose, browser layout notices, aborted
-// requests) are ignored. The toast never shows the error text, which could contain book content.
+// Last-resort error toast.
+// Harmless cases are ignored; the toast never shows error text.
 const BENIGN_ERROR_NAMES = new Set(['RenderingCancelledException', 'AbortException', 'AbortError']);
 const BENIGN_ERROR_TEXT = /rendering cancelled|transport destroyed|worker was terminated|ResizeObserver loop|the operation was aborted/i;
 function isBenignError(reason) {
@@ -30,7 +27,7 @@ function isBenignError(reason) {
   const name = typeof reason === 'object' ? String(reason.name || '') : '', message = typeof reason === 'object' ? String(reason.message || '') : String(reason);
   return BENIGN_ERROR_NAMES.has(name) || BENIGN_ERROR_TEXT.test(message);
 }
-let lastErrorToast = 0;
+let lastErrorToast=0;
 function reportUnexpectedError(reason) {
   if (isBenignError(reason)) return;
   try { console.error(reason); } catch {}
@@ -63,8 +60,7 @@ async function getChunk(id,index) { return request(db.transaction('chunks').obje
 async function removeChunks(id) { await transaction(['chunks'],tx => tx.objectStore('chunks').delete(chunkRange(id))); }
 // Deletes a book record and its pieces together.
 function deleteBooks(tx,ids) { for (const id of ids) { tx.objectStore('books').delete(id); tx.objectStore('chunks').delete(chunkRange(id)); if (tx.objectStoreNames?.contains?.('ocr') ?? true) tx.objectStore('ocr').delete(chunkRange(id)); } }
-// Recognized (OCR) page text, kept per book and page and sealed with the library key. The book id and page are
-// sealed inside and checked when read, so a record moved to another book or page is ignored.
+// OCR page text, sealed per book/page; moved records are ignored.
 async function saveRecognizedPage(id,page,value) { const vaultKey = key; if (!vaultKey || !books.some(b => b.id === id) || !Number.isInteger(page) || page < 0) return; const sealed = await ThingsVault.sealJSON({book:id,page,text:String(value?.text || '').slice(0,40000),confidence:Number(value?.confidence) || 0},vaultKey); if (key !== vaultKey) return; await transaction(['ocr'],tx => tx.objectStore('ocr').put({book:id,page,...sealed})); }
 async function loadRecognizedPage(id,page) { const vaultKey = key; if (!vaultKey || !Number.isInteger(page)) return null; const record = await request(db.transaction('ocr').objectStore('ocr').get([id,page])); if (!record) return null; try { const value = await ThingsVault.readJSON(record,vaultKey); return value.book === id && value.page === page && typeof value.text === 'string' && value.text ? {text:value.text,confidence:value.confidence} : null; } catch { return null; } }
 // Pieces whose book record never got written (an interrupted import) are removed after unlock.
@@ -75,11 +71,8 @@ async function removeOrphanRecognizedText() { const keys = await request(db.tran
 async function removeOrphanChunks() { const keys = await request(db.transaction('chunks').objectStore('chunks').getAllKeys()), ids = await request(db.transaction('books').objectStore('books').getAllKeys()); const known = new Set(ids), candidates = [...new Set(keys.map(k => k[0]))].filter(id => !known.has(id) && !importingBooks.has(id)); let removed = 0;
   // Re-check inside one books+chunks transaction, which IndexedDB orders against an import's record write.
   if (candidates.length) await transaction(['books','chunks'],tx => { for (const id of candidates) { const check = tx.objectStore('books').get(id); check.onsuccess = () => { if (!check.result && !importingBooks.has(id)) { tx.objectStore('chunks').delete(chunkRange(id)); removed++; } }; } }); return removed; }
-// Books stored by earlier releases (one whole sealed file) are converted to chunks in the background,
-// one at a time while the app is idle, so later progress and note saves stop rewriting the whole file.
-// The record swap runs on metadataQueue, like updateBook, keeps the record's latest metadata and gives up
-// (leaving the book exactly as it was) if the file changed, the book was removed, the library locked or
-// another operation such as a backup is running.
+// Older whole-file books convert to chunks in the background on metadataQueue;
+// any change/lock/backup leaves the book exactly as it was.
 const sameBytes = (a,b) => a.length === b.length && a.every((value,index) => value === b[index]);
 async function migrateOneBook(id,vaultKey) {
   const before = await getRecord(id);
@@ -118,8 +111,7 @@ async function migrateBooks() {
 }
 // Books saved before fingerprints existed get one in the background, so later imports can spot them.
 // Converted books (Kindle, Word, ...) store an EPUB, not the original file, so they cannot be matched.
-// Once per book: clean titles/authors imported before 1.14.1. Books whose details the reader edited
-// (or that were already tidied) are left alone.
+// Once per book: tidy pre-1.14.1 titles/authors unless reader-edited.
 async function tidyBookDetails() {
   if (!window.ThingsMetadata) return 0; let changed = 0;
   for (const book of books.filter(b => !b.detailsTidied)) {
@@ -166,20 +158,12 @@ function saveLibrarySettings(patch){return settingsWrite(async()=>{
   if(typeof config==='undefined'||!config||(typeof key!=='undefined'&&!key))return;
   const u={...config,...patch};
   await transaction(['settings'],x=>x.objectStore('settings').put(u,'vault'));config=u;});}
-// The pronunciation dictionary: profile-wide, stored in the vault settings
-// record via saveLibrarySettings, one plain field. The reader reads it
-// through this bridge and edits it from the reader; the page text itself
-// never changes, only what the voices say.
+// Pronunciation dictionary bridge; page text never changes, only voices.
 window.ThingsPronunciation={
   async load(){return config?.pronunciationDictionary||[];},
   async save(entries){await saveLibrarySettings({pronunciationDictionary:entries});},
 };
-// Syllabus reading planner: the approved plan (titles, dates, sessions)
-// is sealed with the library key before it touches the settings record —
-// never plaintext storage, which must not bypass the encrypted library.
-// Preview/proposal state lives only in the planner module's memory;
-// this bridge is called only after the user approves, or to load/remove
-// an already-approved plan.
+// Syllabus plan bridge: approved plans are sealed, never plaintext.
 async function writeSyllabusPlan(plan) {
   const vaultKey = key, vaultDb = db;
   const check = () => { if (!vaultKey || key !== vaultKey || db !== vaultDb || !config) throw new Error('Open your library first.'); };
@@ -238,8 +222,7 @@ window.ThingsAccountHost={key:()=>key,config:()=>config,books:()=>books,setBooks
  deleteBooks:ids=>transaction(['books','chunks','ocr'],tx=>deleteBooks(tx,ids)),
  state:()=>({deleted:accountSyncDeleted,aliases:accountSyncAliases,knownShelfIds:accountSyncKnownShelves,duplicateRecordIds:accountSyncDuplicates,deletedFingerprints:accountSyncGone}),
  setState:st=>{accountSyncAliases=st.aliases;accountSyncKnownShelves=st.knownShelfIds;accountSyncDuplicates=st.duplicateRecordIds||[];if(st.deletedFingerprints)accountSyncGone=st.deletedFingerprints;},persistState:persistAccountSyncState};
-// Shelf lifecycle: renaming changes only the name, deleting moves the shelf's books to another shelf
-// and never deletes a book. Removing the last shelf creates the default shelf a new library starts with.
+// Shelf lifecycle: deleting a shelf moves its books, never deletes them.
 const DEFAULT_SHELF_NAME = 'My collection';
 function shelfNameError(value, id) {
   const name = String(value ?? '').trim();
@@ -291,7 +274,7 @@ async function lock() {
   window.ThingsNoteIntegrityLocked=true;window.ThingsNoteIntegrity?.clear();
   window.ThingsOfflineShare?.reset?.();cancelImport();window.ThingsLinkAudiobook?.reset?.();window.ThingsLinkAudio?.reset?.();window.ThingsWritingCourse?.reset?.();try{await window.ThingsPrerendered?.clear();}catch{}window.ThingsBackground?.clear();window.ThingsProviders?.clear();window.ThingsDiscovery?.clear();window.ThingsReadingSources?.clear();window.ThingsReaderGestures?.reset();window.ThingsPrivacy?.show();window.ThingsNativeSearch?.clear();if(typeof ThingsReader!=='undefined')ThingsReader.stop();window.ThingsBookDesktop?.stopSpeech?.();window.ThingsBookAndroid?.stopSpeech?.();
   if(busy){if(!pendingLock)pendingLock=new Promise(resolve=>{const retry=()=>{if(busy){setTimeout(retry,100);return;}pendingLock=null;lock().then(resolve);};setTimeout(retry,100);});return pendingLock;}
-  busy = true; try { await closeReader(); window.ThingsKosync?.clear(); await Promise.all([metadataQueue,settingsChain.catch(()=>{})]);accountSyncDeleted=new Map();accountSyncAliases={};accountSyncKnownShelves=[];accountSyncDuplicates=[];accountSyncGone={};window.ThingsAccountSync?.lockPanel?.();window.StudyPlan?.reset?.();window.AiReadingPath?.reset?.();window.ThingsOnboarding?.reset?.(); document.querySelectorAll('dialog[open]').forEach(d => d.close()); key = null; $('offline-ready-result').textContent=''; clearTimeout(searchTimer);searchTimer=null;libraryNeedsRender=false;storagePreview++; $('upload-storage').textContent=''; $('backup-storage').textContent=''; $('import-status').textContent=''; $('upload-error').textContent=''; $('import-progress').hidden=true; books = []; shelves = []; activeBook = null;window.ThingsSanctuary?.locked(); $('backup-recovery').value = ''; $('book-detail').replaceChildren(); $('shelves').replaceChildren(); $('shelf-nav').replaceChildren(); $('continue-reading').replaceChildren(); $('upload-form').reset(); $('search').value = ''; clearTimeout(idleTimer); $('app').hidden = true; $('gate').hidden = false; gateState();window.ThingsPrivacy?.hide();window.ThingsSyllabusPlanner?.reset?.();window.ThingsOfflineShare?.reset?.();window.ThingsVoiceStudio?.reset?.(); (hasDeviceAccess && !pendingBackup ? $('unlock-button') : $('password')).focus(); } catch {window.ThingsPrivacy?.failed(); toast('Could not save your reading position. Retry locking after checking free space.'); } finally { busy = false; } }
+  busy = true; try { await closeReader(); window.ThingsKosync?.clear(); await Promise.all([metadataQueue,settingsChain.catch(()=>{})]);accountSyncDeleted=new Map();accountSyncAliases={};accountSyncKnownShelves=[];accountSyncDuplicates=[];accountSyncGone={};window.ThingsAccountSync?.lockPanel?.();window.StudyPlan?.reset?.();window.AiReadingPath?.reset?.();window.ThingsOnboarding?.reset?.(); document.querySelectorAll('dialog[open]').forEach(d => d.close()); key = null; $('offline-ready-result').textContent=''; clearTimeout(searchTimer);searchTimer=null;libraryNeedsRender=false;storagePreview++; $('upload-storage').textContent=''; $('backup-storage').textContent=''; $('import-status').textContent=''; $('upload-error').textContent=''; $('import-progress').hidden=true; books=[];shelves=[];activeBook=null;window.lastFailedImports=[];window.ThingsSanctuary?.locked(); $('backup-recovery').value = ''; $('book-detail').replaceChildren(); $('shelves').replaceChildren(); $('shelf-nav').replaceChildren(); $('continue-reading').replaceChildren(); $('upload-form').reset(); $('search').value = ''; clearTimeout(idleTimer); $('app').hidden = true; $('gate').hidden = false; gateState();window.ThingsPrivacy?.hide();window.ThingsSyllabusPlanner?.reset?.();window.ThingsOfflineShare?.reset?.();window.ThingsVoiceStudio?.reset?.(); (hasDeviceAccess && !pendingBackup ? $('unlock-button') : $('password')).focus(); } catch {window.ThingsPrivacy?.failed(); toast('Could not save your reading position. Retry locking after checking free space.'); } finally { busy = false; } }
 async function unlock(event) {
   event.preventDefault(); if (busy) return; busy = true; $('unlock-button').disabled = true; $('gate-error').textContent = '';
   try {
@@ -354,7 +337,7 @@ async function unlock(event) {
     window.ThingsTriageOwner={};
     window.ThingsNoteIntegrityLocked=false;
     restoreVoiceSettings();proofGate+=proofGate%2?2:1;
-    $('password').value = ''; $('confirm-password').value = ''; filter = 'all'; tagFilter = ''; $('gate').hidden = true; $('app').hidden = false; render(); resetIdle(); if(!books.length&&config&&!config.onboardingSeen){try{loadOnboarding(false)}catch{}}
+    $('password').value = ''; $('confirm-password').value = ''; filter='all'; tagFilter=''; $('gate').hidden = true; $('app').hidden = false; render(); resetIdle(); if(!books.length&&config&&!config.onboardingSeen){try{loadOnboarding(false)}catch{}}
     if (navigator.storage?.persist) navigator.storage.persist().catch(() => {});
   } catch (e) { key = null; $('gate-error').textContent = e?.name==='QuotaExceededError'?'Not enough app storage to finish saving. Your existing library is unchanged. Free space, then retry or cancel this restore.':e?.message || storageError(e); }
   finally { busy = false; $('unlock-button').disabled = false; }
@@ -371,7 +354,7 @@ function bookButton(book, index, grid) {
   if (cover) button.append(el('span','book-rating',book.rating ? '★'.repeat(book.rating) : 'ANF BOOKS'));
   if (book.progress?.percent) { const bar = el('span','reading-progress'); const fill = el('i'); fill.style.width = Math.max(0,Math.min(100,book.progress.percent))+'%'; bar.append(fill); button.append(bar); }
   if (!cover) button.style.height = `${170 + (index % 4) * 10}px`;
-  button.addEventListener('click',() => showDetail(book.id));window.ThingsSanctuary?.decorateBook(button,book); return button;
+  button.addEventListener('click',() => showDetail(book.id));window.ThingsSanctuary?.decorateBook(button,book);window.CompetitorWatch?.decorateBook(button,book); return button;
 }
 function refreshLibrary(){if($('reader-dialog').open){libraryNeedsRender=true;return;}render();}
 
@@ -464,9 +447,8 @@ function recentReadingRecap(limit = 3, nowMs = Date.now()) {
 }
 window.recentReadingRecap = recentReadingRecap;
 
-// "Recommend a book" in one sentence, for a voice assistant or a script: an unfinished book rated 4 stars or more,
-// or else one with tags, the best rated first and then the most recently added. From Grok.
-function recommendBookFromLibrary() {
+// "Recommend a book" in one sentence: best-rated unfinished, else tagged.
+function recommendBookFromLibrary() { if(globalThis.radarOff?.())return'Recommendations are turned off in Reading Radar → AI content controls.';
   const unfinished = books.filter(b => b.status !== 'finished' && b.progress?.percent !== 100);
   const rated = unfinished.filter(b => b.rating >= 4), pool = rated.length ? rated : unfinished.filter(b => b.tags?.length);
   const pick = pool.sort((a,b) => (b.rating || 0) - (a.rating || 0) || (b.added || 0) - (a.added || 0))[0];
@@ -487,7 +469,7 @@ window.recommendBookFromLibrary = recommendBookFromLibrary;
 // page count is not "short", it is unknown, so it is not a candidate).
 // Distinct from recommendBookFromLibrary, which picks the best rated or
 // tagged book, not the shortest.
-function recommendShortBook(maxPages = 150) {
+function recommendShortBook(maxPages = 150) { if(globalThis.radarOff?.())return'Recommendations are turned off in Reading Radar → AI content controls.';
   const max = Number(maxPages);
   const limit = Number.isFinite(max) && max > 0 ? max : 150;
   const candidates = books.filter(b => b.status !== 'finished' && (b.progress?.percent || 0) < 100 && Number.isFinite(b.pages) && b.pages > 0 && b.pages <= limit)
@@ -522,7 +504,7 @@ const MOOD_TAG_KEYWORDS = {
   learn: ['learn', 'learning', 'educational', 'history', 'science', 'biography'],
   romantic: ['romance', 'romantic', 'love'],
 };
-function recommendByMood(mood) {
+function recommendByMood(mood) { if(globalThis.radarOff?.())return'Recommendations are turned off in Reading Radar → AI content controls.';
   const m = String(mood || '').toLowerCase().trim();
   if (!m) return 'Tell me a mood or style, for example calm or adventure.';
   if (!books.length) return 'Your library is empty.';
@@ -554,7 +536,7 @@ function booksMatching(query) {
 const spokenBy = book => book.author && book.author !== 'Unknown author' ? ` by ${book.author}` : '';
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
-// "How far am I in Dune?" in one sentence, for a voice assistant or a script. From Grok.
+// "How far am I in Dune?" in one sentence, for a voice assistant or a script..
 function progressOnBook(query) {
   if (!String(query || '').trim()) return 'Say the title or author of a book.';
   const book = booksMatching(query)[0];
@@ -565,7 +547,7 @@ function progressOnBook(query) {
 }
 window.progressOnBook = progressOnBook;
 
-// "How many pages have I read in Dune?" in one sentence. Uses the real book.pages and progress.percent. From Grok.
+// "How many pages have I read in Dune?" in one sentence. Uses the real book.pages and progress.percent..
 function pagesReadOnBook(query) {
   if (!String(query || '').trim()) return 'Say the title or author of a book.';
   const book = booksMatching(query)[0];
@@ -579,7 +561,7 @@ function pagesReadOnBook(query) {
 }
 window.pagesReadOnBook = pagesReadOnBook;
 
-// "Search my notes for spice" in one sentence: matching note lines across the library, up to three snippets. From Grok.
+// "Search my notes for spice" in one sentence: matching note lines across the library, up to three snippets..
 function searchNoteLines(query) {
   const q = String(query || '').toLowerCase().trim();
   if (!q) return 'Say a word or phrase to search your reading notes.';
@@ -604,7 +586,7 @@ function searchNoteLines(query) {
 }
 window.searchNoteLines = searchNoteLines;
 
-// "Remind me what I was reading" with more detail: title, progress, pages if known, last note. From Grok.
+// "Remind me what I was reading" with more detail: title, progress, pages if known, last note..
 function readingMemory() {
   const book = lastBookInProgress();
   if (!book) return 'You have no books in progress.';
@@ -618,7 +600,7 @@ function readingMemory() {
 }
 window.readingMemory = readingMemory;
 
-// "Search my library for Herbert" in one sentence, up to three books by title, author or series. From Grok.
+// "Search my library for Herbert" in one sentence, up to three books by title, author or series..
 function searchLibrary(query) {
   if (!String(query || '').trim()) return 'Say a title or author to search your library.';
   const found = booksMatching(query);
@@ -628,7 +610,7 @@ function searchLibrary(query) {
 }
 window.searchLibrary = searchLibrary;
 
-// "How much longer?" for the book on the Continue reading card, at the library tooltips' 1.5 minutes a page. From Grok.
+// "How much longer?" for the book on the Continue reading card, at the library tooltips' 1.5 minutes a page..
 function estimatedTimeLeft() {
   const recent = lastBookInProgress();
   if (!recent) return 'You have no books in progress.';
@@ -820,7 +802,7 @@ window.mostReadAuthor = mostReadAuthor;
 // library, not from the most-read author.
 // Honest when there is no unread book by that author, or no finished
 // books at all (then there is no top author yet).
-function recommendFromTopAuthor() {
+function recommendFromTopAuthor() { if(globalThis.radarOff?.())return'Recommendations are turned off in Reading Radar → AI content controls.';
   if (!books.length) return 'Your library is empty.';
   const top = topAuthor();
   if (!top) return 'You have not finished any books yet, so there is no top author to recommend from.';
@@ -1019,7 +1001,7 @@ function readingStats(nowMs = Date.now()) {
 window.readingStats = readingStats;
 
 // "How am I doing on books tagged X?" — finished / in-progress counts and total pages
-// for one tag. Books have tags, not genres, so this answers by tag. From Grok.
+// for one tag. Books have tags, not genres, so this answers by tag..
 function readingStatsByTag(tag) {
   const n = (tag || '').toLowerCase().trim();
   if (!n) return 'Tell me a tag to look up.';
@@ -1033,7 +1015,7 @@ function readingStatsByTag(tag) {
 }
 window.readingStatsByTag = readingStatsByTag;
 
-// "How is my library doing?" in one sentence: books by status and the average progress. From Grok.
+// "How is my library doing?" in one sentence: books by status and the average progress..
 function librarySummary() {
   if (!books.length) return 'Your library is empty.';
   const count = status => books.filter(b => b.status === status).length;
@@ -1063,7 +1045,7 @@ window.openFreeShelf = openFreeShelf;
 // An unfinished book's progress as spoken: rounded, but never "100 percent" for a book not yet finished.
 const unfinishedPercent = b => Math.min(99, Math.round(b.progress?.percent || 0));
 // "Which books haven't I finished?" in one sentence: up to three unfinished books, the most recently read
-// (then the most recently added) first. From Grok.
+// (then the most recently added) first..
 function listUnfinished() {
   const unfinished = books.filter(b => b.status !== 'finished' && (b.progress?.percent || 0) < 100)
     .sort((a,b) => (b.lastRead || 0) - (a.lastRead || 0) || (b.added || 0) - (a.added || 0));
@@ -1178,6 +1160,8 @@ function booksFinishedThisYear(nowMs = Date.now()) {
   return `You finished ${plural(finished.length, 'book')} this year: ${list}${finished.length > 3 ? `; and ${finished.length - 3} more` : ''}.`;
 }
 window.booksFinishedThisYear = booksFinishedThisYear;
+function yearReviewData(){return window.CompetitorWatch?.yearReview(books)||null}
+window.yearReviewData = yearReviewData;
 
 // "Which books did I finish last year?" in one sentence: the count and
 // titles of books finished in the previous local calendar year, most
@@ -1756,7 +1740,7 @@ window.pagesLeftToRead = pagesLeftToRead;
 // ranked; a book with no page count is unknown, not short, so it is left
 // out and the answer says how many were left out. Ties break by most
 // recently added, so the pick is deterministic.
-function recommendShortestUnread() {
+function recommendShortestUnread() { if(globalThis.radarOff?.())return'Recommendations are turned off in Reading Radar → AI content controls.';
   if (!books.length) return 'Your library is empty.';
   const isFinished = b => b.status === 'finished' || (b.progress?.percent || 0) >= 100;
   const unread = books.filter(b => !isFinished(b) && (b.progress?.percent || 0) === 0);
@@ -2082,7 +2066,7 @@ window.duplicateBooks = duplicateBooks;
 
 // "What should I read next?" in one sentence: the book on the Continue reading card, else the furthest-read
 // unfinished book with no read date (restored or synced), else the best rated, then most recently added, book you
-// have not opened yet. From Grok.
+// have not opened yet..
 function whatToReadNext() {
   const carryOn = b => { const pct = unfinishedPercent(b); return `Carry on with ${b.title}${spokenBy(b)}${pct ? `, ${pct} percent read` : ''}.`; };
   const recent = lastBookInProgress();
@@ -2123,7 +2107,7 @@ function closestToFinishing() {
 }
 window.closestToFinishing = closestToFinishing;
 
-// "What shelves do I have?" in one sentence: up to five shelves in their library order, with their book counts. From Grok.
+// "What shelves do I have?" in one sentence: up to five shelves in their library order, with their book counts..
 function shelvesSummary() {
   if (!shelves.length) return 'You have no shelves yet.';
   const named = shelves.slice(0, 5).map(s => { const n = books.filter(b => b.shelfId === s.id).length; return `${s.name} with ${n ? plural(n, 'book') : 'no books'}`; });
@@ -2205,7 +2189,7 @@ function longestReadingStreak() {
 }
 window.longestReadingStreak = longestReadingStreak;
 
-// Voice read-aloud of the current or selected book excerpt (Web Speech API, local). From Grok.
+// Voice read-aloud of the current or selected book excerpt (Web Speech API, local)..
 function startReadAloud(query) {
   const q = String(query || '').trim();
   const book = q ? (booksMatching(q)[0] || books.find(b => (b.title + ' ' + (b.author || '')).toLowerCase().includes(q.toLowerCase()))) : lastBookInProgress();
@@ -2774,7 +2758,7 @@ function readingTimeThisYear(nowMs = Date.now()) {
 }
 window.readingTimeThisYear = readingTimeThisYear;
 
-// Mark a book as finished by voice. From Grok.
+// Mark a book as finished by voice..
 function markAsFinished(query) {
   const q = String(query || '').trim();
   if (!q) return 'Say the title or author of a book to mark as finished.';
@@ -3082,7 +3066,7 @@ function highlightRecallNext(highlight, remembered, date = new Date()) {
 }
 window.highlightRecallNext = highlightRecallNext;
 
-// List books on a named shelf. From Grok.
+// List books on a named shelf..
 function booksOnShelf(shelfName) {
   const q = String(shelfName || '').trim();
   if (!q) return 'Say the name of a shelf.';
@@ -3150,7 +3134,7 @@ function nextUnreadOnShelf(shelfName) {
 }
 window.nextUnreadOnShelf = nextUnreadOnShelf;
 
-// "What books do I have by Frank Herbert?" in one sentence. From Grok.
+// "What books do I have by Frank Herbert?" in one sentence..
 function booksByAuthor(authorQuery) {
   const q = String(authorQuery || '').trim();
   if (!q) return 'Say an author to search your library.';
@@ -3297,7 +3281,8 @@ function renderTagRow(tags) {
 function render() {
   clearTimeout(searchTimer);searchTimer=null;libraryNeedsRender=false;
   const query = $('search').value.trim().toLowerCase();const tags = tagCounts(); if (tagFilter && !tags.some(t => t.key === tagFilter)) tagFilter = ''; const tagName = tags.find(t => t.key === tagFilter)?.name || ''; const signature=filter+'|'+tagFilter+'|'+query;if(signature!==libraryQuery){libraryPage=0;libraryQuery=signature;}
-  const found = books.filter(b => (filter === 'all' || (STATUS_VIEWS[filter] ? b.status === filter : b.shelfId === filter)) && (!tagFilter || (b.tags || []).some(t => String(t).trim().toLowerCase() === tagFilter)) && `${b.title} ${b.author} ${b.filename} ${b.notes || ''} ${b.format} ${b.series||''} ${(b.tags||[]).join(' ')}`.toLowerCase().includes(query));
+  const aiControls = window.ThingsRadar?.aiControls(localStorage);
+  const found = books.filter(b => !(aiControls?.hideAiTagged && window.ThingsRadar.isAiTagged(b)) && (filter === 'all' || (STATUS_VIEWS[filter] ? b.status === filter : b.shelfId === filter)) && (!tagFilter || (b.tags || []).some(t => String(t).trim().toLowerCase() === tagFilter)) && `${b.title} ${b.author} ${b.filename} ${b.notes || ''} ${b.format} ${b.series||''} ${(b.tags||[]).join(' ')}`.toLowerCase().includes(query));
   const sortBy = $('sort').value, sortKeys = libraryShuffle(sortBy, found); found.sort((a,b) => compareBooks(sortBy, a, b, sortKeys) || (b.added || 0) - (a.added || 0));
   libraryPage=Math.max(0,Math.min(libraryPage,Math.ceil(found.length/60)-1));const visibleBooks=found.slice(libraryPage*60,(libraryPage+1)*60);window.ThingsSanctuary?.pages(found.length,libraryPage,next=>{libraryPage=next;render();});
   $('nav-count').textContent = books.length; $('total-books').textContent = books.length; $('total-shelves').textContent = shelves.length; $('total-reading').textContent = books.filter(b => b.status === 'reading').length; $('total-storage').textContent = size(books.reduce((n,b) => n + b.size + 16,0));
@@ -3405,7 +3390,7 @@ function storageDescription(report){return report.available===null?'App storage 
 async function confirmStorage(bytes,action){const report=await ThingsStorage.inspect(bytes);if(!report.low)return true;return confirm(`Storage looks low for this ${action}: ${size(report.available)} estimated app storage available; about ${size(report.needed)} recommended including a safety margin. Estimates can differ from actual space. Free space or use a smaller import/backup. Continue anyway? Existing saved books are preserved if writing fails.`);}
 async function refreshUploadStorage(files){const stamp=++storagePreview,owner=key;$('upload-storage').textContent=files.length?'Checking app storage…':'';if(!files.length)return;const report=await ThingsStorage.inspect(files.reduce((n,file)=>n+file.size,0));if(stamp!==storagePreview||owner!==key||!key)return;$('upload-storage').textContent=storageDescription(report)+` About ${size(report.needed)} recommended for this import including a safety margin.`+(report.low?' Space looks low; you will be asked before importing.':'');}
 function fileSummary() { const files = [...$('book-files').files]; $('file-summary').textContent = files.length ? `${files.length} selected · ${size(files.reduce((n,f) => n + f.size,0))} · Embedded PDF/EPUB details are detected automatically.` : 'Choose one book to customize its details, or several to import together.'; $('book-title').disabled = files.length > 1; void refreshUploadStorage(files); }
-function openUpload(files) { if (!key || busy) return; $('upload-form').reset(); $('import-status').textContent=''; $('import-progress').hidden=true; $('save-book').textContent='Add to my library →'; storagePreview++; $('upload-storage').textContent=''; $('book-title').disabled = false; $('upload-error').textContent = ''; fillShelves($('shelf-select')); $('file-summary').textContent = 'Choose one book to customize its details, or several to import together.'; if (files) { const transfer = new DataTransfer(); for (const file of files) transfer.items.add(file); $('book-files').files = transfer.files; fileSummary(); } if (!$('upload-dialog').open) $('upload-dialog').showModal(); }
+function openUpload(files) { if (!key || busy) return; if(!window.ThingsPasteText&&!window.__pasteLoading){window.__pasteLoading=1;const sc=document.createElement('script');sc.src='vendor/paste-text.js';sc.onerror=()=>{window.__pasteLoading=0;};document.head.append(sc);} $('upload-form').reset(); $('import-status').textContent=''; $('import-progress').hidden=true; $('save-book').textContent='Add to my library →'; storagePreview++; $('upload-storage').textContent=''; $('book-title').disabled = false; $('upload-error').textContent = ''; fillShelves($('shelf-select')); $('file-summary').textContent = 'Choose one book to customize its details, or several to import together.'; if (files) { const transfer = new DataTransfer(); for (const file of files) transfer.items.add(file); $('book-files').files = transfer.files; fileSummary(); } if (!$('upload-dialog').open) $('upload-dialog').showModal(); }
 function pauseImport(){if(!importRun)return;importRun.paused=true;$('pause-import').disabled=true;$('pause-import').textContent='Finishing current book…';}
 // Import-only converters load on first use, not at startup (eager-JS budget).
 const converterLoads={};
@@ -3494,6 +3479,7 @@ async function upload(event) {
       finally{if(data)new Uint8Array(data).fill(0);$('import-progress').value=count;}
     }
     remaining=run.cancelled||key!==run.owner?[]:[...failed.map(item=>item.file),...remaining];
+    window.lastFailedImports=window.ThingsSafeLinks?.failedImports(failed)||[];
     $('import-status').textContent=`${saved} saved · ${skipped.length?`${skipped.length} already in your library · `:''}${failed.length} failed · ${remaining.length-failed.length} waiting`;
     const skippedNote=skipped.length?`Already in your library, not added again: ${skipped.slice(0,5).map(item=>`${item.file.name} (${item.title})`).join(', ')}${skipped.length>5?` and ${skipped.length-5} more`:''}. To keep a second copy, tick “Also import books already in my library”.`:'';
     const receiptNote=receipts.length?`Skipped inside archives: ${receipts.slice(0,5).join('; ')}${receipts.length>5?`; and ${receipts.length-5} more`:''}.`:'';
@@ -3556,7 +3542,7 @@ function showDetail(id, fromReader = false) {
   activeBook = id; const book = books.find(b => b.id === id); if (!book) return;
   const content = $('book-detail'); content.replaceChildren();
   const cover = el('div','detail-cover'); cover.style.setProperty('--book-color',/^#[0-9a-f]{6}$/i.test(book.color) ? book.color : '#31534a'); cover.append(el('span','',book.title),(()=>{const o=el('span','book-ornament');o.append(thingsIcon('spark'));return o})(),el('span','book-format',book.format));
-  if (/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(book.cover||'')) {const image=el('img','detail-cover-image');image.src=book.cover;image.alt='';cover.append(image);}
+  if (/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(book.cover||'')) {const image=el('img','detail-cover-image');image.src=book.cover;image.alt='';cover.append(image);}window.CompetitorWatch?.decorateBook(cover,book);
   content.append(cover,el('h2','detail-title',book.title),el('p','detail-meta',`${book.author}\n${book.format}${book.pages?' · '+book.pages+' pages':''} · ${size(book.size)} · ${book.rating ? '★'.repeat(book.rating) : 'Not rated'}${book.progress?.percent ? ` · ${Math.round(book.progress.percent)}% read` : ''}${readingLeft(book)}`));
   dueBadge(book,content,'detail-meta reading-due');
   const actions = el('div','detail-actions'), read = el('button','primary','Open book →'), download = el('button','secondary',book.sourceFormat ? 'Download EPUB ↓' : 'Download original ↓'); if (book.sourceFormat) download.title = `Converted from ${book.sourceFilename || book.sourceFormat} when imported; the original file was not kept.`; read.onclick = () => readBook(id); download.onclick = () => downloadBook(id); actions.append(read,download); const narrate = el('button','secondary'); narrate.append(thingsIcon('phones'),document.createTextNode(' Narrate with…')); narrate.type = 'button'; narrate.id = 'narrate-book'; narrate.title = 'Pick any pack voice for this book. Your computer renders the chapters in order; each plays here as it arrives.'; narrate.onclick = () => window.ThingsPrerendered?.narrate(id); actions.append(narrate); if (!fromReader) content.append(actions);
@@ -3592,7 +3578,9 @@ function showDetail(id, fromReader = false) {
   }
   const save = el('button','primary wide','Save details'); form.append(save);
   form.onsubmit = async e => { e.preventDefault(); if (busy||!owner||key!==owner||!form.isConnected||!$('detail-dialog').open||$('app').inert) return; busy = true; save.disabled = true; try { if (!title.value.trim()) throw new Error('Enter a title.'); let customCover=importedCover===undefined?book.cover||null:importedCover;if(clearCover.checked)customCover=null;if(coverInput.files[0])customCover=await makeCover(coverInput.files[0]);await updateBook(id,{cover:customCover,title:title.value.trim(),author:author.value.trim() || 'Unknown author',publisher:publisher.value.trim(),shelfId:shelfSelect.value,status:status.value,dueDate:dueDate.value.length===10?dueDate.value:null,rating:Number(rating.value),notes:notes.value,series:series.value.trim(),seriesNumber:seriesNumber.value.trim(),year:year.value?Number(year.value):null,detailsTidied:1,tags:window.SanctuaryCore?.tags(tags.value)||[]}); $('detail-dialog').close(); toast('Book details saved.'); } catch(e) { toast(e.message === 'Enter a title.' ? e.message : storageError(e)); } finally { busy = false; save.disabled = false; } };
+  window.ThingsRadar?.mountBorrow(content, book, localStorage);
   content.append(form); const remove = el('button','text-button danger','Remove this book'); remove.onclick = async () => { if (busy || !confirm(`Remove “${book.title}” and its stored file from this library?`)) return; busy = true; try { await transaction(['books','chunks','ocr'],tx => deleteBooks(tx,[id])); const canonical=accountSyncAliases[id]||id;books = books.filter(b => b.id !== id); accountSyncDeleted.set(canonical,book.fingerprint||null);delete accountSyncAliases[id]; await persistAccountSyncDeleted().catch(()=>toast('The book was removed here, but its deletion could not be saved for account sync; it may reappear from another device.')); $('detail-dialog').close(); render(); toast('Book removed.'); } catch(e) { toast(storageError(e)); } finally { busy = false; } }; if (!fromReader) content.append(remove);
+  if (window.ThingsRadar?.isAiTagged(book) && window.ThingsRadar.aiControls(localStorage).badgeAiTagged) content.append(el('p','detail-meta','Tagged AI-generated. Manage this in Reading Radar → AI content controls.'));
   if (!$('detail-dialog').open) $('detail-dialog').showModal();
 }
 async function nativeTransfer(blob, filename, mode, current=()=>true) {
@@ -3787,7 +3775,7 @@ async function init() {
     if (!key) toast('Open the library first, then drop the books again — nothing was added.');
     else if (busy) toast('Wait for the current save, then drop again — nothing was added.');
     else openUpload(files); });
-  $('rescan-metadata').onclick = rescanLibraryMetadata; $('what-was-i-reading').onclick = () => toast(whatWasIReading()); $('writing-course').onclick = () => openWritingCourse().catch(() => toast('Could not load.')); $('survival-library').onclick = () => openSurvivalLibrary().catch(() => toast('Could not load.')); $('free-shelf').onclick = () => openFreeShelf().catch(() => toast('Could not load.')); $('account-sync-open').onclick = () => { const show = () => document.querySelector('.account-sync-panel')?.scrollIntoView({behavior:'smooth'}); if (document.querySelector('.account-sync-panel')) show(); else { const sc = document.createElement('script'); sc.src = 'vendor/account-sync.js'; sc.onload = show; sc.onerror = () => toast('Could not load.'); document.head.append(sc); } }; $('mobile-rescan').onclick = rescanLibraryMetadata; $('backup').onclick = prepareBackup; $('book-wiki').onclick = exportBookWiki;
+  $('rescan-metadata').onclick = rescanLibraryMetadata; $('what-was-i-reading').onclick=()=>toast(window.readingHandoff()); $('writing-course').onclick = () => openWritingCourse().catch(() => toast('Could not load.')); $('survival-library').onclick = () => openSurvivalLibrary().catch(() => toast('Could not load.')); $('free-shelf').onclick = () => openFreeShelf().catch(() => toast('Could not load.')); $('account-sync-open').onclick = () => { const show = () => document.querySelector('.account-sync-panel')?.scrollIntoView({behavior:'smooth'}); if (document.querySelector('.account-sync-panel')) show(); else { const sc = document.createElement('script'); sc.src = 'vendor/account-sync.js'; sc.onload = show; sc.onerror = () => toast('Could not load.'); document.head.append(sc); } }; $('mobile-rescan').onclick = rescanLibraryMetadata; $('backup').onclick = prepareBackup; $('book-wiki').onclick = exportBookWiki;
   async function exportBookWiki() { if (busy || !key) return; busy = true; try { if (!window.ThingsBookWiki) await new Promise((res,rej)=>{const sc=document.createElement('script');sc.src='vendor/book-wiki.js';sc.onload=res;sc.onerror=rej;document.head.append(sc)}); const built = ThingsBookWiki.build(books, new Date().toISOString().slice(0,10)); const zip = ThingsBookWiki.zip('reading-wiki', built.files); await downloadBlob(new Blob([zip.buffer],{type:'application/zip'}), 'reading-wiki.zip'); toast(`Reading wiki folder downloaded: ${built.books} book(s), ${built.highlights} highlight(s). Unzip it and point any AI at the folder — book files are not included, only your notes and highlights.`); } catch { toast('Could not export the reading wiki. Check free space and try again.'); } finally { busy = false; resetIdle(); } }  $('ai-reading-path-nav').onclick = () => { if (window.AiReadingPath) AiReadingPath.open(); else { const sc = document.createElement('script'); sc.src = 'vendor/ai-reading-path.js'; sc.onload = () => AiReadingPath.open(); sc.onerror = () => toast('Could not load.'); document.head.append(sc); } }; $('offline-library').onclick=()=>openOfflineLibrary().catch(()=>toast('Could not load.')); async function openOfflineLibrary(){if(!window.ThingsOfflineLibraryUI)await new Promise((res,rej)=>{const sc=document.createElement('script');sc.src='vendor/offline-library-ui.js';sc.onload=res;sc.onerror=rej;document.head.append(sc)});await window.ThingsOfflineLibraryUI.open()} $('voice-generate-nav').onclick=()=>openVoiceGenerate().catch(()=>toast('Could not load.')); async function openVoiceGenerate(){if(!document.querySelector('link[href="vendor/voice-generate.css"]')){const l=document.createElement('link');l.rel='stylesheet';l.href='vendor/voice-generate.css';document.head.append(l);}if(!window.ThingsVoiceGenerate)await new Promise((res,rej)=>{const sc=document.createElement('script');sc.src='vendor/voice-generate.js';sc.onload=res;sc.onerror=rej;document.head.append(sc)});window.ThingsVoiceGenerate.mount();$('voice-generate-dialog').showModal()} for (const id of ['restore','gate-restore']) $(id).onclick = () => { if (!busy) $('backup-file').click(); }; $('study-plan-nav').onclick = () => { if (window.StudyPlan) StudyPlan.open(); else { const sc = document.createElement('script'); sc.src = 'vendor/study-plan.js'; sc.onload = () => StudyPlan.open(); sc.onerror = () => toast('Could not load.'); document.head.append(sc); } }; $('mobile-rescan').onclick = rescanLibraryMetadata; $('backup').onclick = prepareBackup; $('onboarding-replay').onclick=()=>loadOnboarding(true); $('mobile-onboarding').onclick=()=>loadOnboarding(true); for (const id of ['restore','gate-restore']) $(id).onclick = () => { if (!busy) $('backup-file').click(); }; $('backup-file').onchange = () => restoreFile($('backup-file').files[0]);
   $('mobile-shelf').onclick = () => $('new-shelf').click(); $('mobile-backup').onclick = prepareBackup; $('mobile-restore').onclick = () => $('restore').click(); $('mobile-lock').onclick = lock;
   for (const type of ['pointerdown','keydown','scroll']) window.addEventListener(type,resetIdle,{passive:true});

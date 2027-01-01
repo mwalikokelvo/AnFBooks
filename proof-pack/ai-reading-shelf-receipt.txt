@@ -1,0 +1,3 @@
+AI reading shelf + form UX receipt
+Journey: open Free Shelf, AI reading shelf section lists borrow/own routes; mobile inputs use 16px floor so focus does not zoom; labels stay visible.
+Proof: work/tests/ai-reading-shelf.cjs and work/tests/form-ux.cjs in CI. Device/ears UNVERIFIED.

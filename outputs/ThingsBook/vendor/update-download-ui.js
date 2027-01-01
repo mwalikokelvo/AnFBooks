@@ -5,10 +5,11 @@
 // activation. Only the final install confirmation is the system's own
 // screen, labelled as such. Install over the app, never uninstall first.
 window.ThingsUpdateDownload = (() => {
+  // Same size rule as update-check.js: ceil, never understate.
   const formatSize = bytes => !Number.isFinite(bytes) || bytes <= 0 ? ''
-    : bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(0)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`;
-  const LICENCE = 'Licence: this update is AnF Books itself, from this app\'s own release, '
-    + 'verified against its published SHA-256 before anything installs. Third-party licences are listed in the app.';
+    : bytes >= 1024 * 1024 ? `${Math.ceil(bytes / 1024 / 1024)} MB` : `${Math.max(1, Math.ceil(bytes / 1024))} KB`;
+  const LICENCE = 'This update is AnF Books itself, checked before it installs. '
+    + 'Third-party licences are listed in the app.';
   function mount({ android, desktop }) {
     const panel = document.createElement('div');
     panel.className = 'inapp-download'; panel.hidden = true;
@@ -25,15 +26,24 @@ window.ThingsUpdateDownload = (() => {
         ['install', 'Install update (your system will ask you to confirm)']]) {
       const button = document.createElement('button');
       button.type = 'button'; button.className = id === 'start' || id === 'install' ? 'primary' : 'secondary';
+      button.dataset.action = id;
       button.textContent = label; button.hidden = true;
       button.addEventListener('click', () => send(id === 'retry' ? 'start' : id));
       buttons[id] = button; panel.append(button);
     }
     panel.prepend(bar, note); panel.append(licence);
-    let latestInfo = null;
+    panel.tabIndex = -1;
+    let latestInfo = null, lastState = null;
     function show(state) {
       if (!state) return;
+      lastState = state;
       panel.hidden = false;
+      panel.dataset.state = state.state || 'idle';
+      bar.hidden = panel.dataset.state === 'idle';
+      // The popup's Download now yields to this panel while a download is
+      // in flight, paused, done or failed (retry/start/install live here).
+      const notice = panel.closest?.('.release-notice');
+      if (notice) notice.classList.toggle('yield', panel.dataset.state !== 'idle');
       const total = state.total || latestInfo?.size || 0;
       const manual = !!latestInfo?.name?.endsWith('.tar.gz'); // Linux tarball: download is in-app, install is honestly manual
       buttons.install.textContent = manual ? 'Open downloaded update (manual install)' : 'Install update (your system will ask you to confirm)';
@@ -42,14 +52,14 @@ window.ThingsUpdateDownload = (() => {
       note.textContent =
         state.state === 'downloading' ? `Downloading in the app… ${formatSize(state.received || 0)}${sizeText} (${bar.value}%). Keep the app open; you can pause and resume.`
         : state.state === 'paused' ? `Paused at ${formatSize(state.received || 0)}${sizeText}. Resume continues from there.`
-        : state.state === 'verifying' ? 'Download finished. Verifying its SHA-256 before anything installs…'
-        : state.state === 'done' && manual ? `Downloaded and SHA-256 verified${sizeText}. Manual install: open the downloaded Linux tarball, extract it over your previous AnF Books folder and run it from there — do not delete your library or profile, and do not uninstall first.`
-        : state.state === 'done' ? `Downloaded and SHA-256 verified${sizeText}. Install it over this app — do not uninstall first, or your on-device library is deleted. Your system will show its own installer screen to confirm; that screen is the system's, not a browser.`
-        : state.state === 'installer-opened' && manual ? 'Manual install: extract the downloaded Linux tarball over your previous AnF Books folder and run it from there. Your library stays where it is.'
+        : state.state === 'verifying' ? 'Download finished. Checking it before install…'
+        : state.state === 'done' && manual ? `Downloaded and checked${sizeText}. Manual install: extract it over your previous AnF Books folder — do not uninstall first.`
+        : state.state === 'done' ? `Downloaded and checked${sizeText}. Install over this app — do not uninstall first, or your on-device library is deleted. Your system will ask you to confirm.`
+        : state.state === 'installer-opened' && manual ? 'Manual install: extract it over your previous folder. Your library stays.'
         : state.state === 'installer-opened' ? 'Your system installer is open. Confirm there to finish installing over this app; do not uninstall first.'
         : state.state === 'cancelled' ? 'Download cancelled. Nothing was installed.'
         : state.state === 'error' ? (state.error || 'Download failed. Nothing was installed; retry when the connection is back.')
-        : latestInfo ? `AnF Books ${latestInfo.version}${latestInfo.size ? ` (${formatSize(latestInfo.size)} download — mind mobile data)` : ''} downloads here in the app. No browser, no download page.`
+        : latestInfo ? `AnF Books ${latestInfo.version}${latestInfo.size ? ` (${formatSize(latestInfo.size)})` : ''} downloads here in the app.`
         : '';
       buttons.start.hidden = !(state.state === 'idle' || state.state === 'cancelled');
       buttons.pause.hidden = state.state !== 'downloading';
@@ -60,17 +70,29 @@ window.ThingsUpdateDownload = (() => {
     }
     function send(actionName) {
       if (android) { try { globalThis.ThingsBookAndroid.updateDownload(actionName); } catch { show({ state: 'error' }); } return; }
-      Promise.resolve(desktop.download?.('update', actionName)).then(show, error =>
-        show({ state: 'error', error: error?.message }));
+      try {
+        Promise.resolve(desktop.download?.('update', actionName)).then(show, error =>
+          show({ state: 'error', error: error?.message }));
+      } catch (error) { show({ state: 'error', error: error?.message }); }
     }
     if (android) globalThis.ThingsUpdateProgress = json => { try { show(JSON.parse(json)); } catch { /* malformed native note */ } };
     else desktop.onDownloadProgress?.(value => { if (value?.kind === 'update') show(value); });
     function offer(info) {
       if (!info?.name || !info?.size) { panel.hidden = true; return; } // unpinned: no download offer
+      const same = latestInfo?.name === info.name && latestInfo?.size === info.size;
       latestInfo = info;
-      show({ state: 'idle', total: latestInfo?.size || 0, received: 0, percent: 0 });
+      // Re-offering the same asset (popup reopened, manual recheck) must
+      // not reset a download in flight, paused, done or failed (Retry) to idle and
+      // hide its pause/resume/install controls.
+      if (same && lastState && !['idle', 'cancelled'].includes(lastState.state)) show(lastState);
+      else show({ state: 'idle', total: latestInfo?.size || 0, received: 0, percent: 0 });
     }
-    return { panel, offer, start: () => send('start') };
+    function start() {
+      const state = lastState?.state;
+      if (['downloading', 'verifying', 'done', 'installer-opened'].includes(state)) { show(lastState); return; }
+      send(state === 'paused' ? 'resume' : 'start');
+    }
+    return { panel, offer, start };
   }
   return Object.freeze({ mount, formatSize, LICENCE });
 })();

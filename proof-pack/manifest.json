@@ -1,9 +1,17 @@
 {
- "journey": "Open my library after the database connection closed, then home to PDF & photos, make a text PDF, import a photo, back to library",
+ "journey": "Open my library after the database connection closed, then home to PDF & photos, make a text PDF, import a photo, back to library; update popup brief What's new notes survive native-to-popup reparse",
  "artifacts": [
   {
    "path": "proof-pack/tools-journey-receipt.txt",
    "kind": "receipt"
   }
+ ],
+ "tests": [
+  "work/tests/tools-page-packaging.cjs",
+  "work/tests/tools-journey-browser.cjs",
+  "work/tests/update-check.cjs",
+  "work/tests/update-check-browser.cjs",
+  "work/tests/update-check-android.cjs",
+  "work/tests/inapp-download.cjs"
  ]
 }
