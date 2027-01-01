@@ -1,6 +1,6 @@
 'use strict';
 const $ = id => document.getElementById(id);
-// Original inline SVG icons (sprite in index.html, currentColor); decorative, labels carry meaning.
+// Inline SVG icons; labels carry meaning.
 function thingsIcon(name) { const svg = document.createElementNS('http://www.w3.org/2000/svg','svg'); svg.setAttribute('class','ic'); svg.setAttribute('aria-hidden','true'); const use = document.createElementNS('http://www.w3.org/2000/svg','use'); use.setAttribute('href','#i-'+name); svg.append(use); return svg; }
 window.ThingsIcon = thingsIcon;
 const DB_NAME = 'thingsbook-encrypted-v1', DB_VERSION = 5;
