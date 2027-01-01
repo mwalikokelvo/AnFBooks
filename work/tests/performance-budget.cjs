@@ -52,6 +52,8 @@ const lazyOnly = ['vendor/reader-libs.js', 'vendor/pdf-main-thread.js', 'pdf.wor
   'vendor/onboarding.js',
   // Voice generate panel: loaded by app.js openVoiceGenerate() on first use.
   'vendor/voice-generate.js',
+  // Reading tools: loaded by vendor/tool-openers.js on first use.
+  'vendor/competitor-watch.js',
   ];
 for (const name of lazyOnly) {
   assert.ok(!scripts.some(script => script.name === name),
