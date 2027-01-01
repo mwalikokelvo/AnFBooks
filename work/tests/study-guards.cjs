@@ -103,6 +103,33 @@ patch = (plan.patches.find(p => p.bookId === 'b1') || {}).patch || {};
 assert.ok(!patch.progress || patch.progress.location === 5, 'malformed progress cannot move the place');
 assert.equal(A.sanitiseProgress({ location: 2, percent: 50, evil: 'x' }).evil, undefined);
 
+// Handoff on reopen: exact place + note + next reads + failed imports.
+{
+  const source = fs.readFileSync(path.join(app, 'app.js'), 'utf8').replace(/\r\n/g, '\n');
+  const pick = name => { const m = source.match(new RegExp(`\nfunction ${name}\(\)[\s\S]*?\n}\n`)); assert(m, name); return m[0]; };
+  const context = { books: [
+    { title: 'Dune', author: 'Frank Herbert', lastRead: 5, status: 'reading',
+      progress: { percent: 62, location: 9, paragraph: 3 },
+      notes: 'The spice must flow.\nWhy does Paul fear the water?' },
+    { title: 'Next One', lastRead: 4, status: 'reading', progress: { percent: 10 } },
+    { title: 'Queued', added: 9, status: 'unread', progress: { percent: 0 } },
+    { title: 'Done', lastRead: 9, status: 'finished', progress: { percent: 100 } },
+  ], lastFailedImports: [{ name: 'evil.txt', message: 'This file is a program, not a book' }] };
+  vm.createContext(context);
+  vm.runInContext(pick('lastBookInProgress') + pick('whatWasIReading') + pick('readingHandoff'), context);
+  const handoff = vm.runInContext('readingHandoff()', context);
+  assert.match(handoff, /chapter 10, passage 4/, 'exact place restored: ' + handoff);
+  assert.match(handoff, /Open questions: Why does Paul fear the water\?/, 'note restored');
+  assert.match(handoff, /Next reads: Next One; Queued\./, 'next reads named, finished excluded');
+  assert.match(handoff, /Failed imports: evil\.txt — This file is a program/, 'failed import and why');
+}
+// Synced note + place restore together (close mid-book, reopen fresh).
+plan = A.planBooksApply({ 'book:b1': { fingerprint: 'c1:x', notes: 'Remember the map.',
+  progress: { location: 9, paragraph: 3, percent: 71, updated: 3000 } } }, local, shelves);
+patch = plan.patches.find(p => p.bookId === 'b1').patch;
+assert.equal(patch.notes, 'Remember the map.', 'note restored with the place');
+assert.equal(patch.progress.location, 9);
+
 // --- Object authorisation: cross-account denial --------------------
 const mine = [{ id: 'b1', shelfId: 's1', fingerprint: 'c1:x', title: 'Mine' }];
 // Item stamped for another account: denied, nothing patched/deleted.
