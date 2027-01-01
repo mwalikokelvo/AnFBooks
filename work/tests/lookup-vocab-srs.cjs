@@ -60,6 +60,45 @@ const dir=path.resolve(__dirname,'../../outputs/ThingsBook');
  await grades.children[2].action();
  assert.equal(owner.flashcards.find(c=>c.id==='due-b').reviews.length,1);
  assert.match(rows.children[0].text,/No vocab cards are due/);
+ // Double-grade race: two grades for one showing persist exactly one review,
+ // whether fired concurrently at gradeVocab or as a UI double-tap.
+ const owner2={id:'c',title:'B',author:'A',progress:{lookups:[]},
+  flashcards:[card('skip-a','alpha',iso(-2)),card('skip-b','beta',iso(-1))]};
+ let puts2=0;
+ const ui3={...ui2,updateBook:async(id,changes,guard)=>{puts2++;await new Promise(r=>setTimeout(r,20));
+   const patch=changes(owner2);Object.assign(owner2,patch);return owner2;}};
+ const scope2={owner:owner2};
+ const both=await Promise.all([mod.gradeVocab(ui3,scope2,'skip-a',3,()=>true,now),
+  mod.gradeVocab(ui3,scope2,'skip-a',4,()=>true,now)]);
+ assert.deepEqual(both.sort(),[false,true],'second concurrent grade refused');
+ assert.equal(puts2,1);assert.equal(owner2.flashcards[0].reviews.length,1);
+ // Skip: one tap moves to the next due card without grading or writing;
+ // skipping the last due card ends the session, cards stay due for later.
+ owner2.flashcards.push(card('skip-c','gamma',iso(-1)));
+ mod.renderReview(ui3,scope2,modal,rows);
+ row=rows.children[0];assert.match(row.children[0].text,/2 due/);
+ const skipBtn=row.children.find(x=>x.label==='Skip for now');assert.ok(skipBtn);
+ skipBtn.action();
+ row=rows.children[0];assert.match(row.children[0].text,/1 due/);
+ assert.equal(puts2,1,'skip writes nothing');
+ assert.equal(owner2.flashcards.find(c=>c.id==='skip-b').reviews.length,0,'skipped card ungraded');
+ // UI double-tap on Good: one save, one review, then session ends.
+ row.children.find(x=>x.label==='Show answer').action();
+ const grades2=row.children.find(x=>x.cls==='hub-export');
+ const good=grades2.children[2];
+ await Promise.all([good.action(),good.action(),grades2.children[3].action()]);
+ assert.equal(puts2,2,'double-tap saves once');
+ assert.equal(owner2.flashcards.find(c=>c.id==='skip-c').reviews.length,1);
+ assert.ok(grades2.children.every(x=>x.disabled===false),'buttons re-enabled after save');
+ assert.match(rows.children[0].text,/No vocab cards are due/);
+ assert.deepEqual(mod.dueVocab(owner2,now).map(c=>c.id),['skip-b'],'skipped card still due next visit');
+ // Download confirm: export is gated on an explicit unencrypted-file
+ // confirm in sanctuary.js before any blob is handed to the device.
+ const sanctuary=fs.readFileSync(path.join(dir,'vendor/sanctuary.js'),'utf8');
+ const confirmAt=sanctuary.indexOf("confirm('Export '+count+' vocab cards as an unencrypted file");
+ assert.ok(confirmAt>0,'unencrypted-export confirm present');
+ assert.ok(sanctuary.indexOf('downloadBlob',confirmAt)>confirmAt,'confirm precedes download');
+ assert.match(sanctuary,/if\(busy\|\|!key\)return;if\(!confirm\(/,'no export while busy or locked');
  // Looked-up words list gains review/export tools, list itself first.
  mod.render(ui2,scope,modal,rows);
  assert.equal(rows.children[0].children.find(x=>x.label==='Make recall card').label,'Make recall card');

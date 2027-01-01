@@ -6,6 +6,11 @@ existed; README claimed a Daily recall FSRS surface that was not in the code.
 This slice: due review in the looked-up-words dialog (one calm card, Show answer,
 Again/Hard/Good/Easy FSRS grades persisted with review log, one-tap Skip), plus
 explicit on-device TSV (Anki-importable) and JSON export with unencrypted-file confirm.
+Review fix round: double-grade race closed with a per-card in-flight lock in
+gradeVocab plus grade/Skip buttons disabled while a save is in flight; test now
+asserts concurrent grades and a UI double-tap persist exactly one review (fails
+pre-fix), Skip moves on without writing and the skipped card stays due, and the
+unencrypted-file download confirm in sanctuary.js precedes the blob download.
 Checks actually run locally:
 - node work/tests/lookup-vocab-srs.cjs -> Lookup vocab SRS due/grade/skip/export PASS
 - node work/tests/lookup-vocab-recall.cjs -> Lookup recall route, FSRS, and owner/transaction fences PASS

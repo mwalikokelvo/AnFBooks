@@ -75,8 +75,14 @@ export function dueVocab(book,now=new Date()){
   .filter(card=>new Date(card.schedule.due).getTime()<=at)
   .sort((a,b)=>new Date(a.schedule.due)-new Date(b.schedule.due));
 }
+// One grade per card in flight: a double-tap (or two grade buttons hit
+// before the save lands) must not persist two reviews for one showing.
+const grading=new Set();
 export async function gradeVocab(ui,scope,cardId,rating,valid,now=new Date()){
  if(!valid()||![1,2,3,4].includes(rating))return false;
+ const lock=scope.owner.id+':'+cardId;
+ if(grading.has(lock))return false;
+ grading.add(lock);
  try{
   const next=await ui.updateBook(scope.owner.id,book=>{
    const cards=Array.isArray(book.flashcards)?book.flashcards:[];
@@ -90,6 +96,7 @@ export async function gradeVocab(ui,scope,cardId,rating,valid,now=new Date()){
   if(next&&Array.isArray(next.flashcards))scope.owner.flashcards=next.flashcards;
   return valid();
  }catch(e){if(valid())ui.toast(e.message==='Card no longer available.'?e.message:'Could not save that grade.');return false;}
+ finally{grading.delete(lock);}
 }
 export function exportVocab(book,type){
  if(!['TSV','JSON'].includes(type))throw new Error('Choose TSV or JSON.');
@@ -111,8 +118,11 @@ export function renderReview(ui,scope,modal,rows,skipped=new Set()){
  row.append(ui.el('small','',due.length+' due in this book'),ui.el('blockquote','',card.front));
  const answer=ui.el('p','',card.back);answer.hidden=true;
  const grades=ui.el('div','hub-export');grades.hidden=true;
+ let busy=false;
  for(const [label,rating] of [['Again',1],['Hard',2],['Good',3],['Easy',4]])
-  grades.append(ui.button(label,async()=>{if(await gradeVocab(ui,scope,card.id,rating,valid))renderReview(ui,scope,modal,rows,skipped);}));
+  grades.append(ui.button(label,async()=>{if(busy)return;busy=true;for(const b of grades.children)b.disabled=true;skip.disabled=true;
+   try{if(await gradeVocab(ui,scope,card.id,rating,valid))renderReview(ui,scope,modal,rows,skipped);}
+   finally{busy=false;for(const b of grades.children)b.disabled=false;skip.disabled=false;}}));
  const reveal=ui.button('Show answer',()=>{if(!valid())return;answer.hidden=false;grades.hidden=false;reveal.hidden=true;});
  const skip=ui.button('Skip for now',()=>{if(!valid())return;skipped.add(card.id);renderReview(ui,scope,modal,rows,skipped);});
  row.append(reveal,answer,grades,skip,back);
