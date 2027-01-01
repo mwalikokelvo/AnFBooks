@@ -1,8 +1,8 @@
 {
- "journey": "Sidebar AI Reading Path, pick pace, tick session, write abstract, lock drops progress",
+ "journey": "Sidebar Offline Library packs, download a pack in-app with progress, import ZIM, search and read",
  "artifacts": [
   {
-   "path": "proof-pack/ai-reading-path-receipt.txt",
+   "path": "proof-pack/offline-library-receipt.txt",
    "kind": "receipt"
   }
  ]

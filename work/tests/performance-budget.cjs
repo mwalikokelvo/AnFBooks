@@ -45,6 +45,9 @@ const lazyOnly = ['vendor/reader-libs.js', 'vendor/pdf-main-thread.js', 'pdf.wor
   'vendor/paved-paths.js',
   // AI Reading Path: loaded from the sidebar on first use.
   'vendor/ai-reading-path.js',
+  // Offline Library panel/core: loaded on first sidebar click / panel open.
+  'vendor/offline-library-ui.js',
+  'vendor/offline-library.js',
   ];
 for (const name of lazyOnly) {
   assert.ok(!scripts.some(script => script.name === name),
