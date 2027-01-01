@@ -1,6 +1,4 @@
 'use strict';
-/* Free legal catalogs, no account/key, via the narrow /catalog proxy.
-   Borrowable titles deep-link to Open Library, never download here. */
 window.ThingsProviders=(()=>{
  const q=id=>document.getElementById(id),dialog=el('dialog','sanctuary-dialog discovery-dialog');dialog.id='legal-catalogs-dialog';
  const heading=el('div','dialog-heading'),close=el('button','secondary','Close');close.type='button';close.onclick=()=>clear();heading.append(el('h2','','Free book catalogs'),close);
@@ -18,7 +16,6 @@ window.ThingsProviders=(()=>{
  consent.onchange=()=>{if(!consent.checked){cancel.onclick();results.replaceChildren();next.hidden=true;}};
  let lastRequest=0;
  async function request(url,signal){if(signal.aborted)throw Error('cancelled');const hit=cache.get(url);if(hit)return hit;
-  // Trending shelf cached a day (Open Library rate); consent still gates.
   const trend=/\/trending\/(daily|weekly)\.json/.exec(url),storeKey=trend?'thingsbook-ol-trending-'+trend[1]:'';
   if(storeKey){try{const saved=JSON.parse(localStorage.getItem(storeKey)||'null');if(saved&&Date.now()-saved.at>=0&&Date.now()-saved.at<24*60*60*1000&&typeof saved.text==='string'&&saved.text.length<=2*1024*1024){cache.set(url,saved.text);return saved.text;}}catch{}}
   const wait=Math.max(0,lastRequest+350-Date.now());if(wait)await new Promise(r=>setTimeout(r,wait));if(signal.aborted)throw Error('cancelled');lastRequest=Date.now();

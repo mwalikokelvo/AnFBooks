@@ -1,5 +1,4 @@
 'use strict';
-/* Trusted local interface module. All persisted information uses the existing vault. */
 const SanctuaryCore = {
  selectRange(order, previous, anchor, target, range, additive){
   const result=new Set(previous),start=order.indexOf(anchor),end=order.indexOf(target);

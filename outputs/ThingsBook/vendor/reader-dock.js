@@ -1,5 +1,4 @@
 'use strict';
-// Move the existing controls so IDs, listeners and saved settings stay intact.
 window.ThingsReaderDock=(()=>{
  const dialog=document.getElementById('reader-dialog');
  const make=(tag,cls)=>{const node=document.createElement(tag);node.className=cls;return node;};
@@ -23,16 +22,12 @@ window.ThingsReaderDock=(()=>{
  stop.setAttribute('aria-label','Stop narration');
  bar.append(play,stop);if(pages)bar.append(pages);bar.append(toggle);
  panel.append(categories,...sections);dock.append(handle,panel,bar);
- // The footer (chapter, percent, saved) sits just above the floating bar instead of under it.
  const clearance=()=>{if(!dialog.open)return;const top=(expanded?bar:dock).getBoundingClientRect().top,bottom=dialog.getBoundingClientRect().bottom;dialog.style.setProperty('--dock-clearance',Math.max(0,Math.round(bottom-top+6))+'px');const box=dialog.getBoundingClientRect();dialog.style.setProperty('--panel-right',Math.max(8,Math.round(innerWidth-box.right+parseFloat(getComputedStyle(dialog).paddingRight||'0')))+'px');};
  if(window.ResizeObserver)new ResizeObserver(clearance).observe(bar);window.addEventListener('resize',clearance);dialog.append(dock);dialog.classList.add('has-reader-dock');
  const appearance=make('div','display-options');for(const id of ['reader-theme','reader-size'])appearance.append(document.getElementById(id).closest('label'));sections[2].prepend(appearance);
  function collapse(focus=false){focus=focus||panel.contains(document.activeElement);expanded=false;panel.hidden=true;toggle.setAttribute('aria-expanded','false');toggle.setAttribute('aria-label','Show reader tools');toggle.textContent='Tools ▴';dock.dataset.expanded='false';handle.setAttribute('aria-expanded','false');if(focus)toggle.focus({preventScroll:true});}
  function expand(){clearance();api.onExpand?.();expanded=true;panel.hidden=false;toggle.setAttribute('aria-expanded','true');toggle.setAttribute('aria-label','Hide reader tools');toggle.textContent='Hide ▾';dock.dataset.expanded='true';handle.setAttribute('aria-expanded','true');dialog.dataset.chrome='visible';}
  toggle.onclick=()=>expanded?collapse(true):expand();
- // Grab handle: tap toggles the sheet; drag up opens, drag down closes.
- // The dock follows the finger within a small clamp, then snaps. A drag
- // suppresses the click that follows it, so it cannot toggle twice.
  let drag=null,suppressClick=false;
  handle.addEventListener('pointerdown',event=>{drag={y:event.clientY,moved:false};try{handle.setPointerCapture(event.pointerId);}catch{}});
  handle.addEventListener('pointermove',event=>{if(!drag)return;const dy=event.clientY-drag.y;if(Math.abs(dy)>6)drag.moved=true;if(drag.moved)dock.style.transform=(innerWidth>=1100?'':'translateX(-50%) ')+'translateY('+Math.max(-10,Math.min(56,dy))+'px)';});

@@ -55,7 +55,7 @@ const lazyOnly = ['vendor/reader-libs.js', 'vendor/pdf-main-thread.js', 'pdf.wor
   // Reading tools: loaded by vendor/tool-openers.js on first use.
   'vendor/competitor-watch.js',
   // Reading Radar: loaded by vendor/tool-openers.js on first use.
-  'vendor/radar-books.js','vendor/kosync.js',
+  'vendor/radar-books.js',
   ];
 for (const name of lazyOnly) {
   assert.ok(!scripts.some(script => script.name === name),

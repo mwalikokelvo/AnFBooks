@@ -1,5 +1,4 @@
 'use strict';
-let kosyncLoaded=false;const loadKosync=()=>{if(kosyncLoaded)return;kosyncLoaded=true;const sc=document.createElement('script');sc.src='vendor/kosync.js';document.head.append(sc);};addEventListener('pointerdown',loadKosync,{passive:true,once:true});
 (() => {
   const byId = id => document.getElementById(id);
   const wire = (id, fn) => { const n = byId(id); if (n) n.onclick = () => fn().catch(() => toast('Could not load.')); };
