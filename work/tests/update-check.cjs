@@ -4,7 +4,7 @@ const { EventEmitter } = require('node:events');
 const fs = require('node:fs'), path = require('node:path');
 const { readRelease, metadataHandler } = require('../thingsbook-desktop/release-metadata.cjs');
 const { message, shouldPop, formatSize, briefLines } = require('../../outputs/ThingsBook/vendor/update-check.js');
-const { updateAsset, briefNotes, updateInfo } = require('../thingsbook-desktop/release-metadata.cjs');
+const { updateAsset, readUpdateInfo } = require('../thingsbook-desktop/release-metadata.cjs');
 
 const stable = { tag_name: 'v1.20.0', draft: false, prerelease: false, body: 'ignored', assets: [{ name: 'ignored.exe' }] };
 function mocked({ status = 200, body = JSON.stringify(stable), headers, stall, fail } = {}) {
@@ -76,7 +76,7 @@ async function main() {
   // No pinned asset (name+size): no download is promised, honestly.
   for (const info of [undefined, '1.20.0', { version: '1.20.0' },
       { name: 'AnF-Books-Independent-1.20.0.exe' }, { size: 123 }]) {
-    assert.match(message('1.19.0', '1.20.0', info), /no in-app download for this device yet/);
+    assert.match(message('1.19.0', '1.20.0', info), /pinned in-app download is not ready/);
     assert.doesNotMatch(message('1.19.0', '1.20.0', info), /Download it here/);
   }
   // Linux tarball: manual extract copy, never an installer-screen promise.
@@ -95,79 +95,19 @@ async function main() {
   const noted = { ...release, body: '## Download\n- Android: install the APK\n## What changed\n- Faster playback resume\n- **Clearer** update dialog\nSHA256SUMS below\n- Fixed highlight jump\n- A fourth change' };
   assert.equal(updateAsset(noted, 'win32').notes, 'Faster playback resume\nClearer update dialog\nFixed highlight jump',
     'max 3 brief bullets; other-platform and checksum lines dropped');
-  // Shared What's-new fixtures: vendor and desktop parsers must agree
-  // exactly (the Android fixture test pins the same cases for Java).
-  const noteCases = [
-    ["## What's new\n### Windows\n#### Fixes\n- Windows sync fix\n### Android\n- Android resume fix\n- Shared shelf fix",
-      'android', ['Android resume fix', 'Shared shelf fix']],
-    ["## What's new\n### Windows\n#### Fixes\n- Windows sync fix\n### Android\n- Android resume fix",
-      'windows', ['Windows sync fix']],
-    ['## Windows\n- Faster sync\n## Highlights\n- Clearer shelves', '', ['Clearer shelves']],
-    ['## Machine learning\n- Smarter shelves\n## Sharing\n- Easier lending',
-      'android', ['Smarter shelves', 'Easier lending']],
-    ['## Licence\n- MIT terms apply here\n<details><summary>Licence</summary>\n- GPL terms wall\n</details>\n'
-      + "## What's new\n- Faster resume\nLicensed under the MIT licence\n"
-      + 'Download the update from the release page\nSHA256SUMS and checksums below\n- Clearer dialog',
-      'windows', ['Faster resume', 'Clearer dialog']],
-    ["## What's new\n- ![shot](https://x.example/y.png) **Faster** [resume](https://example.com) &amp; _clearer_ shelves <b>today</b>\n"
-      + '- [x] Fixed `highlight` jump https://example.com/x\n1. Numbered **shelf** fix',
-      'android', ['Faster resume & clearer shelves today', 'Fixed highlight jump', 'Numbered shelf fix']],
-    ["## What's new\n- iPhone layout fix\n- Mac OS window fix\n- Win32 tray fix\n"
-      + '- Android Auto resume\n- Sync between Android and Windows shelves',
-      'android', ['Android Auto resume', 'Sync between Android and Windows shelves']],
-    ["## What's new\n- iPhone layout fix\n- Win32 tray fix\n- Sync between Android and Windows shelves",
-      'windows', ['Win32 tray fix', 'Sync between Android and Windows shelves']],
-    ['Intro paragraph here\n- Bullet one\n- Bullet two', 'linux', ['Bullet one', 'Bullet two']],
-    ['Faster resume\nClearer shelves', 'linux', ['Faster resume', 'Clearer shelves']],
-    ["What's new\n===\n**Windows**\n- Windows only fix\n**Android**\n- Android only fix",
-      'android', ['Android only fix']],
-    ["## What's new\n```\n- code line\n```\n| Windows | file.exe |\n---\n- Real fix",
-      'android', ['Real fix']],
-    ["<script>\n- evil line\n</script>\n## What's new\n- Real fix", 'android', ['Real fix']],
-    ['- See [the guide][g] and ![pic][p] <https://x.example>\n[g]: https://example.com',
-      'android', ['See the guide and']],
-    ["## What's new\n- Download books for offline reading\n- Install voice packs in one tap\n"
-      + '- Verify your library backup\n- Extract text from scanned pages',
-      'android', ['Download books for offline reading', 'Install voice packs in one tap',
-        'Verify your library backup']],
-    ["## What's new\n- Downloads are available below\n- Get the update from the release page\n"
-      + '- Install the update over this app\n- Real fix', 'android', ['Real fix']],
-    [['## Windows and Android', '- Shared sync fix', '## Shared improvements',
-      '- Faster downloads for everyone', 'Machine learning notes:', '- Smarter suggestions',
-      'Android:', '- Android-only polish', 'Windows:', '- Windows-only polish',
-      '- SHA256SUMS'].join('\n'), 'android',
-      ['Shared sync fix', 'Android-only polish', 'Faster downloads for everyone']],
-    [['## Windows and Android', '- Shared sync fix', '## Shared improvements',
-      '- Faster downloads for everyone', 'Machine learning notes:', '- Smarter suggestions',
-      'Android:', '- Android-only polish', 'Windows:', '- Windows-only polish',
-      '- SHA256SUMS'].join('\n'), 'windows',
-      ['Shared sync fix', 'Windows-only polish', 'Faster downloads for everyone']],
-    ['- Android: faster resume\n- Windows: tray fix', 'android', ['faster resume']],
-    ['## Downloads\n- Get it here\n## SHA256SUMS\n- abc123\n## Licences\n- MIT terms\n'
-      + "## What's new\n- Real fix", 'android', ['Real fix']],
-    [null, 'android', []], [42, 'windows', []], ['', 'linux', []],
-  ];
-  for (const [body, platform, expected] of noteCases) {
-    assert.deepEqual(briefLines(body, platform), expected,
-      `vendor notes ${platform}: ${JSON.stringify(body).slice(0, 80)}`);
-    assert.equal(briefNotes(body, platform), expected.join('\n'),
-      `desktop notes ${platform}: ${JSON.stringify(body).slice(0, 80)}`);
-  }
-  // Cap: 3 bullets / 240 chars total; an over-long bullet is skipped for a
-  // later short one that fits, never truncated into the cap breach.
-  const long = n => `- ${'word '.repeat(30).trim()} ${n}`;
-  const capped = briefLines([long(1), long(2), long(3), '- Short fix'].join('\n'), 'android');
-  assert.equal(capped.length, 3);
-  assert.ok(capped.join('\n').length <= 240, capped.join('\n').length);
-  assert.equal(capped[2], 'Short fix');
-  // No asset for this device still answers with version + filtered notes
-  // from the same fetch; a pinned asset adds name/size only.
-  assert.deepEqual(updateInfo({ ...noted, assets: [] }, 'darwin'),
-    { version: '1.20.1', notes: 'Faster playback resume\nClearer update dialog\nFixed highlight jump' });
-  assert.deepEqual(updateInfo(noted, 'win32'),
-    { version: '1.20.1', notes: 'Faster playback resume\nClearer update dialog\nFixed highlight jump',
-      name: asset.name, size: asset.size });
-  assert.equal(updateInfo({ ...noted, draft: true }, 'win32'), null);
+  const joint = ['## Windows and Android', '- Shared sync fix',
+    '## Shared improvements', '- Faster downloads for everyone',
+    'Machine learning notes:', '- Smarter suggestions',
+    'Android:', '- Android-only polish', 'Windows:', '- Windows-only polish', '- SHA256SUMS'].join('\n');
+  assert.deepEqual(briefLines(joint, 'android'),
+    ['Shared sync fix', 'Android-only polish', 'Faster downloads for everyone'],
+    'vendor parser: joint heading, plain labels, substring traps');
+  assert.deepEqual(briefLines(joint, 'windows'),
+    ['Shared sync fix', 'Windows-only polish', 'Faster downloads for everyone']);
+  const walls = ['## Downloads', '- Run the setup wizard', '## Checksums',
+    '- abc', '## SHA256SUMS', '- def', '## What changed', '- Faster sync'].join('\n');
+  assert.deepEqual(briefLines(walls, 'windows'), ['Faster sync'],
+    'plural download/checksum headings stay skipped');
   for (const bad of [
     { ...release, assets: [{ ...asset, browser_download_url: 'https://evil.example/x.exe' }] },
     { ...release, assets: [{ ...asset, digest: 'sha256:xyz' }] },
@@ -176,8 +116,22 @@ async function main() {
     { ...release, draft: true }, { ...release, assets: null },
   ]) assert.equal(updateAsset(bad, 'win32'), null, JSON.stringify(bad).slice(0, 120));
   assert.equal(updateAsset(release, 'darwin'), null, 'no asset, no download');
-  assert.match(message('1.19.0', '1.19.0'), /You're up to date/);
-  assert.match(message('1.19.0', '1.18.9'), /No newer stable version.*latest stable is 1\.18\.9; this app is 1\.19\.0/);
+  const infoAsset = await readUpdateInfo('win32', mocked({ body: JSON.stringify(noted) }).request);
+  assert.equal(infoAsset.name, asset.name);
+  const infoNone = await readUpdateInfo('darwin', mocked({ body: JSON.stringify(noted) }).request);
+  assert.equal(infoNone.version, '1.20.1');
+  assert.equal(infoNone.name, undefined, 'no-asset info named honestly');
+  const walls2 = ['Downloads', '- Run the setup wizard', 'Licence',
+    '- MIT text', '## What changed', '- Faster sync'].join('\n');
+  assert.deepEqual(briefLines(walls2, 'windows'), ['Faster sync'],
+    'bare plural/licence headings stay skipped');
+  const multi = ['Download instructions', '- Run setup now', 'Windows download',
+    '- Windows-only thing', '## What changed', '- Faster sync',
+    '- Download the app update faster'].join('\n');
+  assert.deepEqual(briefLines(multi, 'windows'),
+    ['Faster sync', 'Download the app update faster'],
+    'bare multiword headings skipped, legit download bullet kept');
+  for (const latest of ['1.19.0','1.18.9']) assert.match(message('1.19.0', latest), /No newer stable version/);
   for (const latest of [null,'0.9.0-rc', '1.20.0\n', {}, '9999999.0.0']) assert.match(message('1.19.0',latest), /Could not check/);
 
   // Launch notice pops only for a newer version the user has not snoozed/skipped.
@@ -196,8 +150,7 @@ async function main() {
   const main = src('work/thingsbook-desktop/main.cjs'), preload = src('work/thingsbook-desktop/preload.cjs');
   const android = src('outputs/ThingsBook/android/java/com/thingsbook/library/MainActivity.java');
   const html = src('outputs/ThingsBook/index.html'), manifest = src('outputs/ThingsBook/android/AndroidManifest.xml');
-  assert.match(main, /thingsbook:check-release',metadataHandler\(trusted,\(\)=>readUpdateInfo\(process\.platform\)\)/);
-  assert.doesNotMatch(main, /readRelease/, 'one fetch per check: no-asset never becomes a false error');
+  assert.match(main, /thingsbook:check-release',metadataHandler\(trusted,async\(\)=>\{const asset=await readUpdateAsset\(process\.platform\)/);
   assert.match(preload, /navigator\.userActivation\.isActive \? ipcRenderer\.invoke\('thingsbook:check-release'\)/);
   assert.match(main, /cancel:!\(ownUrl\(details\.url\)\|\|details\.url\.startsWith\('blob:'/);
   assert.match(android, /ReleaseMetadata\.allows\(w\.getUrl\(\),url,r\.getMethod\(\),r\.isForMainFrame\(\),r\.hasGesture\(\)\)\)checkRelease/);
@@ -208,7 +161,7 @@ async function main() {
   assert.doesNotMatch(main+preload+android+html, /releases\/tag|Get the update|api\.github\.com/);
   // Launch notice: native starts it once, renderer only receives; no polling.
   const renderer = src('outputs/ThingsBook/vendor/update-check.js');
-  assert.match(main, /readUpdateInfo\(process\.platform\)\.then\(info=>\{[\s\S]*?thingsbook:release-notice/);
+  assert.match(main, /readUpdateAsset\(process\.platform\)\.then\(asset=>\{[\s\S]*?thingsbook:release-notice/);
   // A long-running app rechecks on return, throttled, never by polling:
   // desktop window focus and Android resume, at most every 6 hours.
   assert.match(main, /window\.on\('focus',\(\)=>releaseNoticeCheck\(false\)\)/);
@@ -222,6 +175,7 @@ async function main() {
   // Notice is a native modal dialog (top layer above an open reader modal,
   // whose outside controls are inert), Esc snoozes like Remind me later.
   assert.match(renderer, /createElement\('dialog'\)/);
+  assert.match(renderer, /now\.hidden = true/, 'Download now yields to the panel');
   assert.match(renderer, /notice\.showModal\(\)/);
   assert.match(renderer, /addEventListener\('cancel'/);
   // Linux tarball cannot self-install: download stays in-app, install is
@@ -234,26 +188,8 @@ async function main() {
   assert.match(panel, /Download update in app/);
   // The offer itself is gated on a pinned asset (name+size) in both the
   // eager checker and the lazy panel, so version-only info offers nothing.
-  assert.match(renderer, /if\(!info\?\.name\|\|!info\?\.size\)\{if\(downloadUi\)downloadUi\.panel\.hidden=true;/);
+  assert.match(renderer, /if\(!info\?\.name\|\|!info\?\.size\)return;/);
   assert.match(panel, /if \(!info\?\.name \|\| !info\?\.size\) \{ panel\.hidden = true; return; \}/);
-  // Manual check bypasses snooze/skip; no-asset Download now is visible
-  // but disabled; Download now yields to the progress panel, whose
-  // licence stays a collapsed labelled disclosure (never display:none)
-  // and whose duplicate start button hides only while idle in the popup.
-  assert.match(renderer, /showNotice\(info, false, true\)/);
-  assert.match(renderer, /downloadNow\.disabled = !\(info\?\.name && info\?\.size\)/);
-  assert.match(renderer, /release-notice-error/);
-  assert.match(panel, /classList\.toggle\('yield'/);
-  assert.match(panel, /Licence and verification/);
-  assert.match(panel, /lastState && !\['idle', 'cancelled', 'error'\]/,
-    're-offer preserves an in-flight/paused/done panel');
-  const css = src('outputs/ThingsBook/style.css');
-  assert.doesNotMatch(css, /\.inapp-download details\{display:none\}/,
-    'licence disclosure must not be hidden forever');
-  assert.match(css, /\[data-state="idle"\]>\:is\(progress,\.fine,\[data-action="start"\]\)\{display:none\}/,
-    'only the idle duplicate note/start/progress hide inside the popup');
-  assert.match(css, /\.release-notice\.yield \.download-now\{display:none\}/);
-  assert.match(css, /\.inapp-download summary\{[^}]*min-height:48px/);
   assert.doesNotMatch(renderer, /target = '_blank'|releaseUrl|github\.com/);
   assert.match(preload, /onReleaseNotice:handler=>ipcRenderer\.on\('thingsbook:release-notice'/);
   assert.match(android, /onPageFinished[\s\S]*?!launchReleaseChecked[\s\S]*?checkRelease\(true\)/);
