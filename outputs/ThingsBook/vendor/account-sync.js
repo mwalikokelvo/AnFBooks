@@ -1664,7 +1664,14 @@ async function runSyncRound({ engine, collect, apply }) {
   const protectedLocalIds = Array.isArray(local && local.protectedLocalIds)
     ? local.protectedLocalIds : [];
   const skipped = [];
-  for (const [id, value] of Object.entries(recordsToPut)) {
+  // Stamp every synced item with the signed-in account identity so
+  // the receiving side can deny items belonging to another account.
+  const accountTag = engine && typeof engine.identity === 'string' && engine.identity
+    ? engine.identity : null;
+  const stamp = value => accountTag && value && typeof value === 'object' && !Array.isArray(value)
+    ? { ...value, accountTag } : value;
+  for (const [id, rawValue] of Object.entries(recordsToPut)) {
+    const value = stamp(rawValue);
     // Deliberate re-import after a synced deletion revives the
     // canonical record; every other re-put over a tombstone is
     // still refused and named in skipped.
@@ -1676,7 +1683,7 @@ async function runSyncRound({ engine, collect, apply }) {
   // Intents are ids or { id, value } (value = identity hints such
   // as a book fingerprint, sealed inside the tombstone).
   for (const intent of (local && local.remove) || []) {
-    if (intent && typeof intent === 'object') await engine.remove(intent.id, intent.value || null);
+    if (intent && typeof intent === 'object') await engine.remove(intent.id, stamp(intent.value || null));
     else await engine.remove(intent);
   }
   if (!isCurrent()) {
@@ -1702,6 +1709,7 @@ async function runSyncRound({ engine, collect, apply }) {
   }
   const applied = apply ? await apply(decrypted, local && local.owner, tombstones, {
     protectedLocalIds, reviveIds, receipts: result.receipts || [],
+    expectedAccountTag: accountTag,
   }) : null;
   return { result, skipped, applied, appliedSkipped: false, reviveIds, protectedLocalIds };
 }
@@ -2255,6 +2263,49 @@ function accountSyncPanel(options) {
   };
 }
 
+// Invisible/format characters never survive a synced string field
+// into the library, where they can disguise one book as another.
+const INVISIBLE_SYNC = /[\u00ad\u034f\u061c\u115f\u1160\u17b4\u17b5\u180b-\u180f\u200b-\u200f\u202a-\u202e\u2060-\u206f\u3164\ufe00-\ufe0f\ufeff\uffa0\ufff0-\ufff8]|\udb40[\udc00-\udfff]/g;
+function stripInvisibleSync(value) {
+  return typeof value === 'string' ? value.replace(INVISIBLE_SYNC, '') : value;
+}
+/**
+ * Reading-handoff restore: the exact place (location, paragraph,
+ * scroll, percent, listening checkpoint) comes from whichever side
+ * read most recently (progress.updated), so picking the book up on
+ * another device resumes there — and an older synced place never
+ * drags this device backwards. Device-local reading preferences
+ * (theme, font, voice, layout) stay this device's. A malformed
+ * synced progress is sanitised field by field; with no usable
+ * place in it, the local place stands.
+ */
+function sanitiseProgress(progress) {
+  if (!progress || typeof progress !== 'object' || Array.isArray(progress)) return null;
+  const out = {};
+  const int = (v, max) => Number.isSafeInteger(v) && v >= 0 && v <= max ? v : undefined;
+  const num = (v, max) => typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= max ? v : undefined;
+  if (int(progress.location, 1000000) !== undefined) out.location = progress.location;
+  if (int(progress.paragraph, 1000000) !== undefined) out.paragraph = progress.paragraph;
+  if (num(progress.percent, 100) !== undefined) out.percent = progress.percent;
+  if (num(progress.scroll, 1e9) !== undefined) out.scroll = progress.scroll;
+  if (num(progress.updated, 8.64e15) !== undefined) out.updated = progress.updated;
+  if (progress.listening && typeof progress.listening === 'object'
+    && !Array.isArray(progress.listening)) out.listening = progress.listening;
+  return Object.keys(out).length ? out : null;
+}
+function mergeProgress(local, remote) {
+  const here = sanitiseProgress(local);
+  const there = sanitiseProgress(remote);
+  if (!there) return here ? { ...(local || {}), ...here } : local;
+  if (!here) return { ...(local || {}), ...there };
+  const newer = (there.updated || 0) > (here.updated || 0)
+    || ((there.updated || 0) === (here.updated || 0)
+      && (there.percent || 0) > (here.percent || 0));
+  const winner = newer ? there : here;
+  // Local preferences ride along; the winner's place replaces them.
+  return { ...(local || {}), ...winner };
+}
+
 /**
  * Plan applying decrypted books records to this device (pure, so it
  * is testable without the library): remote shelves merge with —
@@ -2280,6 +2331,17 @@ function planBooksApply(decrypted, localBooks, localShelves, options = {}) {
   // canonical id, so progress/notes transfer and no duplicate
   // record is minted for the same file.
   const aliases = { ...(options.aliases && typeof options.aliases === 'object' ? options.aliases : {}) };
+  // Object authorisation: a synced item stamped for a different
+  // account is denied here — never patched, shelved or deleted
+  // into this library — however it arrived. Unstamped legacy items
+  // (synced before stamping) still apply; the stamp is written by
+  // runSyncRound from the signed-in account identity.
+  const expectedAccountTag = typeof options.expectedAccountTag === 'string'
+    && options.expectedAccountTag ? options.expectedAccountTag : null;
+  const denied = [];
+  const foreign = value => !!(expectedAccountTag && value && typeof value === 'object'
+    && typeof value.accountTag === 'string' && value.accountTag
+    && value.accountTag !== expectedAccountTag);
 
   // Explicit deletions apply locally: match by canonical id, by
   // alias, or by the fingerprint sealed in the tombstone (same file
@@ -2295,6 +2357,7 @@ function planBooksApply(decrypted, localBooks, localShelves, options = {}) {
   const liveFingerprints = new Set();
   const liveByFingerprint = new Map(); // fingerprint -> live canonical ids
   for (const [id, value] of Object.entries(decrypted || {})) {
+    if (foreign(value)) { denied.push(id); continue; }
     if (id.startsWith('book:') && value && typeof value.fingerprint === 'string') {
       liveFingerprints.add(value.fingerprint);
       const list = liveByFingerprint.get(value.fingerprint) || [];
@@ -2311,6 +2374,7 @@ function planBooksApply(decrypted, localBooks, localShelves, options = {}) {
   const supersededDuplicateIds = [];
   for (const tombstone of tombstones) {
     if (!tombstone || typeof tombstone.id !== 'string' || !tombstone.id.startsWith('book:')) continue;
+    if (foreign(tombstone.value)) { denied.push(tombstone.id); continue; }
     const canonical = tombstone.id.slice('book:'.length);
     const fingerprint = tombstone.value && typeof tombstone.value.fingerprint === 'string'
       ? tombstone.value.fingerprint : null;
@@ -2372,8 +2436,11 @@ function planBooksApply(decrypted, localBooks, localShelves, options = {}) {
   // onto the remote id and their books move with them.
   let shelves = null;
   const shelfRemap = new Map(); // local shelf id -> surviving shelf id
-  const remoteShelves = decrypted && decrypted.shelves && Array.isArray(decrypted.shelves.shelves)
+  if (foreign(decrypted && decrypted.shelves)) denied.push('shelves');
+  const remoteShelves = decrypted && decrypted.shelves && !foreign(decrypted.shelves)
+    && Array.isArray(decrypted.shelves.shelves)
     ? decrypted.shelves.shelves.filter(sh => sh && typeof sh.id === 'string' && typeof sh.name === 'string')
+      .map(sh => ({ ...sh, name: stripInvisibleSync(sh.name) }))
     : null;
   if (remoteShelves && remoteShelves.length) {
     const remoteIds = new Set(remoteShelves.map(sh => sh.id));
@@ -2432,7 +2499,7 @@ function planBooksApply(decrypted, localBooks, localShelves, options = {}) {
   const duplicateRecordIds = [];
   const fingerprintWinner = new Map();
   for (const [id, value] of Object.entries(decrypted || {})) {
-    if (!id.startsWith('book:') || !value || typeof value !== 'object') continue;
+    if (!id.startsWith('book:') || !value || typeof value !== 'object' || foreign(value)) continue;
     if (typeof value.fingerprint !== 'string') continue;
     const canonical = id.slice('book:'.length);
     const current = fingerprintWinner.get(value.fingerprint);
@@ -2440,15 +2507,18 @@ function planBooksApply(decrypted, localBooks, localShelves, options = {}) {
   }
   const loserProgress = new Map(); // fingerprint -> best progress/lastRead among losers
   for (const [id, value] of Object.entries(decrypted || {})) {
-    if (!id.startsWith('book:') || !value || typeof value !== 'object') continue;
+    if (!id.startsWith('book:') || !value || typeof value !== 'object' || foreign(value)) continue;
     const canonical = id.slice('book:'.length);
     if (typeof value.fingerprint === 'string'
       && fingerprintWinner.get(value.fingerprint) !== canonical) {
       duplicateRecordIds.push(canonical);
       const best = loserProgress.get(value.fingerprint) || {};
-      if (value.progress && typeof value.progress.percent === 'number'
-        && (best.percent === undefined || value.progress.percent > best.percent)) {
-        best.progress = value.progress; best.percent = value.progress.percent;
+      const cand = sanitiseProgress(value.progress);
+      if (cand && (best.progress === undefined
+        || (cand.updated || 0) > (sanitiseProgress(best.progress)?.updated || 0)
+        || ((cand.updated || 0) === (sanitiseProgress(best.progress)?.updated || 0)
+          && (cand.percent || 0) > (best.percent || 0)))) {
+        best.progress = value.progress; best.percent = cand.percent;
       }
       if (typeof value.lastRead === 'number' && (best.lastRead === undefined || value.lastRead > best.lastRead)) {
         best.lastRead = value.lastRead;
@@ -2468,7 +2538,7 @@ function planBooksApply(decrypted, localBooks, localShelves, options = {}) {
     if (!book) { missing++; continue; }
     const patch = patchFor(book.id);
     for (const field of stringFields) {
-      if (typeof value[field] === 'string') patch[field] = value[field];
+      if (typeof value[field] === 'string') patch[field] = stripInvisibleSync(value[field]);
       else if (value[field] === null && field === 'dueDate') patch[field] = null;
     }
     for (const field of numberFields) {
@@ -2480,15 +2550,24 @@ function planBooksApply(decrypted, localBooks, localShelves, options = {}) {
       if (typeof value[field] === 'number' && Number.isFinite(value[field])) patch[field] = value[field];
       else if (value[field] === null) patch[field] = null;
     }
+    // Reading handoff: restore the most recently read place, keep
+    // this device's preferences, never regress to an older place.
     if (value.progress && typeof value.progress === 'object' && !Array.isArray(value.progress)) {
-      patch.progress = value.progress;
+      const merged = mergeProgress(book.progress, value.progress);
+      if (merged && JSON.stringify(merged) !== JSON.stringify(book.progress || null)) {
+        patch.progress = merged;
+      }
     }
-    // Reading progress never goes backwards because the duplicate
-    // record lost: keep the furthest progress / latest read.
+    // A duplicate record's place is another handoff candidate,
+    // judged by the same most-recently-read rule.
     const loser = typeof value.fingerprint === 'string' ? loserProgress.get(value.fingerprint) : null;
     if (loser) {
-      if (loser.progress && (!patch.progress || typeof patch.progress.percent !== 'number'
-        || loser.percent > patch.progress.percent)) patch.progress = loser.progress;
+      if (loser.progress) {
+        const merged = mergeProgress(patch.progress || book.progress, loser.progress);
+        if (merged && JSON.stringify(merged) !== JSON.stringify(book.progress || null)) {
+          patch.progress = merged;
+        }
+      }
       if (loser.lastRead !== undefined && (patch.lastRead === undefined || loser.lastRead > patch.lastRead)) {
         patch.lastRead = loser.lastRead;
       }
@@ -2508,7 +2587,7 @@ function planBooksApply(decrypted, localBooks, localShelves, options = {}) {
   return {
     shelves, patches, missing, deletions, aliases, matchedByFingerprint,
     duplicateRecordIds: [...new Set([...duplicateRecordIds, ...supersededDuplicateIds])],
-    supersededDeletions, deletedFingerprints,
+    supersededDeletions, deletedFingerprints, denied: [...new Set(denied)],
     knownShelfIds: remoteShelves ? remoteShelves.map(sh => sh.id) : [...knownShelfIds],
   };
 }
@@ -2620,6 +2699,7 @@ function makeBooksSource(host) {
       const plan = planBooksApply(decrypted, host.books(), host.shelves(), {
         tombstones: tombstones || [], knownShelfIds: state.knownShelfIds,
         aliases: state.aliases, protectedLocalIds,
+        expectedAccountTag: context.expectedAccountTag || null,
       });
       let titles = [];
       if (plan.deletions.length) {
@@ -2673,6 +2753,9 @@ function makeBooksSource(host) {
       const supersededNamed = (plan.supersededDeletions || [])
         .filter(id => !superseded.some(r => r.id === id));
       return 'Applied synced metadata for ' + updated + ' book(s) on this device.'
+        + (plan.denied && plan.denied.length
+          ? ' Refused ' + plan.denied.length + ' synced item(s) stamped for a different account; nothing from them was applied here.'
+          : '')
         + (titles.length ? ' Removed ' + titles.length + ' book(s) deleted on another device ('
           + titles.join(', ') + '), file included; not re-uploaded from here.' : '')
         + (revivedTitles.length ? ' Kept ' + revivedTitles.length
@@ -2699,7 +2782,7 @@ function makeBooksSource(host) {
 // Library metadata, progress, notes and bookmarks sync; book files do not
 // (see the disabled opt-in note in the panel). The host app exposes
 // window.ThingsAccountHost only while the library is unlocked.
-const ThingsAccountSync = { PBKDF2_ITERATIONS, NAMESPACES, MAX_RECORD_BYTES, bytesToBase64, base64ToBytes, bytesToHex, randomBytes, deriveMasterKey, authProof, recoveryProof, keyIdFor, encryptRecord, decryptRecord, formatRecoveryKey, parseRecoveryKey, wrapMasterKey, unwrapMasterKey, compareVersionVectors, mergeRecords, mergeRecordSets, sameContent, contentKey, normalizeServerUrl, assertServerAllowedInBuild, planServerRoute, ensureOriginConsent, forgetOriginConsent, checkOwnerBinding, nativeBridgeAvailable, nativeFetchFor, runSyncRound, ThingsAccountSyncNative, identityTag, AccountClient, passkeyAvailable, defaultStorage, SyncEngine, makeVerifier, checkVerifier, planBooksApply, makeBooksSource, accountSyncPanel };
+const ThingsAccountSync = { PBKDF2_ITERATIONS, NAMESPACES, MAX_RECORD_BYTES, bytesToBase64, base64ToBytes, bytesToHex, randomBytes, deriveMasterKey, authProof, recoveryProof, keyIdFor, encryptRecord, decryptRecord, formatRecoveryKey, parseRecoveryKey, wrapMasterKey, unwrapMasterKey, compareVersionVectors, mergeRecords, mergeRecordSets, sameContent, contentKey, normalizeServerUrl, assertServerAllowedInBuild, planServerRoute, ensureOriginConsent, forgetOriginConsent, checkOwnerBinding, nativeBridgeAvailable, nativeFetchFor, runSyncRound, ThingsAccountSyncNative, identityTag, AccountClient, passkeyAvailable, defaultStorage, SyncEngine, makeVerifier, checkVerifier, planBooksApply, makeBooksSource, accountSyncPanel, mergeProgress, sanitiseProgress, stripInvisibleSync };
 if (typeof module !== 'undefined') module.exports = ThingsAccountSync;
 if (typeof window !== 'undefined' && typeof document !== 'undefined') {
   window.ThingsAccountSync = ThingsAccountSync;

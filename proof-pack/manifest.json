@@ -1,9 +1,9 @@
 {
- "journey": "Sidebar Offline Library packs, download a pack in-app with progress, import ZIM, search and read",
- "artifacts": [
-  {
-   "path": "proof-pack/offline-library-receipt.txt",
-   "kind": "receipt"
-  }
- ]
+  "journey": "Import a book or article and pick up reading where the other device left off",
+  "artifacts": [
+    {
+      "path": "proof-pack/study-guards-receipt.txt",
+      "kind": "receipt"
+    }
+  ]
 }

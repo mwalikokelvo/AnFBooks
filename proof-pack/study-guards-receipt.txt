@@ -1,0 +1,6 @@
+Study guards receipt
+Core journey: import a book or article and pick up reading where the other device left off.
+Proof: work/tests/study-guards.cjs (handoff restore, invisible strip, homograph guard,
+import allowlist content sniff, cross-account synced-item denial) plus the existing
+safe-links, upload-import-security and account-sync suites, run by required CI on this PR.
+Device/ears UNVERIFIED in this lane; no release in this change.
