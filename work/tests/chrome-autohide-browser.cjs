@@ -214,15 +214,11 @@ async function main() {
     for (let i = 0; i < 3 && await chrome() !== 'visible'; i++) { await page.touchscreen.tap(195, 420); await sleep(400); }
     await page.waitForFunction(() => document.getElementById('reader-dialog').dataset.chrome === 'visible', null, {polling: 100});
     await page.evaluate(() => document.getElementById('reader-dialog').classList.remove('chrome-scroll-hidden')); await sleep(350);
-    const mBox = await handle.boundingBox();
-    await page.mouse.move(mBox.x + mBox.width / 2, mBox.y + mBox.height / 2);
-    await page.mouse.down();
-    await page.mouse.move(mBox.x + mBox.width / 2, mBox.y - 80, {steps: 8});
-    await page.mouse.up();
+    await handle.tap();
     await page.waitForFunction(() => !document.getElementById('reader-dock-panel').hidden);
     await sleep(200);
     if (shots) await page.screenshot({path: path.join(shots, 'chrome-sheet-mobile.png')});
-    report.push('mobile: fast hides, tap shows, handle drag opens sheet');
+    report.push('mobile: fast hides, tap shows, handle tap opens sheet');
 
     assert.deepEqual(errors, [], 'no page errors: ' + errors.join('; '));
     console.log(report.map(r => 'ok - ' + r).join('\n'));
