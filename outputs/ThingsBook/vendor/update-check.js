@@ -10,7 +10,7 @@ const ThingsUpdate = (() => {
   }
   function formatSize(bytes) {
     if (!Number.isFinite(bytes) || bytes <= 0) return '';
-    return bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(0)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`;
+    return bytes >= 1024 * 1024 ? `${Math.ceil(bytes / 1024 / 1024)} MB` : `${Math.max(1, Math.ceil(bytes / 1024))} KB`;
   }
   function message(current, latest, info) {
     if (!parse(current) || !parse(latest))
@@ -355,7 +355,7 @@ const ThingsUpdate = (() => {
     });
     action.addEventListener('auxclick', event => event.preventDefault());
     area.append(action, status);
-    if (!area.isConnected) footer.after(area);
+    if (!document.querySelector('.release-check')) footer.after(area);
   }
   if (typeof document !== 'undefined' && typeof module === 'undefined') mount();
   return Object.freeze({ message, shouldPop, formatSize, briefLines });
