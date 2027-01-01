@@ -1,13 +1,9 @@
 {
- "journey": "Open a book: stored highlights re-anchor (orphans reported), saved Author Notes appear beside their passage, content controls mask/hide passages, mute/skip narration and blur images; open Reading tools to set granular controls, track a Libby borrow by due date, and see the year in review",
- "artifacts": [
-  {
-   "path": "proof-pack/competitor-watch-desktop.png",
-   "kind": "screenshot"
-  },
-  {
-   "path": "proof-pack/competitor-watch-mobile.png",
-   "kind": "screenshot"
-  }
- ]
+  "journey": "Import a book or article and pick up reading where the other device left off",
+  "artifacts": [
+    {
+      "path": "proof-pack/study-guards-receipt.txt",
+      "kind": "receipt"
+    }
+  ]
 }

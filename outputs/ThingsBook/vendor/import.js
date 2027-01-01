@@ -1,7 +1,13 @@
 'use strict';
 /* Read embedded metadata locally. Never resolve URLs or execute book markup. */
 window.ThingsImport = (() => {
-  const clean = (value, limit = 200) => String(value || '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, limit);
+  // Import hygiene: invisible/format characters (zero-width, bidi
+  // controls, tag characters, variation selectors, soft hyphen, BOM)
+  // never survive into titles, authors or other imported metadata,
+  // where they can disguise one book as another.
+  const INVISIBLE = /[\u00ad\u034f\u061c\u115f\u1160\u17b4\u17b5\u180b-\u180f\u200b-\u200f\u202a-\u202e\u2060-\u206f\u3164\ufe00-\ufe0f\ufeff\uffa0\ufff0-\ufff8]|\udb40[\udc00-\udfff]/g;
+  const stripInvisible = value => String(value ?? '').replace(INVISIBLE, '');
+  const clean = (value, limit = 200) => stripInvisible(value).replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, limit);
   function member(data, name, limit) {
     let count = 0, total = 0;
     const files = ThingsArchiveLib.unzipSync(new Uint8Array(data), {filter: entry => {
@@ -69,12 +75,56 @@ window.ThingsImport = (() => {
     }
     // Compound File (legacy .doc, or an encrypted .docx): not readable without Word.
     if(bytes.length>8&&[0xd0,0xcf,0x11,0xe0,0xa1,0xb1,0x1a,0xe1].every((b,i)=>bytes[i]===b))throw new Error('Older Word (.doc) files and password-protected Word documents are not supported. Save it as a .docx without a password, then import it.');
+    // Allowlist by type AND content: the extension alone never earns
+    // a text format. Programs, scripts and binary data renamed to a
+    // book extension fail honestly, naming what the contents are.
+    if(!bytes.length)throw new Error('This file is empty, so there is no book to import.');
+    const head = bytes.subarray(0, 65536);
+    const asciiHead = String.fromCharCode(...head.subarray(0, 8192));
+    if((bytes[0]===0x4d&&bytes[1]===0x5a)||(bytes[0]===0x7f&&asciiHead.startsWith('\u007fELF'))||
+       [0xfeedface,0xfeedfacf,0xcefaedfe,0xcffaedfe,0xcafebabe].includes((bytes[0]<<24|bytes[1]<<16|bytes[2]<<8|bytes[3])>>>0))
+      throw new Error('This file is a program, not a book, whatever its name says. It was not imported. Choose PDF, EPUB or TXT books instead.');
+    if(asciiHead.startsWith('#!'))
+      throw new Error('This file is a script, not a book, whatever its name says. It was not imported. Choose PDF, EPUB or TXT books instead.');
+    if(extension==='svg'||/^\s*(?:<\?xml[^?]*\?>\s*)?<svg[\s>]/i.test(asciiHead))
+      throw new Error('SVG images are not imported as books (they can carry scripts). A JPEG, PNG or WebP page image will import.');
+    const textLike = (() => {
+      if(!head.length) return false;
+      // UTF-16 text (with or without BOM) is a real book encoding
+      // here: NULs sit on one side of every pair, not scattered.
+      if(head.length>=16){
+        let odd=0,even=0,pairs=Math.floor(head.length/2);
+        for(let i=0;i<pairs;i++){ if(head[2*i]===0)even++; if(head[2*i+1]===0)odd++; }
+        if(odd/pairs>0.5&&even/pairs<0.1) return true;
+        if(even/pairs>0.5&&odd/pairs<0.1) return true;
+      }
+      let control = 0;
+      for(const b of head){ if(b===0) return false; if(b<0x20&&![9,10,12,13].includes(b)) control++; }
+      return control / head.length <= 0.02;
+    })();
+    const named = {docx:'Word (.docx)',odt:'OpenDocument (.odt)',cbz:'comic (.cbz)',zip:'ZIP archive',
+      mobi:'Kindle (MOBI)',azw:'Kindle (AZW)',azw3:'Kindle (AZW3)',prc:'Kindle (PRC)',djvu:'DjVu',djv:'DjVu',
+      rtf:'RTF',fb2:'FictionBook (.fb2)',fbz:'FictionBook (.fbz)',mp3:'audio',m4a:'audio',m4b:'audio',
+      ogg:'audio',opus:'audio',wav:'audio',flac:'audio',jpg:'image',jpeg:'image',png:'image',webp:'image'};
+    if(named[extension] && textLike)
+      throw new Error(`This file is named like a ${named[extension]} file, but its contents are plain text, not ${named[extension]} data. It was not imported; rename it to .txt if it really is a text book.`);
     // Markdown and saved web pages: converted to EPUB on import.
-    if(['md','markdown','mdown','mkd'].includes(extension))return 'MD';
-    if(['html','htm','xhtml'].includes(extension))return 'HTML';
+    if(['md','markdown','mdown','mkd'].includes(extension)){
+      if(!textLike)throw new Error('This file is named like Markdown, but its contents are binary data, not text. It was not imported.');
+      return 'MD';
+    }
+    if(['html','htm','xhtml'].includes(extension)){
+      if(!textLike)throw new Error('This file is named like a web page, but its contents are binary data, not a page. It was not imported.');
+      if(!/(?:<!doctype\s+html|<\/?[a-z][a-z0-9-]*(\s[^>]*)?>)/i.test(asciiHead))
+        throw new Error('This file is named like a web page (.html), but its contents contain no web-page markup. It was not imported; rename it to .txt if it really is a text book.');
+      return 'HTML';
+    }
     if(extension==='pdf')throw new Error('This file does not appear to be a valid PDF.');
     if(extension==='epub')throw new Error('This file does not appear to be an EPUB archive.');
-    if(extension==='txt')return 'TXT';
+    if(extension==='txt'){
+      if(!textLike)throw new Error('This file is named like plain text (.txt), but its contents are binary data, not text. It was not imported.');
+      return 'TXT';
+    }
     // Named honestly instead of a generic refusal: these are not read yet.
     const parked={kfx:'Kindle KFX books are DRM-protected and cannot be opened here; use a DRM-free MOBI/AZW3 copy.',
       cbr:'Comic archives in RAR form (.cbr) are not read yet; a .cbz (ZIP) comic will import.',
@@ -167,5 +217,5 @@ window.ThingsImport = (() => {
     // A title needs following lines: a one-line file keeps its filename
     // title, and a long opening sentence is not a title without a by-line.
     return {title:lines.length>1&&lines[0].length<=120&&!/^chapter\s/i.test(lines[0])&&(by||(lines[0].length<=60&&!/[.!?…]$/.test(lines[0])))?clean(lines[0]):'',author:by?clean(by):'',warnings:[]};}catch{return {title:'',author:'',warnings:[]};}}
-  return {format,epub,pdf,txt};
+  return {format,epub,pdf,txt,clean,stripInvisible};
 })();
