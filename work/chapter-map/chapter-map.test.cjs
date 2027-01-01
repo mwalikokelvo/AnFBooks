@@ -39,4 +39,10 @@ r = chapterMap({ toc: [null, 'str', 42, {}, []] }, null);
 assert.strictEqual(r.chapters.length, 1);
 assert.strictEqual(r.invalidCount, 4);
 
+for (const href of ['java\tscript:alert(1)', 'java\nscript:alert(1)', '\u0001javascript:alert(1)', 'file:///etc/passwd', 'blob:x', 'about:blank', 'https://example.com', '//evil.example']) {
+  assert.strictEqual(chapterMap({ toc: [{ title: 'A', href }] }, null).chapters[0].jumpable, false, JSON.stringify(href));
+}
+assert.strictEqual(chapterMap({ toc: [{ title: 'A', href: '#ch2' }] }, null).chapters[0].jumpable, true);
+assert.strictEqual(chapterMap({ toc: [{ title: 'A', href: 'chapter2.xhtml' }] }, null).chapters[0].jumpable, true);
+
 console.log('chapter-map: all tests pass');

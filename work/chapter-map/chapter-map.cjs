@@ -11,7 +11,10 @@ function safeJumpTarget(entry) {
     if (typeof value !== 'string') continue;
     const trimmed = value.trim();
     if (!trimmed) continue;
-    if (/^(javascript|data|vbscript):/i.test(trimmed)) continue;
+    if (/[\u0000-\u001f\u007f]/.test(trimmed)) continue;
+    // Allowlist: relative path or fragment only, no scheme at all.
+    if (/^[a-z][a-z0-9+.-]*:/i.test(trimmed)) continue;
+    if (trimmed.startsWith('//') || trimmed.includes('\\')) continue;
     return true;
   }
   return false;
