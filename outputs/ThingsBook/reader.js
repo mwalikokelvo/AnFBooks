@@ -522,7 +522,7 @@ const ThingsReader = (() => {
     }
     if (session !== current || requestEpoch !== epoch) return;
     q('reader-content').replaceChildren(...staging.childNodes);q('reader-content').setAttribute('aria-busy','false');for(const url of previousUrls)URL.revokeObjectURL(url);current.urls=current.urls.filter(url=>!previousUrls.includes(url));if(!window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches)q('reader-content').animate?.([{opacity:.82},{opacity:1}],{duration:140,easing:'ease-out'});
-    if(current.epub)import('./vendor/reader-recall.mjs').then(m=>{if(session===current&&epoch===requestEpoch)m.mount(q('reader-recall'),q('reader-content'));}).catch(()=>{});
+    if(current.epub&&window.ThingsRadar?.aiControls(localStorage).recall!==false)import('./vendor/reader-recall.mjs').then(m=>{if(session===current&&epoch===requestEpoch)m.mount(q('reader-recall'),q('reader-content'));}).catch(()=>{});
     if(needsRecognition)await recognizePage(true);if(session!==current||requestEpoch!==epoch)return;
     const nodes=passages();current.paragraph=Math.max(0,Math.min(savedParagraph,nodes.length-1));window.CompetitorWatch?.readerRendered(current,nodes,scheduleSave);
     for (const mark of current.highlights) if (mark.location===current.location) markPassage(locateMark(nodes,mark),mark);renderPassageNoteControls(nodes);
@@ -1139,8 +1139,18 @@ function setSleep(){clearTimeout(sleepTimer);if(typeof clearInterval==='function
     const done = () => { dlg.close(); dlg.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000); };
     cancel.onclick = () => { done(); say('Quote card cancelled. Nothing was saved.'); };
     save.onclick = () => { const a = document.createElement('a'); a.href = url; a.download = (session.title || 'quote').replace(/[^a-z0-9]/gi, '_') + '-quote.png'; a.click(); done(); say('Quote card download started.'); };
-    dlg.append(img, note, save, ' ', cancel); document.body.append(dlg); dlg.showModal();
+    const share = document.createElement('button'); share.type='button'; share.className='secondary'; share.textContent='Share'; share.onclick=async()=>{try{const file=new File([blob],'quote.png',{type:'image/png'});if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],title:session.title||'Quote'});done();say('Quote card shared.');}else say('Sharing is not available here — use Save PNG.');}catch{say('Share cancelled. Nothing was saved.');}};
+    dlg.append(img, note, save, ' ', share, ' ', cancel); document.body.append(dlg); dlg.showModal();
   };content.append(card);
+  if(item.unplaced){const badge=document.createElement('p');badge.className='fine';badge.textContent='Unplaced after the text changed — kept safe here, not pinned to a wrong passage. Jump still opens its chapter.';content.append(badge);}
+  if(window.ThingsRadar){const original=session.highlights.find(n=>n.id===item.id);const box=document.createElement('div');box.className='passage-commentary';
+    const head=document.createElement('p');head.className='fine';head.textContent='Commentary on this passage (labelled by source; author/editor notes are ones you imported, never invented here):';box.append(head);
+    for(const c of window.ThingsRadar.commentaryOf(original||item)){const row=document.createElement('p');row.textContent=(window.ThingsRadar.ROLES[c.role]||c.role)+': '+c.text;const del=document.createElement('button');del.type='button';del.className='text-button danger';del.textContent='Remove';del.onclick=()=>{if(original){original.commentary=window.ThingsRadar.commentaryOf(original).filter(x=>x.id!==c.id);scheduleSave();renderNotes();}};row.append(' ',del);box.append(row);}
+    const role=document.createElement('select');role.setAttribute('aria-label','Commentary source');for(const [value,label] of Object.entries(window.ThingsRadar.ROLES)){const o=document.createElement('option');o.value=value;o.textContent=label;role.append(o);}role.value='reader';
+    const draft=document.createElement('textarea');draft.placeholder='Add commentary…';draft.maxLength=4000;draft.setAttribute('aria-label','Commentary text');
+    const add=document.createElement('button');add.type='button';add.className='secondary';add.textContent='Add commentary';
+    add.onclick=()=>{if(!original)return;const made=window.ThingsRadar.addCommentary(original,{role:role.value,text:draft.value});if(!made){say('Write the commentary first.');return;}scheduleSave();renderNotes();const nodes=passages();renderPassageNoteControls(nodes);say('Commentary saved with this passage.');};
+    box.append(role,draft,add);content.append(box);}
   const study = document.createElement('button');study.type='button';study.className='secondary';study.textContent='Copy as study card';study.onclick=async()=>{
     // A neutral manual draft only: blank question, the highlight, the book
     // title. The saved private note is never copied, and no language is
@@ -1179,7 +1189,7 @@ function addHighlight(){
     const node=inBook?(selection.anchorNode.nodeType===Node.ELEMENT_NODE?selection.anchorNode:selection.anchorNode.parentElement).closest('.reader-passage'):passages()[session.paragraph];
     const text=inBook?selected:node?.textContent.trim();if(!text){say('Choose a passage inside the book first.');return;}
     if(session.highlights.length>=200){say('This book already has 200 highlights. Remove one before adding more.');return;}
-    const span=inBook?selectionSpan(node,selection):null,mark={id:crypto.randomUUID(),location:session.location,paragraph:Number(node?.dataset.passage)||0,text:text.slice(0,3000),...(span?{start:span.start,end:span.end}:{}),...(window.CompetitorWatch?{anchor:window.CompetitorWatch.anchorFor(node,span,text)}:{}),created:Date.now()};
+    const span=inBook?selectionSpan(node,selection):null,mark={id:crypto.randomUUID(),location:session.location,paragraph:Number(node?.dataset.passage)||0,text:text.slice(0,3000),...(span?{start:span.start,end:span.end}:{}),...(span&&node&&window.ThingsRadar?window.ThingsRadar.contextFor(node.textContent,span.start,span.end):{}),...(window.CompetitorWatch?{anchor:window.CompetitorWatch.anchorFor(node,span,text)}:{}),created:Date.now()};
     session.highlights.push(mark);markPassage(node,mark);selection?.removeAllRanges();renderNotes();scheduleSave();say('Highlight saved privately with this book.');
     offerIntent(mark);
   }
@@ -1235,9 +1245,9 @@ function addHighlight(){
     const before=document.createRange();before.selectNodeContents(node);before.setEnd(range.startContainer,range.startOffset);let start=before.toString().length,end=start+range.toString().length;
     const text=node.textContent;while(start<end&&/\s/.test(text[start]))start++;while(end>start&&/\s/.test(text[end-1]))end--;return end>start?{start,end}:null;}
   // a highlight is found again by its text.
-  function locateMark(nodes,mark){const node=nodes[mark.paragraph],probe=String(mark.text||'').slice(0,80).trim();if(!probe||node?.textContent.includes(probe))return node;return nodes.find(n=>n.textContent.includes(probe))||node;}
+  function locateMark(nodes,mark){const node=nodes[mark.paragraph],probe=String(mark.text||'').slice(0,80).trim();if(!probe)return node;if(window.ThingsRadar){const hit=window.ThingsRadar.reanchor(mark,nodes.map(n=>n.textContent));if(hit){if(hit.paragraph!==mark.paragraph||hit.start!==mark.start||hit.end!==mark.end){mark.paragraph=hit.paragraph;mark.start=hit.start;mark.end=hit.end;mark.reanchored=hit.method;scheduleSave();}mark.unplaced=false;return nodes[hit.paragraph];}if(!mark.unplaced){mark.unplaced=true;scheduleSave();}return node;}if(node?.textContent.includes(probe))return node;return nodes.find(n=>n.textContent.includes(probe))||node;}
   function markPassage(node,mark){if(!node)return;const text=node.textContent;
-    if(Number.isInteger(mark.start)&&Number.isInteger(mark.end)&&mark.start>=0&&mark.end>mark.start&&mark.end<=text.length&&text.slice(mark.start,mark.end)===String(mark.text)){wrapSpan(node,mark.start,mark.end,mark.id);return;}
+    if(Number.isInteger(mark.start)&&Number.isInteger(mark.end)&&mark.start>=0&&mark.end>mark.start&&mark.end<=text.length&&(text.slice(mark.start,mark.end)===String(mark.text)||mark.reanchored)){wrapSpan(node,mark.start,mark.end,mark.id);return;}
     {const wanted=String(mark.text||'').trim();if(wanted&&wanted.length<text.trim().length){const at=text.indexOf(wanted);if(at>=0){wrapSpan(node,at,at+wanted.length,mark.id);return;}}}
     node.classList.add('saved-highlight');}
   function wrapSpan(node,start,end,id){const walker=document.createTreeWalker(node,NodeFilter.SHOW_TEXT);const pieces=[];let offset=0;
@@ -1324,6 +1334,8 @@ function addHighlight(){
     return lastAsk;
   }
   function wireAsk() {
+    const ai = window.ThingsRadar?.aiControls(localStorage);
+    if (ai) { const b=q('reader-ask'); if (b) b.hidden = !ai.askLocal && !ai.askCloud; const l=q('ask-local'); if (l) l.hidden = !ai.askLocal; const d=q('ask-panel')?.querySelector('details'); if (d) d.hidden = !ai.askCloud; if (!ai.askLocal && !ai.askCloud) { const p=q('ask-panel'); if (p) p.hidden=true; return; } }
     const panel = q('ask-panel'); if (!panel || panel.dataset.wired) return; panel.dataset.wired = '1';
     q('reader-ask').onclick = () => { panel.hidden = !panel.hidden; q('reader-ask').setAttribute('aria-expanded', String(!panel.hidden)); if (!panel.hidden) q('ask-question').focus(); };
     q('ask-local').onclick = askLocal;
@@ -1404,7 +1416,7 @@ function addHighlight(){
     q('reader-content')?.querySelectorAll('.passage-note-wrap').forEach(n => n.remove());
     if (!session || !nodes) return;
     nodes.forEach((node, idx) => {
-      const notes = (session.highlights || []).filter(h => h.location === session.location && h.paragraph === idx && h.note);
+      const notes = (session.highlights || []).filter(h => h.location === session.location && h.paragraph === idx && (h.note || window.ThingsRadar?.commentaryOf(h).length));
       if (!notes.length) return;
       const wrap = document.createElement('div'); wrap.className = 'passage-note-wrap'; wrap.style.cssText='position:relative;text-align:right;margin:-.5em 0 .6em';
       const btn = document.createElement('button');
@@ -1412,7 +1424,7 @@ function addHighlight(){
       btn.textContent = notes.length > 1 ? `Notes (${notes.length})` : 'Note';
       btn.setAttribute('aria-label', 'Open note for this passage'); btn.setAttribute('aria-expanded', 'false');
       const panel = document.createElement('div'); panel.className = 'passage-note-panel'; panel.hidden = true; panel.style.cssText='position:absolute;right:0;z-index:6;background:var(--paper,#fff);color:var(--ink,#243b33);border:1px solid currentColor;border-radius:.5rem;padding:.5rem;max-width:min(384px,90vw);text-align:left';
-      notes.forEach((n, i) => { const line = document.createElement('p'); line.textContent = notes.length > 1 ? `${i+1}. ${n.note}` : n.note; panel.append(line); });
+      notes.forEach((n, i) => { if (n.note) { const line = document.createElement('p'); line.textContent = notes.length > 1 ? `${i+1}. ${n.note}` : n.note; panel.append(line); } for (const c of window.ThingsRadar?.commentaryOf(n) || []) { const line = document.createElement('p'); line.className='passage-commentary-line'; line.textContent = (window.ThingsRadar.ROLES[c.role] || c.role) + ': ' + c.text; panel.append(line); } });
       const close = document.createElement('button'); close.type='button'; close.className='secondary'; close.textContent='Close note';
       close.onclick = (e) => { e.stopPropagation(); panel.hidden = true; btn.setAttribute('aria-expanded','false'); btn.focus(); };
       panel.append(close);

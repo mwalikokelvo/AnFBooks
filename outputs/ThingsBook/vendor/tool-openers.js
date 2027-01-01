@@ -15,6 +15,11 @@
   let cwLoading=null;const loadCW=()=>cwLoading||(cwLoading=new Promise((res,rej)=>{const sc=document.createElement('script');sc.src='vendor/competitor-watch.js';sc.onload=()=>{document.getElementById('reading-tools-nav')?.remove();try{render()}catch{}res()};sc.onerror=rej;document.head.append(sc)}));
   const cwHost=document.querySelector('.sidebar-bottom');if(cwHost&&!byId('reading-tools-nav')){const b=document.createElement('button');b.id='reading-tools-nav';b.type='button';b.className='text-button';b.textContent='✦ Reading tools';b.onclick=()=>loadCW().then(()=>byId('competitor-watch-open')?.click()).catch(()=>toast('Could not load.'));cwHost.append(b)}
   document.addEventListener('pointerdown',()=>{loadCW().catch(()=>{})},{once:true});
+  // Reading Radar loads on first use; radarOff reads its saved switch directly.
+  window.radarOff=()=>{try{return JSON.parse(localStorage.getItem('things-ai-controls-v1')||'{}').recommendations===false}catch{return false}};
+  let radarLoading=null;const loadRadar=()=>radarLoading||(radarLoading=new Promise((res,rej)=>{const sc=document.createElement('script');sc.src='vendor/radar-books.js';sc.onload=res;sc.onerror=rej;document.head.append(sc)}));
+  wire('radar-books',async()=>{await loadRadar();window.ThingsRadar.renderPanel(byId('radar-panel'),{books,storage:localStorage,onAiChange:()=>render()});byId('radar-dialog').showModal()});
+  document.addEventListener('pointerdown',()=>{loadRadar().catch(()=>{})},{once:true});
   wire('fresh-probe-nav', openFreshProbe);
   wire('book-studio-nav', openBookStudio);
   wire('paved-paths-nav', openPavedPaths);
