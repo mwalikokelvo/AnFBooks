@@ -1,8 +1,8 @@
 {
- "journey": "Open a book: reading surface in Always Forever Serif; switch typeface to Always Forever Sans and back",
+ "journey": "Every tappable on gate, home, dialogs, reader and tools measures at least 48px",
  "artifacts": [
   {
-   "path": "proof-pack/house-fonts-receipt.txt",
+   "path": "proof-pack/thumb-targets-receipt.txt",
    "kind": "receipt"
   }
  ]
