@@ -92,11 +92,11 @@ window.ThingsImport = (() => {
       if(!head.length) return false;
       // UTF-16 text (with or without BOM) is a real book encoding
       // here: NULs sit on one side of every pair, not scattered.
-      if(head.length>=4){
+      if(head.length>=16){
         let odd=0,even=0,pairs=Math.floor(head.length/2);
         for(let i=0;i<pairs;i++){ if(head[2*i]===0)even++; if(head[2*i+1]===0)odd++; }
-        if(odd/pairs>0.3&&even/pairs<0.05) return true;
-        if(even/pairs>0.3&&odd/pairs<0.05) return true;
+        if(odd/pairs>0.5&&even/pairs<0.1) return true;
+        if(even/pairs>0.5&&odd/pairs<0.1) return true;
       }
       let control = 0;
       for(const b of head){ if(b===0) return false; if(b<0x20&&![9,10,12,13].includes(b)) control++; }
