@@ -66,7 +66,7 @@ const normPlatform = p => p === 'mac' ? 'macos' : p;
 const platformsIn = text => new Set(PLATFORMS
   .filter(p => new RegExp(`\\b${p}\\b`).test(text)).map(normPlatform));
 const NOTE_NOISE = /\bsha-?256(sums)?\b|\bchecksums?\b|do not uninstall|smartscreen|full changelog|\.(apk|exe|dmg|appimage|tar\.gz|zip|msi)\b|^(download|install|uninstall|verify|extract)\b[^.]*\b(file|installer|app|update|folder|image)\b|^(run|open)\b[^.]*\b(installer|file)\b|^[0-9a-f]{64}$/i;
-const SKIP_HEAD = /\b(downloads?|installs?|installation|checksums?|sha-?256(sums)?|sha|verify|assets)\b/;
+const SKIP_HEAD = /\b(downloads?|installs?|installation|checksums?|sha-?256(sums)?|sha|verify|assets|licen[cs]e)\b/;
 
 function briefLines(raw, platform) {
   if (typeof raw !== 'string') return [];
@@ -89,7 +89,7 @@ function briefLines(raw, platform) {
     const bold = /^(?:\*\*|__)(.+?)(?:\*\*|__):?$/.exec(bare);
     const label = /^([A-Za-z][^:]{1,40}):$/.exec(bare);
     const bareLabel = PLATFORMS.includes(bare.toLowerCase())
-      || /^(download|install|what'?s new|changes|fixes)$/i.test(bare)
+      || /^(downloads?|installs?|checksums?|sha256sums|licen[cs]e|assets|what'?s new|changes|fixes)$/i.test(bare)
       ? bare : null;
     if (atx && /[A-Za-z]/.test(atx[2])) { heading = atx[2]; level = atx[1].length; }
     else if (i + 1 < lines.length && /^\s*(=+|-+)\s*$/.test(lines[i + 1])
@@ -180,4 +180,14 @@ function updateAsset(value, platform) {
 async function readUpdateAsset(platform, request, timeout) {
   return updateAsset(await fetchRelease(request, timeout), platform);
 }
-module.exports = { readRelease, readUpdateAsset, updateAsset, briefNotes, metadataHandler };
+async function readUpdateInfo(platform, request, timeout) {
+  const value = await fetchRelease(request, timeout);
+  const tag = typeof value?.tag_name === 'string' && TAG.exec(value.tag_name);
+  if (value?.draft !== false || value?.prerelease !== false || !tag) return null;
+  const asset = updateAsset(value, platform);
+  if (asset) return { version: asset.version, size: asset.size,
+    name: asset.name, notes: asset.notes };
+  // Newer release, no verified file for this platform: named honestly.
+  return { version: tag[1], notes: briefNotes(value.body, platform) };
+}
+module.exports = { readRelease, readUpdateAsset, readUpdateInfo, updateAsset, briefNotes, metadataHandler };

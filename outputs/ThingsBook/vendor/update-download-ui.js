@@ -70,10 +70,15 @@ window.ThingsUpdateDownload = (() => {
     else desktop.onDownloadProgress?.(value => { if (value?.kind === 'update') show(value); });
     function offer(info) {
       if (!info?.name || !info?.size) { panel.hidden = true; return; } // unpinned: no download offer
+      // Re-offer never resets a live/finished download or traps Install.
+      if (latestInfo?.version === info.version
+          && ['downloading', 'paused', 'verifying', 'done', 'installer-opened']
+            .includes(panel.dataset.state)) { panel.hidden = false; return; }
       latestInfo = info;
       show({ state: 'idle', total: latestInfo?.size || 0, received: 0, percent: 0 });
     }
-    return { panel, offer, start: () => send('start') };
+    return { panel, offer, start: () => send('start'),
+      state: () => panel.dataset.state || 'idle' };
   }
   return Object.freeze({ mount, formatSize, LICENCE });
 })();

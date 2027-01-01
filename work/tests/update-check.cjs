@@ -4,7 +4,7 @@ const { EventEmitter } = require('node:events');
 const fs = require('node:fs'), path = require('node:path');
 const { readRelease, metadataHandler } = require('../thingsbook-desktop/release-metadata.cjs');
 const { message, shouldPop, formatSize, briefLines } = require('../../outputs/ThingsBook/vendor/update-check.js');
-const { updateAsset } = require('../thingsbook-desktop/release-metadata.cjs');
+const { updateAsset, readUpdateInfo } = require('../thingsbook-desktop/release-metadata.cjs');
 
 const stable = { tag_name: 'v1.20.0', draft: false, prerelease: false, body: 'ignored', assets: [{ name: 'ignored.exe' }] };
 function mocked({ status = 200, body = JSON.stringify(stable), headers, stall, fail } = {}) {
@@ -116,6 +116,15 @@ async function main() {
     { ...release, draft: true }, { ...release, assets: null },
   ]) assert.equal(updateAsset(bad, 'win32'), null, JSON.stringify(bad).slice(0, 120));
   assert.equal(updateAsset(release, 'darwin'), null, 'no asset, no download');
+  const infoAsset = await readUpdateInfo('win32', mocked({ body: JSON.stringify(noted) }).request);
+  assert.equal(infoAsset.name, asset.name);
+  const infoNone = await readUpdateInfo('darwin', mocked({ body: JSON.stringify(noted) }).request);
+  assert.equal(infoNone.version, '1.20.1');
+  assert.equal(infoNone.name, undefined, 'no-asset info named honestly');
+  const walls2 = ['Downloads', '- Run the setup wizard', 'Licence',
+    '- MIT text', '## What changed', '- Faster sync'].join('\n');
+  assert.deepEqual(briefLines(walls2, 'windows'), ['Faster sync'],
+    'bare plural/licence headings stay skipped');
   for (const latest of ['1.19.0','1.18.9']) assert.match(message('1.19.0', latest), /No newer stable version/);
   for (const latest of [null,'0.9.0-rc', '1.20.0\n', {}, '9999999.0.0']) assert.match(message('1.19.0',latest), /Could not check/);
 

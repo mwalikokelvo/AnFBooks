@@ -105,7 +105,7 @@ final class ReleaseMetadata {
             named.add(p.equals("mac") ? "macos" : p);
         boolean skipSection = section != null && section.isEmpty();
         if (skipSection && level > sectionLevel) continue;
-        if (head.matches(".*\\b(downloads?|installs?|installation|checksums?|sha-?256(sums)?|sha|verify|assets)\\b.*")
+        if (head.matches(".*\\b(downloads?|installs?|installation|checksums?|sha-?256(sums)?|sha|verify|assets|licen[cs]e)\\b.*")
             && !head.matches(".*\\b(improvements?|fixes|changes)\\b.*")) {
           section = new java.util.HashSet<>(); sectionLevel = level;
         } else if (!named.isEmpty()) {

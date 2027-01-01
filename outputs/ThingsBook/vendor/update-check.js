@@ -23,7 +23,7 @@ const ThingsUpdate = (() => {
   const platformsIn = text => new Set(PLATFORMS
     .filter(p => new RegExp(`\\b${p}\\b`).test(text)).map(normPlatform));
   const NOTE_NOISE = /\bsha-?256(sums)?\b|\bchecksums?\b|do not uninstall|smartscreen|full changelog|\.(apk|exe|dmg|appimage|tar\.gz|zip|msi)\b|^(download|install|uninstall|verify|extract)\b[^.]*\b(file|installer|app|update|folder|image)\b|^(run|open)\b[^.]*\b(installer|file)\b|^[0-9a-f]{64}$/i;
-  const SKIP_HEAD = /\b(downloads?|installs?|installation|checksums?|sha-?256(sums)?|sha|verify|assets)\b/;
+  const SKIP_HEAD = /\b(downloads?|installs?|installation|checksums?|sha-?256(sums)?|sha|verify|assets|licen[cs]e)\b/;
 
   function briefLines(raw, platform) {
     if (typeof raw !== 'string') return [];
@@ -46,7 +46,7 @@ const ThingsUpdate = (() => {
       const bold = /^(?:\*\*|__)(.+?)(?:\*\*|__):?$/.exec(bare);
       const label = /^([A-Za-z][^:]{1,40}):$/.exec(bare);
       const bareLabel = PLATFORMS.includes(bare.toLowerCase())
-        || /^(download|install|what'?s new|changes|fixes)$/i.test(bare)
+        || /^(downloads?|installs?|checksums?|sha256sums|licen[cs]e|assets|what'?s new|changes|fixes)$/i.test(bare)
         ? bare : null;
       if (atx && /[A-Za-z]/.test(atx[2])) { heading = atx[2]; level = atx[1].length; }
       else if (i + 1 < lines.length && /^\s*(=+|-+)\s*$/.test(lines[i + 1])
@@ -238,7 +238,8 @@ const ThingsUpdate = (() => {
         list.append(li);
       }
       notice.querySelector('.release-notice-whatsnew').hidden = lines.length === 0;
-      notice.querySelector('.download-now').hidden = !(info?.name && info?.size);
+      notice.querySelector('.download-now').hidden = !(info?.name && info?.size)
+        || ['done', 'installer-opened', 'downloading', 'paused'].includes(downloadUi?.state?.());
       notice.hidden = false;
       // Native modal dialog: enters the top layer above any open reader or
       // other modal, whose outside controls would otherwise be inert and

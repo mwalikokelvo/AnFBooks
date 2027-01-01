@@ -43,7 +43,6 @@
 .release-notice .inapp-download{margin-top:10px}
 .release-notice .inapp-download[data-state="idle"] [data-action="start"]{display:none}
 .release-notice .inapp-download[data-state="idle"] .fine{display:none}
-.release-notice .inapp-download details{display:none}
 @media(prefers-reduced-motion:no-preference){.release-notice[open]{animation:rn-pop .24s ease-out}}
 @keyframes rn-pop{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:translateY(0)}}
 .release-check{margin-top:12px;text-align:center;color:var(--ink)}
