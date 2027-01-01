@@ -1,0 +1,3 @@
+Journey: open app/tools -> floor sheet last -> every tappable >=48px hit area.
+Proof route: CI work/tests/thumb-targets.cjs (checker + seeded caps) + thumb-targets-browser.cjs rendered measurements + CSS budget.
+Device UNVERIFIED; install over existing, never uninstall.

@@ -22,7 +22,7 @@ class Handler(SimpleHTTPRequestHandler):
         '.pfb':'application/octet-stream', '.gz':'application/gzip', '.traineddata':'application/octet-stream', '.mp3':'audio/mpeg'}
     # The only routes served: the app's own files, plus asset folders. Everything
     # else under ROOT (server.py, a stray .env, ...) stays private.
-    FILES = ('/index.html', '/app.js', '/style.css', '/reader.js', '/reader.css', '/pdf.worker.mjs')
+    FILES = ('/index.html', '/app.js', '/style.css', '/reader.js', '/reader.css', '/thumb-targets.css', '/pdf.worker.mjs')
     DIRS = ('/vendor/', '/cmaps/', '/wasm/', '/standard_fonts/')
 
     def target(self):
