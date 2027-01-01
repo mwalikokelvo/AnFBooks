@@ -1,8 +1,8 @@
 {
- "journey": "Gate and home render SVG icons, labels carry meaning, confirm field hidden until needed",
+ "journey": "Sidebar Write a book, create outline, draft chapter, claim-check, export EPUB",
  "artifacts": [
   {
-   "path": "proof-pack/home-icons-receipt.txt",
+   "path": "proof-pack/book-studio-receipt.txt",
    "kind": "receipt"
   }
  ]
