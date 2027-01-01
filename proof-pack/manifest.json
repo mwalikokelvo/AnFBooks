@@ -1,5 +1,5 @@
 {
- "journey": "Open my library after the database connection closed, then home to PDF & photos, make a text PDF, import a photo, back to library; Android tools saves report Done only after the shell confirms the write; lock clears Voice Studio generate",
+ "journey": "Open my library after the database connection closed, then home to PDF & photos, make a text PDF, import a photo, back to library; Android tools saves report Done only after the shell confirms the write; lock clears Voice Studio generate; merged main d003584 release 1.21.1 version bump carrying upgraded update popup (#283)",
  "artifacts": [
   {
    "path": "proof-pack/tools-journey-receipt.txt",
@@ -12,6 +12,10 @@
   {
    "path": "proof-pack/tools-journey-mobile.png",
    "kind": "screenshot"
+  },
+  {
+   "path": "proof-pack/release-1.21.1-receipt.txt",
+   "kind": "receipt"
   }
  ],
  "tests": [

@@ -2,8 +2,8 @@ param(
   [string]$ToolsRoot = "$env:USERPROFILE\Documents\Codex\2026-10-03\https-github-com-louis-cfm-coucou\work\android-tools",
   [string]$BuildRoot = '',
   [string]$SigningRoot = '',
-  [string]$Version = '1.21.0',
-  [int]$VersionCode = 12100
+  [string]$Version = '1.21.1',
+  [int]$VersionCode = 12101
 )
 $ErrorActionPreference = 'Stop'
 $appRoot = Split-Path -Parent $PSScriptRoot
