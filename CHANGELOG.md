@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Study guards (Books): reading handoff restore — the most recently read place (location/paragraph/scroll/percent) restores from sync without an older place dragging this device backwards and without clobbering device-local theme/font/voice preferences, malformed synced progress sanitised; import hygiene — invisible/format characters (zero-width, bidi, tag, variation selectors) stripped from imported metadata, article text and synced string fields; source-link homograph guard — mixed-script, punycode-encoded look-alike, fullwidth, invisible-carrying or credential-embedding source hosts refused honestly, single-script internationalised hosts still pass; upload/import allowlist by type and content — programs, scripts, SVG and binary data renamed to book extensions fail naming what the contents are; object authorisation — synced items are stamped with the signed-in account identity and items stamped for a different account are denied (never patched, shelved or deleted here), unstamped legacy items still apply. Covered by `work/tests/study-guards.cjs`. Device/ears UNVERIFIED; no release in this change.
 
 ## 1.21.0 — 2026-12-31
 - Update notice is now a native modal dialog: it enters the top layer above an open reader or other modal (whose outside controls are inert), so Download now / Remind me later / Skip version stay reachable during save-and-close; Esc snoozes like Remind me later. Covered by `work/tests/update-check.cjs`. Device UNVERIFIED.
