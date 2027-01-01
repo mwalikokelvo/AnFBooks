@@ -39,6 +39,8 @@ const lazyOnly = ['vendor/reader-libs.js', 'vendor/pdf-main-thread.js', 'pdf.wor
   'vendor/book-wiki.js',
   // Book-claim probe: loaded by app.js openFreshProbe() on first use.
   'vendor/fresh-probe.js',
+  // Book Writing Studio: loaded by app.js openBookStudio() on first use.
+  'vendor/book-studio.js',
   ];
 for (const name of lazyOnly) {
   assert.ok(!scripts.some(script => script.name === name),

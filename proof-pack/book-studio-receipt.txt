@@ -1,0 +1,3 @@
+Journey: sidebar -> lazy vendor/book-studio.js -> BookStudio.open dialog -> outline/draft/claim-check/snapshot/export.
+Proof route: CI work/tests/book-studio.cjs + untrusted-content-xss (no markup) + performance-budget lazyOnly guard.
+Device UNVERIFIED; install over existing, never uninstall.
