@@ -2346,3 +2346,27 @@ deleting deployments, storage, or data; messages to other people.
   - Interview: none.
   - Real example/taste: short "Books by A. Reader: The Lantern, The Keeper."
 
+
+## Proposed by Grok (Builder) Dec 31 2026 (queue empty — waiting for claim)
+
+- Spoken estimated remaining time: voice "how long left in this book" reports minutes based on progress and average speed.
+  - Outcome: Calculates remaining pages or percent * estimated time.
+  - Pass/fail: Synthetic 50% at known speed replies approximate minutes; no book refused; no write.
+  - Research: Common in audiobook apps (Audible remaining time). Local calculation.
+  - Interview: none.
+  - Real example/taste: short "About 45 minutes left."
+
+- Spoken books finished this week: voice "how many books did I finish this week" counts from history.
+  - Outcome: Counts finished in last 7 days.
+  - Pass/fail: Synthetic history: correct count; zero stated.
+  - Research: Existing reading stats. Wrapped-style query.
+  - Interview: none.
+  - Real example/taste: short "You finished 2 books this week."
+
+- Spoken current reading speed: voice "what is my reading speed" reports the current words-per-minute setting.
+  - Outcome: Replies with the WPM from reader settings.
+  - Pass/fail: After set to 200, replies "Reading speed is 200 words per minute."; default stated.
+  - Research: Existing speed control in read-aloud. Common query.
+  - Interview: none.
+  - Real example/taste: short "Your reading speed is 200 words per minute."
+
