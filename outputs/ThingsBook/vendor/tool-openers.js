@@ -1,5 +1,5 @@
 'use strict';
-const nsBtn=document.createElement('button');nsBtn.type='button';nsBtn.className='nav-item';nsBtn.textContent='Search book text';let nsLoaded=false;nsBtn.onclick=()=>{const sc=document.createElement('script');sc.src='vendor/native-search.js';sc.onload=()=>{nsLoaded=true;nsBtn.remove();[...document.querySelectorAll('button')].find(b=>b.textContent==='Search book text')?.click();};document.head.append(sc);};const placeNs=()=>{if(!nsLoaded&&!nsBtn.isConnected)document.getElementById('reading-filter')?.after(nsBtn);};placeNs();new MutationObserver(placeNs).observe(document.querySelector('.sidebar'),{childList:true,subtree:true});
+const nsBtn=document.getElementById('native-search-open');if(nsBtn)nsBtn.onclick=()=>{const sc=document.createElement('script');sc.src='vendor/native-search.js';sc.onload=()=>{nsBtn.remove();[...document.querySelectorAll('button')].find(b=>b.textContent==='Search book text')?.click();};document.head.append(sc);};
 (() => {
   const byId = id => document.getElementById(id);
   const wire = (id, fn) => { const n = byId(id); if (n) n.onclick = () => fn().catch(() => toast('Could not load.')); };
