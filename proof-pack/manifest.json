@@ -1,8 +1,8 @@
 {
- "journey": "Fresh empty library: five steps, set first goal, taste opening, skip/replay without re-nag",
+ "journey": "Sidebar Generate a voice, type text, pick voice, confirm cost, generate, waveform, download file",
  "artifacts": [
   {
-   "path": "proof-pack/onboarding-receipt.txt",
+   "path": "proof-pack/voice-generate-receipt.txt",
    "kind": "receipt"
   }
  ]

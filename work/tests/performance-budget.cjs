@@ -50,6 +50,8 @@ const lazyOnly = ['vendor/reader-libs.js', 'vendor/pdf-main-thread.js', 'pdf.wor
   'vendor/offline-library.js',
   // First-run onboarding: loaded only for fresh empty libraries or explicit replay.
   'vendor/onboarding.js',
+  // Voice generate panel: loaded by app.js openVoiceGenerate() on first use.
+  'vendor/voice-generate.js',
   ];
 for (const name of lazyOnly) {
   assert.ok(!scripts.some(script => script.name === name),
