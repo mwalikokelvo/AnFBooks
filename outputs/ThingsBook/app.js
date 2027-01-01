@@ -11,7 +11,7 @@ const isPdfFile = async file => { try { return new TextDecoder().decode(new Uint
 const encoder = new TextEncoder(), decoder = new TextDecoder();
 const STATUS_VIEWS = {reading:{name:'Currently reading',group:'One chapter at a time',empty:'Open a book to begin your next chapter.'},unread:{name:'To read',group:'Waiting on your shelf',empty:'Every book here has been opened. Add a new one to read.'},finished:{name:'Finished',group:'Read and remembered',empty:'Books you finish will gather here.'}};
 let db,config,key,books=[],shelves=[], filter = 'all', tagFilter = '', view = 'shelf',libraryPage=0,libraryQuery='';
-let pendingBackup = null, activeBook = null, readerUrl = null, busy = false, idleTimer;
+let pendingBackup=null,activeBook=null,readerUrl=null,busy=false,idleTimer;
 let metadataQueue = Promise.resolve(), pendingLock = null;
 let storagePreview=0;
 let libraryNeedsRender=false,searchTimer,importRun=null;
@@ -3489,7 +3489,7 @@ async function upload(event) {
       finally{if(data)new Uint8Array(data).fill(0);$('import-progress').value=count;}
     }
     remaining=run.cancelled||key!==run.owner?[]:[...failed.map(item=>item.file),...remaining];
-lastFailedImports=ThingsSafeLinks?.failedImports(failed)||[];
+lastFailedImports=window.ThingsSafeLinks?.failedImports(failed)||[];
     $('import-status').textContent=`${saved} saved · ${skipped.length?`${skipped.length} already in your library · `:''}${failed.length} failed · ${remaining.length-failed.length} waiting`;
     const skippedNote=skipped.length?`Already in your library, not added again: ${skipped.slice(0,5).map(item=>`${item.file.name} (${item.title})`).join(', ')}${skipped.length>5?` and ${skipped.length-5} more`:''}. To keep a second copy, tick “Also import books already in my library”.`:'';
     const receiptNote=receipts.length?`Skipped inside archives: ${receipts.slice(0,5).join('; ')}${receipts.length>5?`; and ${receipts.length-5} more`:''}.`:'';
