@@ -165,6 +165,9 @@ function main() {
       continue;
     }
     const errors = checkNotes(text, file);
+    if (!/TEMPLATE\.md$/.test(file) && /<link>|example\.invalid/.test(text)) {
+      errors.push(`${file}: placeholder link left in notes. Replacement: put the real download link for this version.`);
+    }
     const versionMatch = file.match(/v(\d+\.\d+\.\d+)\.md$/);
     if (versionMatch && !text.includes(`FULL-CHANGELOG-v${versionMatch[1]}.md`)) {
       errors.push(`${file}: notes do not link FULL-CHANGELOG-v${versionMatch[1]}.md. Replacement: replace the template version with ${versionMatch[1]} everywhere.`);

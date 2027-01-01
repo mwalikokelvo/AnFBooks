@@ -300,6 +300,9 @@ jobs:
         with:
           path: outputs
           merge-multiple: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
       - name: Checksums and release notes
         if: env.WINDOWS_ONLY != 'true'
         shell: pwsh
