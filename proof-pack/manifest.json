@@ -1,18 +1,13 @@
 {
- "journey": "Add books -> paste an owned transcript (timestamps stripped, rights chosen, narration-chunk count shown) -> encrypted book in library -> open in reader with cleaned text; Read aloud sentence highlight + resume are the existing reader path. Free Shelf gains Speechma/Lovevoice/NaturalReader truth entries (389).",
+ "journey": "Open a book: stored highlights re-anchor (orphans reported), saved Author Notes appear beside their passage, content controls mask/hide passages, mute/skip narration and blur images; open Reading tools to set granular controls, track a Libby borrow by due date, and see the year in review",
  "artifacts": [
   {
-   "path": "proof-pack/paste-text-desktop.png",
+   "path": "proof-pack/competitor-watch-desktop.png",
    "kind": "screenshot"
   },
   {
-   "path": "proof-pack/paste-text-mobile.png",
+   "path": "proof-pack/competitor-watch-mobile.png",
    "kind": "screenshot"
   }
- ],
- "tests": [
-  "work/tests/paste-text.cjs",
-  "work/tests/paste-text-browser.cjs",
-  "work/tests/free-shelf.cjs"
  ]
 }
