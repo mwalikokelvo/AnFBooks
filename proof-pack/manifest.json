@@ -1,8 +1,8 @@
 {
- "journey": "Sidebar Generate a voice, type text, pick voice, confirm cost, generate, waveform, download file",
+ "journey": "Open a book: reading surface in Always Forever Serif; switch typeface to Always Forever Sans and back",
  "artifacts": [
   {
-   "path": "proof-pack/voice-generate-receipt.txt",
+   "path": "proof-pack/house-fonts-receipt.txt",
    "kind": "receipt"
   }
  ]
