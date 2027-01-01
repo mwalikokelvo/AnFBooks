@@ -2208,13 +2208,12 @@ function accountSyncPanel(options) {
   const exportButton = el('button', { type: 'button', text: 'Export my account data (encrypted)' });
   exportButton.addEventListener('click', () => void guard(async () => {
     const data = await client.exportAccount();
-    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
-    const link = document.createElement('a');
-    link.href = URL.createObjectURL(blob);
-    link.download = 'account-sync-export.json';
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(link.href), 5000);
-    say('Export downloaded. It contains ciphertext and metadata — readable only with your password or recovery key.');
+    await globalThis.ThingsDownloadBlob(
+      new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }),
+      'account-sync-export.json');
+    say((globalThis.ThingsBookAndroid ? 'Export saved to your chosen location. '
+      : 'Export downloaded. ') +
+      'It contains ciphertext and metadata — readable only with your password or recovery key.');
   }));
 
   const deleteInput = el('input', { type: 'password', placeholder: 'Password to confirm deletion', 'aria-label': 'Password to confirm account deletion', autocomplete: 'current-password' });

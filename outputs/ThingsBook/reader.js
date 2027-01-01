@@ -1138,7 +1138,7 @@ function setSleep(){clearTimeout(sleepTimer);if(typeof clearInterval==='function
     const cancel = document.createElement('button'); cancel.type='button'; cancel.className='secondary'; cancel.textContent='Cancel';
     const done = () => { dlg.close(); dlg.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000); };
     cancel.onclick = () => { done(); say('Quote card cancelled. Nothing was saved.'); };
-    save.onclick = () => { const a = document.createElement('a'); a.href = url; a.download = (session.title || 'quote').replace(/[^a-z0-9]/gi, '_') + '-quote.png'; a.click(); done(); say('Quote card download started.'); };
+    save.onclick=async()=>{try{await window.ThingsDownloadBlob(blob,(session.title||'quote').replace(/[^a-z0-9]/gi,'_')+'-quote.png');done();say(window.ThingsBookAndroid?'Quote card saved to your chosen location.':'Quote card download started.');}catch(e){say('Not saved: '+(e.message||e));}};
     const share = document.createElement('button'); share.type='button'; share.className='secondary'; share.textContent='Share'; share.onclick=async()=>{try{const file=new File([blob],'quote.png',{type:'image/png'});if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],title:session.title||'Quote'});done();say('Quote card shared.');}else say('Sharing is not available here — use Save PNG.');}catch{say('Share cancelled. Nothing was saved.');}};
     dlg.append(img, note, save, ' ', share, ' ', cancel); document.body.append(dlg); dlg.showModal();
   };content.append(card);

@@ -873,11 +873,33 @@
         })
         .then(function (blob) {
           if (!blob.size) throw new Error('empty');
-          var a = el('a'); a.href = URL.createObjectURL(blob); a.download = e.file.filename;
-          doc.body.append(a); a.click(); a.remove();
-          setTimeout(function () { URL.revokeObjectURL(a.href); }, 4000);
-          status.textContent = 'Download started for ' + e.file.name + ' (' + e.file.licence + '). ' +
-            'Add it to your library with “Add books” if you want it on your shelf.';
+          // A pinned .epub must really be a zip (EPUB), sniffed from its
+          // first bytes: the Android catalog proxy retypes every fetched
+          // file application/octet-stream, so blob.type cannot tell an
+          // HTML error page from a book. Its saved type is forced by
+          // filename, not trusted from fetch.
+          if (/\.epub$/i.test(e.file.filename)) {
+            return blob.slice(0, 4).arrayBuffer().then(function (head) {
+              var b = new Uint8Array(head);
+              if (b.length < 4 || b[0] !== 0x50 || b[1] !== 0x4b ||
+                  b[2] !== 0x03 || b[3] !== 0x04) {
+                status.textContent = 'Not saved: the source did not return an EPUB file — what arrived is not a book (it may be a web page or an error). Nothing was saved; try the official site.';
+                return null;
+              }
+              return save(new Blob([blob], { type: 'application/epub+zip' }));
+            });
+          }
+          return save(blob);
+          function save(toSave) {
+            return root.ThingsDownloadBlob(toSave, e.file.filename).then(function () {
+              status.textContent = (root.ThingsBookAndroid
+                ? 'Saved ' + e.file.name + ' (' + e.file.licence + ') to your chosen location. '
+                : 'Download started for ' + e.file.name + ' (' + e.file.licence + '). ') +
+                'Add it to your library with “Add books” if you want it on your shelf.';
+            }, function (err) {
+              status.textContent = 'Not saved: ' + (err.message || err);
+            });
+          }
         })
         .catch(function () {
           status.textContent = 'In-app download could not finish here (it needs the installed app). ' +
@@ -1015,13 +1037,15 @@
       bmStatus.textContent = 'Saved on this device only.';
       drawBookmarks();
     };
-    exportBtn.onclick = function () {
-      var blob = new Blob([exportBookmarks(loadBookmarks(storage))], { type: 'application/json' });
-      var a = el('a'); a.href = URL.createObjectURL(blob);
-      a.download = 'free-shelf-bookmarks.json';
-      doc.body.append(a); a.click(); a.remove();
-      setTimeout(function () { URL.revokeObjectURL(a.href); }, 4000);
-      bmStatus.textContent = 'Exported your bookmarks as JSON.';
+    exportBtn.onclick = async function () {
+      try {
+        await root.ThingsDownloadBlob(
+          new Blob([exportBookmarks(loadBookmarks(storage))], { type: 'application/json' }),
+          'free-shelf-bookmarks.json');
+        bmStatus.textContent = root.ThingsBookAndroid
+          ? 'Bookmarks saved as JSON to your chosen location.'
+          : 'Exported your bookmarks as JSON.';
+      } catch (e) { bmStatus.textContent = 'Not saved: ' + (e.message || e); }
     };
     importIn.onchange = function () {
       var file = importIn.files && importIn.files[0];

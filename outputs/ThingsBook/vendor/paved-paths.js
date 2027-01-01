@@ -288,13 +288,15 @@
           'Recording stopped. Nothing new is counted.');
       });
       var exp = btn('Export my paths (download)', 'Export paved paths as a file');
-      exp.addEventListener('click', function () {
-        var blob = new Blob([exportData(state)], { type: 'application/json' });
-        var a = el('a'); a.href = URL.createObjectURL(blob);
-        a.download = APP + '-paved-paths.json';
-        doc.body.appendChild(a); a.click(); a.remove();
-        setTimeout(function () { URL.revokeObjectURL(a.href); }, 4000);
-        note('Download started — your counts, your file.');
+      exp.addEventListener('click', async function () {
+        try {
+          await globalThis.ThingsDownloadBlob(
+            new Blob([exportData(state)], { type: 'application/json' }),
+            APP + '-paved-paths.json');
+          note(globalThis.ThingsBookAndroid
+            ? 'Saved to your chosen location — your counts, your file.'
+            : 'Download started — your counts, your file.');
+        } catch (e) { note('Not saved: ' + (e.message || e)); }
       });
       var impLabel = el('label', ' Import: ');
       var imp = el('input'); imp.type = 'file'; imp.accept = 'application/json';

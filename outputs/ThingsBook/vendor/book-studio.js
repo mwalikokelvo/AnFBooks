@@ -206,10 +206,10 @@
   /* ---------- Panel ---------- */
   if (typeof document === 'undefined') return;
   let sessionKey = ''; // memory only, never persisted
-  function download(name, data, type) {
-    const blob = data instanceof Uint8Array ? new Blob([data], { type }) : new Blob([data], { type });
-    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
-    document.body.append(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+  // Via the app save path: Android picker awaited to a real save (a blob
+  // anchor saves nothing there); browser keeps its anchor download.
+  async function download(name, data, type) {
+    await root.ThingsDownloadBlob(new Blob([data], { type }), name);
   }
   function open() {
     document.getElementById('book-studio-dialog')?.remove();
@@ -369,10 +369,17 @@
         render(r.ok ? `Restored (${r.words} words). A before-restore snapshot was kept.` : r.reason);
       });
       const slug = current.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'book';
-      dlg.querySelector('#bs-epub').onclick = () => { readChapter(); persist(); download(slug + '.epub', toEpub(current), 'application/epub+zip'); };
-      dlg.querySelector('#bs-md').onclick = () => { readChapter(); persist(); download(slug + '.md', toMarkdown(current), 'text/markdown'); };
-      dlg.querySelector('#bs-txt').onclick = () => { readChapter(); persist(); download(slug + '.txt', toText(current), 'text/plain'); };
-      dlg.querySelector('#bs-print').onclick = () => { readChapter(); persist(); download(slug + '-print.html', toPrintHtml(current), 'text/html'); };
+      // Generate AFTER readChapter: evaluating toEpub(current) as an
+      // argument would export the pre-edit draft while claiming Saved.
+      const exp = (name, make, type) => { readChapter(); persist();
+        download(name, make(), type).then(
+          () => { if (dlg.isConnected) render(root.ThingsBookAndroid
+            ? 'Saved ' + name + ' to your chosen location.' : 'Download started: ' + name); },
+          e => { if (dlg.isConnected) render('Not saved: ' + (e.message || e)); }); };
+      dlg.querySelector('#bs-epub').onclick = () => exp(slug + '.epub', () => toEpub(current), 'application/epub+zip');
+      dlg.querySelector('#bs-md').onclick = () => exp(slug + '.md', () => toMarkdown(current), 'text/markdown');
+      dlg.querySelector('#bs-txt').onclick = () => exp(slug + '.txt', () => toText(current), 'text/plain');
+      dlg.querySelector('#bs-print').onclick = () => exp(slug + '-print.html', () => toPrintHtml(current), 'text/html');
     }
     document.body.append(dlg);
     render();

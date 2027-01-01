@@ -491,12 +491,19 @@
         });
       };
       var dl = el('button', 'Download receipt', 'secondary'); dl.type = 'button';
-      dl.onclick = function () {
+      dl.onclick = async function () {
         if (gen !== generation || owner() !== own) return;
-        var blob = new Blob([JSON.stringify(receipt(meta), null, 2)], { type: 'application/json' });
-        var a = el('a'); a.href = URL.createObjectURL(blob);
-        objectUrls.push(a.href);
-        a.download = 'voice-receipt.json'; a.click();
+        try {
+          await root.ThingsDownloadBlob(
+            new Blob([JSON.stringify(receipt(meta), null, 2)], { type: 'application/json' }),
+            'voice-receipt.json');
+          if (gen === generation && owner() === own) importStatus.textContent =
+            root.ThingsBookAndroid ? 'Receipt saved to your chosen location.'
+              : 'Receipt download started.';
+        } catch (e) {
+          if (gen === generation && owner() === own)
+            importStatus.textContent = 'Not saved: ' + (e.message || e);
+        }
       };
       card.append(play, dl, del);
       return card;

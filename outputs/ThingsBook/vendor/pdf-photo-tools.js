@@ -162,15 +162,19 @@ const ThingsPdfPhoto = (() => {
       'audio/x-mp3':'audio/mpeg','audio/wave':'audio/wav','audio/x-wav':'audio/wav',
       'text/x-markdown':'text/markdown'};
     const clean = String(type || '').split(';')[0].trim().toLowerCase();
-    if (alias[clean]) return alias[clean];
-    if (clean && clean !== 'application/octet-stream') return clean;
+    // A known filename extension wins over a wrong clean type (see
+    // save-transfer.js): the extension is what the user sees.
     const byExt = {jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',gif:'image/gif',webp:'image/webp',
       heic:'image/heic',heif:'image/heif',svg:'image/svg+xml',bmp:'image/bmp',avif:'image/avif',
       jxl:'image/jxl',ico:'image/x-icon',tif:'image/tiff',tiff:'image/tiff',mp3:'audio/mpeg',
       wav:'audio/wav',pdf:'application/pdf',epub:'application/epub+zip',txt:'text/plain',
-      md:'text/markdown',csv:'text/csv',json:'application/json',zip:'application/zip'};
+      md:'text/markdown',csv:'text/csv',json:'application/json',zip:'application/zip',
+      opml:'text/x-opml',html:'text/html',htm:'text/html'};
     const ext = String(name || '').split('.').pop().toLowerCase();
-    return byExt[ext] || clean || 'application/octet-stream';
+    if (byExt[ext]) return byExt[ext];
+    if (alias[clean]) return alias[clean];
+    return (clean && clean !== 'application/octet-stream' ? clean : '')
+      || 'application/octet-stream';
   }
   async function download(bytes, name, type, options) {
     const bridge = globalThis.ThingsBookAndroid;
