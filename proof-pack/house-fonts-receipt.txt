@@ -1,0 +1,3 @@
+Journey: reader default serif face -> typeface menu house-sans -> back, fallbacks if font fails.
+Proof route: CI house-serif/house-sans tests (real woff2, OFL, no external requests) + CSS budget.
+Device/taste UNVERIFIED; install over existing, never uninstall.
