@@ -441,6 +441,10 @@ function isExternalLink(url) {
   if (!/\s/.test(url) && /^https:\/\/librivox\.org\/[a-z0-9][a-z0-9-]{0,180}-by-[a-z0-9][a-z0-9-]{0,100}\/?$/.test(url)) return true;
   // Borrow deep-link: exactly a work page, no query/fragment/path beyond it.
   if (/^https:\/\/openlibrary\.org\/works\/OL[1-9]\d{0,12}W$/.test(url)) return true;
+  // Library borrowing search pages only (Reading Radar): one q parameter,
+  // borrowing happens there under the user's own card/account.
+  if (!/\s/.test(url) && /^https:\/\/openlibrary\.org\/search\?q=[^&#]{1,300}$/.test(url)) return true;
+  if (!/\s/.test(url) && /^https:\/\/search\.worldcat\.org\/search\?q=[^&#]{1,300}$/.test(url)) return true;
   // No release-page link: updates download inside the app (Dec 28 rule).
   return EXTERNAL_LINKS.some((allowed) => {
     if (url === allowed) return true;

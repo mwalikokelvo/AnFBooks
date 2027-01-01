@@ -3,7 +3,8 @@ const assert = require('node:assert/strict');
 const { EventEmitter } = require('node:events');
 const fs = require('node:fs'), path = require('node:path');
 const { readRelease, metadataHandler } = require('../thingsbook-desktop/release-metadata.cjs');
-const { message, shouldPop, formatSize, briefLines } = require('../../outputs/ThingsBook/vendor/update-check.js');
+const { message, shouldPop, formatSize } = require('../../outputs/ThingsBook/vendor/update-check.js');
+const { briefLines } = require('../../outputs/ThingsBook/vendor/update-notes.js');
 const { updateAsset, briefNotes, updateInfo } = require('../thingsbook-desktop/release-metadata.cjs');
 
 const stable = { tag_name: 'v1.20.0', draft: false, prerelease: false, body: 'ignored', assets: [{ name: 'ignored.exe' }] };

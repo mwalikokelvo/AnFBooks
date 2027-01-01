@@ -149,6 +149,7 @@ async function test(mode, size, color) {
     assert.ok((await notice.textContent()).includes('Downloads right here in the app'));
     assert.ok((await notice.textContent()).includes('do not uninstall first, or your on-device library is deleted'),
       'prompt carries the install-over-existing rule');
+    await page.waitForFunction(()=>document.querySelector('.release-notice')?.textContent.includes('Faster resume'));
     assert.ok((await notice.textContent()).includes("What's new"),'brief notes are labelled');
     assert.ok((await notice.textContent()).includes('Faster resume'),'brief notes show');
     assert.equal(await notice.getByRole('link').count(),0,'prompt never links out to a browser or release page');
