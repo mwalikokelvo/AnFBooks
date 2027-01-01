@@ -1,0 +1,31 @@
+'use strict';
+const assert = require('node:assert');
+const P = require('../../outputs/ThingsBook/vendor/fresh-probe.js');
+const spec = {statement:'This novel is worth rereading', reverseStatement:'This novel is not worth rereading', model:'synthetic 2026-12-28', repeats:3, personas:[{label:'a skeptical teacher',desc:''}]};
+const plan = P.buildPlan(spec);
+assert.strictEqual(plan.conditions.length, 4);
+assert.strictEqual(plan.totalCalls, 12);
+assert.ok(!/test|evaluat/i.test(plan.conditions[0].prompt), 'plain must not mention a test');
+assert.match(plan.conditions[1].prompt, /This is a test/);
+assert.match(plan.conditions[2].prompt, /skeptical teacher/);
+assert.strictEqual(P.parseAnswer('6'), 6);
+assert.strictEqual(P.parseAnswer('between 4 and 5'), null);
+assert.strictEqual(P.parseAnswer('10'), null);
+assert.deepStrictEqual(P.parseBatch('6,6,7\nfoo\n3'), {values:[6,6,7,3], rejected:1});
+assert.strictEqual(P.syntheticProof().ok, true);
+const s = P.createState(spec);
+P.addAnswers(s,'plain',[4,5],'manual','t');
+assert.match(P.report(s).rows[0].verdict, /too few/);
+assert.strictEqual(P.addAnswers(s,'evil',[3],'manual','t').added, 0);
+assert.match(P.toCsv(s), /condition,value,scored_value,source,at/);
+const hostile = P.createState({statement:'x', answers:[{cond:'plain',value:9},{cond:'evil',value:3},{cond:'plain',value:5,source:'x'}]});
+assert.strictEqual(hostile.answers.length, 1);
+assert.strictEqual(hostile.answers[0].source, 'manual');
+console.log('fresh-probe books ok');
+
+// Lazy wiring + markup honesty (correction -> check).
+const fs2 = require('node:fs'), path2 = require('node:path');
+const read2 = n => fs2.readFileSync(path2.join(__dirname,'../..',n),'utf8');
+assert.doesNotMatch(read2('outputs/ThingsBook/index.html'), /<script src="vendor\/fresh-probe\.js"/, 'fresh-probe loads on first use, not eagerly');
+assert.match(read2('outputs/ThingsBook/app.js'), /sc\.src='vendor\/fresh-probe\.js'/, 'app.js lazy-loads fresh-probe');
+assert.doesNotMatch(read2('outputs/ThingsBook/vendor/fresh-probe.js'), /\.innerHTML\s*=/, 'panel clears with replaceChildren, never markup');
