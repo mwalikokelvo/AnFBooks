@@ -45,8 +45,6 @@ window.ThingsListening=(()=>{
   stateChanged();return {stateChanged};
 })();
 
- // Reader-only modules load on first reader open, not at startup:
- // note tools, Voice Studio, desktop keep-awake (Windows narration).
  const notesDialog=document.getElementById('reader-dialog');let readerLazy=false;
  if(notesDialog)new MutationObserver(()=>{if(!notesDialog.open)return;import('./reader-note-tools.mjs').catch(()=>{});
   if(readerLazy)return;readerLazy=true;

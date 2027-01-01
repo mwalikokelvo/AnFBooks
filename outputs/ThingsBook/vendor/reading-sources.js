@@ -1,10 +1,3 @@
-/* Reading sources + save-later queue.
-   Catalogue entries describe Aeon, Substack, Project Gutenberg and
-   Instapaper; no content from them is bundled. Feeds are only ones the
-   user adds, fetched directly over https with no credentials, or imported
-   from a feed/OPML/CSV file the user owns. Paid posts stay preview-only:
-   nothing here scrapes pages or bypasses a paywall. The queue (feeds +
-   saved articles) is sealed with the library key before it is stored. */
 (function (root) {
   'use strict';
   var SOURCES = [
@@ -53,9 +46,6 @@
     drop.forEach(function (k) { u.searchParams.delete(k); });
     return u.toString();
   }
-  // Derive a feed address from what the user pasted. A feed-looking
-  // address is kept; an Aeon address becomes its public feed; a
-  // publication root (Substack or custom domain) gains /feed.
   function deriveFeedUrl(raw) {
     var clean = cleanHttps(raw);
     if (!clean) return '';
@@ -177,7 +167,6 @@
     if (row.some(function (v) { return v.trim(); })) rows.push(row);
     return rows;
   }
-  // Instapaper CSV export: URL, Title, Selection, Folder, Timestamp.
   function parseInstapaperCSV(text) {
     var rows = parseCSV(text);
     if (!rows.length) return [];
