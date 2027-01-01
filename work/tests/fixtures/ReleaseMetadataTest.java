@@ -92,18 +92,79 @@ public final class ReleaseMetadataTest {
     equal(ReleaseMetadata.allows(page,action+"?x=1","GET",true,true),false);
     equal(ReleaseMetadata.allows(page+"vendor/document.html",action,"GET",true,true),false);
     equal(ReleaseMetadata.allows("https://example.invalid/",action,"GET",true,true),false);
-    String notesBody = "## Download\n- Windows: run the .exe\n"
-        + "## Windows and Android\n- Shared sync fix\n"
+    // What's-new fixtures shared with the vendor/desktop parser tests:
+    // all three parsers must produce identical Android output.
+    equal(ReleaseMetadata.briefNotes(
+        "## Download\n- Android: install the APK\n## What changed\n- Faster playback resume\n"
+        + "- **Clearer** update dialog\nSHA256SUMS below\n- Fixed highlight jump\n- A fourth change"),
+        "Faster playback resume\nClearer update dialog\nFixed highlight jump");
+    equal(ReleaseMetadata.briefNotes(
+        "## What's new\n### Windows\n#### Fixes\n- Windows sync fix\n### Android\n"
+        + "- Android resume fix\n- Shared shelf fix"),
+        "Android resume fix\nShared shelf fix");
+    equal(ReleaseMetadata.briefNotes(
+        "## Machine learning\n- Smarter shelves\n## Sharing\n- Easier lending"),
+        "Smarter shelves\nEasier lending");
+    equal(ReleaseMetadata.briefNotes(
+        "## Licence\n- MIT terms apply here\n<details><summary>Licence</summary>\n"
+        + "- GPL terms wall\n</details>\n## What's new\n- Faster resume\n"
+        + "Licensed under the MIT licence\nDownload the update from the release page\n"
+        + "SHA256SUMS and checksums below\n- Clearer dialog"),
+        "Faster resume\nClearer dialog");
+    equal(ReleaseMetadata.briefNotes(
+        "## What's new\n- ![shot](https://x.example/y.png) **Faster** [resume](https://example.com) "
+        + "&amp; _clearer_ shelves <b>today</b>\n- [x] Fixed `highlight` jump https://example.com/x\n"
+        + "1. Numbered **shelf** fix"),
+        "Faster resume & clearer shelves today\nFixed highlight jump\nNumbered shelf fix");
+    equal(ReleaseMetadata.briefNotes(
+        "## What's new\n- iPhone layout fix\n- Mac OS window fix\n- Win32 tray fix\n"
+        + "- Android Auto resume\n- Sync between Android and Windows shelves"),
+        "Android Auto resume\nSync between Android and Windows shelves");
+    equal(ReleaseMetadata.briefNotes(
+        "What's new\n===\n**Windows**\n- Windows only fix\n**Android**\n- Android only fix"),
+        "Android only fix");
+    equal(ReleaseMetadata.briefNotes(
+        "## What's new\n```\n- code line\n```\n| Windows | file.exe |\n---\n- Real fix"),
+        "Real fix");
+    equal(ReleaseMetadata.briefNotes(
+        "<script>\n- evil line\n</script>\n## What's new\n- Real fix"), "Real fix");
+    equal(ReleaseMetadata.briefNotes(
+        "- See [the guide][g] and ![pic][p] <https://x.example>\n[g]: https://example.com"),
+        "See the guide and");
+    equal(ReleaseMetadata.briefNotes(
+        "## What's new\n- Download books for offline reading\n- Install voice packs in one tap\n"
+        + "- Verify your library backup\n- Extract text from scanned pages"),
+        "Download books for offline reading\nInstall voice packs in one tap\nVerify your library backup");
+    equal(ReleaseMetadata.briefNotes(
+        "## Download\n- Windows: run the .exe\n## Windows and Android\n- Shared sync fix\n"
         + "## Shared improvements\n- Faster downloads for everyone\n"
         + "Android:\n- Android-only polish\nWindows:\n- Windows-only polish\n"
-        + "- A fourth change\n- SHA256SUMS";
-    equal(ReleaseMetadata.briefNotes(notesBody),
+        + "- A fourth change\n- SHA256SUMS"),
         "Shared sync fix\nAndroid-only polish\nFaster downloads for everyone");
     equal(ReleaseMetadata.briefNotes(
-        "## Downloads\n- Run the setup wizard\n## Checksums\n- abc\n"
-        + "## SHA256SUMS\n- def\n## What changed\n- Faster sync"),
-        "Faster sync");
+        "## Downloads\n- Get it here\n## SHA256SUMS\n- abc123\n## Licences\n- MIT terms\n"
+        + "## What's new\n- Real fix"), "Real fix");
+    // Bare multiword headings (shared with vendor/desktop fixtures):
+    // every word whitelisted, sections skipped or platform-scoped.
+    equal(ReleaseMetadata.briefNotes(
+        "Download and install\n- Run setup now\nLicence and verification\n"
+        + "- MIT terms wall\nSHA256SUMS and checksums\n- abc123\n"
+        + "What's new\n- Real fix"), "Real fix");
+    equal(ReleaseMetadata.briefNotes(
+        "Windows and Android\n- Shared sync fix\n"
+        + "Windows update instructions\n- Windows-only polish\n"
+        + "Android update notes\n- Android-only polish\n"
+        + "## Improvements\n- Faster sync"),
+        "Shared sync fix\nAndroid-only polish\nFaster sync");
+    equal(ReleaseMetadata.briefNotes(
+        "Install steps for Windows\n- Run setup now\n"
+        + "## What changed\n- Faster sync"), "Faster sync");
+    equal(ReleaseMetadata.briefNotes(
+        "## What's new\n- Download and install\n"
+        + "- Install voice packs in one tap\n- Clearer shelves"),
+        "Download and install\nInstall voice packs in one tap\nClearer shelves");
     equal(ReleaseMetadata.briefNotes(null), "");
-    System.out.println("Android/JVM: gesture, origin/method, fixed anonymous GET, bounds and version fields OK");
+    equal(ReleaseMetadata.briefNotes(42), "");
+    System.out.println("Android/JVM: gesture, origin/method, fixed anonymous GET, bounds, version fields and What's-new parity OK");
   }
 }

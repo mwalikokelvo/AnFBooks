@@ -88,7 +88,8 @@ function main() {
   for (const rel of ['outputs/ThingsBook/server.py',
     'outputs/ThingsBook/android/java/com/thingsbook/library/MainActivity.java',
     'work/build-apps.py', 'work/prepare-independent.py',
-    'work/thingsbook-desktop/main.cjs']) {
+    'work/thingsbook-desktop/main.cjs',
+    'outputs/ThingsBook/android/Build-Android.ps1']) {
     const p = path.join(root, rel);
     if (fs.existsSync(p) && !fs.readFileSync(p, 'utf8').includes('thumb-targets.css'))
       failures.push(`${rel}: allowlist/packaging does not carry thumb-targets.css`);
