@@ -3,7 +3,7 @@ const $ = id => document.getElementById(id);
 // Inline SVG icons; labels carry meaning.
 function thingsIcon(name) { const svg = document.createElementNS('http://www.w3.org/2000/svg','svg'); svg.setAttribute('class','ic'); svg.setAttribute('aria-hidden','true'); const use = document.createElementNS('http://www.w3.org/2000/svg','use'); use.setAttribute('href','#i-'+name); svg.append(use); return svg; }
 window.ThingsIcon = thingsIcon;
-const DB_NAME = 'thingsbook-encrypted-v1', DB_VERSION = 5;
+const DB_NAME='thingsbook-encrypted-v1',DB_VERSION=5;
 // PDFs are streamed at import and opened by byte range, so they may be larger; other formats are
 // still read whole when imported and opened.
 const MAX_FILE = 100 * 1024 * 1024, MAX_PDF = 500 * 1024 * 1024;
@@ -15,7 +15,7 @@ let pendingBackup=null,activeBook=null,readerUrl=null,busy=false,idleTimer;
 let metadataQueue=Promise.resolve(),pendingLock=null;
 let storagePreview=0;
 let libraryNeedsRender=false,searchTimer,importRun=null;
-let hasDeviceAccess = false;
+let hasDeviceAccess=false;
 const palette = ['#31534a','#71564d','#8b754c','#5a637b','#747f59','#765668'];
 function el(tag, className, text) { const node = document.createElement(tag); if (className) node.className = className; if (text !== undefined) node.textContent = text; return node; }
 function toast(message) { $('toast').textContent = message; $('toast').classList.add('visible'); clearTimeout(toast.timer); toast.timer = setTimeout(() => $('toast').classList.remove('visible'), 5000); }
@@ -29,7 +29,7 @@ function isBenignError(reason) {
   const name = typeof reason === 'object' ? String(reason.name || '') : '', message = typeof reason === 'object' ? String(reason.message || '') : String(reason);
   return BENIGN_ERROR_NAMES.has(name) || BENIGN_ERROR_TEXT.test(message);
 }
-let lastErrorToast = 0;
+let lastErrorToast=0;
 function reportUnexpectedError(reason) {
   if (isBenignError(reason)) return;
   try { console.error(reason); } catch {}
