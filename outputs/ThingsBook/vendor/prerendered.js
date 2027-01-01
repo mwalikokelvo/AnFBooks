@@ -180,6 +180,7 @@ if (typeof document !== 'undefined') window.ThingsPrerendered = (() => {
       s.src = 'vendor/prerendered-player.js'; s.onload = s.onerror = done; document.head.append(s); });
     extrasAt.then(attach);
   };
+  // A lock invalidates loads still decrypting; `switching` suppresses
   let generation = 0, switching = false, closing = false;
   const scope = () => {const mine=generation, vaultKey=key, started=!closing; return ()=>started && !!vaultKey && key===vaultKey && mine===generation && !closing;};
   const check = valid => {if(!valid()) throw new Error('The library closed; nothing was kept.');};
