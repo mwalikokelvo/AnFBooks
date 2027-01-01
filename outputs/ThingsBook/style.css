@@ -41,7 +41,7 @@
 .release-notice button{display:inline-flex;align-items:center;justify-content:center;min-height:48px;margin:0}
 .release-notice .download-now{font-weight:700;padding-inline:18px}
 .release-notice .inapp-download{margin-top:10px}
-.release-notice .inapp-download [data-action="start"]{display:none}
+.release-notice .inapp-download[data-state="idle"] [data-action="start"]{display:none}
 .release-notice .inapp-download[data-state="idle"] .fine{display:none}
 .release-notice .inapp-download details{display:none}
 @media(prefers-reduced-motion:no-preference){.release-notice[open]{animation:rn-pop .24s ease-out}}

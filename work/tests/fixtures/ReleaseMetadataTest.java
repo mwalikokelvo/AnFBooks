@@ -96,7 +96,7 @@ public final class ReleaseMetadataTest {
         + "## Windows and Android\n- Shared sync fix\n"
         + "## Shared improvements\n- Faster downloads for everyone\n"
         + "Android:\n- Android-only polish\nWindows:\n- Windows-only polish\n"
-        + "- A fourth change";
+        + "- A fourth change\n- SHA256SUMS";
     equal(ReleaseMetadata.briefNotes(notesBody),
         "Shared sync fix\nAndroid-only polish\nFaster downloads for everyone");
     equal(ReleaseMetadata.briefNotes(null), "");

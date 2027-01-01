@@ -98,7 +98,7 @@ async function main() {
   const joint = ['## Windows and Android', '- Shared sync fix',
     '## Shared improvements', '- Faster downloads for everyone',
     'Machine learning notes:', '- Smarter suggestions',
-    'Android:', '- Android-only polish', 'Windows:', '- Windows-only polish'].join('\n');
+    'Android:', '- Android-only polish', 'Windows:', '- Windows-only polish', '- SHA256SUMS'].join('\n');
   assert.deepEqual(briefLines(joint, 'android'),
     ['Shared sync fix', 'Android-only polish', 'Faster downloads for everyone'],
     'vendor parser: joint heading, plain labels, substring traps');

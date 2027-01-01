@@ -36,6 +36,7 @@ window.ThingsUpdateDownload = (() => {
       if (!state) return;
       panel.hidden = false;
       panel.dataset.state = state.state || 'idle';
+      bar.hidden = !state.state || state.state === 'idle';
       const total = state.total || latestInfo?.size || 0;
       const manual = !!latestInfo?.name?.endsWith('.tar.gz'); // Linux tarball: download is in-app, install is honestly manual
       buttons.install.textContent = manual ? 'Open downloaded update (manual install)' : 'Install update (your system will ask you to confirm)';
