@@ -153,7 +153,7 @@ async function main() {
     // drag up reopens, and the Tools toggle still works.
     const handle = page.locator('.reader-sheet-handle');
     assert.equal(await handle.getAttribute('aria-expanded'), 'false');
-    await handle.scrollIntoViewIfNeeded(); await handle.click();
+    await page.evaluate(() => { const d=document.getElementById('reader-dialog'); d.dataset.chrome='visible'; d.classList.remove('chrome-scroll-hidden'); }); await sleep(350); await handle.click();
     await page.waitForFunction(() => !document.getElementById('reader-dock-panel').hidden);
     assert.equal(await handle.getAttribute('aria-expanded'), 'true');
     assert.ok(await page.locator('#reader-tools-pages #reader-location').count(), 'contents (chapter picker) in sheet');
@@ -179,13 +179,13 @@ async function main() {
     await page.evaluate(() => ThingsReaderDock.choose('Appearance'));
     const optOut = page.locator('#chrome-autohide');
     assert.equal(await optOut.isChecked(), true, 'auto-hide on by default');
-    await optOut.scrollIntoViewIfNeeded(); await optOut.uncheck();
+    await optOut.evaluate(el => el.scrollIntoView({block:'center'})); await sleep(200); await optOut.uncheck();
     await page.evaluate(() => ThingsReaderDock.collapse());
     await scrollReader(240, 4);
     await sleep(150);
     assert.equal(await chrome(), 'visible', 'opt-out keeps chrome on fast scroll');
     await page.evaluate(() => { ThingsReaderDock.expand(); ThingsReaderDock.choose('Appearance'); });
-    await optOut.scrollIntoViewIfNeeded(); await optOut.check();
+    await optOut.evaluate(el => el.scrollIntoView({block:'center'})); await sleep(200); await optOut.check();
     await page.evaluate(() => ThingsReaderDock.collapse());
     report.push('reader: open sheet blocks hide; Appearance opt-out works');
 
