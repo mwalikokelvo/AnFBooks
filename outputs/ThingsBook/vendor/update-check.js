@@ -101,7 +101,7 @@ const ThingsUpdate = (() => {
       const label = /^(?:\*\*|__)(.+?)(?:\*\*|__):?$/.exec(line)
         || /^([A-Za-z][A-Za-z' ]{1,38}):$/.exec(line)
         || (/^(?:android|windows|linux|macos|mac|ios|downloads?|install|licen[cs]e|what'?s new|changes|fixes)$/i.test(line)
-        || /^(?:[-*+•]|\d+[.)])\s+(?:android|windows|linux|macos|mac|ios|downloads?|licen[cs]es?|checksums?)$/i.test(line)
+        || /^(?:[-*+•]|\d+[.)])\s+(?:\*\*|__)?(?:android|windows|linux|macos|mac|ios|downloads?|licen[cs]es?|checksums?)(?:\*\*|__)?:?$/i.test(line)
           ? [line, line] : null)
         || (/^(?:for\s+)?(?:android|windows|linux|macos|mac|ios)(?:\s+(?:only|download|install|users?))?$/i.test(line)
           || /^(?:downloads?|install(?:ation)?|licen[cs]es?|checksums?)(?:\s+(?:instructions|information|details|notes|page|links?))?$/i.test(line)

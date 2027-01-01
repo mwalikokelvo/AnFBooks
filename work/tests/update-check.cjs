@@ -196,6 +196,10 @@ async function main() {
     ['- Windows\n  - Tray fix\n- Android\n  - Resume fix',
       'android', ['Resume fix']],
     ["<h2>What's new</h2>\n- Resume fix", 'android', ['Resume fix']],
+    ['- Windows:\n  - Tray fix\n- Android:\n  - Resume fix',
+      'android', ['Resume fix']],
+    ['- **Windows**\n  - Tray fix\n- **Android**\n  - Resume fix',
+      'android', ['Resume fix']],
     [null, 'android', []], [42, 'windows', []], ['', 'linux', []],
   ];
   for (const [body, platform, expected] of noteCases) {

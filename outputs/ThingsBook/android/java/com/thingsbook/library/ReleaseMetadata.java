@@ -165,7 +165,7 @@ final class ReleaseMetadata {
       if (!boldLabel) label = Pattern.compile("^([A-Za-z][A-Za-z' ]{1,38}):$").matcher(line);
       if (!boldLabel && !label.matches() && line.matches(
           "(?i)(?:android|windows|linux|macos|mac|ios|downloads?|install|licen[cs]e|what'?s new|changes|fixes)"
-          + "|(?i)(?:[-*+•]|\\d+[.)])\\s+(?:android|windows|linux|macos|mac|ios|downloads?|licen[cs]es?|checksums?)"
+          + "|(?i)(?:[-*+•]|\\d+[.)])\\s+(?:\\*\\*|__)?(?:android|windows|linux|macos|mac|ios|downloads?|licen[cs]es?|checksums?)(?:\\*\\*|__)?:?"
           + "|(?i)(?:for\\s+)?(?:android|windows|linux|macos|mac|ios)(?:\\s+(?:only|download|install|users?))?"
           + "|(?i)(?:downloads?|install(?:ation)?|licen[cs]es?|checksums?)(?:\\s+(?:instructions|information|details|notes|page|links?))?"
           // Bare multiword heading: every word whitelisted (max 5), so
