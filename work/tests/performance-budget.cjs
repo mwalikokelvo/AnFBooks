@@ -55,7 +55,7 @@ const lazyOnly = ['vendor/reader-libs.js', 'vendor/pdf-main-thread.js', 'pdf.wor
   // Reading tools: loaded by vendor/tool-openers.js on first use.
   'vendor/competitor-watch.js',
   // Reading Radar: loaded by vendor/tool-openers.js on first use.
-  'vendor/radar-books.js',
+  'vendor/radar-books.js','vendor/native-search.js',
   ];
 for (const name of lazyOnly) {
   assert.ok(!scripts.some(script => script.name === name),
@@ -82,7 +82,7 @@ assert.match(reader, /await pdfEngine\(\);/, 'loadPdf no longer waits for the PD
 
 // Every catalog request has a deadline, not just a manual Cancel button:
 // a hung catalog on a slow connection must become a plain message.
-for (const name of ['vendor/discovery.js', 'vendor/providers.js']) {
+for (const name of ['vendor/native-search.js', 'vendor/providers.js']) {
   const source = fs.readFileSync(path.join(app, name), 'utf8');
   assert.match(source, /timeoutMs=30000/, `${name} lost its 30 s catalog deadline`);
   assert.match(source, /,300000\);/, `${name} lost its longer download deadline`);

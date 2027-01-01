@@ -1,10 +1,5 @@
 'use strict';
-/* Eager openers for lazy tool panels (fresh probe, book studio, paved
- * paths) plus the Paved Paths recorder. Split out of app.js so no single
- * eager script crosses the 300,000-byte budget; the panels themselves
- * still load on first use. Recorder counts taps on named safe
- * destinations on this device only; same key/fence/caps as
- * vendor/paved-paths.js, which re-validates everything it reads. */
+const nsBtn=document.createElement('button');nsBtn.type='button';nsBtn.className='nav-item';nsBtn.textContent='Search book text';nsBtn.onclick=()=>{const sc=document.createElement('script');sc.src='vendor/native-search.js';sc.onload=()=>{nsBtn.remove();[...document.querySelectorAll('button')].find(b=>b.textContent==='Search book text')?.click();};document.head.append(sc);};document.getElementById('reading-filter')?.after(nsBtn);
 (() => {
   const byId = id => document.getElementById(id);
   const wire = (id, fn) => { const n = byId(id); if (n) n.onclick = () => fn().catch(() => toast('Could not load.')); };
@@ -25,3 +20,4 @@
   wire('paved-paths-nav', openPavedPaths);
   document.addEventListener('click',ev=>{try{const t=ev.target.closest?ev.target.closest('button,a,[data-path]'):null;if(!t||t.closest('#paved-paths'))return;const id=t.getAttribute('data-path')||t.id,label=String(t.getAttribute('aria-label')||t.textContent||'').replace(/\s+/g,' ').trim().slice(0,80);if(!/^[A-Za-z][A-Za-z0-9_.:-]{0,79}$/.test(id))return;if(/(delete|remove|erase|destroy|pay|buy|purchase|checkout|send|submit|reset|uninstall|sign.?out|log.?out|clear|wipe|archive|block|report|publish|post|share|upload|download|install|update|merge|release|approve|reject|confirm)/i.test(id+' '+label))return;const KEY='anf-books-paved-paths-v1';let s;try{s=JSON.parse(localStorage.getItem(KEY)||'null')}catch{s=null}if(!s||typeof s!=='object')s={v:1,recording:true,paths:{}};if(s.recording===false)return;if(!s.paths||typeof s.paths!=='object')s.paths={};let p=s.paths[id];if(!p){if(Object.keys(s.paths).length>=200)return;p=s.paths[id]={label:label||id,uses:[],total:0,paved:false,manual:false,dismissedAt:0,pavedAtTotal:0,steps:3}}if(label)p.label=label;p.uses=Array.isArray(p.uses)?p.uses:[];p.uses.push(Date.now());if(p.uses.length>50)p.uses=p.uses.slice(-50);p.total=(p.total|0)+1;localStorage.setItem(KEY,JSON.stringify(s))}catch{}},true);
 })();
+new MutationObserver(()=>{const d=document.getElementById('reader-dialog');if(['playing','buffering','preparing'].includes(d.dataset.narration))d.dataset.chrome='visible';}).observe(document.getElementById('reader-dialog'),{attributes:true,attributeFilter:['data-narration']});
