@@ -61,106 +61,127 @@ async function readRelease(request, timeout) {
   const tag = typeof value?.tag_name === 'string' && TAG.exec(value.tag_name);
   return value?.draft === false && value?.prerelease === false && tag ? tag[1] : null;
 }
-const PLATFORMS = ['android', 'windows', 'linux', 'macos', 'mac', 'ios'];
-const normPlatform = p => p === 'mac' ? 'macos' : p;
-const platformsIn = text => new Set(PLATFORMS
-  .filter(p => new RegExp(`\\b${p}\\b`).test(text)).map(normPlatform));
-const NOTE_NOISE = /\bsha-?256(sums)?\b|\bchecksums?\b|do not uninstall|smartscreen|full changelog|\.(apk|exe|dmg|appimage|tar\.gz|zip|msi)\b|^(download|install|uninstall|verify|extract)\b[^.]*\b(file|installer)\b|^(run|open)\b[^.]*\b(installer|file)\b|^[0-9a-f]{64}$/i;
-const SKIP_HEAD = /\b(downloads?|installs?|installation|checksums?|sha-?256(sums)?|sha|verify|assets|licen[cs]e)\b/;
-
+const PLATFORM_ALIASES = [['android', /\bandroid\b/], ['windows', /\b(?:windows|win32|win)\b/],
+  ['linux', /\blinux\b/], ['macos', /\b(?:macos|mac os|mac|osx|os x)\b/],
+  ['ios', /\b(?:ios|iphone|ipad)\b/]];
+const NOTE_NOISE = /\b(?:uninstall\w*|checksum\w*|sha-?(?:1|256|512)\w*|md5\w*|smartscreen|gatekeeper|notar\w+|tarball|licen[cs]\w*|copyright|apk|exe|msi|dmg|pkg|appimage|deb|rpm|ipa|installer)\b|\bdownload\w*\s+(?:the\s+|this\s+)?(?:update|app|apk|installer|release|file)(?:\s+(?:from|here|below|now)\b|\s*[.!:]?\s*$)|\bdownload\w*\s+(?:here|below|now|from|at)\b|\binstall\w*\s+(?:the\s+|this\s+)?(?:update|app|apk|over|before|after)\b|\bverif\w+\s+(?:the\s+)?(?:checksum|sha|signature|download|update|file|installer)\b|\bextract\w*\s+(?:the\s+)?(?:tarball|archive|update|file|folder)\b|\.(?:apk|exe|dmg|appimage|tar\.gz|zip|msi|pkg|deb|rpm|ipa)\b|\bdownloads?\s+(?:are|is)\s+available\b|\bget\s+(?:the\s+)?(?:update|app)\s+(?:from|at|here)\b|\b(?:play store|app store|microsoft store|full changelog|third-party (?:notices|licen[cs]es)|release page|release assets)\b|^[a-f0-9]{32,}$/i;
+const HEADING_NOISE = /^(?:downloads?|install(?:er|ation|ing)?|licen[cs]es?|checksums?|sha-?(?:1|256|512)\w*|assets?|changelog|notices|verification|signatures?)\b|\b(?:download|install)\b.*\b(?:update|app|android|windows|linux|macos|ios|apk|exe|dmg)\b|\b(?:changelog|notices)\b/i;
+const WHATS_NEW = /\b(?:what'?s new|what changed|highlights?|new in this (?:version|release))\b/i;
+// What's new, brief and plain: at most 3 bullets / 240 chars for THIS
+// platform. Other-platform and download/checksum/licence sections (nested
+// headings included), markdown/HTML/links/images never reach the popup.
+// The Android and desktop parsers implement this same spec; shared
+// fixtures in the tests pin all three to identical output.
 function briefLines(raw, platform) {
   if (typeof raw !== 'string') return [];
-  const own = normPlatform((platform || '').toLowerCase());
-  const ownNotes = [], genericNotes = [];
-  // Section state with heading level: a deeper generic subheading
-  // keeps its parent section; a skipped (download) section stays
-  // skipped through subheadings until a same/shallower heading.
-  let section = null, sectionLevel = 0; // null generic, 'skip', Set
-  let fenced = false;
+  const ownRaw = (platform || '').toLowerCase();
+  const own = { win32: 'windows', win: 'windows', darwin: 'macos', mac: 'macos' }[ownRaw]
+    || (PLATFORM_ALIASES.some(([name]) => name === ownRaw) ? ownRaw : '');
+  const platformsIn = text => PLATFORM_ALIASES.filter(([, re]) => re.test(text)).map(([name]) => name);
+  const cleanOf = line => line
+    .replace(/<!--.*?-->/g, '')
+    .replace(/!\[[^\]]*\](?:\([^)]*\)|\[[^\]]*\])?/g, '')
+    .replace(/\[([^\]]+)\](?:\([^)]*\)|\[[^\]]*\])/g, '$1')
+    .replace(/<https?:\/\/[^>\s]+>/g, '').replace(/https?:\/\/\S+/g, '')
+    .replace(/\bwww\.\S+/g, '').replace(/\b[\w.+-]+@[\w-]+\.[\w.]+\b/g, '')
+    .replace(/<[^>]+>/g, '')
+    .replace(/^(?:>\s?)+/, '').replace(/^(?:[-*+•]|\d+[.)])\s+/, '')
+    .replace(/^\[[ xX]\]\s+/, '')
+    .replace(/(\*\*|__|~~|`)/g, '')
+    .replace(/(^|\s)[*_]([^*_]+)[*_](?=\s|$|[.,;:])/g, '$1$2')
+    .replace(/:[a-z][a-z0-9_+-]*:/g, '')
+    .replace(/&nbsp;/gi, ' ').replace(/&lt;/gi, '<').replace(/&gt;/gi, '>')
+    .replace(/&quot;/gi, '"').replace(/&#39;|&apos;/gi, "'").replace(/&amp;/gi, '&')
+    .replace(/[<>]/g, '').replace(/\s+/g, ' ').trim();
+  const found = [], stack = [];
+  let fenced = false, htmlSkip = '';
   const lines = raw.replace(/\r\n?/g, '\n').split('\n');
+  const heading = (level, text) => {
+    const head = cleanOf(text).toLowerCase(), foundPlatforms = platformsIn(head);
+    const keep = !NOTE_NOISE.test(head) && !HEADING_NOISE.test(head)
+      && (!foundPlatforms.length || (own !== '' && foundPlatforms.includes(own)));
+    while (stack.length && stack[stack.length - 1].level >= level) stack.pop();
+    stack.push({ level, keep, whats: WHATS_NEW.test(head), own: own !== '' && foundPlatforms.includes(own) });
+  };
   for (let i = 0; i < lines.length; i++) {
-    const line = lines[i].trim();
-    if (/^(```|~~~)/.test(line)) { fenced = !fenced; continue; }
-    if (fenced || !line || line.startsWith('|')) continue;
-    if (/^([-*_])(\s*\1){2,}$/.test(line)) continue; // rule
-    const bare = line.replace(/^(?:>\s?)+/, '');
-    let heading = null, level = 2;
-    const atx = /^(#{1,6})\s*(.+?)\s*#*$/.exec(bare);
-    const bold = /^(?:\*\*|__)(.+?)(?:\*\*|__):?$/.exec(bare);
-    const label = /^([A-Za-z][^:]{1,40}):$/.exec(bare);
-    const bareLabel = PLATFORMS.includes(bare.toLowerCase())
-      || /^(downloads?|installs?|checksums?|sha256sums|licen[cs]e|assets|what'?s new|changes|fixes)$/i.test(bare)
-    || (bare.split(' ').length <= 5 && !/[.!]$/.test(bare)
-        && (SKIP_HEAD.test(bare.toLowerCase())
-            || platformsIn(bare.toLowerCase()).size > 0))
-      ? bare : null;
-    if (atx && /[A-Za-z]/.test(atx[2])) { heading = atx[2]; level = atx[1].length; }
-    else if (i + 1 < lines.length && /^\s*(=+|-+)\s*$/.test(lines[i + 1])
-        && !/^(?:[-*+]|\d+[.)])\s/.test(bare)) {
-      heading = bare; level = lines[i + 1].trim().startsWith('=') ? 1 : 2; i++;
-    }
-    else if (bold && bold[1].length <= 60) heading = bold[1];
-    else if (label && label[1].split(/\s+/).length <= 5) heading = label[1];
-    else if (bareLabel) heading = bareLabel;
-    if (heading !== null) {
-      const head = heading.toLowerCase();
-      const named = platformsIn(head);
-      if (section === 'skip' && level > sectionLevel) continue;
-      if (SKIP_HEAD.test(head) && !/\b(improvements?|fixes|changes)\b/.test(head)) {
-        section = 'skip'; sectionLevel = level;
-      } else if (named.size) { section = named; sectionLevel = level; }
-      else if (level <= sectionLevel || section === null) {
-        section = null; sectionLevel = level;
-      } // deeper generic subheading keeps the parent section
+    const rawLine = lines[i], line = rawLine.trim();
+    if (htmlSkip) { if (line.toLowerCase().includes(htmlSkip)) htmlSkip = ''; continue; }
+    if (/^(?:```|~~~)/.test(line)) { fenced = !fenced; continue; }
+    if (fenced || !line) continue;
+    const lowerLine = line.toLowerCase();
+    if (/<(?:script|style)\b/.test(lowerLine)) {
+      if (!/<\/(?:script|style)>/.test(lowerLine)) htmlSkip = lowerLine.includes('<script') ? '</script>' : '</style>';
       continue;
     }
-    if (section === 'skip') continue;
-    const inOwnSection = section instanceof Set && !!own && section.has(own);
-    if (section instanceof Set && !inOwnSection) continue;
-    let clean = line
-      .replace(/<!--.*?-->/g, '')
-      .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
-      .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
-      .replace(/\[([^\]]+)\]\[[^\]]*\]/g, '$1')
-      .replace(/https?:\/\/\S+/g, '').replace(/\bwww\.\S+/g, '')
-      .replace(/<[^>]+>/g, '')
-      .replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'")
-      .replace(/^>\s?/, '')
-      .replace(/^(?:[-*•]|\d+[.)])\s+/, '')
-      .replace(/^\[[ xX]\]\s+/, '')
-      .replace(/(\*\*|__|~~|`)/g, '')
-      .replace(/(^|\s)[*_]([^*_]+)[*_](?=\s|$|[.,;:])/g, '$1$2')
-      .replace(/\s+/g, ' ')
-      .trim();
-    if (!clean || NOTE_NOISE.test(clean) || /^\[[^\]]+\]:/.test(clean)) continue;
-    const labelled = /^(?:for )?([a-z]+)(?: only)?:\s+(.+)$/i.exec(clean);
-    let lineOwn = inOwnSection;
-    if (labelled && PLATFORMS.includes(labelled[1].toLowerCase())) {
-      if (normPlatform(labelled[1].toLowerCase()) !== own) continue;
-      clean = labelled[2].trim();
-      lineOwn = true;
-    } else {
-      const named = platformsIn(clean.toLowerCase());
-      if (named.size && !named.has(own)) continue;
-      if (named.has(own)) lineOwn = true;
+    if (/<details\b/.test(lowerLine) || /<summary\b/.test(lowerLine)) {
+      const summary = cleanOf(line.replace(/.*<summary[^>]*>/i, '').replace(/<\/summary>.*/i, ''));
+      if (summary) {
+        const plats = platformsIn(summary.toLowerCase());
+        if (NOTE_NOISE.test(summary) || HEADING_NOISE.test(summary)
+            || (plats.length && !plats.includes(own))) {
+          if (!lowerLine.includes('</details>')) htmlSkip = '</details>';
+          continue;
+        }
+        heading(2, summary);
+      }
+      continue;
     }
-    if (clean.length > 90) clean = `${clean.slice(0, 89).trimEnd()}…`;
-    const bucket = lineOwn ? ownNotes : genericNotes;
-    if (!bucket.includes(clean)) bucket.push(clean);
+    if (/^#{1,6}(?:\s|[^#\s])/.test(line)) {
+      const match = /^(#{1,6})\s*(.+?)\s*#*$/.exec(line);
+      if (match) { heading(match[1].length, match[2]); continue; }
+    }
+    const next = (lines[i + 1] || '').trim();
+    if (/^(?:=+|-+)$/.test(next) && !line.includes('|') && !/^(?:[-*+•]|\d+[.)])\s/.test(line)) {
+      heading(next.startsWith('=') ? 1 : 2, line); i++; continue;
+    }
+    const label = /^(?:\*\*|__)(.+?)(?:\*\*|__):?$/.exec(line)
+      || /^([A-Za-z][A-Za-z' ]{1,38}):$/.exec(line)
+      || (/^(?:android|windows|linux|macos|mac|ios|downloads?|install|licen[cs]e|what'?s new|changes|fixes)$/i.test(line)
+        ? [line, line] : null)
+      || (/^(?:for\s+)?(?:android|windows|linux|macos|mac|ios)(?:\s+(?:only|download|install|users?))?$/i.test(line)
+        || /^(?:downloads?|install(?:ation)?|licen[cs]es?|checksums?)(?:\s+(?:instructions|information|details|notes|page|links?))?$/i.test(line)
+        ? [line, line] : null);
+    if (label) {
+      const text = cleanOf(label[1]), low = text.toLowerCase(), plats = platformsIn(low);
+      if (line.startsWith('*') || line.startsWith('_') || plats.length
+          || NOTE_NOISE.test(text) || HEADING_NOISE.test(text) || WHATS_NEW.test(text)) { heading(2, text); continue; }
+    }
+    if (/^(?:-{3,}|\*{3,}|_{3,})$/.test(line) || /^\[[^\]]+\]:\s*\S+/.test(line)) continue;
+    if (line.includes('|') && (line.startsWith('|') || line.endsWith('|')
+        || line.split('|').length > 2 || /^[\s|:-]+$/.test(line))) continue;
+    if (/^(?:\t| {4,})/.test(rawLine) && !/^(?:[-*+•]|\d+[.)])\s/.test(line)) continue;
+    if (!stack.every(section => section.keep)) continue;
+    const bullet = /^(?:>\s?)*(?:[-*+•]|\d+[.)])\s+/.test(line);
+    const clean = cleanOf(line), low = clean.toLowerCase();
+    if (clean.length < 3 || !/[a-z]/i.test(clean) || NOTE_NOISE.test(clean)) continue;
+    if (/^(?:what'?s new|what changed|highlights?|changes|features|fixes|improvements)$/i.test(clean)) continue;
+    if (/^anf books v?\d+\.\d+\.\d+\.?$/i.test(clean)) continue;
+    const plats = platformsIn(low);
+    if (plats.length && !plats.includes(own)) continue;
+    const text = clean.replace(new RegExp(`^(?:${own}|mac os|win32):\\s+`, 'i'), '');
+    if (!found.some(item => item.text === text))
+      found.push({ text, bullet, whats: stack.some(section => section.whats),
+        own: plats.includes(own) || stack.some(section => section.own) });
   }
+  let pool = found.some(item => item.whats) ? found.filter(item => item.whats) : found;
+  if (pool.some(item => item.bullet)) pool = pool.filter(item => item.bullet);
+  pool = [...pool.filter(item => item.own), ...pool.filter(item => !item.own)];
   const out = [];
-  for (const note of [...ownNotes, ...genericNotes]) {
+  for (const item of pool) {
+    let text = item.text;
+    if (text.length > 90) {
+      let cut = 89;
+      if (/[\uD800-\uDBFF]/.test(text[cut - 1])) cut--;
+      text = `${text.slice(0, cut).trimEnd()}…`;
+    }
+    if (out.join('\n').length + (out.length ? 1 : 0) + text.length > 240) continue;
+    out.push(text);
     if (out.length >= 3) break;
-    if (out.join(' ').length + note.length > 240) continue; // short later fits
-    if (!out.includes(note)) out.push(note);
   }
   return out;
 }
-
 function briefNotes(raw, platform) {
-  const own = platform === 'win32' ? 'windows'
-    : platform === 'darwin' ? 'macos' : platform;
-  return briefLines(raw, own).join('\n');
+  return briefLines(raw, platform).join('\n');
 }
 // The exact installer asset for this platform from the same latest-release
 // metadata: name, size and SHA-256 digest are pinned from the response only
@@ -183,14 +204,21 @@ function updateAsset(value, platform) {
 async function readUpdateAsset(platform, request, timeout) {
   return updateAsset(await fetchRelease(request, timeout), platform);
 }
-async function readUpdateInfo(platform, request, timeout) {
-  const value = await fetchRelease(request, timeout);
+// One fetch answers a manual/auto check honestly in every outcome: a newer
+// version with its pinned asset, a newer version with no asset for this
+// device (notes still filtered for this platform, no name/size promised),
+// or null when the check itself failed. Never a second fetch that could
+// turn "no asset here" into a false "could not check".
+function updateInfo(value, platform) {
   const tag = typeof value?.tag_name === 'string' && TAG.exec(value.tag_name);
   if (value?.draft !== false || value?.prerelease !== false || !tag) return null;
   const asset = updateAsset(value, platform);
-  if (asset) return { version: asset.version, size: asset.size,
-    name: asset.name, notes: asset.notes };
-  // Newer release, no verified file for this platform: named honestly.
-  return { version: tag[1], notes: briefNotes(value.body, platform) };
+  const info = { version: tag[1], notes: briefNotes(value.body, platform) };
+  if (asset) { info.name = asset.name; info.size = asset.size; }
+  return info;
 }
-module.exports = { readRelease, readUpdateAsset, readUpdateInfo, updateAsset, briefNotes, metadataHandler };
+async function readUpdateInfo(platform, request, timeout) {
+  return updateInfo(await fetchRelease(request, timeout), platform);
+}
+module.exports = { readRelease, readUpdateAsset, updateAsset, briefNotes, briefLines,
+  updateInfo, readUpdateInfo, metadataHandler };
