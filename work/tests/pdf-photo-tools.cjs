@@ -63,7 +63,8 @@ console.log('pdf-photo-tools: all assertions passed');
     assert.match(calls[0][4], /^[A-Za-z0-9-]{1,64}$/, 'JS-generated transfer id passed to the shell');
     assert.deepStrictEqual([...calls[1][1]], [...bytes], 'exact bytes staged');
     assert.strictEqual(anchorClicks, 0, 'no blob anchor in the Android shell');
-    if (pattern) assert.ok(calls.some(c => c[0] === 'cancel'), 'cancel after ' + state + ' rejection');
+    if (pattern) assert.ok(!calls.some(c => c[0] === 'cancel'),
+      'no JS cancel after the shell settles ' + state + ' (picker result owns the staged file)');
   }
   // Stale id ignored, double callback settles once.
   {
@@ -89,7 +90,9 @@ console.log('pdf-photo-tools: all assertions passed');
     assert.strictEqual(cancels, 0, 'no cancel after a confirmed save');
     assert.strictEqual(global.ThingsTransferResult, null, 'handler cleared after settle');
   }
-  // Lost callback: bounded wait, honest unknown, staging cancelled.
+  // Lost callback after the picker opened: bounded wait, honest wording,
+  // and the staged file is NEVER cancelled under the user — the picker
+  // result settles it, so a save finished late still writes.
   {
     let cancels = 0;
     global.ThingsBookAndroid = {
@@ -100,8 +103,27 @@ console.log('pdf-photo-tools: all assertions passed');
     };
     await assert.rejects(
       T.download(bytes, 'anfbooks-text.pdf', 'application/pdf', { timeoutMs: 30 }),
-      /Save result unknown\. Check the location you chose/);
-    assert.strictEqual(cancels, 1, 'cancel after timeout rejection');
+      /Save result unknown after a long wait\. The save was left open/);
+    assert.strictEqual(cancels, 0, 'timeout after finishTransfer must not cancel the staged file');
+  }
+  // Staging crossing the bound (before the picker) still cancels.
+  {
+    let cancels = 0, finishes = 0;
+    global.ThingsBookAndroid = {
+      beginTransfer() { return 'ok'; },
+      writeChunk() { return true; },
+      finishTransfer() { finishes++; return true; },
+      cancelTransfer() { cancels++; },
+    };
+    const realNow = Date.now; let now = 0;
+    Date.now = () => (now += 1000);
+    try {
+      await assert.rejects(
+        T.download(bytes, 'anfbooks-text.pdf', 'application/pdf', { timeoutMs: 30 }),
+        /Staging this file took too long\. Nothing was saved/);
+    } finally { Date.now = realNow; }
+    assert.strictEqual(cancels, 1, 'staging timeout cancels the staged file');
+    assert.strictEqual(finishes, 0, 'picker never opened after staging timeout');
   }
   // Busy vs type are distinct messages.
   global.ThingsBookAndroid = { beginTransfer: () => 'busy' };
@@ -131,6 +153,9 @@ console.log('pdf-photo-tools: all assertions passed');
   assert.strictEqual(T.saveType('a.svg', 'image/svg'), 'image/svg+xml');
   assert.strictEqual(T.saveType('a.mp3', ''), 'audio/mpeg');
   assert.strictEqual(T.saveType('a.wav', 'audio/x-wav'), 'audio/wav');
+  assert.strictEqual(T.saveType('notes.md', 'text/markdown;charset=utf-8'), 'text/markdown');
+  assert.strictEqual(T.saveType('notes.md', ''), 'text/markdown');
+  assert.strictEqual(T.saveType('a.csv', ''), 'text/csv');
   // Browser: blob anchor, no bridge.
   delete global.ThingsBookAndroid;
   let anchor = null;

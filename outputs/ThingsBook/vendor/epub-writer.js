@@ -1,13 +1,12 @@
 'use strict';
-// Packages converted documents as a self-contained EPUB 3 (used by vendor/docx.js).
-// Runs in the page (DOMParser, XMLSerializer); zips with fflate (ThingsArchiveLib).
+// Packages converted documents as EPUB 3 in-page; zips with fflate.
 const ThingsEpubWriter = (() => {
   const XHTML = 'http://www.w3.org/1999/xhtml';
   const encoder = new TextEncoder();
   // Strip XML-invalid control characters before escaping (tab/newline stay).
   const escape = value => String(value ?? '')
     .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u0084\u0086-\u009F\uFFFE\uFFFF]/g, '')
-    .replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, '')
+    .replace(/[\uD800-\uDBFF][\uDC00-\uDFFF]|[\uD800-\uDFFF]/g, m => m.length === 2 ? m : '')
     .replace(/[&<>"']/g, c => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'}[c]));
 
   // --- Shared zip guard (every archive a converter unpacks) ---

@@ -1,10 +1,11 @@
 'use strict';
 /* Android save transfer, loaded on first save so unlock stays lean.
    Each save carries a JS-generated id the shell echoes back: a stale or
-   late result can never settle the next save, and a lost callback
-   rejects honestly after a generous bound (the picker is user-paced)
-   instead of holding the caller busy forever. "Saved" is reported only
-   when the shell confirms this transfer's chosen file was fully
+   late result can never settle the next save. Staging is bounded and
+   a staging timeout cancels it; once the picker is open the bound only
+   stops the wait, never cancels the staged file under the user (the
+   picker result settles it, later saves honestly say busy). "Saved" is
+   reported only when the shell confirms this transfer's chosen file was fully
    written; cancellation/failure reject, never claim a save. */
 (function (global) {
   const TRANSFER_TIMEOUT_MS = 10 * 60 * 1000;
@@ -19,14 +20,16 @@
     const clean = String(type || '').split(';')[0].trim().toLowerCase();
     const alias = {'image/jpg':'image/jpeg','image/pjpeg':'image/jpeg','image/x-png':'image/png',
       'image/x-ms-bmp':'image/bmp','image/svg':'image/svg+xml','audio/mp3':'audio/mpeg',
-      'audio/x-mp3':'audio/mpeg','audio/wave':'audio/wav','audio/x-wav':'audio/wav'};
+      'audio/x-mp3':'audio/mpeg','audio/wave':'audio/wav','audio/x-wav':'audio/wav',
+      'text/x-markdown':'text/markdown'};
     if (alias[clean]) return alias[clean];
     if (clean && clean !== 'application/octet-stream') return clean;
     const ext = String(filename || '').split('.').pop().toLowerCase();
     if (['png','gif','webp','heic','heif','bmp','avif','jxl'].includes(ext)) return 'image/' + ext;
     return {jpg:'image/jpeg',jpeg:'image/jpeg',svg:'image/svg+xml',ico:'image/x-icon',
       tif:'image/tiff',tiff:'image/tiff',mp3:'audio/mpeg',wav:'audio/wav',pdf:'application/pdf',
-      epub:'application/epub+zip',txt:'text/plain',json:'application/json',zip:'application/zip'}[ext]
+      epub:'application/epub+zip',txt:'text/plain',md:'text/markdown',csv:'text/csv',
+      json:'application/json',zip:'application/zip'}[ext]
       || clean || 'application/octet-stream';
   }
   function b64(buffer) {
@@ -43,14 +46,28 @@
     if (begun === 'type')
       throw new Error('This file type (' + mime + ') cannot be saved in the app. Nothing was saved.');
     if (begun !== 'ok') throw new Error('Finish the current file save first.');
+    let pickerOpen = false;
     try {
-      for (let offset = 0; offset < blob.size; offset += 96 * 1024) {
-        const chunk = await blob.slice(offset, offset + 96 * 1024).arrayBuffer();
-        if (!current()) throw new Error('File save cancelled.');
-        if (!bridge.writeChunk(b64(chunk)))
-          throw new Error('Could not stage this file. Check free space.');
-      }
-      if (!current()) throw new Error('File save cancelled.');
+      // Staging bound: a hung read rejects and cancels the staged file.
+      let aborted = false, stageTimer;
+      const staging = (async () => {
+        for (let offset = 0; offset < blob.size; offset += 96 * 1024) {
+          const chunk = await blob.slice(offset, offset + 96 * 1024).arrayBuffer();
+          if (aborted || !current()) throw new Error('File save cancelled.');
+          if (!bridge.writeChunk(b64(chunk)))
+            throw new Error('Could not stage this file. Check free space.');
+        }
+        if (aborted || !current()) throw new Error('File save cancelled.');
+      })();
+      try {
+        await Promise.race([staging, new Promise((_, reject) => {
+          stageTimer = setTimeout(() => { aborted = true; reject(new Error(
+            'Staging this file took too long. Nothing was saved; try again.')); }, timeoutMs);
+        })]);
+      } finally { clearTimeout(stageTimer); }
+      // Fresh bound from picker launch. On timeout the staged file is
+      // left open for the picker/copy to settle; cancelling here would
+      // destroy a save the user may still complete.
       await new Promise((resolve, reject) => {
         let settled = false;
         const finish = fn => { if (settled) return; settled = true; clearTimeout(timer);
@@ -60,13 +77,20 @@
             : reject(new Error(state === 'cancelled' ? 'Save cancelled. Nothing was saved.'
               : 'Could not save this file. Check free space and try again.'))); };
         const timer = setTimeout(() => finish(() => reject(new Error(
-          'Save result unknown. Check the location you chose; the file may or may not be there.'))),
+          'Save result unknown after a long wait. The save was left open: ' +
+          'finish it in the picker if it is still showing, then check the ' +
+          'location you chose. A new save will say busy until this one ends.'))),
           timeoutMs);
         global.ThingsTransferResult = handler;
-        if (!bridge.finishTransfer())
-          finish(() => reject(new Error('Could not finish staging this file.')));
+        try {
+          if (bridge.finishTransfer()) pickerOpen = true;
+          else finish(() => reject(new Error('Could not finish staging this file.')));
+        } catch (e) { finish(() => reject(e)); }
       });
-    } catch (e) { bridge.cancelTransfer(); throw e; }
+    } catch (e) {
+      if (!pickerOpen) { try { bridge.cancelTransfer(); } catch (_) { /* keep real error */ } }
+      throw e;
+    }
   }
   const api = {nativeTransfer, saveMime};
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

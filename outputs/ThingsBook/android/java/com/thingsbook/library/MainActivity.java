@@ -369,7 +369,7 @@ public class MainActivity extends Activity {
       if(staged!=null)return "busy";
       if(!"export".equals(mode)||id==null||!id.matches("[A-Za-z0-9-]{1,64}"))return "failed";
       // application/octet-stream: streaming (version 2) encrypted backups of large libraries.
-      if(!Arrays.asList("application/pdf","application/epub+zip","text/plain","application/json","application/octet-stream","application/zip","audio/wav","audio/x-wav","audio/mpeg","image/jpeg","image/jpg","image/pjpeg","image/png","image/x-png","image/gif","image/webp","image/bmp","image/x-ms-bmp","image/avif","image/heic","image/heif","image/tiff","image/svg+xml","image/jxl","image/x-icon","image/vnd.microsoft.icon").contains(mime))return "type";
+      if(!Arrays.asList("application/pdf","application/epub+zip","text/plain","text/markdown","text/csv","application/json","application/octet-stream","application/zip","audio/wav","audio/x-wav","audio/mpeg","image/jpeg","image/jpg","image/pjpeg","image/png","image/x-png","image/gif","image/webp","image/bmp","image/x-ms-bmp","image/avif","image/heic","image/heif","image/tiff","image/svg+xml","image/jxl","image/x-icon","image/vnd.microsoft.icon").contains(mime))return "type";
       try{staged=new EncryptedTransfer(getCacheDir());transfer=true;transferSize=0;transferName=name.replaceAll("[^\\p{L}\\p{N}._ -]","_");if(transferName.length()>200){int dot=transferName.lastIndexOf('.');String ext=dot>0&&transferName.length()-dot<=10?transferName.substring(dot):"";transferName=transferName.substring(0,200-ext.length())+ext;}transferMime=mime;transferMode=mode;transferId=id;return "ok";}
       catch(Exception e){cancelTransfer();return "failed";}
     }
@@ -381,11 +381,14 @@ public class MainActivity extends Activity {
     @JavascriptInterface public synchronized boolean finishTransfer(){
       if(!transfer||staged==null)return false;
       try{staged.seal();transfer=false;}catch(IOException e){cancelTransfer();return false;}
+      final EncryptedTransfer file=staged;final String id=transferId;
       runOnUiThread(()->{
-        if(staged==null)return; // cancelled before the picker opened
+        // Cancelled/replaced before the picker opened: still answer the
+        // page for this transfer, or its save hangs to the timeout.
+        if(staged!=file){transferResult("failed",id);return;}
         try{
           Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType(transferMime).putExtra(Intent.EXTRA_TITLE,transferName);startActivityForResult(i,2);
-        }catch(Exception e){String id=transferId;cancelTransfer();notice("Could not open the reader or save picker.");transferResult("failed",id);}
+        }catch(Exception e){cancelTransfer();notice("Could not open the reader or save picker.");transferResult("failed",id);}
       });return true;
     }
     @JavascriptInterface public synchronized void cancelTransfer(){transfer=false;transferId=null;if(staged!=null)staged.close();staged=null;}

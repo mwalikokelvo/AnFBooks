@@ -20,6 +20,7 @@
   "work/tests/pdf-photo-tools.cjs",
   "work/tests/voice-generate.cjs",
   "work/tests/syllabus-planner.cjs",
-  "work/tests/verify-storage-1125.cjs"
+  "work/tests/verify-storage-1125.cjs",
+  "work/tests/performance-budget.cjs"
  ]
 }

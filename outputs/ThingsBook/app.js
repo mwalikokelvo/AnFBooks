@@ -67,7 +67,7 @@ async function dbRead(read){await liveDb();const conn=db;
   catch(e){if(conn&&e?.name!=='InvalidStateError')throw e;return read(await reopenDb(conn));}}
 async function transaction(stores, action) { await liveDb(); const conn=db; let tx; try { tx = conn.transaction(stores, 'readwrite'); } catch (e) { if (e?.name !== 'InvalidStateError') throw e; tx = (await reopenDb(conn)).transaction(stores, 'readwrite'); } return new Promise((resolve,reject) => { tx.oncomplete = resolve; tx.onerror = event => reject(tx.error || event.target?.error || new Error('Storage transaction failed')); tx.onabort = () => reject(tx.error || new Error('Storage transaction cancelled')); try { action(tx); } catch (e) { tx.abort(); reject(e); } }); }
 const dbGet=(store,key)=>dbRead(conn=>request(conn.transaction(store).objectStore(store).get(key)));
-const dbCursor=(store,visit)=>dbRead(conn=>new Promise((resolve,reject)=>{const out=[],cursor=conn.transaction(store).objectStore(store).openCursor();cursor.onerror=()=>reject(cursor.error);cursor.onsuccess=()=>{const c=cursor.result;if(!c){resolve(out);return;}visit(out,c.value);c.continue();};}));
+const dbCursor=(store,visit)=>dbRead(conn=>new Promise((resolve,reject)=>{const out=[],cursor=conn.transaction(store).objectStore(store).openCursor();cursor.onerror=()=>reject(cursor.error);cursor.onsuccess=()=>{const c=cursor.result;if(!c){resolve(out);return;}try{visit(out,c.value);}catch(e){reject(e);return;}c.continue();};}));
 async function getRecord(id) { return dbGet('books',id); }
 async function allRecords() { return dbRead(conn => request(conn.transaction('books').objectStore('books').getAll())); }
 const chunkRange = id => IDBKeyRange.bound([id,0],[id,Number.MAX_SAFE_INTEGER]);

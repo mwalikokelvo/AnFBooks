@@ -1,13 +1,11 @@
 'use strict';
-// Kindle books (MOBI 6, KF8/AZW3 and combined MOBI files) are converted to a self-contained EPUB 3
-// at import time, so the existing EPUB reader, search, narration, notes and backups work unchanged.
-// Parsing is foliate-js's (vendor/foliate-mobi.js); zipping uses fflate (ThingsArchiveLib).
-// Runs in the page (DOMParser, XMLSerializer). DRM-protected books are refused, never decrypted.
+// Kindle books (MOBI/AZW3) convert to EPUB 3 at import (foliate-js parse,
+// fflate zip, in-page). DRM-protected books are refused, never decrypted.
 const ThingsKindle = (() => {
   const XHTML = 'http://www.w3.org/1999/xhtml';
   const encoder = new TextEncoder();
   const resourcePattern = /kindle:(flow|embed):(\w+)(?:\?mime=(\w+\/[-+.\w]+))?/g;
-  const escape = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'}[c]));
+  const escape = value => String(value ?? '').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u0084\u0086-\u009F\uFFFE\uFFFF]/g, '').replace(/[\uD800-\uDBFF][\uDC00-\uDFFF]|[\uD800-\uDFFF]/g, m => m.length === 2 ? m : '').replace(/[&<>"']/g, c => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'}[c]));
   const failure = message => Object.assign(new Error(message), {code:'kindle'});
 
   const extensions = {'image/jpeg':'jpg', 'image/png':'png', 'image/gif':'gif', 'image/bmp':'bmp', 'image/webp':'webp',

@@ -159,7 +159,8 @@ const ThingsPdfPhoto = (() => {
   function saveType(name, type) {
     const alias = {'image/jpg':'image/jpeg','image/pjpeg':'image/jpeg','image/x-png':'image/png',
       'image/x-ms-bmp':'image/bmp','image/svg':'image/svg+xml','audio/mp3':'audio/mpeg',
-      'audio/x-mp3':'audio/mpeg','audio/wave':'audio/wav','audio/x-wav':'audio/wav'};
+      'audio/x-mp3':'audio/mpeg','audio/wave':'audio/wav','audio/x-wav':'audio/wav',
+      'text/x-markdown':'text/markdown'};
     const clean = String(type || '').split(';')[0].trim().toLowerCase();
     if (alias[clean]) return alias[clean];
     if (clean && clean !== 'application/octet-stream') return clean;
@@ -167,7 +168,7 @@ const ThingsPdfPhoto = (() => {
       heic:'image/heic',heif:'image/heif',svg:'image/svg+xml',bmp:'image/bmp',avif:'image/avif',
       jxl:'image/jxl',ico:'image/x-icon',tif:'image/tiff',tiff:'image/tiff',mp3:'audio/mpeg',
       wav:'audio/wav',pdf:'application/pdf',epub:'application/epub+zip',txt:'text/plain',
-      json:'application/json',zip:'application/zip'};
+      md:'text/markdown',csv:'text/csv',json:'application/json',zip:'application/zip'};
     const ext = String(name || '').split('.').pop().toLowerCase();
     return byExt[ext] || clean || 'application/octet-stream';
   }
@@ -180,8 +181,14 @@ const ThingsPdfPhoto = (() => {
       if (begun === 'type')
         throw new Error('This file type (' + mime + ') cannot be saved in the app. Nothing was saved.');
       if (begun !== 'ok') throw new Error('Finish the current file save first.');
+      let pickerOpen = false;
+      const bound = (options && options.timeoutMs) || TRANSFER_TIMEOUT_MS;
       try {
+        // Staging bound (checked per chunk): crossing it cancels staging.
+        const stagingStart = Date.now();
         for (let offset = 0; offset < data.length; offset += 96 * 1024) {
+          if (Date.now() - stagingStart > bound)
+            throw new Error('Staging this file took too long. Nothing was saved; try again.');
           let binary = '';
           const chunk = data.subarray(offset, offset + 96 * 1024);
           for (let i = 0; i < chunk.length; i += 32768)
@@ -198,15 +205,22 @@ const ThingsPdfPhoto = (() => {
               : reject(new Error(state === 'cancelled'
                 ? 'Save cancelled. Nothing was saved.'
                 : 'Could not save this file. Check free space and try again.'))); };
+          // Fresh bound from picker launch; on timeout the staged file
+          // stays open for the picker/copy to settle, never cancelled
+          // under the user. Later saves honestly say busy until it ends.
           const timer = setTimeout(() => finish(() => reject(new Error(
-            'Save result unknown. Check the location you chose; the file may or may not be there.'))),
-            (options && options.timeoutMs) || TRANSFER_TIMEOUT_MS);
+            'Save result unknown after a long wait. The save was left open: ' +
+            'finish it in the picker if it is still showing, then check the ' +
+            'location you chose. A new save will say busy until this one ends.'))),
+            bound);
           globalThis.ThingsTransferResult = handler;
-          if (!bridge.finishTransfer())
-            finish(() => reject(new Error('Could not open the save picker. Nothing was saved.')));
+          try {
+            if (bridge.finishTransfer()) pickerOpen = true;
+            else finish(() => reject(new Error('Could not open the save picker. Nothing was saved.')));
+          } catch (e) { finish(() => reject(e)); }
         });
       } catch (e) {
-        try { bridge.cancelTransfer(); } catch (_) { /* shell already ended it */ }
+        if (!pickerOpen) { try { bridge.cancelTransfer(); } catch (_) { /* shell already ended it */ } }
         throw e;
       }
       return;
