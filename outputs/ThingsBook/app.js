@@ -14,7 +14,7 @@ let db, config, key, books = [], shelves = [], filter = 'all', tagFilter = '', v
 let pendingBackup = null, activeBook = null, readerUrl = null, busy = false, idleTimer;
 let metadataQueue = Promise.resolve(), pendingLock = null;
 let storagePreview=0;
-let libraryNeedsRender=false,searchTimer,importRun=null,lastFailedImports=[],readingHandoff;
+let libraryNeedsRender=false,searchTimer,importRun=null;
 let hasDeviceAccess = false;
 const palette = ['#31534a','#71564d','#8b754c','#5a637b','#747f59','#765668'];
 function el(tag, className, text) { const node = document.createElement(tag); if (className) node.className = className; if (text !== undefined) node.textContent = text; return node; }
@@ -380,8 +380,6 @@ function whatWasIReading() {
   return `You were reading ${recent.title}${by}, ${Math.round(recent.progress?.percent || 0)} percent read.`;
 }
 window.whatWasIReading = whatWasIReading;
-readingHandoff=()=>ThingsSafeLinks.readingHandoff(books,lastFailedImports);
-window.readingHandoff=readingHandoff;
 
 // "What was this book about?" for the last in-progress book. The library
 // holds no description of a book, so this says so and reports only what it
@@ -3491,7 +3489,7 @@ async function upload(event) {
       finally{if(data)new Uint8Array(data).fill(0);$('import-progress').value=count;}
     }
     remaining=run.cancelled||key!==run.owner?[]:[...failed.map(item=>item.file),...remaining];
-    lastFailedImports=failed.slice(0,10).map(f=>({name:f.file.name,message:f.message}));
+    lastFailedImports=ThingsSafeLinks.failedImports(failed);
     $('import-status').textContent=`${saved} saved · ${skipped.length?`${skipped.length} already in your library · `:''}${failed.length} failed · ${remaining.length-failed.length} waiting`;
     const skippedNote=skipped.length?`Already in your library, not added again: ${skipped.slice(0,5).map(item=>`${item.file.name} (${item.title})`).join(', ')}${skipped.length>5?` and ${skipped.length-5} more`:''}. To keep a second copy, tick “Also import books already in my library”.`:'';
     const receiptNote=receipts.length?`Skipped inside archives: ${receipts.slice(0,5).join('; ')}${receipts.length>5?`; and ${receipts.length-5} more`:''}.`:'';
