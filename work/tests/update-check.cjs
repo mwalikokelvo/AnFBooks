@@ -317,7 +317,7 @@ async function main() {
   assert.match(panel, /Download update in app/);
   // The offer itself is gated on a pinned asset (name+size) in both the
   // eager checker and the lazy panel, so version-only info offers nothing.
-  assert.match(renderer, /if\(!info\?\.name\|\|!info\?\.size\)\{if\(downloadUi\)downloadUi\.panel\.hidden=true;/);
+  assert.match(renderer, /if\(!info\?\.name\|\|!info\?\.size\)\{if\(dlUi\)dlUi\.panel\.hidden=true;/);
   assert.match(panel, /if \(!info\?\.name \|\| !info\?\.size\) \{ panel\.hidden = true; return; \}/);
   // Manual check bypasses snooze/skip; no-asset Download now is visible
   // but disabled; Download now yields to the progress panel, whose
