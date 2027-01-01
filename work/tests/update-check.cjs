@@ -200,6 +200,34 @@ async function main() {
       'android', ['Resume fix']],
     ['- **Windows**\n  - Tray fix\n- **Android**\n  - Resume fix',
       'android', ['Resume fix']],
+    // Colon inside bold in a list label scopes like a heading: nested
+    // other-platform/download bullets never leak, and the label itself
+    // never takes a brief slot (all 3 nested own bullets survive).
+    ['- **Windows:**\n  - Tray fix\n- **Android:**\n  - Resume fix\n'
+      + '  - Clearer shelves\n  - Faster sync',
+      'android', ['Resume fix', 'Clearer shelves', 'Faster sync']],
+    ['- **Windows:**\n  - Tray fix\n- **Android:**\n  - Resume fix',
+      'windows', ['Tray fix']],
+    ['- **Downloads:**\n  - Get it here\n- **Android:**\n  - Resume fix\n'
+      + '  - Clearer shelves\n  - Faster sync',
+      'android', ['Resume fix', 'Clearer shelves', 'Faster sync']],
+    ['- __Windows:__\n  - Tray fix\n- __Android:__\n  - Resume fix',
+      'android', ['Resume fix']],
+    // Joint list label scopes to exactly the named platforms: included
+    // for Android and Windows, excluded for Linux, label takes no slot.
+    [['- Windows and Android:', '  - Shared sync fix', '  - Clearer shelves',
+      '  - Faster resume', '- Linux:', '  - Linux polish'].join('\n'), 'android',
+      ['Shared sync fix', 'Clearer shelves', 'Faster resume']],
+    [['- Windows and Android:', '  - Shared sync fix', '  - Clearer shelves',
+      '  - Faster resume', '- Linux:', '  - Linux polish'].join('\n'), 'windows',
+      ['Shared sync fix', 'Clearer shelves', 'Faster resume']],
+    [['- Windows and Android:', '  - Shared sync fix', '  - Clearer shelves',
+      '  - Faster resume', '- Linux:', '  - Linux polish'].join('\n'), 'linux',
+      ['Linux polish']],
+    ['- **Windows and Android:**\n  - Shared sync fix', 'linux', []],
+    ['- **Windows and Android:**\n  - Shared sync fix\n  - Clearer shelves\n'
+      + '  - Faster resume', 'android',
+      ['Shared sync fix', 'Clearer shelves', 'Faster resume']],
     [null, 'android', []], [42, 'windows', []], ['', 'linux', []],
   ];
   for (const [body, platform, expected] of noteCases) {

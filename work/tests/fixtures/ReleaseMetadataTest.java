@@ -180,6 +180,30 @@ public final class ReleaseMetadataTest {
     equal(ReleaseMetadata.briefNotes(
         "- **Windows**\n  - Tray fix\n- **Android**\n  - Resume fix"),
         "Resume fix");
+    // Colon inside bold in a list label scopes like a heading (shared
+    // with vendor/desktop fixtures): nested other-platform/download
+    // bullets never leak, label never takes a brief slot.
+    equal(ReleaseMetadata.briefNotes(
+        "- **Windows:**\n  - Tray fix\n- **Android:**\n  - Resume fix\n"
+        + "  - Clearer shelves\n  - Faster sync"),
+        "Resume fix\nClearer shelves\nFaster sync");
+    equal(ReleaseMetadata.briefNotes(
+        "- **Downloads:**\n  - Get it here\n- **Android:**\n  - Resume fix\n"
+        + "  - Clearer shelves\n  - Faster sync"),
+        "Resume fix\nClearer shelves\nFaster sync");
+    equal(ReleaseMetadata.briefNotes(
+        "- __Windows:__\n  - Tray fix\n- __Android:__\n  - Resume fix"),
+        "Resume fix");
+    // Joint list label includes Android (vendor/desktop fixtures pin
+    // Windows included, Linux excluded); label takes no brief slot.
+    equal(ReleaseMetadata.briefNotes(
+        "- Windows and Android:\n  - Shared sync fix\n  - Clearer shelves\n"
+        + "  - Faster resume\n- Linux:\n  - Linux polish"),
+        "Shared sync fix\nClearer shelves\nFaster resume");
+    equal(ReleaseMetadata.briefNotes(
+        "- **Windows and Android:**\n  - Shared sync fix\n  - Clearer shelves\n"
+        + "  - Faster resume"),
+        "Shared sync fix\nClearer shelves\nFaster resume");
     equal(ReleaseMetadata.briefNotes(null), "");
     equal(ReleaseMetadata.briefNotes(42), "");
     System.out.println("Android/JVM: gesture, origin/method, fixed anonymous GET, bounds, version fields and What's-new parity OK");

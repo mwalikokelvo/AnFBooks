@@ -98,10 +98,12 @@ const ThingsUpdate = (() => {
       if (/^(?:=+|-+)$/.test(next) && !line.includes('|') && !/^(?:[-*+•]|\d+[.)])\s/.test(line)) {
         heading(next.startsWith('=') ? 1 : 2, line); i++; continue;
       }
+      // List labels scope like headings, colon inside bold included:
+      // '- **Windows:**', '- **Downloads:**', joint '- Windows and Android:'.
       const label = /^(?:\*\*|__)(.+?)(?:\*\*|__):?$/.exec(line)
         || /^([A-Za-z][A-Za-z' ]{1,38}):$/.exec(line)
         || (/^(?:android|windows|linux|macos|mac|ios|downloads?|install|licen[cs]e|what'?s new|changes|fixes)$/i.test(line)
-        || /^(?:[-*+•]|\d+[.)])\s+(?:\*\*|__)?(?:android|windows|linux|macos|mac|ios|downloads?|licen[cs]es?|checksums?)(?:\*\*|__)?:?$/i.test(line)
+        || /^(?:>\s?)*(?:[-*+•]|\d+[.)])\s+(?:\*\*|__)?(?:for\s+)?(?:\*\*|__)?(?:(?:android|windows|linux|macos|mac os|mac|osx|os x|ios|iphone|ipad)(?:\s*(?:,|&|\/|\band\b)\s*(?:android|windows|linux|macos|mac os|mac|osx|os x|ios|iphone|ipad))*(?:\s+(?:only|users?))?|downloads?|licen[cs]es?|checksums?)(?:(?::(?:\*\*|__))|(?:(?:\*\*|__)?:?))$/i.test(line)
           ? [line, line] : null)
         || (/^(?:for\s+)?(?:android|windows|linux|macos|mac|ios)(?:\s+(?:only|download|install|users?))?$/i.test(line)
           || /^(?:downloads?|install(?:ation)?|licen[cs]es?|checksums?)(?:\s+(?:instructions|information|details|notes|page|links?))?$/i.test(line)
