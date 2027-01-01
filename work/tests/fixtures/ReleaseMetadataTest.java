@@ -204,8 +204,265 @@ public final class ReleaseMetadataTest {
         "- **Windows and Android:**\n  - Shared sync fix\n  - Clearer shelves\n"
         + "  - Faster resume"),
         "Shared sync fix\nClearer shelves\nFaster resume");
+    // Native brief reparsed for the popup: a whitelist note line must not
+    // become a non-keep heading scoping the notes after it (shared with
+    // vendor/desktop fixtures, incl. end-to-end native -> popup).
+    equal(ReleaseMetadata.briefNotes(
+        "Download and install\nClearer shelves"),
+        "Download and install\nClearer shelves");
+    equal(ReleaseMetadata.briefNotes(ReleaseMetadata.briefNotes(
+        "## What's new\n- Download and install\n- Clearer shelves")),
+        "Download and install\nClearer shelves");
+    // Download noise needs its trailing word/end: feature notes that
+    // merely start with download + update/app survive in every parser.
+    equal(ReleaseMetadata.briefNotes(
+        "## What's new\n- Download update packs for offline shelves\n"
+        + "- Download the app update faster\n- Clearer shelves"),
+        "Download update packs for offline shelves\n"
+        + "Download the app update faster\nClearer shelves");
+    equal(ReleaseMetadata.briefNotes(ReleaseMetadata.briefNotes(
+        "## What's new\n- Download update packs for offline shelves\n"
+        + "- Download the app update faster\n- Clearer shelves")),
+        "Download update packs for offline shelves\n"
+        + "Download the app update faster\nClearer shelves");
+    // Installing is a download heading in ATX, plain and list form.
+    equal(ReleaseMetadata.briefNotes(
+        "## Installing\n- Run setup now\n## What changed\n- Faster sync"),
+        "Faster sync");
+    equal(ReleaseMetadata.briefNotes(
+        "Installing\n- Run setup now\n## What changed\n- Faster sync"),
+        "Faster sync");
+    equal(ReleaseMetadata.briefNotes(
+        "- Installing\n  - Run setup now\n- Android:\n  - Resume fix"),
+        "Resume fix");
+    // Emphasis/code must not defeat a list label (cleaned-text label
+    // detection, shared with vendor/desktop incl. native -> popup):
+    // '*Installing*'/'`Installing`' scope like the bare list label,
+    // never become a brief note the popup reparse then wipes. The
+    // plain brief form survives when only plain lines follow.
+    equal(ReleaseMetadata.briefNotes("- *Installing*\n- Clearer shelves"), "");
+    equal(ReleaseMetadata.briefNotes("- `Installing`\n- Clearer shelves"), "");
+    equal(ReleaseMetadata.briefNotes(
+        "- *Installing*\n  - Run setup now\n- Android:\n  - Resume fix"),
+        "Resume fix");
+    equal(ReleaseMetadata.briefNotes(
+        "- `Installing`\n  - Run setup now\n- Android:\n  - Resume fix"),
+        "Resume fix");
+    equal(ReleaseMetadata.briefNotes("Installing\nClearer shelves"),
+        "Installing\nClearer shelves");
+    equal(ReleaseMetadata.briefNotes(ReleaseMetadata.briefNotes(
+        "Installing\nClearer shelves")), "Installing\nClearer shelves");
+    equal(ReleaseMetadata.briefNotes(
+        "- *Windows*\n  - Tray fix\n- *Android*\n  - Resume fix"),
+        "Resume fix");
+    equal(ReleaseMetadata.briefNotes(
+        "- `Windows`\n  - Tray fix\n- `Android`\n  - Resume fix"),
+        "Resume fix");
+    // Joint plain label, app/only/version/alias platform labels and
+    // download/section list labels scope like headings; no brief slot.
+    equal(ReleaseMetadata.briefNotes(
+        "Android & Windows:\n- Shared fix\n- Clearer shelves\n- Faster sync"),
+        "Shared fix\nClearer shelves\nFaster sync");
+    equal(ReleaseMetadata.briefNotes(
+        "Windows app\n- Tray fix\nAndroid:\n- Resume fix"), "Resume fix");
+    equal(ReleaseMetadata.briefNotes(
+        "- Windows app only:\n  - Tray fix\n- Android:\n  - Resume fix"),
+        "Resume fix");
+    equal(ReleaseMetadata.briefNotes(
+        "1. __Windows app:__\n   - Tray fix\n2. __Android:__\n   - Resume fix"),
+        "Resume fix");
+    equal(ReleaseMetadata.briefNotes(
+        "App for Windows\n- Tray fix\nAndroid:\n- Resume fix"), "Resume fix");
+    equal(ReleaseMetadata.briefNotes(
+        "Windows 11\n- Tray fix\nAndroid 14\n- Resume fix"), "Resume fix");
+    equal(ReleaseMetadata.briefNotes(
+        "Win32\n- Tray fix\nAndroid:\n- Resume fix"), "Resume fix");
+    equal(ReleaseMetadata.briefNotes(
+        "Mac OS\n- Plat fix\nAndroid:\n- Resume fix"), "Resume fix");
+    equal(ReleaseMetadata.briefNotes(
+        "iPhone\n- Plat fix\nAndroid:\n- Resume fix"), "Resume fix");
+    equal(ReleaseMetadata.briefNotes(
+        "- Android app:\n  - Resume fix\n  - Clearer shelves\n  - Faster sync"),
+        "Resume fix\nClearer shelves\nFaster sync");
+    equal(ReleaseMetadata.briefNotes(
+        "- Downloads and checksums:\n  - Get it here\n- Android:\n"
+        + "  - Resume fix\n  - Clearer shelves\n  - Faster sync"),
+        "Resume fix\nClearer shelves\nFaster sync");
+    equal(ReleaseMetadata.briefNotes(
+        "- Verification notes:\n  - abc123\n- Android:\n  - Resume fix"),
+        "Resume fix");
+    equal(ReleaseMetadata.briefNotes(
+        "- Changelog:\n  - Old stuff\n- Android:\n  - Resume fix"),
+        "Resume fix");
+    equal(ReleaseMetadata.briefNotes(
+        "- Windows:\n  - Tray fix\n- What's new:\n  - Real fix\n"
+        + "  - Clearer shelves\n  - Faster sync"),
+        "Real fix\nClearer shelves\nFaster sync");
+    equal(ReleaseMetadata.briefNotes(
+        "- Windows:\n  - Tray fix\n- Changes:\n  - Real fix"), "Real fix");
+    // Nested section labels inherit the enclosing heading's scope:
+    // generic/platform/noise labels under a Windows or Downloads
+    // heading push deeper instead of popping it (plain, bold, list,
+    // code, emphasis, indented, summary and label-in-label forms),
+    // so their bullets never leak and own notes still land. Shared
+    // with the vendor/desktop fixtures above.
+    equal(ReleaseMetadata.briefNotes(
+        "## Windows\n- Features:\n  - Better tray\n## Android\n- Faster resume"),
+        "Faster resume");
+    equal(ReleaseMetadata.briefNotes(
+        "## Downloads\n- Changes:\n  - Run setup\n## Android\n- Faster resume"),
+        "Faster resume");
+    equal(ReleaseMetadata.briefNotes(
+        "## Windows\nFeatures:\n- Better tray\n## Android\n- Faster resume"),
+        "Faster resume");
+    equal(ReleaseMetadata.briefNotes(
+        "## Windows\n**Features:**\n- Better tray\n## Android\n- Faster resume"),
+        "Faster resume");
+    equal(ReleaseMetadata.briefNotes(
+        "## Windows\n- Improvements:\n  - Better tray\n## Android\n- Faster resume"),
+        "Faster resume");
+    equal(ReleaseMetadata.briefNotes(
+        "## Windows\n- **Features:**\n  - Better tray\n## Android\n- Faster resume"),
+        "Faster resume");
+    equal(ReleaseMetadata.briefNotes(
+        "## Windows\n- *Features:*\n  - Better tray\n## Android\n- Faster resume"),
+        "Faster resume");
+    equal(ReleaseMetadata.briefNotes(
+        "## Windows\n- `Features:`\n  - Better tray\n## Android\n- Faster resume"),
+        "Faster resume");
+    equal(ReleaseMetadata.briefNotes(
+        "## Windows\n  - Features:\n    - Better tray\n## Android\n- Faster resume"),
+        "Faster resume");
+    equal(ReleaseMetadata.briefNotes(
+        "## Windows\n  Features:\n  - Better tray\n## Android\n- Faster resume"),
+        "Faster resume");
+    equal(ReleaseMetadata.briefNotes(
+        "## Windows\n- Details:\n  - Better tray\n## Android\n- Faster resume"),
+        "Faster resume");
+    equal(ReleaseMetadata.briefNotes(
+        "## Windows\nDetails:\n- Better tray\n## Android\n- Faster resume"),
+        "Faster resume");
+    equal(ReleaseMetadata.briefNotes(
+        "## Windows\n**Details:**\n- Better tray\n## Android\n- Faster resume"),
+        "Faster resume");
+    equal(ReleaseMetadata.briefNotes(
+        "## Downloads\n- Android:\n  - Run setup\n## Android\n- Resume fix"),
+        "Resume fix");
+    equal(ReleaseMetadata.briefNotes(
+        "## Windows\n<details><summary>Features</summary>\n- Better tray\n</details>\n"
+        + "## Android\n- Faster resume"), "Faster resume");
+    equal(ReleaseMetadata.briefNotes(
+        "## Downloads\n<details><summary>Android</summary>\n- Run setup\n</details>\n"
+        + "## Android\n- Resume fix"), "Resume fix");
+    equal(ReleaseMetadata.briefNotes(
+        "- Windows:\n  - Features:\n    - Better tray\n- Android:\n  - Resume fix"),
+        "Resume fix");
+    equal(ReleaseMetadata.briefNotes(
+        "- Windows:\n  - **Features:**\n    - Better tray\n- Android:\n  - Resume fix"),
+        "Resume fix");
+    equal(ReleaseMetadata.briefNotes(
+        "- Downloads:\n  - Android:\n    - Run setup\n- What's new:\n  - Real fix"),
+        "Real fix");
+    equal(ReleaseMetadata.briefNotes(
+        "## What's new\n- Windows:\n  - Features:\n    - Better tray\n"
+        + "- Android:\n  - Resume fix"), "Resume fix");
+    equal(ReleaseMetadata.briefNotes(
+        "- Android:\n  - Features:\n    - Resume fix\n  - Fixes:\n"
+        + "    - Clearer shelves\n- Windows:\n  - Tray fix"),
+        "Resume fix\nClearer shelves");
+    equal(ReleaseMetadata.briefNotes(
+        "## Windows\n- Features:\n  - Details:\n    - Better tray\n"
+        + "## Android\n- Faster resume"), "Faster resume");
+    equal(ReleaseMetadata.briefNotes(
+        "## Android\n- Installing:\n  - Run setup\n- Features:\n  - Resume fix"),
+        "Resume fix");
+    equal(ReleaseMetadata.briefNotes(
+        "## Android\n- Windows:\n  - Tray fix\n- Features:\n  - Resume fix"),
+        "Resume fix");
+    // An unindented own-platform label under an other-platform
+    // heading switches section; indented, it is nested and inherits.
+    equal(ReleaseMetadata.briefNotes(
+        "## Windows\n- Tray fix\n- Android:\n  - Resume fix"), "Resume fix");
+    equal(ReleaseMetadata.briefNotes(
+        "## Windows\n- Tray fix\nAndroid:\n- Resume fix"), "Resume fix");
+    equal(ReleaseMetadata.briefNotes(
+        "## Windows\n- Tray fix\n**Android**\n- Resume fix"), "Resume fix");
+    equal(ReleaseMetadata.briefNotes(
+        "## Windows\n  - Android:\n    - Resume fix\n## Android\n- Faster resume"),
+        "Faster resume");
+    equal(ReleaseMetadata.briefNotes(
+        "## What's new\n### Windows\n- Tray fix\n- Android:\n  - Resume fix"),
+        "Resume fix");
+    equal(ReleaseMetadata.briefNotes(
+        "## Downloads\n### Windows\n- Android:\n  - Resume fix\n"
+        + "## Android\n- Faster resume"), "Faster resume");
+    // Own-platform priority is keyed on structure, not bullets:
+    // heading-structured plain prose puts the own section first,
+    // while a flattened brief keeps its written order on reparse.
+    equal(ReleaseMetadata.briefNotes(
+        "## Shared improvements\nPlain one\nPlain two\nPlain three\n"
+        + "## Android\nResume fix"), "Resume fix\nPlain one\nPlain two");
+    equal(ReleaseMetadata.briefNotes(
+        "## Shared improvements\nPlain one\nPlain two\nPlain three\n"
+        + "Android:\nResume fix"), "Resume fix\nPlain one\nPlain two");
+    equal(ReleaseMetadata.briefNotes(
+        "Tray fix\nSyncs with Android desktop\nClearer shelves"),
+        "Tray fix\nSyncs with Android desktop\nClearer shelves");
+    equal(ReleaseMetadata.briefNotes(
+        "- Shared one\n- Android tray fix\n- Clearer shelves"),
+        "Android tray fix\nShared one\nClearer shelves");
+    equal(ReleaseMetadata.briefNotes("Details:\nClearer shelves"),
+        "Details:\nClearer shelves");
     equal(ReleaseMetadata.briefNotes(null), "");
     equal(ReleaseMetadata.briefNotes(42), "");
+    // Large notes stay linear: thousands of plain possible-brief labels
+    // (near the 128 KB cap) and 20k plain lines parse in bounded time
+    // with the same verdicts as small notes. The old per-label rescan
+    // (plus a Pattern.compile per label) froze the worker here.
+    StringBuilder details = new StringBuilder();
+    for (int i = 0; i < 14000; i++) details.append("Details:\n");
+    StringBuilder detailsBullet = new StringBuilder();
+    for (int i = 0; i < 2000; i++) detailsBullet.append("Details:\n");
+    detailsBullet.append("- Real fix");
+    StringBuilder installing = new StringBuilder();
+    for (int i = 0; i < 2000; i++) installing.append("Installing\n");
+    StringBuilder plain = new StringBuilder();
+    for (int i = 0; i < 20000; i++) plain.append("Plain note number ").append(i).append(" here\n");
+    // One near-cap line of repeated markup openers: unbounded
+    // comment/image/link/tag spans in cleanOf (and the old summary
+    // extraction) rescanned to end-of-line from every opener and
+    // froze for tens of seconds; span bounds keep it linear and
+    // the real note after the line still lands. Shared with the
+    // vendor/desktop fixtures above.
+    StringBuilder brackets = new StringBuilder();
+    for (int i = 0; i < 128000; i++) brackets.append('[');
+    StringBuilder images = new StringBuilder();
+    for (int i = 0; i < 64000; i++) images.append("![");
+    StringBuilder angles = new StringBuilder();
+    for (int i = 0; i < 128000; i++) angles.append('<');
+    StringBuilder comments = new StringBuilder();
+    for (int i = 0; i < 32000; i++) comments.append("<!--");
+    StringBuilder summaries = new StringBuilder();
+    for (int i = 0; i < 16000; i++) summaries.append("<summary");
+    String[][] largeNotes = {
+        {details.toString(), "Details:"},
+        {detailsBullet.toString(), "Real fix"},
+        {installing.toString(), "Installing"},
+        {installing + "- Real fix", ""},
+        {plain.toString(),
+            "Plain note number 0 here\nPlain note number 1 here\nPlain note number 2 here"},
+        {brackets + "\n- Real fix", "Real fix"},
+        {images + "\n- Real fix", "Real fix"},
+        {angles + "\n- Real fix", "Real fix"},
+        {comments + "\n- Real fix", "Real fix"},
+        {summaries + "\n- Real fix", "Real fix"}};
+    for (String[] fixture : largeNotes) {
+      long parseStarted = System.nanoTime();
+      equal(ReleaseMetadata.briefNotes(fixture[0]), fixture[1]);
+      if (System.nanoTime() - parseStarted > 5_000_000_000L)
+        throw new AssertionError("large notes (" + fixture[0].length()
+            + " chars) parse bounded");
+    }
     System.out.println("Android/JVM: gesture, origin/method, fixed anonymous GET, bounds, version fields and What's-new parity OK");
   }
 }
