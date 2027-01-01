@@ -62,32 +62,40 @@ async function readRelease(request, timeout) {
   return value?.draft === false && value?.prerelease === false && tag ? tag[1] : null;
 }
 const PLATFORMS = ['android', 'windows', 'linux', 'macos', 'mac', 'ios'];
-const NOTE_NOISE = /\b(download|install|uninstall|checksum|sha-?256|verify|signature|smartscreen|extract|tarball|full changelog|licen[cs]e|assets?)\b|\.(apk|exe|dmg|appimage|tar\.gz|zip|msi)\b/i;
-// What's new, brief and plain: at most 3 short bullets for THIS platform.
-// Markdown walls, other platforms' sections and download/checksum lines
-// never reach the popup; marks are stripped, text only.
+const normPlatform = p => p === 'mac' ? 'macos' : p;
+const platformsIn = text => new Set(PLATFORMS
+  .filter(p => new RegExp(`\\b${p}\\b`).test(text)).map(normPlatform));
+const NOTE_NOISE = /\bsha-?256\b|\bchecksum\b|do not uninstall|smartscreen|full changelog|\.(apk|exe|dmg|appimage|tar\.gz|zip|msi)\b|^(download|install|uninstall|verify|extract|run|open)\b[^.]*\b(file|installer|app|update|folder|image)\b/i;
+
 function briefLines(raw, platform) {
   if (typeof raw !== 'string') return [];
-  const own = (platform || '').toLowerCase();
-  const out = [];
-  let section = '', fenced = false;
-  for (const line0 of raw.replace(/\r\n?/g, '\n').split('\n')) {
-    const line = line0.trim();
+  const own = normPlatform((platform || '').toLowerCase());
+  const ownNotes = [], genericNotes = [];
+  let section = null; // null generic, 'skip', or a Set of platforms
+  let fenced = false;
+  for (const rawLine of raw.replace(/\r\n?/g, '\n').split('\n')) {
+    const line = rawLine.trim();
     if (line.startsWith('```')) { fenced = !fenced; continue; }
     if (fenced || !line || line.startsWith('|')) continue;
-    if (/^#{1,6}\s/.test(line)) {
-      const head = line.toLowerCase();
-      section = PLATFORMS.find(p => head.includes(p)) ?? '';
-      if (/download|install|checksum|sha|verify|assets/.test(head)) section = 'skip';
+    const heading = /^#{1,6}\s+(.*)$/.exec(line)?.[1]
+      ?? (/^[^:]{1,40}:$/.test(line) ? line.slice(0, -1) : null);
+    if (heading !== null && heading !== undefined) {
+      const head = heading.toLowerCase();
+      const named = platformsIn(head);
+      section = /\b(download|install|checksum|sha|verify|assets)\b/.test(head)
+        ? 'skip' : named.size ? named : null;
       continue;
     }
     if (section === 'skip') continue;
-    if (section && own && section !== own && !(section === 'mac' && own === 'macos')) continue;
+    const inOwnSection = section instanceof Set && own && section.has(own);
+    if (section instanceof Set && !inOwnSection) continue;
     let clean = line
       .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
       .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+      .replace(/\[([^\]]+)\]\[[^\]]*\]/g, '$1')
       .replace(/https?:\/\/\S+/g, '')
       .replace(/<[^>]+>/g, '')
+      .replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'")
       .replace(/^>\s?/, '')
       .replace(/^(?:[-*•]|\d+[.)])\s+/, '')
       .replace(/(\*\*|__|~~|`)/g, '')
@@ -95,12 +103,26 @@ function briefLines(raw, platform) {
       .replace(/\s+/g, ' ')
       .trim();
     if (!clean || NOTE_NOISE.test(clean)) continue;
-    const lower = clean.toLowerCase();
-    if (PLATFORMS.some(p => p !== own && !(p === 'mac' && own === 'macos')
-        && new RegExp(`\\b${p}\\b`).test(lower))) continue;
+    // "Android: faster sync" is that platform's line; strip its label.
+    const labelled = /^([a-z]+):\s+(.+)$/i.exec(clean);
+    let lineOwn = inOwnSection;
+    if (labelled && PLATFORMS.includes(labelled[1].toLowerCase())) {
+      if (normPlatform(labelled[1].toLowerCase()) !== own) continue;
+      clean = labelled[2].trim();
+      lineOwn = true;
+    } else {
+      const named = platformsIn(clean.toLowerCase());
+      if (named.size && own && !named.has(own)) continue;
+      if (named.size && !own) continue; // server: never guess a platform
+      if (named.has(own)) lineOwn = true;
+    }
     if (clean.length > 90) clean = `${clean.slice(0, 89).trimEnd()}…`;
-    if (out.join(' ').length + clean.length > 240) break;
-    out.push(clean);
+    (lineOwn ? ownNotes : genericNotes).push(clean);
+  }
+  const out = [];
+  for (const note of [...ownNotes, ...genericNotes]) {
+    if (out.join(' ').length + note.length > 240) break;
+    out.push(note);
     if (out.length >= 3) break;
   }
   return out;

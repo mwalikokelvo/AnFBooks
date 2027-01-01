@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const { EventEmitter } = require('node:events');
 const fs = require('node:fs'), path = require('node:path');
 const { readRelease, metadataHandler } = require('../thingsbook-desktop/release-metadata.cjs');
-const { message, shouldPop, formatSize } = require('../../outputs/ThingsBook/vendor/update-check.js');
+const { message, shouldPop, formatSize, briefLines } = require('../../outputs/ThingsBook/vendor/update-check.js');
 const { updateAsset } = require('../thingsbook-desktop/release-metadata.cjs');
 
 const stable = { tag_name: 'v1.20.0', draft: false, prerelease: false, body: 'ignored', assets: [{ name: 'ignored.exe' }] };
@@ -95,6 +95,15 @@ async function main() {
   const noted = { ...release, body: '## Download\n- Android: install the APK\n## What changed\n- Faster playback resume\n- **Clearer** update dialog\nSHA256SUMS below\n- Fixed highlight jump\n- A fourth change' };
   assert.equal(updateAsset(noted, 'win32').notes, 'Faster playback resume\nClearer update dialog\nFixed highlight jump',
     'max 3 brief bullets; other-platform and checksum lines dropped');
+  const joint = ['## Windows and Android', '- Shared sync fix',
+    '## Shared improvements', '- Faster downloads for everyone',
+    'Machine learning notes:', '- Smarter suggestions',
+    'Android:', '- Android-only polish', 'Windows:', '- Windows-only polish'].join('\n');
+  assert.deepEqual(briefLines(joint, 'android'),
+    ['Shared sync fix', 'Android-only polish', 'Faster downloads for everyone'],
+    'vendor parser: joint heading, plain labels, substring traps');
+  assert.deepEqual(briefLines(joint, 'windows'),
+    ['Shared sync fix', 'Windows-only polish', 'Faster downloads for everyone']);
   for (const bad of [
     { ...release, assets: [{ ...asset, browser_download_url: 'https://evil.example/x.exe' }] },
     { ...release, assets: [{ ...asset, digest: 'sha256:xyz' }] },
@@ -147,6 +156,7 @@ async function main() {
   // Notice is a native modal dialog (top layer above an open reader modal,
   // whose outside controls are inert), Esc snoozes like Remind me later.
   assert.match(renderer, /createElement\('dialog'\)/);
+  assert.match(renderer, /now\.hidden = true/, 'Download now yields to the panel');
   assert.match(renderer, /notice\.showModal\(\)/);
   assert.match(renderer, /addEventListener\('cancel'/);
   // Linux tarball cannot self-install: download stays in-app, install is

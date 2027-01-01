@@ -48,34 +48,47 @@ final class ReleaseMetadata {
     return match.matches() ? match.group(1) : null;
   }
 
-  /** What's new, brief and plain: at most 3 short bullets, Android only.
+  /** What's new, brief and plain: at most 3 short bullets, Android first.
    *  Markdown walls, other platforms' sections and download/checksum
-   *  lines never reach the popup; marks are stripped, text only. */
+   *  lines never reach the popup; marks are stripped, text only.
+   *  Same rules as the desktop and vendor parsers. */
   static String briefNotes(Object raw) {
     if (!(raw instanceof String)) return "";
     String[] platforms = {"android", "windows", "linux", "macos", "mac", "ios"};
-    StringBuilder out = new StringBuilder();
-    int kept = 0;
-    String section = "";
+    java.util.List<String> ownNotes = new java.util.ArrayList<>();
+    java.util.List<String> genericNotes = new java.util.ArrayList<>();
+    java.util.Set<String> section = null; // null generic, empty = skip
     boolean fenced = false;
     for (String line0 : ((String)raw).replace("\r\n", "\n").split("\n")) {
       String line = line0.trim();
       if (line.startsWith("```")) { fenced = !fenced; continue; }
       if (fenced || line.isEmpty() || line.startsWith("|")) continue;
-      if (line.matches("#{1,6}\\s.*")) {
-        String head = line.toLowerCase(Locale.ROOT);
-        section = "";
-        for (String p : platforms) if (head.contains(p)) section = p;
-        if (head.matches(".*(download|install|checksum|sha|verify|assets).*")) section = "skip";
+      String heading = null;
+      java.util.regex.Matcher hm =
+          java.util.regex.Pattern.compile("#{1,6}\\s+(.*)").matcher(line);
+      if (hm.matches()) heading = hm.group(1);
+      else if (line.matches("[^:]{1,40}:")) heading = line.substring(0, line.length() - 1);
+      if (heading != null) {
+        String head = heading.toLowerCase(Locale.ROOT);
+        java.util.Set<String> named = new java.util.HashSet<>();
+        for (String p : platforms)
+          if (head.matches(".*\\b" + p + "\\b.*"))
+            named.add(p.equals("mac") ? "macos" : p);
+        section = head.matches(".*\\b(download|install|checksum|sha|verify|assets)\\b.*")
+            ? new java.util.HashSet<>() : named.isEmpty() ? null : named;
         continue;
       }
-      if (section.equals("skip")) continue;
-      if (!section.isEmpty() && !section.equals("android")) continue;
+      if (section != null && section.isEmpty()) continue;
+      boolean inOwn = section != null && section.contains("android");
+      if (section != null && !inOwn) continue;
       String clean = line
           .replaceAll("!\\[[^\\]]*\\]\\([^)]*\\)", "")
           .replaceAll("\\[([^\\]]+)\\]\\([^)]*\\)", "$1")
+          .replaceAll("\\[([^\\]]+)\\]\\[[^\\]]*\\]", "$1")
           .replaceAll("https?://\\S+", "")
           .replaceAll("<[^>]+>", "")
+          .replace("&amp;", "&").replace("&quot;", "\"")
+          .replace("&#39;", "'").replace("&apos;", "'")
           .replaceAll("^>\\s?", "")
           .replaceAll("^(?:[-*•]|\\d+[.)])\\s+", "")
           .replaceAll("(\\*\\*|__|~~|`)", "")
@@ -83,17 +96,43 @@ final class ReleaseMetadata {
           .trim();
       String lower = clean.toLowerCase(Locale.ROOT);
       if (clean.isEmpty() || lower.matches(
-          ".*\\b(download|install|uninstall|checksum|sha-?256|verify|signature|"
-          + "smartscreen|extract|tarball|full changelog|licence|license|assets?)\\b.*")
-          || lower.matches(".*\\.(apk|exe|dmg|appimage|tar\\.gz|zip|msi)\\b.*")) continue;
-      boolean other = false;
-      for (String p : platforms)
-        if (!p.equals("android") && lower.matches(".*\\b" + p + "\\b.*")) other = true;
-      if (other) continue;
+          ".*(\\bsha-?256\\b|\\bchecksum\\b|do not uninstall|smartscreen|"
+          + "full changelog|\\.(apk|exe|dmg|appimage|tar\\.gz|zip|msi)\\b).*")
+          || lower.matches(
+          "^(download|install|uninstall|verify|extract|run|open)\\b[^.]*"
+          + "\\b(file|installer|app|update|folder|image)\\b.*")) continue;
+      boolean lineOwn = inOwn;
+      java.util.regex.Matcher lm =
+          java.util.regex.Pattern.compile("^([a-z]+):\\s+(.+)$",
+              java.util.regex.Pattern.CASE_INSENSITIVE).matcher(clean);
+      boolean labelled = false;
+      if (lm.matches()) {
+        for (String p : platforms)
+          if (p.equals(lm.group(1).toLowerCase(Locale.ROOT))) labelled = true;
+      }
+      if (labelled) {
+        if (!lm.group(1).equalsIgnoreCase("android")) continue;
+        clean = lm.group(2).trim();
+        lineOwn = true;
+      } else {
+        java.util.Set<String> named = new java.util.HashSet<>();
+        for (String p : platforms)
+          if (lower.matches(".*\\b" + p + "\\b.*"))
+            named.add(p.equals("mac") ? "macos" : p);
+        if (!named.isEmpty() && !named.contains("android")) continue;
+        if (named.contains("android")) lineOwn = true;
+      }
       if (clean.length() > 90) clean = clean.substring(0, 89).trim() + "…";
-      if (out.length() + clean.length() > 240) break;
+      (lineOwn ? ownNotes : genericNotes).add(clean);
+    }
+    StringBuilder out = new StringBuilder();
+    int kept = 0;
+    java.util.List<String> all = new java.util.ArrayList<>(ownNotes);
+    all.addAll(genericNotes);
+    for (String note : all) {
+      if (out.length() + note.length() > 240) break;
       if (out.length() > 0) out.append('\n');
-      out.append(clean);
+      out.append(note);
       if (++kept >= 3) break;
     }
     return out.toString();

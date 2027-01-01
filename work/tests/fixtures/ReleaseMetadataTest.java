@@ -92,6 +92,14 @@ public final class ReleaseMetadataTest {
     equal(ReleaseMetadata.allows(page,action+"?x=1","GET",true,true),false);
     equal(ReleaseMetadata.allows(page+"vendor/document.html",action,"GET",true,true),false);
     equal(ReleaseMetadata.allows("https://example.invalid/",action,"GET",true,true),false);
+    String notesBody = "## Download\n- Windows: run the .exe\n"
+        + "## Windows and Android\n- Shared sync fix\n"
+        + "## Shared improvements\n- Faster downloads for everyone\n"
+        + "Android:\n- Android-only polish\nWindows:\n- Windows-only polish\n"
+        + "- A fourth change";
+    equal(ReleaseMetadata.briefNotes(notesBody),
+        "Shared sync fix\nAndroid-only polish\nFaster downloads for everyone");
+    equal(ReleaseMetadata.briefNotes(null), "");
     System.out.println("Android/JVM: gesture, origin/method, fixed anonymous GET, bounds and version fields OK");
   }
 }
