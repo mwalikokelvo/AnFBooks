@@ -72,7 +72,7 @@
  // the file picker and confirm controls stay in front.
  const upload=document.getElementById('upload-dialog');
  if(upload){
-  const note=[...upload.querySelectorAll('p.fine')].find(p=>p.textContent.trim().length>200);
+  const note=[...upload.querySelectorAll('p.fine')].find(p=>p.textContent.includes('Files are encrypted'));
   if(note)collapse(note,'Formats & how import works');
  }
 })();
