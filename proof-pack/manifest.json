@@ -13,5 +13,11 @@
    "path": "proof-pack/anfbooks-update-popup-mobile.png",
    "kind": "screenshot"
   }
+ ],
+ "tests": [
+  "work/tests/update-check.cjs",
+  "work/tests/update-check-browser.cjs",
+  "work/tests/update-check-android.cjs",
+  "work/tests/inapp-download.cjs"
  ]
 }

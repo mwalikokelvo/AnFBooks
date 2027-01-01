@@ -201,6 +201,19 @@ const catalog = require('../thingsbook-desktop/catalog.cjs');
     'verify at source', 'check at source', 'Next page', 'SEARCH_DEBOUNCE_MS'])
     assert(moduleSource.includes(label), 'honest label present: ' + label);
 
+  // Dec 31 voice-services truth: limits/licence walls, never dressed free.
+  const byId = Object.fromEntries(F.CATALOGUE.map(e => [e.id, e]));
+  assert(/2,300\+ voices/.test(byId.speechma.blurb) && /2,000 chars/.test(byId.speechma.blurb)
+    && /captcha/.test(byId.speechma.blurb) && /API paid/.test(byId.speechma.blurb)
+    && byId.speechma.account === false && byId.speechma.cost === 'ads', 'Speechma truth');
+  assert(/NOT unlimited free/.test(byId.lovevoice.blurb) && /1,000-char guest/.test(byId.lovevoice.blurb)
+    && /commercial use is paid/.test(byId.lovevoice.blurb), 'Lovevoice truth');
+  assert(/personal listening only/.test(byId.naturalreader.blurb)
+    && /cloning paid/.test(byId.naturalreader.blurb)
+    && /separate paid/.test(byId.naturalreader.blurb), 'NaturalReader truth');
+  for (const id of ['speechma', 'lovevoice', 'naturalreader'])
+    assert.strictEqual(byId[id].download, false, id + ' claims no in-app download');
+
   console.log('free-shelf: entries=' + F.CATALOGUE.length +
     ' weighted=' + weighted + ' pinnedFiles=' + pinned.length +
     ' categories=' + Object.keys(byCat).length + ' OK');
