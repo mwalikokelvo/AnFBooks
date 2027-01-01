@@ -14,7 +14,7 @@ let db, config, key, books = [], shelves = [], filter = 'all', tagFilter = '', v
 let pendingBackup = null, activeBook = null, readerUrl = null, busy = false, idleTimer;
 let metadataQueue = Promise.resolve(), pendingLock = null;
 let storagePreview=0;
-let libraryNeedsRender=false,searchTimer,importRun=null,lastFailedImports=[];
+let libraryNeedsRender=false,searchTimer,importRun=null,lastFailedImports=[],readingHandoff;
 let hasDeviceAccess = false;
 const palette = ['#31534a','#71564d','#8b754c','#5a637b','#747f59','#765668'];
 function el(tag, className, text) { const node = document.createElement(tag); if (className) node.className = className; if (text !== undefined) node.textContent = text; return node; }
@@ -380,7 +380,7 @@ function whatWasIReading() {
   return `You were reading ${recent.title}${by}, ${Math.round(recent.progress?.percent || 0)} percent read.`;
 }
 window.whatWasIReading = whatWasIReading;
-function readingHandoff(){return ThingsSafeLinks.readingHandoff(books,lastFailedImports);}
+readingHandoff=()=>ThingsSafeLinks.readingHandoff(books,lastFailedImports);
 window.readingHandoff=readingHandoff;
 
 // "What was this book about?" for the last in-progress book. The library
