@@ -307,7 +307,7 @@
         } catch (e) {
           if (!alive()) return;
           move.disabled = leave.disabled = false;
-          say('Could NOT move the earlier course state — nothing was deleted. Unlock this library, free some space if needed, and try again.');
+          say('Could NOT move the earlier course state — nothing was deleted. Open this library, free some space if needed, and try again.');
         }
       });
       leave.addEventListener('click', () => { box.remove(); say('Left as found. It stays plain-text on this device until you move it; it is not shown in this library.'); });

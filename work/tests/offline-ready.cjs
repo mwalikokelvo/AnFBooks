@@ -54,6 +54,6 @@ vm.runInContext(loader+'\n'+handler,ctx);
   ctx.window.OfflineReady=undefined;
   click=nodes['offline-ready-check'].onclick();ctx.key=null;nodes['offline-ready-result'].textContent='';ctx.window.OfflineReady=m;script.onload();await click;
   assert.equal(nodes['offline-ready-result'].textContent,'','locked result not repopulated');
-  assert.match(await ctx.window.offlineReadyCheck(),/Unlock/);
+  assert.match(await ctx.window.offlineReadyCheck(),/Open the library/);
   console.log('offline-ready: ok');
 })().catch(e=>{console.error(e);process.exitCode=1;});

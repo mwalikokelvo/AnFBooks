@@ -16,12 +16,12 @@ const ThingsChunks = (() => {
   const damaged = () => new Error('This book file is damaged or incomplete. Restore it from a backup.');
 
   async function seal(plain, key, id, index, total) {
-    if (!key) throw new Error('Unlock your library before saving.');
+    if (!key) throw new Error('Open your library before saving.');
     const iv = crypto.getRandomValues(new Uint8Array(12));
     return {book:id, index, iv, data:await crypto.subtle.encrypt({name:'AES-GCM', iv, additionalData:aad(id, index, total)}, key, plain)};
   }
   async function open(part, key, id, index, total) {
-    if (!key) throw new Error('Unlock your library before reading.');
+    if (!key) throw new Error('Open your library before reading.');
     if (!part || part.book !== id || part.index !== index) throw damaged();
     try { return await crypto.subtle.decrypt({name:'AES-GCM', iv:part.iv, additionalData:aad(id, index, total)}, key, part.data); }
     catch { throw damaged(); }

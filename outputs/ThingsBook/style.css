@@ -21,7 +21,6 @@
 
 .provider-login{display:grid;grid-template-columns:1fr 1fr auto;gap:10px;margin:16px 0}.provider-login input{min-width:0}.provider-login[hidden]{display:none}@media(max-width:720px){.provider-login{grid-template-columns:1fr}.provider-login button{width:100%}}
 .import-copies{display:flex;align-items:center;gap:8px;margin:10px 0 0;cursor:pointer}.import-copies input{width:auto;margin:0;accent-color:var(--green)}
-/* 1.14.1 */
 .book.has-cover>.book-format,.book.has-cover>.book-ornament,.book.has-cover>.book-title,.book.has-cover>.book-author,.book.has-cover>.book-rating{opacity:0!important;pointer-events:none}
 .book.has-cover .custom-cover{z-index:1;opacity:1}
 .book.has-cover .reading-progress{z-index:2}
@@ -35,7 +34,6 @@
 #audiobook-dialog{width:min(640px,94vw)}#audiobook-waveform{width:100%;min-height:72px;cursor:pointer}#audiobook-extras button,#audiobook-extras select{min-height:48px}#audiobook-list{max-height:38vh;overflow:auto}.audiobook-row{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--line)}.audiobook-row>div{flex:1;min-width:0}.audiobook-row p{margin:2px 0 0}.audiobook-row button{flex-shrink:0}#audiobook-player{padding:12px 0;border-bottom:1px solid var(--line)}#audiobook-audio{width:100%}.audiobook-controls{display:flex;flex-wrap:wrap;gap:10px;align-items:end;margin-top:8px}.audiobook-controls label{display:flex;flex-direction:column;gap:4px;font-size:12px}.audiobook-controls select{max-width:280px}
 #narration-dialog{width:min(640px,94vw)}#narration-voices{max-height:46vh;overflow:auto;margin:8px 0}.narration-chapters{max-height:34vh;overflow:auto}.narration-job{padding:12px 0;border-top:1px solid var(--line)}#narration-create{margin-top:10px}
 
-/* Launch update notice (native-pushed, metadata only) + manual check. */
 .release-notice{position:fixed;top:auto;width:calc(100% - 32px);left:16px;right:16px;bottom:16px;z-index:60;max-width:520px;margin:0 auto;padding:16px;border:1px solid var(--line);border-radius:14px;background:var(--paper,#f8f6ee);color:var(--ink);box-shadow:0 8px 30px #0003}
 .release-notice::backdrop{background:#0006}
 .release-notice p{margin:0 0 12px;line-height:1.45}
@@ -66,13 +64,11 @@
 .share-queue-item{border:1px solid #d9e0d1;border-radius:9px;padding:10px 12px;margin:8px 0}
 @media (max-width:640px){.library-triage{padding:14px}.offline-share{padding:14px}.share-row{grid-template-columns:1fr}}
 
-/* A real gate operation, not a guessed shelf count or percentage. */
 .gate-progress{visibility:hidden;display:flex;align-items:center;gap:8px;min-height:22px;font-size:12px;line-height:1.7;color:var(--ink)}
 #unlock-button:disabled + #gate-error:empty + .gate-progress{visibility:visible}
 .gate-progress span{flex:none;width:12px;height:12px;border:2px solid var(--line);border-top-color:var(--green);border-radius:50%}
 @keyframes gate-progress-turn{to{transform:rotate(360deg)}}
 @media(prefers-reduced-motion:no-preference){#unlock-button:disabled + #gate-error:empty + .gate-progress span{animation:gate-progress-turn .9s linear infinite}}
-/* Account sync panel */
 .account-sync-panel{margin:16px 0;padding:16px;border:1px solid #d9e0d1;border-radius:14px}
 .account-sync-panel label{display:block;margin:10px 0}
 .account-sync-panel input[type=url],.account-sync-panel input[type=email],.account-sync-panel input[type=password],.account-sync-panel input[type=text]{display:block;width:100%;box-sizing:border-box;margin-top:4px;padding:10px;border-radius:8px}
@@ -98,3 +94,5 @@
 .free-shelf-bookmarks{margin-top:26px;border-top:1px solid var(--line,#ddd);padding-top:18px}
 @media(max-width:560px){.free-shelf-controls>*{flex:1 1 100%}.free-shelf-check{flex:1 1 auto}}
 .backup-ack,.catalog-consent,.import-copies,.primary,.secondary{min-height:48px}
+
+/* Sprite icons: 48px box, glyph by padding. */.ic{--g:16px;width:48px;height:48px;padding:var(--g);margin:calc(-1*var(--g));box-sizing:border-box;vertical-align:-.12em;flex:none}.nav-item .ic{--g:14.5px}.view-toggle .ic{--g:15px}.search .ic{--g:15.5px}.privacy-icon .ic{--g:11.5px}.upload-symbol .ic{--g:13px}.drop-spark .ic{--g:10px}.intro-stamp .ic{--g:14.5px}.brand-mark .ic{--g:14px}.book-ornament .ic{--g:11px}

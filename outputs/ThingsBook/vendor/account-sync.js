@@ -655,7 +655,7 @@ class AccountClient {
       return sawRecords ? 'login-proof' : 'login-proof-empty-account';
     } catch (error) {
       if (error && error.status === 401) {
-        throw new Error('That password does not unlock this account. Nothing was decrypted, queued or uploaded.');
+        throw new Error('That password is not correct for this account. Nothing was decrypted, queued or uploaded.');
       }
       throw error;
     }
@@ -1279,7 +1279,7 @@ class SyncEngine {
     this.pendingReset = null;
     if (!this.persist()) {
       this.pendingReset = appliedPending || pending;
-      const error = new Error('The re-encrypted queue could not be saved durably on this device; the prepared reset copy was kept so recovery can retry. Free some storage, then unlock again.');
+      const error = new Error('The re-encrypted queue could not be saved durably on this device; the prepared reset copy was kept so recovery can retry. Free some storage, then open the library again.');
       error.code = 'persist-failed';
       throw error;
     }
@@ -2223,7 +2223,7 @@ function accountSyncPanel(options) {
   }));
 
   signedInBox.append(
-    el('label', { text: 'Unlock ' }, unlockInput, unlockButton),
+    el('label', { text: 'Decryption password ' }, unlockInput, unlockButton),
     el('div', { class: 'account-sync-row' }, syncButton, devicesButton, passkeyAddButton),
     el('h3', { text: 'Devices on this account' }),
     deviceList,

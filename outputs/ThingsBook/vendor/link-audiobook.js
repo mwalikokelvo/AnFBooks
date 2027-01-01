@@ -208,7 +208,7 @@ if (typeof document !== 'undefined') window.ThingsLinkAudiobook = (() => {
     if (!store) { say('Preview only: the sealed library store is unavailable, so nothing was saved.'); return false; }
     const gen = generation;
     try { await store.save(next); if (gen !== generation) return false; jobs = next; return true; }
-    catch { say('Could not save to the sealed shelf. Unlock your library and try again.'); return false; }
+    catch { say('Could not save to the sealed shelf. Open your library and try again.'); return false; }
   }
   async function download(job) {
     if (busyJob) { say('Finish the current download first.'); return; }
@@ -246,7 +246,7 @@ if (typeof document !== 'undefined') window.ThingsLinkAudiobook = (() => {
       }
       if (!readyJob) { say(job.title + ' is in your library, but this job cannot move to ready from "' + job.status + '", so its shelf status was left unchanged.'); return; }
       if (!await persist(jobs.map(j => j.id === job.id ? readyJob : j))) {
-        say(job.title + ' is in your library, but the shelf could not save the ready status. Unlock your library and mark it ready when the shelf saves again.');
+        say(job.title + ' is in your library, but the shelf could not save the ready status. Open your library and mark it ready when the shelf saves again.');
         render();
         return;
       }
@@ -362,7 +362,7 @@ if (typeof document !== 'undefined') window.ThingsLinkAudiobook = (() => {
     if (!store) { render(); return; }
     const gen = generation;
     try { const next = C.sanitizeJobs(await store.load()); if (gen !== generation) return; jobs = next; loaded = true; }
-    catch { jobs = []; built = false; host.replaceChildren(el('p', 'fine', 'The re-voice shelf is sealed. Unlock your library to see it.')); return; }
+    catch { jobs = []; built = false; host.replaceChildren(el('p', 'fine', 'The re-voice shelf is sealed. Open your library to see it.')); return; }
     render();
   }
   return { refresh, reset() { generation++; jobs = []; loaded = false; busyJob = ''; built = false; host.replaceChildren(); }, _test: () => ({ jobs, loaded }) };

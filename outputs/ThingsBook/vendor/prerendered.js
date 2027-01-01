@@ -264,10 +264,10 @@ if (typeof document !== 'undefined') window.ThingsPrerendered = (() => {
   document.body.append(dialog);
 
   const nav = el('button', 'nav-item'); nav.id = 'audiobooks-nav';
-  nav.append(el('span', '', '🎧'), document.createTextNode(' Audiobooks'));
+  const navIcon = el('span'); navIcon.append(window.ThingsIcon?window.ThingsIcon('phones'):document.createElement('span')); nav.append(navIcon, document.createTextNode(' Audiobooks'));
   nav.onclick = () => open();
   $('finished-filter')?.after(nav);
-  const barButton = el('button', 'secondary', '🎧 Pre-rendered'); barButton.type = 'button'; barButton.id = 'narrator-prerendered';
+  const barButton = el('button', 'secondary'); barButton.append(window.ThingsIcon?window.ThingsIcon('phones'):document.createElement('span'), document.createTextNode(' Pre-rendered')); barButton.type = 'button'; barButton.id = 'narrator-prerendered';
   barButton.title = 'Audiobooks rendered ahead of time. Not a live voice: the reader voices above read this book now, these files were rendered earlier.';
   barButton.onclick = () => open();
   document.querySelector('.narrator-bar')?.append(barButton);

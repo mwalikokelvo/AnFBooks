@@ -8,12 +8,12 @@ const ThingsVault = (() => {
       {name:'AES-GCM',length:256}, false, ['encrypt','decrypt']);
   }
   async function seal(data, key) {
-    if (!key) throw new Error('Unlock your library before saving.');
+    if (!key) throw new Error('Open your library before saving.');
     const iv = crypto.getRandomValues(new Uint8Array(12));
     return {iv, data:await crypto.subtle.encrypt({name:'AES-GCM',iv}, key, data)};
   }
   async function unseal(record, key) {
-    if (!key) throw new Error('Unlock your library before reading.');
+    if (!key) throw new Error('Open your library before reading.');
     return crypto.subtle.decrypt({name:'AES-GCM',iv:record.iv}, key, record.data);
   }
   const sealJSON = (value,key) => seal(encoder.encode(JSON.stringify(value)),key);

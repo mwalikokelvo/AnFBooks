@@ -267,7 +267,7 @@
       let q;
       try { q = await loadQueue(store); if (!alive()) return; }
       catch { queueBox.replaceChildren(el('h3', null, 'Queue on this device'),
-        el('p', 'fine', 'The sealed queue could not be opened. Unlock your library and reopen this panel.')); return; }
+        el('p', 'fine', 'The sealed queue could not be opened. Open your library and reopen this panel.')); return; }
       queueBox.replaceChildren(el('h3', null, 'Queue on this device (' + q.length + ')'));
       if (!q.length) queueBox.append(el('p', 'fine', 'Empty. Packets you make or receive wait here, sealed with your library key, until you act.'));
       for (const item of q) {
@@ -319,7 +319,7 @@
         } catch {
           if (!alive()) return;
           move.disabled = leave.disabled = false;
-          status.textContent = 'Could not move the earlier queue — nothing was deleted. Unlock this library and try again.';
+          status.textContent = 'Could not move the earlier queue — nothing was deleted. Open this library and try again.';
         }
         if (alive()) renderQueue();
       };
