@@ -38,6 +38,11 @@ jobs:
         run: |
           node work/thumb-gate/check-thumb.cjs --self-test
           node work/thumb-gate/check-thumb.cjs
+      # Release notes stay short and plain; the check fails before publish.
+      - name: Release-notes check (length, template, jargon)
+        run: |
+          node work/release-notes/check-release-notes.cjs --self-test
+          node work/release-notes/check-release-notes.cjs release-notes/TEMPLATE.md release-notes/v*.md
       - name: Browser test tools (Playwright and Chromium)
         run: |
           npm install --prefix work/test-tools --no-audit --no-fund playwright@1.63.0
