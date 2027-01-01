@@ -1,5 +1,5 @@
 'use strict';
-const nsBtn=document.getElementById('native-search-open');if(nsBtn)nsBtn.onclick=()=>{const sc=document.createElement('script');sc.src='vendor/native-search.js';sc.onload=()=>{nsBtn.remove();[...document.querySelectorAll('button')].find(b=>b.textContent==='Search book text')?.click();};document.head.append(sc);};
+const nsBtn=document.getElementById('native-search-open');if(nsBtn)nsBtn.onclick=async()=>{await new Promise((res,rej)=>{const sc=document.createElement('script');sc.src='vendor/native-search.js';sc.onload=res;sc.onerror=rej;document.head.append(sc);});const real=[...document.querySelectorAll('button')].find(b=>b!==nsBtn&&b.textContent==='Search book text');nsBtn.remove();await real?.onclick();};
 (() => {
   const byId = id => document.getElementById(id);
   const wire = (id, fn) => { const n = byId(id); if (n) n.onclick = () => fn().catch(() => toast('Could not load.')); };
