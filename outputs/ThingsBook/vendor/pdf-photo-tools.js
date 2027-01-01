@@ -141,7 +141,90 @@ const ThingsPdfPhoto = (() => {
     const d = await crypto.subtle.digest('SHA-256', buf);
     return [...new Uint8Array(d)].map(b => b.toString(16).padStart(2, '0')).join('');
   }
-  function download(bytes, name, type) {
+  // Save truth: in the Android shell a blob anchor saves nothing, so route
+  // through the user-picker export and resolve only when the shell reports
+  // the file actually saved; cancellation/failure reject, never claim Done.
+  // Each transfer carries a JS-generated id the shell echoes back, so a
+  // stale/late result can never settle the next save; a lost callback
+  // rejects honestly after a generous bound (the picker is user-paced).
+  // In a browser the blob anchor download is unchanged.
+  const TRANSFER_TIMEOUT_MS = 10 * 60 * 1000;
+  function transferId() {
+    try { return crypto.randomUUID(); } catch (_) { /* older WebView */ }
+    return 't-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 12);
+  }
+  // Types the shell picker accepts, normalised from aliases/extension so a
+  // photo is never refused for a spelling (image/jpg, image/x-png, an
+  // empty type) the user cannot see or fix.
+  function saveType(name, type) {
+    const alias = {'image/jpg':'image/jpeg','image/pjpeg':'image/jpeg','image/x-png':'image/png',
+      'image/x-ms-bmp':'image/bmp','image/svg':'image/svg+xml','audio/mp3':'audio/mpeg',
+      'audio/x-mp3':'audio/mpeg','audio/wave':'audio/wav','audio/x-wav':'audio/wav',
+      'text/x-markdown':'text/markdown'};
+    const clean = String(type || '').split(';')[0].trim().toLowerCase();
+    if (alias[clean]) return alias[clean];
+    if (clean && clean !== 'application/octet-stream') return clean;
+    const byExt = {jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',gif:'image/gif',webp:'image/webp',
+      heic:'image/heic',heif:'image/heif',svg:'image/svg+xml',bmp:'image/bmp',avif:'image/avif',
+      jxl:'image/jxl',ico:'image/x-icon',tif:'image/tiff',tiff:'image/tiff',mp3:'audio/mpeg',
+      wav:'audio/wav',pdf:'application/pdf',epub:'application/epub+zip',txt:'text/plain',
+      md:'text/markdown',csv:'text/csv',json:'application/json',zip:'application/zip'};
+    const ext = String(name || '').split('.').pop().toLowerCase();
+    return byExt[ext] || clean || 'application/octet-stream';
+  }
+  async function download(bytes, name, type, options) {
+    const bridge = globalThis.ThingsBookAndroid;
+    if (bridge && bridge.beginTransfer) {
+      const data = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+      const id = transferId(), mime = saveType(name, type);
+      const begun = bridge.beginTransfer(name, mime, 'export', id);
+      if (begun === 'type')
+        throw new Error('This file type (' + mime + ') cannot be saved in the app. Nothing was saved.');
+      if (begun !== 'ok') throw new Error('Finish the current file save first.');
+      let pickerOpen = false;
+      const bound = (options && options.timeoutMs) || TRANSFER_TIMEOUT_MS;
+      try {
+        // Staging bound (checked per chunk): crossing it cancels staging.
+        const stagingStart = Date.now();
+        for (let offset = 0; offset < data.length; offset += 96 * 1024) {
+          if (Date.now() - stagingStart > bound)
+            throw new Error('Staging this file took too long. Nothing was saved; try again.');
+          let binary = '';
+          const chunk = data.subarray(offset, offset + 96 * 1024);
+          for (let i = 0; i < chunk.length; i += 32768)
+            binary += String.fromCharCode(...chunk.subarray(i, i + 32768));
+          if (!bridge.writeChunk(btoa(binary)))
+            throw new Error('Could not stage this file. Check free space.');
+        }
+        await new Promise((resolve, reject) => {
+          let settled = false;
+          const finish = fn => { if (settled) return; settled = true; clearTimeout(timer);
+            if (globalThis.ThingsTransferResult === handler) globalThis.ThingsTransferResult = null; fn(); };
+          const handler = (state, resultId) => { if (resultId !== id) return;
+            finish(() => state === 'saved' ? resolve()
+              : reject(new Error(state === 'cancelled'
+                ? 'Save cancelled. Nothing was saved.'
+                : 'Could not save this file. Check free space and try again.'))); };
+          // Fresh bound from picker launch; on timeout the staged file
+          // stays open for the picker/copy to settle, never cancelled
+          // under the user. Later saves honestly say busy until it ends.
+          const timer = setTimeout(() => finish(() => reject(new Error(
+            'Save result unknown after a long wait. The save was left open: ' +
+            'finish it in the picker if it is still showing, then check the ' +
+            'location you chose. A new save will say busy until this one ends.'))),
+            bound);
+          globalThis.ThingsTransferResult = handler;
+          try {
+            if (bridge.finishTransfer()) pickerOpen = true;
+            else finish(() => reject(new Error('Could not open the save picker. Nothing was saved.')));
+          } catch (e) { finish(() => reject(e)); }
+        });
+      } catch (e) {
+        if (!pickerOpen) { try { bridge.cancelTransfer(); } catch (_) { /* shell already ended it */ } }
+        throw e;
+      }
+      return;
+    }
     const url = URL.createObjectURL(new Blob([bytes], { type }));
     const a = document.createElement('a'); a.href = url; a.download = name; a.click();
     setTimeout(() => URL.revokeObjectURL(url), 4000);
@@ -272,6 +355,6 @@ const ThingsPdfPhoto = (() => {
   return Object.freeze({ parsePageRange, inspectPdf, pdfFromJpegs, wrapText, addPhotos, searchPhotos,
     albumsOf, exifTakenAt, pdfPagesToPdf, imagesToPdf, textToPdf, listPhotos, importPhotos,
     savePhoto: p => photoStore('readwrite', s => s.put(p)),
-    deletePhoto: hash => photoStore('readwrite', s => s.delete(hash)), download, photoKey });
+    deletePhoto: hash => photoStore('readwrite', s => s.delete(hash)), download, photoKey, saveType });
 })();
 if (typeof module !== 'undefined') module.exports = ThingsPdfPhoto;

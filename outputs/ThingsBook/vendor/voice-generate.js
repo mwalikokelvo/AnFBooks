@@ -165,33 +165,36 @@
     const rows = MODELS.map(m => '<li><strong>' + m.label + '</strong> — ' + m.truth + '</li>').join('');
     const index = '<!doctype html><html lang="en"><head><meta charset="utf-8">' +
       '<meta name="viewport" content="width=device-width,initial-scale=1">' +
-      '<title>AnF Books Voice Studio (PWA pack)</title>' +
+      '<title>AnF Books voice catalogue + cost calculator pack</title>' +
       '<link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#31594a">' +
       '<style>body{font-family:Georgia,serif;background:#f7f5ef;color:#243b33;margin:2rem auto;max-width:44rem;padding:0 1rem;line-height:1.6}h1{font-weight:400}textarea{width:100%;min-height:128px}</style></head><body>' +
-      '<h1>Voice Studio</h1><p>Static pack exported from AnF Books. No account, no tracker, nothing deployed for you. ' +
+      '<h1>Voice catalogue + cost calculator</h1><p>Static catalogue and cost calculator pack exported from AnF Books. ' +
+      'This pack cannot generate speech and is not a working Voice Studio; generation stays in AnF Books. ' +
+      'No account, no tracker, nothing deployed for you. ' +
       'Catalogue checked ' + CHECKED + '; re-check prices after ' + STALE_AFTER + '.</p><ul>' + rows + '</ul>' +
-      '<p>Cloud generation needs your own OpenRouter key, kept in memory only for the visit — never stored in this pack. ' +
-      'Text you send leaves the device; do not send book text you do not have rights to share. Cap: ' + MAX_CHARS + ' characters per generation.</p>' +
+      '<p>No generation happens in this pack, so no key is asked for and no text leaves this device. ' +
+      'Use it to compare catalogue prices and estimate cost before generating in AnF Books. Cap there: ' + MAX_CHARS + ' characters per generation.</p>' +
       '<label>Text<textarea id="t" maxlength="' + MAX_CHARS + '"></textarea></label><p id="c" role="status"></p>' +
       '<script>const t=document.getElementById("t"),c=document.getElementById("c");' +
       't.oninput=()=>{const chars=[...t.value].length,bytes=new TextEncoder().encode(t.value).length;' +
       'c.textContent=chars+" chars · "+bytes+" UTF-8 bytes · ~"+(chars/900).toFixed(1)+" min · Fish S3 Pro $"+(bytes/1e6*15).toFixed(4)+" · Eleven v4 $"+(chars/1e6*80).toFixed(4)+" (plus 5.5% if buying OpenRouter credits)"};' +
       'if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js");</script></body></html>';
-    const manifest = JSON.stringify({name: 'AnF Books Voice Studio', short_name: 'Voice Studio',
+    const manifest = JSON.stringify({name: 'AnF Books Voice Catalogue + Calculator', short_name: 'Voice Calculator',
       start_url: '.', display: 'standalone', background_color: '#f7f5ef', theme_color: '#31594a',
       icons: [{src: 'icon.svg', sizes: 'any', type: 'image/svg+xml'}]}, null, 2);
-    const sw = "'use strict';const C='voice-studio-v1',F=['.','index.html','manifest.webmanifest','icon.svg'];\n" +
+    const sw = "'use strict';const C='voice-catalogue-calculator-v1',F=['.','index.html','manifest.webmanifest','icon.svg'];\n" +
       "self.addEventListener('install',e=>e.waitUntil(caches.open(C).then(c=>c.addAll(F))));\n" +
       "self.addEventListener('fetch',e=>{if(new URL(e.request.url).hostname==='openrouter.ai')return;" +
       "e.respondWith(caches.match(e.request).then(r=>r||caches.match('index.html')))});\n";
-    const readme = '# AnF Books Voice Studio — Cloudflare Pages PWA pack\n\n' +
+    const readme = '# AnF Books voice catalogue + cost calculator pack\n\n' +
+      'This pack is a catalogue and cost calculator only: it cannot generate speech and is not a working Voice Studio. Generation stays in AnF Books.\n\n' +
       'Static files only. Nothing was deployed and no account was created for you.\n\n' +
       '## Put it on Cloudflare Pages (your tap, your account)\n' +
       '1. Unzip this pack.\n2. In Cloudflare dashboard: Workers & Pages -> Create -> Pages -> Upload assets.\n' +
       '3. Drag the unzipped files in and deploy. Or serve the folder with any static host.\n\n' +
       '## Honesty labels\n- Catalogue checked ' + CHECKED + '; stale after ' + STALE_AFTER + ' — re-check prices.\n' +
       '- s3-pro-free is fair-use testing only, still needs an account/key, non-commercial output.\n' +
-      '- Your OpenRouter key stays in memory for the visit; it is never stored in this pack.\n' +
+      '- No generation happens in this pack, so no key is asked for and no text leaves the device.\n' +
       '- Pack voices stay preview-only in AnF Books; this pack contains no pack samples and no clones.\n';
     const icon = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" rx="18" fill="#31594a"/><path d="M25 62V38M40 72V28M55 66V34M70 58V42" stroke="#f7f5ef" stroke-width="7" stroke-linecap="round"/></svg>';
     return [{name: 'index.html', data: enc.encode(index)},
@@ -206,6 +209,7 @@
     creatorComparison, assertEndpoint, waveformPeaks, wavPeaks, demoToneWav, crc32, zipStore, pwaPackFiles};
   if (typeof module !== 'undefined' && module.exports) { module.exports = core; return; }
   global.ThingsVoiceGenerate = core;
+  let resetMounted = null; // set by mount(); lock() calls core.reset()
 
   // ---- UI (browser only) ----
   function mount() {
@@ -213,7 +217,13 @@
     if (!host || host.dataset.mounted) return;
     host.dataset.mounted = '1';
     let apiKey = ''; // memory only, this visit; cleared on demand, never persisted
-    let audioUrl = '', audioBlob = null, peaks = [];
+    let audioUrl = '', audioBlob = null, peaks = [], audioName = '';
+    // Lock/reset bumps generation so a late fetch or decode cannot
+    // repopulate text, key, audio or status after the library locks.
+    let generation = 0, pendingConfirm = null;
+    // Installed shells filter network requests to the app origin, so the
+    // cloud fetch can never succeed there; say so instead of blaming the key.
+    const shellBlocksCloud = !!(global.ThingsBookAndroid || global.ThingsBookDesktop);
     const el = (tag, cls, text) => { const n = document.createElement(tag);
       if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
     const money = n => '$' + n.toFixed(n < 0.01 && n > 0 ? 4 : 2);
@@ -222,7 +232,8 @@
     host.append(el('h2', '', 'Type it. Hear it. Keep the file.'));
     host.append(el('p', 'fine', 'Local voices stay local. Cloud voices are bring-your-own-key OpenRouter: ' +
       'your key is held in memory for this visit only — never stored or logged — and text is sent only when you ' +
-      'confirm, to openrouter.ai only. Catalogue checked ' + CHECKED + '; re-check prices after ' + STALE_AFTER + '.'));
+      'confirm, to openrouter.ai only. Catalogue checked ' + CHECKED + '; re-check prices after ' + STALE_AFTER + '.' +
+      (shellBlocksCloud ? ' Cloud generation is not available in this installed app: its network filter blocks openrouter.ai, so no key or text is sent from here. The demo tone and local reader voices still work; open AnF Books in a browser for cloud voices.' : '')));
     for (const note of LOCAL_NOTES) host.append(el('p', 'fine vs-note', note));
 
     const textLabel = el('label', '', 'Text to speak (cap ' + MAX_CHARS + ' characters)');
@@ -232,7 +243,9 @@
 
     const modelLabel = el('label', '', 'Voice / model');
     const picker = el('select', 'vs-picker');
-    for (const m of MODELS) { const o = el('option', '', m.label); o.value = m.id; picker.append(o); }
+    for (const m of MODELS) { const o = el('option', '', m.label +
+      (shellBlocksCloud && m.kind === 'cloud' ? ' (not available in this installed app)' : ''));
+      o.value = m.id; o.disabled = shellBlocksCloud && m.kind === 'cloud'; picker.append(o); }
     modelLabel.append(picker); host.append(modelLabel);
     const truth = el('p', 'fine vs-truth', ''); host.append(truth);
 
@@ -245,7 +258,9 @@
     key.placeholder = 'sk-or-… (this visit only)';
     key.addEventListener('input', () => { apiKey = key.value.trim(); });
     const clearKey = el('button', 'secondary', 'Forget key now'); clearKey.type = 'button';
-    clearKey.onclick = () => { apiKey = ''; key.value = ''; status.textContent = 'Key forgotten. It was never stored.'; };
+    clearKey.onclick = () => { apiKey = ''; key.value = ''; pendingConfirm = null;
+      confirmBox.hidden = true; confirmText.textContent = '';
+      status.textContent = 'Key forgotten. It was never stored.'; };
     keyLabel.append(key); host.append(keyLabel, clearKey);
 
     const calc = el('p', 'vs-calc', ''); calc.setAttribute('role', 'status'); host.append(calc);
@@ -261,7 +276,7 @@
     const confirmText = el('p', 'fine', '');
     const confirmBtn = el('button', 'primary', 'Yes — send text and generate'); confirmBtn.type = 'button';
     const cancelBtn = el('button', 'secondary', 'Cancel'); cancelBtn.type = 'button';
-    cancelBtn.onclick = () => { confirmBox.hidden = true; };
+    cancelBtn.onclick = () => { pendingConfirm = null; confirmBox.hidden = true; };
     confirmBox.append(confirmText, confirmBtn, cancelBtn);
     const status = el('p', 'fine', ''); status.setAttribute('role', 'status');
     host.append(generate, confirmBox, status);
@@ -273,20 +288,45 @@
     playBtn.onclick = () => { if (audio.paused) audio.play(); else audio.pause(); };
     const download = el('button', 'secondary', 'Download audio in-app'); download.type = 'button';
     download.disabled = true;
-    download.onclick = () => { if (!audioUrl) return;
-      const a = el('a'); a.href = audioUrl;
-      a.download = 'voice-studio-' + picker.value.replace(/[^a-z0-9]+/gi, '-') +
-        (audioBlob && audioBlob.type.includes('wav') ? '.wav' : '.mp3');
-      document.body.append(a); a.click(); a.remove();
-      status.textContent = 'Download started in-app. No other site was opened.'; };
-    const packBtn = el('button', 'secondary', 'Download Cloudflare Pages PWA pack (.zip)'); packBtn.type = 'button';
+    // Saves go through the app download path when present: on Android that
+    // is the user-picker export awaited to actual completion, so "Saved"
+    // is only said after the shell confirms the write. The blob anchor is
+    // the browser fallback, worded as a started download, not a proven save.
+    async function saveFile(blob, name, doneLabel) {
+      const gen = generation; // a reset during the save owns the status
+      // Force a picker-accepted type by filename: a cloud blob type may be
+      // empty or unexpected, and the user cannot fix that spelling.
+      const forced = /\.wav$/i.test(name) ? 'audio/wav' : /\.mp3$/i.test(name) ? 'audio/mpeg'
+        : /\.zip$/i.test(name) ? 'application/zip' : '';
+      if (forced && blob.type !== forced) blob = new Blob([blob], {type: forced});
+      try {
+        if (global.ThingsDownloadBlob) {
+          await global.ThingsDownloadBlob(blob, name);
+          if (gen !== generation) return;
+          status.textContent = global.ThingsBookAndroid
+            ? 'Saved ' + name + ' to your chosen location. ' + doneLabel
+            : 'Download started in-app. No other site was opened. ' + doneLabel;
+        } else {
+          const url = URL.createObjectURL(blob);
+          const a = el('a'); a.href = url; a.download = name;
+          document.body.append(a); a.click(); a.remove();
+          setTimeout(() => URL.revokeObjectURL(url), 4000);
+          if (gen !== generation) return;
+          status.textContent = 'Download started in-app. No other site was opened. ' + doneLabel;
+        }
+      } catch (err) {
+        if (gen !== generation) return;
+        status.textContent = 'Not saved: ' + (err && err.message || err);
+      }
+    }
+    download.onclick = () => { if (!audioBlob) return;
+      saveFile(audioBlob, audioName || 'voice-studio-audio.mp3', ''); };
+    const packBtn = el('button', 'secondary', 'Download voice catalogue + cost calculator pack (.zip)'); packBtn.type = 'button';
     packBtn.onclick = () => {
       const zip = zipStore(pwaPackFiles());
-      const url = URL.createObjectURL(new Blob([zip], {type: 'application/zip'}));
-      const a = el('a'); a.href = url; a.download = 'anfbooks-voice-studio-pwa.zip';
-      document.body.append(a); a.click(); a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 4000);
-      status.textContent = 'PWA pack downloaded (static files + manifest + service worker + README). Nothing was deployed; no account was created.';
+      saveFile(new Blob([zip], {type: 'application/zip'}),
+        'anfbooks-voice-catalogue-calculator.zip',
+        'Catalogue + calculator pack only: it cannot generate speech. Nothing was deployed; no account was created.');
     };
     host.append(canvas, audio, playBtn, download, packBtn);
 
@@ -308,25 +348,49 @@
     });
     audio.addEventListener('timeupdate', drawWave);
 
-    async function setAudio(blob, label) {
+    async function setAudio(blob, label, gen, name) {
+      if (gen !== generation) return; // locked/reset while generating
       if (audioUrl) URL.revokeObjectURL(audioUrl);
       audioBlob = blob; audioUrl = URL.createObjectURL(blob);
+      audioName = name || 'voice-studio-audio.mp3';
       audio.src = audioUrl; download.disabled = false;
+      let found = [];
       try {
         const bytes = new Uint8Array(await blob.arrayBuffer());
-        peaks = wavPeaks(bytes, 120) || [];
-        if (!peaks.length) {
+        if (gen !== generation) return;
+        found = wavPeaks(bytes, 120) || [];
+        if (!found.length) {
           const ctx = new (window.AudioContext || window.webkitAudioContext)();
           const decoded = await Promise.race([ctx.decodeAudioData(bytes.buffer.slice(0)),
             new Promise((_, rej) => setTimeout(() => rej(new Error('decode timeout')), 4000))]);
-          peaks = waveformPeaks(decoded.getChannelData(0), 120);
+          if (gen !== generation) { ctx.close(); return; }
+          found = waveformPeaks(decoded.getChannelData(0), 120);
           ctx.close();
         }
-      } catch (_) { peaks = []; }
+      } catch (_) { found = []; }
+      if (gen !== generation) return;
+      peaks = found;
       drawWave();
       status.textContent = label + (peaks.length ? ' Waveform shows real peaks from the audio; tap it to seek.' :
         ' Waveform unavailable for this file in this browser; playback and download still work.');
     }
+    // Lock/reset: nothing typed, keyed or generated survives. Pending
+    // generation and any shown confirmation are invalidated first.
+    function reset() {
+      generation++; pendingConfirm = null;
+      confirmBox.hidden = true; confirmText.textContent = '';
+      apiKey = ''; key.value = ''; text.value = ''; voice.value = '';
+      try { audio.pause(); } catch (_) { /* already stopped */ }
+      audio.removeAttribute('src');
+      try { audio.load(); } catch (_) { /* no source to load */ }
+      if (audioUrl) URL.revokeObjectURL(audioUrl);
+      audioUrl = ''; audioBlob = null; audioName = ''; peaks = [];
+      picker.value = 'demo-tone';
+      download.disabled = true;
+      drawWave(); refresh();
+      status.textContent = '';
+    }
+    resetMounted = reset;
     function refresh() {
       const m = modelById(picker.value), est = estimate(text.value, picker.value);
       truth.textContent = m.truth;
@@ -338,18 +402,27 @@
       warn.textContent = est.overCap ? 'Over the ' + MAX_CHARS + '-character cap — shorten the text.' :
         est.chapterSized ? 'Chapter-sized text: sending it to a cloud voice shares that passage outside this device. ' +
           'Only send text you have rights to share; never a whole book you do not own.' : '';
-      generate.disabled = !text.value.trim() || est.overCap;
+      generate.disabled = !text.value.trim() || est.overCap || (shellBlocksCloud && m.kind === 'cloud');
     }
     text.addEventListener('input', refresh);
     picker.addEventListener('change', refresh);
 
     generate.onclick = () => {
       const m = modelById(picker.value), est = estimate(text.value, picker.value);
-      if (m.kind === 'demo') { confirmBox.hidden = true;
+      if (m.kind === 'demo') { pendingConfirm = null; confirmBox.hidden = true;
         setAudio(new Blob([demoToneWav(2)], {type: 'audio/wav'}),
-          'Demo tone generated on-device. Synthetic tone — not speech.'); return; }
+          'Demo tone generated on-device. Synthetic tone — not speech.',
+          generation, 'voice-studio-demo-tone.wav'); return; }
+      if (shellBlocksCloud) { status.textContent = 'Cloud generation is not available in this installed app: ' +
+        'its network filter blocks openrouter.ai, so nothing was sent and your key was not used. ' +
+        'Use the demo tone here, local reader voices, or open AnF Books in a browser for cloud voices.'; return; }
       if (!apiKey) { status.textContent = 'Paste your OpenRouter key first. It stays in memory for this visit only.'; return; }
       if (!voice.value.trim()) { status.textContent = 'Enter the exact voice ID from the model page on OpenRouter first.'; return; }
+      // Snapshot exactly what the confirmation discloses. Edits after this
+      // point cannot change what confirm sends; tap Generate again to
+      // disclose a changed text, model, voice or cost.
+      pendingConfirm = {text: text.value, modelId: m.id, modelLabel: m.label,
+        voiceId: voice.value.trim(), apiKey, est};
       confirmText.textContent = 'This sends ' + est.chars + ' characters (' + est.bytes + ' UTF-8 bytes) off this device ' +
         'to openrouter.ai for ' + m.label + '. Estimated cost ' + money(est.cost) +
         (est.cost > 0 ? ' (' + money(est.costWithCreditFee) + ' incl. 5.5% credit-purchase fee)' : ' — free fair-use testing, non-commercial output') +
@@ -359,20 +432,27 @@
       confirmBox.hidden = false;
     };
     confirmBtn.onclick = async () => {
+      const snap = pendingConfirm; pendingConfirm = null;
       confirmBox.hidden = true;
-      const m = modelById(picker.value);
-      status.textContent = 'Generating on ' + m.label.split(' — ')[0] + '…';
+      if (!snap) return; // reset/lock or cancel already dropped it
+      const gen = generation;
+      status.textContent = 'Generating on ' + snap.modelLabel.split(' — ')[0] + '…';
       try {
         assertEndpoint(ENDPOINT); const res = await fetch('https://openrouter.ai/api/v1/audio/speech', {method: 'POST',
-          headers: {'Content-Type': 'application/json', Authorization: 'Bearer ' + apiKey},
-          body: JSON.stringify({model: m.id, input: text.value, voice: voice.value.trim(),
+          headers: {'Content-Type': 'application/json', Authorization: 'Bearer ' + snap.apiKey},
+          body: JSON.stringify({model: snap.modelId, input: snap.text, voice: snap.voiceId,
             response_format: 'mp3'})});
+        if (gen !== generation) return; // locked while generating: stay cleared
         if (!res.ok) { const detail = (await res.text()).slice(0, 300);
           throw new Error('OpenRouter said ' + res.status + ': ' + detail); }
         const blob = await res.blob();
+        if (gen !== generation) return;
         if (!blob.size) throw new Error('OpenRouter returned empty audio.');
-        await setAudio(blob, 'Generated with ' + m.label + '.');
+        await setAudio(blob, 'Generated with ' + snap.modelLabel + '.', gen,
+          'voice-studio-' + snap.modelId.replace(/[^a-z0-9]+/gi, '-') +
+          (blob.type && blob.type.includes('wav') ? '.wav' : '.mp3'));
       } catch (err) {
+        if (gen !== generation) return;
         status.textContent = 'Generation failed: ' + err.message +
           ' Your key was not stored; check balance, voice ID and model availability, then try again.';
       }
@@ -380,4 +460,5 @@
     refresh();
   }
   core.mount = mount;
+  core.reset = () => { if (resetMounted) resetMounted(); };
 })(typeof window !== 'undefined' ? window : globalThis);

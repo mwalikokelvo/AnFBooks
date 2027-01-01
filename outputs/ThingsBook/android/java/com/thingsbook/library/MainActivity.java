@@ -177,7 +177,7 @@ public class MainActivity extends Activity {
   }
   private final LocalFiles localFiles = new LocalFiles();
   private boolean transfer;
-  private String transferName, transferMime, transferMode;
+  private String transferName, transferMime, transferMode, transferId;
   private long transferSize;
   private static final long MAX_TRANSFER = 1024L*1024*1024;
   private TextToSpeech speech;
@@ -210,6 +210,7 @@ public class MainActivity extends Activity {
           launchReleaseChecked=true; checkRelease(true);
         }
       }
+      @Override public void onReceivedError(WebView w,WebResourceRequest r,WebResourceError e){if(w==web&&r.isForMainFrame()&&!origin.equals(r.getUrl().toString())&&!r.getUrl().toString().endsWith("/index.html"))w.loadUrl(origin);}
       @Override public boolean shouldOverrideUrlLoading(WebView w,WebResourceRequest r){
         String url=r.getUrl().toString();
         if(ReleaseMetadata.ACTION.equals(url)){
@@ -227,7 +228,7 @@ public class MainActivity extends Activity {
         if(!"https".equals(u.getScheme())||!"appassets.androidplatform.net".equals(u.getHost()))return blocked();
         String path=u.getPath();if("/shared-file".equals(path))return "GET".equals(r.getMethod())&&u.getQueryParameterNames().size()==1?sharedFile(u.getQueryParameter("ticket")):blocked();if("/personal-audio".equals(path))return "GET".equals(r.getMethod())&&u.getQueryParameterNames().size()==1?personal.serve(u.getQueryParameter("ticket"),r.getRequestHeaders().get("Range")):blocked();if("/catalog".equals(path))return "GET".equals(r.getMethod())?BookCatalog.fetch(u):blocked();if("/link-media".equals(path))return "GET".equals(r.getMethod())?BookCatalog.fetchMedia(u,r.getRequestHeaders().get("Range")):blocked();if("/free-shelf-check".equals(path))return "GET".equals(r.getMethod())?BookCatalog.checkFreeShelf(u):blocked();if("/".equals(path))path="/index.html";
         if(path==null||path.contains("..")||path.contains("\\"))return blocked();
-        if(!Arrays.asList("/index.html","/style.css","/app.js","/reader.js","/reader.css","/thumb-targets.css","/pdf.worker.mjs").contains(path)&&!path.startsWith("/vendor/")&&!path.startsWith("/cmaps/")&&!path.startsWith("/wasm/")&&!path.startsWith("/standard_fonts/"))return blocked();
+        if(!Arrays.asList("/index.html","/tools.html","/style.css","/app.js","/reader.js","/reader.css","/thumb-targets.css","/pdf.worker.mjs").contains(path)&&!path.startsWith("/vendor/")&&!path.startsWith("/cmaps/")&&!path.startsWith("/wasm/")&&!path.startsWith("/standard_fonts/"))return blocked();
         String mime=path.endsWith(".js")||path.endsWith(".mjs")?"text/javascript":path.endsWith(".css")?"text/css":path.endsWith(".wasm")?"application/wasm":path.endsWith(".html")?"text/html":path.endsWith(".mp3")?"audio/mpeg":path.endsWith(".wav")?"audio/wav":"application/octet-stream";
         try{return new WebResourceResponse(mime,"UTF-8",getAssets().open("web"+path));}catch(IOException e){return blocked();}
       }
@@ -315,7 +316,7 @@ public class MainActivity extends Activity {
     else { closeReleaseWanted=true; checkRelease(true); }
     web.postDelayed(() -> { if (closeReleaseWanted) { closeReleaseWanted=false; moveTaskToBack(true); } }, 6000);
   }
-  @Override public void onBackPressed(){web.evaluateJavascript("window.nativeBack && window.nativeBack()",handled->{if(!"true".equals(handled))checkReleaseOnClose();});}
+  @Override public void onBackPressed(){String url=web.getUrl();if(url!=null&&!origin.equals(url)&&!url.endsWith("/index.html")&&web.canGoBack()){web.goBack();return;}web.evaluateJavascript("window.nativeBack && window.nativeBack()",handled->{if(!"true".equals(handled))checkReleaseOnClose();});}
 
   public class LocalFiles {
     @JavascriptInterface public void backgroundListening(boolean enabled,boolean reading,boolean playing){runOnUiThread(()->{backgroundPlaying=playing;if(enabled&&reading&&(playing||backgroundRunning)){try{if(!backgroundRunning&&android.os.Build.VERSION.SDK_INT>=33&&checkSelfPermission("android.permission.POST_NOTIFICATIONS")!=android.content.pm.PackageManager.PERMISSION_GRANTED)requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"},98);Intent service=new Intent(MainActivity.this,ListeningService.class);if(!backgroundRunning)startForegroundService(service);else startService(service);backgroundRunning=true;web.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT,false);}catch(Exception e){backgroundRunning=false;stopService(new Intent(MainActivity.this,ListeningService.class));web.evaluateJavascript("window.ThingsBackground && window.ThingsBackground.disabled()",null);notice("Android did not allow background listening. Keep the app open and try again.");}}else{backgroundRunning=false;stopService(new Intent(MainActivity.this,ListeningService.class));if(web!=null)web.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT,true);}});}
@@ -360,13 +361,17 @@ public class MainActivity extends Activity {
     @JavascriptInterface public boolean speak(String text,String voiceName,double rate,String id,double pitch){if(!speechReady||text.length()>TextToSpeech.getMaxSpeechInputLength())return false;runOnUiThread(()->{boolean found=false;Set<Voice> available=speech.getVoices();if(available==null){notice("Install an offline voice in Android speech settings.");web.evaluateJavascript("window.nativeSpeechError && window.nativeSpeechError("+JSONObject.quote(id)+")",null);return;}for(Voice voice:available)if(voice.getName().equals(voiceName)&&!voice.isNetworkConnectionRequired()){found=speech.setVoice(voice)!=TextToSpeech.ERROR;break;}if(found){speech.setSpeechRate((float)Math.max(.5,Math.min(2.5,rate)));speech.setPitch((float)Math.max(.5,Math.min(2.0,pitch)));Bundle speechParams=new Bundle();speechParams.putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME,speechVolume);int result=audioManager.requestAudioFocus(speechFocus)==android.media.AudioManager.AUDIOFOCUS_REQUEST_GRANTED?speech.speak(text,TextToSpeech.QUEUE_FLUSH,speechParams,id):TextToSpeech.ERROR;if(result==TextToSpeech.ERROR)web.evaluateJavascript("window.nativeSpeechError && window.nativeSpeechError("+JSONObject.quote(id)+")",null);}else{notice("This offline voice is no longer installed.");web.evaluateJavascript("window.nativeSpeechError && window.nativeSpeechError("+JSONObject.quote(id)+")",null);}});return true;}
     @JavascriptInterface public void panic(){runOnUiThread(()->{if(speech!=null)speech.stop();moveTaskToBack(true);});}
     @JavascriptInterface public void stopSpeech(){runOnUiThread(()->{if(speech!=null)speech.stop();if(audioManager!=null&&speechFocus!=null)audioManager.abandonAudioFocusRequest(speechFocus);});}
-    @JavascriptInterface public synchronized boolean beginTransfer(String name,String mime,String mode){
-      if(staged!=null||!"export".equals(mode))return false;
+    // Returns "ok", "busy" (another save is staged), "type" (the picker
+    // cannot take this type) or "failed", so the page can say which.
+    // The page-generated id is echoed in the result callback: a stale
+    // result can never settle a later save.
+    @JavascriptInterface public synchronized String beginTransfer(String name,String mime,String mode,String id){
+      if(staged!=null)return "busy";
+      if(!"export".equals(mode)||id==null||!id.matches("[A-Za-z0-9-]{1,64}"))return "failed";
       // application/octet-stream: streaming (version 2) encrypted backups of large libraries.
-      if(!Arrays.asList("application/pdf","application/epub+zip","text/plain","application/json","application/octet-stream").contains(mime))return false;
-      if("pdf".equals(mode)&&!"application/pdf".equals(mime))return false;
-      try{staged=new EncryptedTransfer(getCacheDir());transfer=true;transferSize=0;transferName=name.replaceAll("[^\\p{L}\\p{N}._ -]","_");if(transferName.length()>200)transferName=transferName.substring(0,200);transferMime=mime;transferMode=mode;return true;}
-      catch(Exception e){cancelTransfer();return false;}
+      if(!Arrays.asList("application/pdf","application/epub+zip","text/plain","text/markdown","text/csv","application/json","application/octet-stream","application/zip","audio/wav","audio/x-wav","audio/mpeg","image/jpeg","image/jpg","image/pjpeg","image/png","image/x-png","image/gif","image/webp","image/bmp","image/x-ms-bmp","image/avif","image/heic","image/heif","image/tiff","image/svg+xml","image/jxl","image/x-icon","image/vnd.microsoft.icon").contains(mime))return "type";
+      try{staged=new EncryptedTransfer(getCacheDir());transfer=true;transferSize=0;transferName=name.replaceAll("[^\\p{L}\\p{N}._ -]","_");if(transferName.length()>200){int dot=transferName.lastIndexOf('.');String ext=dot>0&&transferName.length()-dot<=10?transferName.substring(dot):"";transferName=transferName.substring(0,200-ext.length())+ext;}transferMime=mime;transferMode=mode;transferId=id;return "ok";}
+      catch(Exception e){cancelTransfer();return "failed";}
     }
     @JavascriptInterface public synchronized boolean writeChunk(String data){
       if(!transfer||data.length()>140000)return false;
@@ -376,14 +381,22 @@ public class MainActivity extends Activity {
     @JavascriptInterface public synchronized boolean finishTransfer(){
       if(!transfer||staged==null)return false;
       try{staged.seal();transfer=false;}catch(IOException e){cancelTransfer();return false;}
+      final EncryptedTransfer file=staged;final String id=transferId;
       runOnUiThread(()->{
+        // Cancelled/replaced before the picker opened: still answer the
+        // page for this transfer, or its save hangs to the timeout.
+        if(staged!=file){transferResult("failed",id);return;}
         try{
           Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType(transferMime).putExtra(Intent.EXTRA_TITLE,transferName);startActivityForResult(i,2);
-        }catch(Exception e){cancelTransfer();notice("Could not open the reader or save picker.");}
+        }catch(Exception e){cancelTransfer();notice("Could not open the reader or save picker.");transferResult("failed",id);}
       });return true;
     }
-    @JavascriptInterface public synchronized void cancelTransfer(){transfer=false;if(staged!=null)staged.close();staged=null;}
+    @JavascriptInterface public synchronized void cancelTransfer(){transfer=false;transferId=null;if(staged!=null)staged.close();staged=null;}
   }
+  // Save truth for the page: "saved" only after the chosen file is fully
+  // written, "cancelled" when the user backs out of the picker, "failed"
+  // otherwise. The page must not claim Done before this arrives.
+  private void transferResult(String state,String id){runOnUiThread(()->{if(!closing&&web!=null)web.evaluateJavascript("window.ThingsTransferResult && window.ThingsTransferResult("+JSONObject.quote(state)+","+JSONObject.quote(id==null?"":id)+")",null);});}
   @Override protected void onActivityResult(int request,int result,Intent data){
     super.onActivityResult(request,result,data);
     if(request==1&&picker!=null){
@@ -391,8 +404,9 @@ public class MainActivity extends Activity {
       picker.onReceiveValue(uris.isEmpty()?null:uris.toArray(new Uri[0]));picker=null;
     }
     if(request==2){
-      if(result==RESULT_OK&&data!=null&&data.getData()!=null&&staged!=null){final EncryptedTransfer file=staged;final Uri destination=data.getData();new Thread(()->{try(OutputStream out=getContentResolver().openOutputStream(destination)){if(out==null)throw new IOException();file.copyTo(out);notice("File saved to your chosen location.");}catch(Exception e){notice("Could not save this file. Check free space and try again.");}finally{file.close();if(staged==file)staged=null;}}).start();}
-      else{localFiles.cancelTransfer();notice("Save cancelled.");}
+      if(result==RESULT_OK&&data!=null&&data.getData()!=null&&staged!=null){final EncryptedTransfer file=staged;final String id=transferId;final Uri destination=data.getData();new Thread(()->{String state;try(OutputStream out=getContentResolver().openOutputStream(destination)){if(out==null)throw new IOException();file.copyTo(out);state="saved";}catch(Exception e){state="failed";}file.close();synchronized(localFiles){if(staged==file){staged=null;transferId=null;}}notice("saved".equals(state)?"File saved to your chosen location.":"Could not save this file. Check free space and try again.");transferResult(state,id);}).start();}
+      else if(result==RESULT_OK){String id=transferId;localFiles.cancelTransfer();notice("Could not save this file. Check free space and try again.");transferResult("failed",id);}
+      else{String id=transferId;localFiles.cancelTransfer();notice("Save cancelled.");transferResult("cancelled",id);}
     }
     if(request==3)pdfActive=false;
     if(request==4){personalPicker=false;if(result==RESULT_OK&&data!=null&&data.getData()!=null){try{InputStream input=getContentResolver().openInputStream(data.getData());if(input==null)throw new IOException();notice("Installing and protecting your private voices on this device…");personal.install(input,"pack-import");}catch(Exception e){notice("The selected voice pack could not open.");}}}

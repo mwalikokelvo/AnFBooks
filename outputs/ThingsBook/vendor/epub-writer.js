@@ -1,10 +1,13 @@
 'use strict';
-// Packages converted documents as a self-contained EPUB 3 (used by vendor/docx.js).
-// Runs in the page (DOMParser, XMLSerializer); zips with fflate (ThingsArchiveLib).
+// Packages converted documents as EPUB 3 in-page; zips with fflate.
 const ThingsEpubWriter = (() => {
   const XHTML = 'http://www.w3.org/1999/xhtml';
   const encoder = new TextEncoder();
-  const escape = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'}[c]));
+  // Strip XML-invalid control characters before escaping (tab/newline stay).
+  const escape = value => String(value ?? '')
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u0084\u0086-\u009F\uFFFE\uFFFF]/g, '')
+    .replace(/[\uD800-\uDBFF][\uDC00-\uDFFF]|[\uD800-\uDFFF]/g, m => m.length === 2 ? m : '')
+    .replace(/[&<>"']/g, c => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'}[c]));
 
   // --- Shared zip guard (every archive a converter unpacks) ---
   // The reader and EPUB import already capped entries / one entry / total
@@ -202,7 +205,7 @@ const ThingsEpubWriter = (() => {
     return {parts, toc};
   }
 
-  // book: {title, authors[], language, publisher, description, date, identifier,
+  // book: {title, authors[], subjects[], language, publisher, description, date, identifier,
   //        parts:[{path, title, xhtml}], resources:[{path, type, data, properties}], toc:[{href, label, children}]}
   function build(book, zip = globalThis.ThingsArchiveLib) {
     if (!book.parts?.length) throw new Error('The converted book has no readable text.');
@@ -225,7 +228,7 @@ const ThingsEpubWriter = (() => {
     const opf = `<?xml version="1.0" encoding="utf-8"?>
 <package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="uid"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
 <dc:identifier id="uid">${escape(book.identifier || `urn:uuid:${crypto.randomUUID()}`)}</dc:identifier><dc:title>${escape(book.title || 'Untitled')}</dc:title>${(book.authors || []).map(name => optional('creator', name)).join('')}
-<dc:language>${escape(book.language || 'und')}</dc:language>${optional('publisher', book.publisher)}${optional('description', book.description)}${optional('date', book.date)}
+<dc:language>${escape(book.language || 'und')}</dc:language>${(Array.isArray(book.subjects)?book.subjects:[book.subjects]).filter(Boolean).slice(0,12).map(s=>optional('subject',String(s).slice(0,120))).join('')}${optional('publisher', book.publisher)}${optional('description', book.description)}${optional('date', book.date)}
 ${cover ? `<meta name="cover" content="${cover.id}"/>` : ''}<meta property="dcterms:modified">${new Date().toISOString().replace(/\.\d+Z$/, 'Z')}</meta></metadata>
 <manifest>${items.map(item => `<item id="${item.id}" href="${escape(item.path)}" media-type="${escape(item.type)}"${item.properties ? ` properties="${item.properties}"` : ''}/>`).join('')}</manifest>
 <spine>${spine.map(id => `<itemref idref="${id}"/>`).join('')}</spine></package>`;

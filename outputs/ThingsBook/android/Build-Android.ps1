@@ -21,7 +21,7 @@ $passwordFile = Join-Path $SigningRoot 'password.txt'
 if (!(Test-Path -LiteralPath $keystore)) { throw 'AnF Books signing key is missing. Use the original key when updating an installed version.' }
 function Check-Step([string]$Name) { if ($LASTEXITCODE) { throw "$Name failed ($LASTEXITCODE)." } }
 New-Item -ItemType Directory -Force -Path $BuildRoot,(Join-Path $BuildRoot 'assets/web'),(Join-Path $BuildRoot 'classes'),(Join-Path $BuildRoot 'dex') | Out-Null
-foreach ($asset in @('index.html','style.css','app.js','reader.js','reader.css','thumb-targets.css','pdf.worker.mjs','vendor','cmaps','standard_fonts','wasm')) { Copy-Item -LiteralPath (Join-Path $appRoot $asset) -Destination (Join-Path $BuildRoot 'assets/web') -Recurse -Force }
+foreach ($asset in @('index.html','tools.html','style.css','app.js','reader.js','reader.css','thumb-targets.css','pdf.worker.mjs','vendor','cmaps','standard_fonts','wasm')) { Copy-Item -LiteralPath (Join-Path $appRoot $asset) -Destination (Join-Path $BuildRoot 'assets/web') -Recurse -Force }
 & (Join-Path $buildTools 'aapt2.exe') compile --dir (Join-Path $PSScriptRoot 'res') -o (Join-Path $BuildRoot 'resources.zip')
 Check-Step 'Android resources'
 & (Join-Path $buildTools 'aapt2.exe') link -o (Join-Path $BuildRoot 'unsigned.apk') --manifest (Join-Path $PSScriptRoot 'AndroidManifest.xml') -I $platform --min-sdk-version 26 --target-sdk-version 35 --version-code $VersionCode --version-name $Version --replace-version (Join-Path $BuildRoot 'resources.zip')

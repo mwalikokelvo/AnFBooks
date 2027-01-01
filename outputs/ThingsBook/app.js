@@ -48,24 +48,43 @@ const unseal = (record, vaultKey = key) => ThingsVault.unseal(record, vaultKey);
 const sealJSON = value => ThingsVault.sealJSON(value, key);
 const readJSON = (record, vaultKey = key) => ThingsVault.readJSON(record, vaultKey);
 function request(req) { return new Promise((resolve,reject) => { req.onsuccess = () => resolve(req.result); req.onerror = () => reject(req.error); }); }
-function transaction(stores, action) { return new Promise((resolve,reject) => { const tx = db.transaction(stores, 'readwrite'); tx.oncomplete = resolve; tx.onerror = event => reject(tx.error || event.target?.error || new Error('Storage transaction failed')); tx.onabort = () => reject(tx.error || new Error('Storage transaction cancelled')); try { action(tx); } catch (e) { tx.abort(); reject(e); } }); }
-async function getRecord(id) { return request(db.transaction('books').objectStore('books').get(id)); }
-async function allRecords() { return request(db.transaction('books').objectStore('books').getAll()); }
-// Chunked books (ThingsChunks): pieces live in the "chunks" store under [bookId, index].
+// db-reopen:start
+// Closing connection reopens on next tap (#280); reads retry via dbRead.
+let dbOpening=null;
+function openDb(){if(dbOpening)return dbOpening;if(db)return Promise.resolve(db);
+  dbOpening=(async()=>{const o=indexedDB.open(DB_NAME,DB_VERSION);
+    o.onupgradeneeded=()=>{for(const[n,k]of[['settings'],['books','id'],['chunks',['book','index']],['staging',['book','index']],['ocr',['book','page']],['audiobooks','id'],['audiochunks',['book','index']]])if(!o.result.objectStoreNames.contains(n))o.result.createObjectStore(n,k?{keyPath:k}:undefined);};
+    const conn=await request(o);
+    conn.onversionchange=()=>{const live=db===conn;if(live)db=null;conn.close();if(live)location.reload();};
+    conn.onclose=()=>{if(db===conn)db=null;};
+    const stale=db;db=conn;if(stale&&stale!==conn)try{stale.close();}catch{}return conn;})();
+  const opening=dbOpening,clear=()=>{if(dbOpening===opening)dbOpening=null;};
+  opening.then(clear,clear);return opening;}
+async function liveDb(){if(!db)await openDb();return db;}
+async function reopenDb(stale){if(db&&db!==stale)return db;if(db===stale)db=null;return openDb();}
+async function dbRead(read){await liveDb();const conn=db;
+  try{return await read(conn);}
+  catch(e){if(conn&&e?.name!=='InvalidStateError')throw e;return read(await reopenDb(conn));}}
+async function transaction(stores, action) { await liveDb(); const conn=db; let tx; try { tx = conn.transaction(stores, 'readwrite'); } catch (e) { if (e?.name !== 'InvalidStateError') throw e; tx = (await reopenDb(conn)).transaction(stores, 'readwrite'); } return new Promise((resolve,reject) => { tx.oncomplete = resolve; tx.onerror = event => reject(tx.error || event.target?.error || new Error('Storage transaction failed')); tx.onabort = () => reject(tx.error || new Error('Storage transaction cancelled')); try { action(tx); } catch (e) { tx.abort(); reject(e); } }); }
+const dbGet=(store,key)=>dbRead(conn=>request(conn.transaction(store).objectStore(store).get(key)));
+const dbCursor=(store,visit)=>dbRead(conn=>new Promise((resolve,reject)=>{const out=[],cursor=conn.transaction(store).objectStore(store).openCursor();cursor.onerror=()=>reject(cursor.error);cursor.onsuccess=()=>{const c=cursor.result;if(!c){resolve(out);return;}try{visit(out,c.value);}catch(e){reject(e);return;}c.continue();};}));
+async function getRecord(id) { return dbGet('books',id); }
+async function allRecords() { return dbRead(conn => request(conn.transaction('books').objectStore('books').getAll())); }
 const chunkRange = id => IDBKeyRange.bound([id,0],[id,Number.MAX_SAFE_INTEGER]);
-async function getChunk(id,index) { return request(db.transaction('chunks').objectStore('chunks').get([id,index])); }
+async function getChunk(id,index) { return dbGet('chunks',[id,index]); }
+// db-reopen:end
 async function removeChunks(id) { await transaction(['chunks'],tx => tx.objectStore('chunks').delete(chunkRange(id))); }
 // Deletes a book record and its pieces together.
 function deleteBooks(tx,ids) { for (const id of ids) { tx.objectStore('books').delete(id); tx.objectStore('chunks').delete(chunkRange(id)); if (tx.objectStoreNames?.contains?.('ocr') ?? true) tx.objectStore('ocr').delete(chunkRange(id)); } }
 // OCR page text, sealed per book/page; moved records are ignored.
 async function saveRecognizedPage(id,page,value) { const vaultKey = key; if (!vaultKey || !books.some(b => b.id === id) || !Number.isInteger(page) || page < 0) return; const sealed = await ThingsVault.sealJSON({book:id,page,text:String(value?.text || '').slice(0,40000),confidence:Number(value?.confidence) || 0},vaultKey); if (key !== vaultKey) return; await transaction(['ocr'],tx => tx.objectStore('ocr').put({book:id,page,...sealed})); }
-async function loadRecognizedPage(id,page) { const vaultKey = key; if (!vaultKey || !Number.isInteger(page)) return null; const record = await request(db.transaction('ocr').objectStore('ocr').get([id,page])); if (!record) return null; try { const value = await ThingsVault.readJSON(record,vaultKey); return value.book === id && value.page === page && typeof value.text === 'string' && value.text ? {text:value.text,confidence:value.confidence} : null; } catch { return null; } }
+async function loadRecognizedPage(id,page) { const vaultKey = key; if (!vaultKey || !Number.isInteger(page)) return null; const record = await dbGet('ocr',[id,page]); if (!record) return null; try { const value = await ThingsVault.readJSON(record,vaultKey); return value.book === id && value.page === page && typeof value.text === 'string' && value.text ? {text:value.text,confidence:value.confidence} : null; } catch { return null; } }
 // Pieces whose book record never got written (an interrupted import) are removed after unlock.
 // Books still being imported are skipped: their record is written only after their pieces.
 const importingBooks = new Set();
 // Recognized text whose book no longer exists is removed after unlock.
-async function removeOrphanRecognizedText() { const keys = await request(db.transaction('ocr').objectStore('ocr').getAllKeys()), ids = new Set(await request(db.transaction('books').objectStore('books').getAllKeys())); const orphans = [...new Set(keys.map(k => k[0]))].filter(id => !ids.has(id)); if (orphans.length) await transaction(['books','ocr'],tx => { for (const id of orphans) { const check = tx.objectStore('books').get(id); check.onsuccess = () => { if (!check.result) tx.objectStore('ocr').delete(chunkRange(id)); }; } }); return orphans.length; }
-async function removeOrphanChunks() { const keys = await request(db.transaction('chunks').objectStore('chunks').getAllKeys()), ids = await request(db.transaction('books').objectStore('books').getAllKeys()); const known = new Set(ids), candidates = [...new Set(keys.map(k => k[0]))].filter(id => !known.has(id) && !importingBooks.has(id)); let removed = 0;
+async function removeOrphanRecognizedText() { const keys = await dbRead(conn => request(conn.transaction('ocr').objectStore('ocr').getAllKeys())), ids = new Set(await dbRead(conn => request(conn.transaction('books').objectStore('books').getAllKeys()))); const orphans = [...new Set(keys.map(k => k[0]))].filter(id => !ids.has(id)); if (orphans.length) await transaction(['books','ocr'],tx => { for (const id of orphans) { const check = tx.objectStore('books').get(id); check.onsuccess = () => { if (!check.result) tx.objectStore('ocr').delete(chunkRange(id)); }; } }); return orphans.length; }
+async function removeOrphanChunks() { const keys = await dbRead(conn => request(conn.transaction('chunks').objectStore('chunks').getAllKeys())), ids = await dbRead(conn => request(conn.transaction('books').objectStore('books').getAllKeys())); const known = new Set(ids), candidates = [...new Set(keys.map(k => k[0]))].filter(id => !known.has(id) && !importingBooks.has(id)); let removed = 0;
   // Re-check inside one books+chunks transaction, which IndexedDB orders against an import's record write.
   if (candidates.length) await transaction(['books','chunks'],tx => { for (const id of candidates) { const check = tx.objectStore('books').get(id); check.onsuccess = () => { if (!check.result && !importingBooks.has(id)) { tx.objectStore('chunks').delete(chunkRange(id)); removed++; } }; } }); return removed; }
 // Older whole-file books convert to chunks in the background on metadataQueue;
@@ -134,13 +153,7 @@ async function fingerprintBooks() {
   }
   return added;
 }
-async function allMetadata() { return new Promise((resolve,reject) => {
-  const summaries = [], cursor = db.transaction('books').objectStore('books').openCursor();
-  cursor.onerror = () => reject(cursor.error);
-  cursor.onsuccess = () => { const current = cursor.result; if (!current) { resolve(summaries); return; }
-    summaries.push({id:current.value.id,meta:current.value.meta}); current.continue();
-  };
-}); }
+async function allMetadata(){return dbCursor('books',(out,v)=>out.push({id:v.id,meta:v.meta}));}
 function storageError(e) { return e?.name === 'QuotaExceededError' ? 'Your browser storage is full. Export a backup, then free some space.' : 'Could not save this change. Your existing library is intact. Try again.'; }
 let settingsChain=Promise.resolve();const settingsWrite=fn=>{const r=settingsChain.then(fn,fn);settingsChain=r.catch(()=>{});return r;};
 function saveShelves(next,vaultKey=key){return settingsWrite(async()=>{if(!vaultKey||key!==vaultKey)throw new Error('The library changed.');const sealed=await ThingsVault.sealJSON(next,vaultKey);if(key!==vaultKey)throw new Error('The library changed.');const u={...config,library:sealed};await transaction(['settings'],x=>x.objectStore('settings').put(u,'vault'));if(key===vaultKey){config=u;shelves=next;}});}
@@ -269,7 +282,7 @@ let proofGate=0;window.readingProofGate=()=>key&&!busy&&proofGate%2?proofGate:nu
 async function lock() {
   window.ThingsTriageOwner=null;clearBackupDialog();if(proofGate%2)proofGate++;window.ReadingProof?.reset();window.ThingsLibraryTriage?.reset();window.ThingsOrbitShelves?.reset();
   window.ThingsNoteIntegrityLocked=true;window.ThingsNoteIntegrity?.clear();
-  window.ThingsOfflineShare?.reset?.();cancelImport();window.ThingsLinkAudiobook?.reset?.();window.ThingsLinkAudio?.reset?.();window.ThingsWritingCourse?.reset?.();try{await window.ThingsPrerendered?.clear();}catch{}window.ThingsBackground?.clear();window.ThingsProviders?.clear();window.ThingsDiscovery?.clear();window.ThingsReadingSources?.clear();window.ThingsReaderGestures?.reset();window.ThingsPrivacy?.show();window.ThingsNativeSearch?.clear();if(typeof ThingsReader!=='undefined')ThingsReader.stop();window.ThingsBookDesktop?.stopSpeech?.();window.ThingsBookAndroid?.stopSpeech?.();
+  window.ThingsOfflineShare?.reset?.();cancelImport();window.ThingsLinkAudiobook?.reset?.();window.ThingsLinkAudio?.reset?.();window.ThingsWritingCourse?.reset?.();window.ThingsVoiceGenerate?.reset?.();try{await window.ThingsPrerendered?.clear();}catch{}window.ThingsBackground?.clear();window.ThingsProviders?.clear();window.ThingsDiscovery?.clear();window.ThingsReadingSources?.clear();window.ThingsReaderGestures?.reset();window.ThingsPrivacy?.show();window.ThingsNativeSearch?.clear();if(typeof ThingsReader!=='undefined')ThingsReader.stop();window.ThingsBookDesktop?.stopSpeech?.();window.ThingsBookAndroid?.stopSpeech?.();
   if(busy){if(!pendingLock)pendingLock=new Promise(resolve=>{const retry=()=>{if(busy){setTimeout(retry,100);return;}pendingLock=null;lock().then(resolve);};setTimeout(retry,100);});return pendingLock;}
   busy = true; try { await closeReader(); window.ThingsKosync?.clear(); await Promise.all([metadataQueue,settingsChain.catch(()=>{})]);accountSyncDeleted=new Map();accountSyncAliases={};accountSyncKnownShelves=[];accountSyncDuplicates=[];accountSyncGone={};window.ThingsAccountSync?.lockPanel?.();window.StudyPlan?.reset?.();window.AiReadingPath?.reset?.();window.ThingsOnboarding?.reset?.(); document.querySelectorAll('dialog[open]').forEach(d => d.close()); key = null; $('offline-ready-result').textContent=''; clearTimeout(searchTimer);searchTimer=null;libraryNeedsRender=false;storagePreview++; $('upload-storage').textContent=''; $('backup-storage').textContent=''; $('import-status').textContent=''; $('upload-error').textContent=''; $('import-progress').hidden=true; books=[];shelves=[];activeBook=null;window.lastFailedImports=[];window.ThingsSanctuary?.locked(); $('backup-recovery').value = ''; $('book-detail').replaceChildren(); $('shelves').replaceChildren(); $('shelf-nav').replaceChildren(); $('continue-reading').replaceChildren(); $('upload-form').reset(); $('search').value = ''; clearTimeout(idleTimer); $('app').hidden = true; $('gate').hidden = false; gateState();window.ThingsPrivacy?.hide();window.ThingsSyllabusPlanner?.reset?.();window.ThingsOfflineShare?.reset?.();window.ThingsVoiceStudio?.reset?.(); (hasDeviceAccess && !pendingBackup ? $('unlock-button') : $('password')).focus(); } catch {window.ThingsPrivacy?.failed(); toast('Could not save your reading position. Retry locking after checking free space.'); } finally { busy = false; } }
 async function unlock(event) {
@@ -278,13 +291,13 @@ async function unlock(event) {
     let password = $('password').value;
     if (!config && !pendingBackup && password && password !== $('confirm-password').value) throw new Error('The passwords do not match.');
     // A settings commit issued before lock can finish after its callback is stale.
-    const source = pendingBackup ? pendingBackup.config : config && await request(db.transaction('settings').objectStore('settings').get('vault'));
+    const source = pendingBackup ? pendingBackup.config : config && await dbGet('settings','vault');
     if (config && !source) throw new Error('The existing library settings are unavailable. Your books have not changed.');
     const salt = source?.salt || crypto.getRandomValues(new Uint8Array(16));
     let candidateKey, remembered;
     if (source && !pendingBackup && !password && hasDeviceAccess) {
-      try { remembered = await request(db.transaction('settings').objectStore('settings').get('device-access')); candidateKey = await ThingsDeviceAccess.open(remembered,source); }
-      catch { hasDeviceAccess = false; gateState(); throw new Error('This device could not reopen the library. Enter your recovery code or previous password; your books have not changed.'); }
+      try { remembered = await dbGet('settings','device-access'); candidateKey = await ThingsDeviceAccess.open(remembered,source); }
+      catch (e) { if (e?.name !== 'InvalidStateError') { hasDeviceAccess = false; gateState(); } throw new Error('This device could not reopen the library. Enter your recovery code or previous password; your books have not changed.'); }
     } else {
       if (source && !password) throw new Error('Enter the recovery code or previous password.');
       if (!source && !password) password = ThingsDeviceAccess.recoveryCode();
@@ -3578,18 +3591,11 @@ function showDetail(id, fromReader = false) {
   if (window.ThingsRadar?.isAiTagged(book) && window.ThingsRadar.aiControls(localStorage).badgeAiTagged) content.append(el('p','detail-meta','Tagged AI-generated. Manage this in Reading Radar → AI content controls.'));
   if (!$('detail-dialog').open) $('detail-dialog').showModal();
 }
-async function nativeTransfer(blob, filename, mode, current=()=>true) {
-  if(!current())throw new Error('File save cancelled.');
-  const bridge = window.ThingsBookAndroid;
-  if (!bridge.beginTransfer(filename,blob.type,mode)) throw new Error('Finish the current file save first.');
-  try { for (let offset = 0; offset < blob.size; offset += 96 * 1024) {
-    const chunk = await blob.slice(offset,offset + 96 * 1024).arrayBuffer();
-    if(!current())throw new Error('File save cancelled.');
-    if (!bridge.writeChunk(b64(chunk))) throw new Error('Could not stage this file. Check free space.');
-  } if(!current())throw new Error('File save cancelled.'); if (!bridge.finishTransfer()) throw new Error('Could not finish staging this file.'); }
-  catch(e) { bridge.cancelTransfer(); throw e; }
-}
-async function downloadBlob(blob, filename, current=()=>true) { if(!current())throw new Error('File save cancelled.'); if (window.ThingsBookAndroid) return nativeTransfer(blob,filename,'export',current); const url = URL.createObjectURL(blob), a = el('a'); a.href = url; a.download = filename; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url),60000); }
+// Android save helper loads on first use, like the backup engine.
+let saveLoad;
+function saveEngine(){return window.ThingsSaveTransfer?Promise.resolve():saveLoad||=new Promise((resolve,reject)=>{const script=el('script');script.src='vendor/save-transfer.js';const failed=()=>{saveLoad=null;script.remove();reject(new Error('Save helper unavailable.'));};script.onload=()=>window.ThingsSaveTransfer?resolve():failed();script.onerror=failed;document.head.append(script);});}
+async function nativeTransfer(...args){await saveEngine();return window.ThingsSaveTransfer.nativeTransfer(...args);}
+async function downloadBlob(blob, filename, current=()=>true) { if(!current())throw new Error('File save cancelled.'); if (window.ThingsBookAndroid) return nativeTransfer(blob,filename,'export',current); const url = URL.createObjectURL(blob), a = el('a'); a.href = url; a.download = filename; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url),60000); } window.ThingsDownloadBlob = downloadBlob;
 // Restore, bounded in memory: each piece (or whole-file book) of a backup is read from the file, verified
 // with the backup's key and written to the "staging" store, one at a time; swapStaged() then replaces the
 // library in one transaction. Until that transaction commits, the existing library is untouched.
@@ -3661,7 +3667,7 @@ async function bookSource(id) {
     async arrayBuffer() { return (await bookBlob(id)).arrayBuffer(); },
     close() { cache.clear(); }};
 }
-async function downloadBook(id) { if (busy) return; busy = true; try { const book = books.find(b => b.id === id); await downloadBlob(await bookBlob(id),book.filename); toast(book.sourceFormat ? (window.ThingsBookAndroid ? 'Choose where to save the converted EPUB. This copy is unencrypted.' : 'Converted EPUB downloaded. Keep this unencrypted copy somewhere private.') : window.ThingsBookAndroid ? 'Choose where to save your original. This copy is unencrypted.' : 'Original downloaded. Keep this unencrypted copy somewhere private.'); } catch { toast('Could not decrypt or save this book. Check free space and try again.'); } finally { busy = false; resetIdle(); } }
+async function downloadBook(id) { if (busy) return; busy = true; try { const book = books.find(b => b.id === id); await downloadBlob(await bookBlob(id),book.filename); toast(book.sourceFormat ? (window.ThingsBookAndroid ? 'Saved the converted EPUB to your chosen location. This copy is unencrypted.' : 'Converted EPUB downloaded. Keep this unencrypted copy somewhere private.') : window.ThingsBookAndroid ? 'Saved your original to your chosen location. This copy is unencrypted.' : 'Original downloaded. Keep this unencrypted copy somewhere private.'); } catch { toast('Could not decrypt or save this book. Check free space and try again.'); } finally { busy = false; resetIdle(); } }
 let recentBooks = [];
 async function readBook(id) { if (busy) return; busy = true; try { const book = books.find(b => b.id === id); const blob = (book?.format === 'PDF' && await bookSource(id)) || await bookBlob(id); if (book.status === 'unread') await updateBook(id,{status:'reading'}); await closeReader(); $('detail-dialog').close(); if (!$('reader-dialog').open) $('reader-dialog').showModal(); await ThingsReader.open(book,blob,changes => updateBook(id,changes).then(next => { window.ThingsKosync?.saved(id,next); return next; })); startSessionForBook(book); if(recentBooks[0] !== id){recentBooks = [id, recentBooks[0]].filter(Boolean).slice(0,2);} wireSwitchBook(); if (!book.sourceFormat) window.ThingsKosync?.opened(book,blob); } catch(e) { const message=e.message || 'Could not open this book. Check its format or download the original.'; $('reader-message').textContent=message;const notice=el('p','reading-error',message);$('reader-content').replaceChildren(notice);$('reader-save-status').textContent='Book could not be opened';toast(message); } finally { busy = false; resetIdle(); } }
 let backupLoad, backupVisit=0;
@@ -3682,7 +3688,7 @@ async function prepareBackup() {
     const summary = `${books.length} books · ${shelves.length} shelves · ${size(books.reduce((total,book)=>total+book.size,0))} of original files. Includes reading positions, notes, highlights and imported covers/fonts. Books and metadata stay encrypted.`;
     const storage=storageDescription(await ThingsStorage.inspect(0))+' Backup files are larger than the originals because of encryption and encoding. Check space in your chosen save folder; its free space is not reported here.';
     let receipt;
-    try { const record=await request(db.transaction('settings').objectStore('settings').get('backup-handoff')); receipt=record===undefined?null:await ThingsVault.readJSON(record,vaultKey); } catch { receipt=undefined; }
+    try { const record=await dbGet('settings','backup-handoff'); receipt=record===undefined?null:await ThingsVault.readJSON(record,vaultKey); } catch { receipt=undefined; }
     const history=ThingsBackup.handoffLabel(receipt,Date.now(),!!window.ThingsBookAndroid);
     if (!current() || $('backup-dialog').open) return;
     $('backup-summary').textContent=summary;
@@ -3706,15 +3712,11 @@ async function downloadRecovery() {
   finally { busy = false; resetIdle(); }
 }
 // Ciphertext sizes of every stored book, reading one record at a time.
-async function recordSizes() { return new Promise((resolve,reject) => {
-  const sizes = [], cursor = db.transaction('books').objectStore('books').openCursor();
-  cursor.onerror = () => reject(cursor.error);
-  cursor.onsuccess = () => { const current = cursor.result; if (!current) { resolve(sizes); return; } const r = current.value; sizes.push({id:r.id,meta:r.meta.data.byteLength,file:r.chunks ? ThingsChunks.sealedBytes(r.chunks) : r.file.data.byteLength,chunked:!!r.chunks}); current.continue(); };
-}); }
+async function recordSizes(){return dbCursor('books',(out,r)=>out.push({id:r.id,meta:r.meta.data.byteLength,file:r.chunks?ThingsChunks.sealedBytes(r.chunks):r.file.data.byteLength,chunked:!!r.chunks}));}
 // Small libraries of whole-file books keep backup version 1 so older releases can restore them.
 // Larger libraries, and any library with chunked books (which version 1 cannot hold), stream as version 2.
-async function backupBlob(created) { await backupEngine(); const vaultKey=key, backupConfig={...config}, plain={}; for (const name of PLAIN_SETTINGS) if (name in backupConfig) { plain[name]=backupConfig[name]; delete backupConfig[name]; } if (Object.keys(plain).length) { backupConfig.plainSettingsSealed=await ThingsVault.sealJSON(plain,vaultKey); if (key!==vaultKey) throw new Error('The library changed.'); } const sizes = await recordSizes(), recognizedText = await request(db.transaction('ocr').objectStore('ocr').count()) > 0; if (!recognizedText && !sizes.some(s => s.chunked) && ThingsBackup.fitsLegacy(sizes,backupConfig)) return ThingsBackup.legacy(await allRecords(),backupConfig,created); return ThingsBackup.stream(backupConfig,sizes.map(s => s.id),async id => { const record = await getRecord(id); if (record) record.ocr = (await request(db.transaction('ocr').objectStore('ocr').getAll(chunkRange(id)))).map(r => ({page:r.page,iv:r.iv,data:r.data})); if (record?.chunks) { /* two passes: piece details first, then one piece's bytes at a time */ record.partInfo = []; for (let index = 0; index < record.chunks.count; index++) { const part = await getChunk(id,index); if (!part) throw new Error('A book file is incomplete. Restore it from a backup before backing up.'); record.partInfo.push({book:part.book,index:part.index,iv:part.iv,size:part.data.byteLength}); } record.partData = index => getChunk(id,index); } return record; },created); }
-async function backup() { if (busy || !key || !window.ThingsTriageOwner || !$('backup-dialog').open || !$('backup-ack').checked) return; busy = true; const owner=window.ThingsTriageOwner,vaultKey=key,visit=backupVisit,current=()=>key===vaultKey&&window.ThingsTriageOwner===owner&&backupVisit===visit&&$('backup-dialog').open&&$('backup-ack').checked; try { await backupEngine(); await closeReader(); await metadataQueue; const created=new Date().toISOString(),blob=await backupBlob(created);if(!current())return;await downloadBlob(blob,`AnF-Books-backup-${created.slice(0,10)}.thingsbook`,current);if(!current())return;let recorded=true;if(!window.ThingsBookAndroid){try{const sealed=await ThingsVault.sealJSON({handoff:Date.now()},vaultKey);if(!current())return;await transaction(['settings'],tx=>tx.objectStore('settings').put(sealed,'backup-handoff'));}catch{recorded=false;}}if(!current())return;$('backup-dialog').close();clearBackupDialog();toast(window.ThingsBookAndroid?'Choose where to save your encrypted backup. Keep its recovery code separately.':recorded?'Backup download requested. Verify the saved file and keep the recovery code separately.':'Backup download requested; date could not be recorded. Verify the saved file.');}catch{if(current())toast('Could not export the backup. Check free space, close other apps and try again.');}finally{busy=false;resetIdle();} }
+async function backupBlob(created) { await backupEngine(); const vaultKey=key, backupConfig={...config}, plain={}; for (const name of PLAIN_SETTINGS) if (name in backupConfig) { plain[name]=backupConfig[name]; delete backupConfig[name]; } if (Object.keys(plain).length) { backupConfig.plainSettingsSealed=await ThingsVault.sealJSON(plain,vaultKey); if (key!==vaultKey) throw new Error('The library changed.'); } const sizes = await recordSizes(), recognizedText = await dbRead(conn => request(conn.transaction('ocr').objectStore('ocr').count())) > 0; if (!recognizedText && !sizes.some(s => s.chunked) && ThingsBackup.fitsLegacy(sizes,backupConfig)) return ThingsBackup.legacy(await allRecords(),backupConfig,created); return ThingsBackup.stream(backupConfig,sizes.map(s => s.id),async id => { const record = await getRecord(id); if (record) record.ocr = (await dbRead(conn => request(conn.transaction('ocr').objectStore('ocr').getAll(chunkRange(id))))).map(r => ({page:r.page,iv:r.iv,data:r.data})); if (record?.chunks) { /* two passes: piece details first, then one piece's bytes at a time */ record.partInfo = []; for (let index = 0; index < record.chunks.count; index++) { const part = await getChunk(id,index); if (!part) throw new Error('A book file is incomplete. Restore it from a backup before backing up.'); record.partInfo.push({book:part.book,index:part.index,iv:part.iv,size:part.data.byteLength}); } record.partData = index => getChunk(id,index); } return record; },created); }
+async function backup() { if (busy || !key || !window.ThingsTriageOwner || !$('backup-dialog').open || !$('backup-ack').checked) return; busy = true; const owner=window.ThingsTriageOwner,vaultKey=key,visit=backupVisit,current=()=>key===vaultKey&&window.ThingsTriageOwner===owner&&backupVisit===visit&&$('backup-dialog').open&&$('backup-ack').checked; try { await backupEngine(); await closeReader(); await metadataQueue; const created=new Date().toISOString(),blob=await backupBlob(created);if(!current())return;await downloadBlob(blob,`AnF-Books-backup-${created.slice(0,10)}.thingsbook`,current);if(!current())return;let recorded=true;if(!window.ThingsBookAndroid){try{const sealed=await ThingsVault.sealJSON({handoff:Date.now()},vaultKey);if(!current())return;await transaction(['settings'],tx=>tx.objectStore('settings').put(sealed,'backup-handoff'));}catch{recorded=false;}}if(!current())return;$('backup-dialog').close();clearBackupDialog();toast(window.ThingsBookAndroid?'Encrypted backup saved to your chosen location. Keep its recovery code separately.':recorded?'Backup download requested. Verify the saved file and keep the recovery code separately.':'Backup download requested; date could not be recorded. Verify the saved file.');}catch{if(current())toast('Could not export the backup. Check free space, close other apps and try again.');}finally{busy=false;resetIdle();} }
 async function restoreFile(file) { if (!file || busy) return; busy = true; try {
   await backupEngine(); const restored = await ThingsBackup.read(file,{lazy:true}); // version 1 or 2, fully validated; version 2 books are indexed, not loaded
   restored.file = file;
@@ -3724,7 +3726,7 @@ async function restoreFile(file) { if (!file || busy) return; busy = true; try {
 async function init() {
   try { if (!crypto.subtle || !window.indexedDB) throw new Error('Use Start AnF Books.cmd to open this app at its localhost address.');
     // Version 2 adds the "chunks" store, version 3 "staging" and version 4 "ocr", version 5 the pre-rendered audiobook stores; existing settings and books are untouched.
-    const opening = indexedDB.open(DB_NAME,DB_VERSION); opening.onupgradeneeded = () => { if(!opening.result.objectStoreNames.contains('settings'))opening.result.createObjectStore('settings');if(!opening.result.objectStoreNames.contains('books'))opening.result.createObjectStore('books',{keyPath:'id'});if(!opening.result.objectStoreNames.contains('chunks'))opening.result.createObjectStore('chunks',{keyPath:['book','index']});if(!opening.result.objectStoreNames.contains('staging'))opening.result.createObjectStore('staging',{keyPath:['book','index']});if(!opening.result.objectStoreNames.contains('ocr'))opening.result.createObjectStore('ocr',{keyPath:['book','page']});if(!opening.result.objectStoreNames.contains('audiobooks'))opening.result.createObjectStore('audiobooks',{keyPath:'id'});if(!opening.result.objectStoreNames.contains('audiochunks'))opening.result.createObjectStore('audiochunks',{keyPath:['book','index']}); }; db = await request(opening); db.onversionchange = () => { db.close(); location.reload(); }; config = await request(db.transaction('settings').objectStore('settings').get('vault')); hasDeviceAccess = !!(config && await request(db.transaction('settings').objectStore('settings').get('device-access'))); gateState();
+    await openDb(); config = await dbGet('settings','vault'); hasDeviceAccess = !!(config && await dbGet('settings','device-access')); gateState();
   } catch(e) { $('gate-error').textContent = e.message || 'Browser storage is unavailable. Use a normal browser window.'; $('unlock-button').disabled = true; return; }
   $('unlock-form').addEventListener('submit',unlock); $('lock').onclick = lock;
   $('cancel-restore').onclick = () => { if (!busy) { pendingBackup = null; gateState(); } };
