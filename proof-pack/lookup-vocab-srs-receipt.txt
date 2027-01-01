@@ -1,0 +1,17 @@
+Queue card: anfbooks-lookup-vocab-srs (AlwaysForever queue/)
+Re-check vs AnFBooks main d36d4e2: dictionary lookups already save word+sentence+location
+(dictionary-owner define + SanctuaryCore.addLookup) and Make recall card already creates
+FSRS flashcards in book.flashcards. No surface reviewed those cards and no vocab export
+existed; README claimed a Daily recall FSRS surface that was not in the code.
+This slice: due review in the looked-up-words dialog (one calm card, Show answer,
+Again/Hard/Good/Easy FSRS grades persisted with review log, one-tap Skip), plus
+explicit on-device TSV (Anki-importable) and JSON export with unencrypted-file confirm.
+Checks actually run locally:
+- node work/tests/lookup-vocab-srs.cjs -> Lookup vocab SRS due/grade/skip/export PASS
+- node work/tests/lookup-vocab-recall.cjs -> Lookup recall route, FSRS, and owner/transaction fences PASS
+- node work/tests/lookups-core.cjs -> PASS
+- node --check outputs/ThingsBook/vendor/sanctuary.js -> ok
+Skipped/not run: full portable suite and browser tests (CI), desktop/mobile screenshots.
+Device state: not on device. UNVERIFIED: dialog feel on desktop/Android, native save sheet.
+Cost: UNVERIFIED (Actions minutes untracked here).
+- AnF
