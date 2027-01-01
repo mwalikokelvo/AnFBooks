@@ -1,0 +1,3 @@
+Journey: sidebar -> lazy panel -> catalogue -> in-app download (CSP allows exact Kiwix hosts) -> SHA verify -> ZIM read.
+Proof route: CI work/tests/offline-library.cjs (catalogue, download state machine, synthetic ZIM) + xss/budget guards.
+Device UNVERIFIED; real pack download UNVERIFIED; install over existing, never uninstall.
