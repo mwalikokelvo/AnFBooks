@@ -11,9 +11,11 @@ function quoteProvenance(quote) {
   if (!quote || typeof quote !== 'object') {
     return { state: 'unknown', label: 'Source unknown', book: null, chapter: null, position: null };
   }
-  const book = clean(quote.bookTitle) || clean(quote.bookId);
+  const bookTitle = clean(quote.bookTitle);
+  const bookId = clean(quote.bookId);
+  const book = bookTitle || (bookId ? `Book id ${bookId} (title missing)` : null);
   const chapter = clean(quote.chapterTitle);
-  const position = Number.isFinite(quote.position) && quote.position >= 0 ? quote.position : null;
+  const position = Number.isSafeInteger(quote.position) && quote.position >= 0 ? quote.position : null;
   if (!book) {
     return { state: 'orphan', label: 'Source unknown (orphan quote)', book: null, chapter, position };
   }

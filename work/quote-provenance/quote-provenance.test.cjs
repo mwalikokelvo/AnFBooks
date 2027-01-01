@@ -18,4 +18,11 @@ r = quoteProvenance({ bookTitle: '  ', position: -5 });
 assert.strictEqual(r.state, 'orphan');
 assert.strictEqual(r.position, null);
 
+r = quoteProvenance({ bookTitle: 'Dune', position: 1.5 });
+assert.strictEqual(r.position, null);
+r = quoteProvenance({ bookTitle: 'Dune', position: 1e21 });
+assert.strictEqual(r.position, null);
+r = quoteProvenance({ bookId: 'abc123' });
+assert.match(r.label, /Book id abc123 \(title missing\)/);
+
 console.log('quote-provenance: all tests pass');
