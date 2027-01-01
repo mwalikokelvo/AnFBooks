@@ -451,6 +451,19 @@ are by tag; the app has no genre field.
 
 ## Queued
 
+### Spoken current reading progress percent
+- Status: Done on integration/grok-kevo (Grok (Builder), Dec 31). UNVERIFIED on a real desktop.
+- Outcome: Voice reply with the progress percent of the open book.
+- Pass/fail: Function present and wired; no book case handled.
+
+### Spoken current book language
+- Status: Done on integration/grok-kevo (Grok (Builder), Dec 31). UNVERIFIED on a real desktop.
+- Outcome: Voice reply with the language metadata of the open book.
+
+### Spoken unread book count
+- Status: Done on integration/grok-kevo (Grok (Builder), Dec 31). UNVERIFIED on a real desktop.
+- Outcome: Voice reply with the number of unread books.
+
 ### Spoken chapter title when jumping
 - Status: Done on `integration/grok-kevo` (this commit, Grok (Builder), Dec 16). UNVERIFIED on a real desktop.
 - Outcome: Replies with the chapter name from the existing TOC or fallback "Chapter N".
