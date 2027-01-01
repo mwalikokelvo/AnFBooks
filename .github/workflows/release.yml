@@ -88,6 +88,13 @@ jobs:
             echo "::warning title=No Android signing key::The ANDROID_KEYSTORE_* secrets are not set; this release will have no APK."
           fi
 
+      # Short plain notes or no release: fails here, before any build or
+      # publish, so the rule never depends on anyone remembering it.
+      - name: Release notes must be short and plain
+        if: env.WINDOWS_ONLY != 'true'
+        run: |
+          node work/release-notes/check-release-notes.cjs --self-test
+          node work/release-notes/check-release-notes.cjs "release-notes/v${{ steps.version.outputs.version }}.md"
       - name: Browser test tools (Playwright and Chromium)
         run: |
           npm install --prefix work/test-tools --no-audit --no-fund playwright@1.63.0
@@ -305,21 +312,30 @@ jobs:
           $changelog = Get-Content CHANGELOG.md -Raw -Encoding utf8
           $section = [regex]::Match($changelog, "(?ms)^## $([regex]::Escape($env:VERSION)) — [^\n]*\n(.*?)(?=^## |\z)").Groups[1].Value.Trim()
           if (-not $section) { $section = 'See CHANGELOG.md.' }
-          $notes = $section + "`n`n**Installing:** install the Android APK over the existing AnF Books app; do not uninstall first, which deletes the private on-device library. On Linux, extract the tarball anywhere and run `./AnF-Books-Linux-$env:VERSION/anf-books`. Update every device before moving a library with a new backup. Personal voices stay installed across updates. The AnF voice pack comes with the app; personal voice packs are never included in this public build."
-          if (-not (Test-Path "outputs/AnF-Books-Android-$env:VERSION.apk")) { $notes += "`n`nThis release has no Android APK: the signing secrets are not set." }
-          if (-not (Test-Path "outputs/AnF-Books-Independent-$env:VERSION.exe")) { $notes += "`n`nThis release has no Windows EXE: its build failed (see the workflow run). Build it with python work/release.py on Windows." }
-          if (-not (Test-Path "outputs/AnF-Books-Linux-$env:VERSION.tar.gz")) { $notes += "`n`nThis release has no Linux tarball: its build failed (see the workflow run)." }
+          # Full detail rides as an asset; the body stays short and plain.
+          Set-Content "outputs/FULL-CHANGELOG-v$env:VERSION.md" $section -Encoding utf8
+          $shortNotes = "release-notes/v$env:VERSION.md"
+          if (-not (Test-Path $shortNotes)) { throw "Missing $shortNotes. Replacement: copy release-notes/TEMPLATE.md to $shortNotes and fill it in plainly; publishing is blocked." }
+          $notes = Get-Content $shortNotes -Raw -Encoding utf8
+          $warnings = @()
+          if (-not (Test-Path "outputs/AnF-Books-Android-$env:VERSION.apk")) { $warnings += "This release has no Android download." }
+          if (-not (Test-Path "outputs/AnF-Books-Independent-$env:VERSION.exe")) { $warnings += "This release has no Windows download." }
+          if (-not (Test-Path "outputs/AnF-Books-Linux-$env:VERSION.tar.gz")) { $warnings += "This release has no Linux download." }
+          if ($warnings) { $notes = $notes -replace "(?m)^## What's new", (($warnings -join ' ') + "`n`n## What's new") }
           Set-Content "$env:RUNNER_TEMP/release-notes.md" $notes -Encoding utf8
+          # Final body check: over-long or jargon notes fail before publish.
+          node work/release-notes/check-release-notes.cjs "$env:RUNNER_TEMP/release-notes.md"
+          if ($LASTEXITCODE -ne 0) { throw 'Release notes failed the short-and-plain check; publishing is blocked. Fix release-notes/v<version>.md using the replacements named above.' }
       - name: Publish the GitHub release
         if: env.WINDOWS_ONLY != 'true'
         shell: pwsh
         run: |
-          $assets = @("AnF-Books-Independent-$env:VERSION.exe", "AnF-Books-Android-$env:VERSION.apk", "AnF-Books-Linux-$env:VERSION.tar.gz", "AnF-Books-$env:VERSION-SHA256SUMS.txt") |
+          $assets = @("AnF-Books-Independent-$env:VERSION.exe", "AnF-Books-Android-$env:VERSION.apk", "AnF-Books-Linux-$env:VERSION.tar.gz", "AnF-Books-$env:VERSION-SHA256SUMS.txt", "FULL-CHANGELOG-v$env:VERSION.md") |
             ForEach-Object { Join-Path outputs $_ } | Where-Object { Test-Path $_ }
           # A rolling Release Drafter draft may already hold this tag, and
           # `gh release create` fails when the tag is taken. Remove only a
           # draft for this tag (never a published release); the notes here
-          # come from CHANGELOG.md, not the draft.
+          # come from release-notes/v<version>.md, not the draft.
           $existingIsDraft = gh release view "v$env:VERSION" --json isDraft --jq .isDraft 2>$null
           if ($LASTEXITCODE -eq 0 -and $existingIsDraft -eq 'true') { gh release delete "v$env:VERSION" --yes --cleanup-tag }
           gh release create "v$env:VERSION" @assets --target $env:GITHUB_SHA --title "AnF Books $env:VERSION" --notes-file "$env:RUNNER_TEMP/release-notes.md"
