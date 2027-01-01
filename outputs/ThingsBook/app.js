@@ -350,6 +350,35 @@ function spokenNumberOfChapters() {
   return `This book has ${count} chapters.`;
 }
 window.spokenNumberOfChapters = spokenNumberOfChapters;
+// Spoken current reading progress percent: "how far am I in this book".
+function spokenCurrentProgressPercent() {
+  const session = (typeof ThingsReader !== "undefined" && typeof ThingsReader.context === "function") ? ThingsReader.context() : null;
+  if (!session || !session.id) return "No book is open.";
+  const book = books.find(b => b.id === session.id);
+  if (!book) return "Open book not found in library.";
+  const percent = Math.round(book.progress?.percent || 0);
+  return `You have read ${percent} percent of this book.`;
+}
+window.spokenCurrentProgressPercent = spokenCurrentProgressPercent;
+
+// Spoken language of the current book: "what language is this book".
+function spokenCurrentLanguage() {
+  const session = (typeof ThingsReader !== "undefined" && typeof ThingsReader.context === "function") ? ThingsReader.context() : null;
+  if (!session || !session.id) return "No book is open.";
+  const book = books.find(b => b.id === session.id);
+  if (!book) return "Open book not found in library.";
+  const lang = book.language || "unknown";
+  return `This book is in ${lang}.`;
+}
+window.spokenCurrentLanguage = spokenCurrentLanguage;
+
+// Spoken unread book count: "how many unread books".
+function spokenUnreadCount() {
+  const unread = books.filter(b => b.status === "unread" || (!b.progress || b.progress.percent === 0)).length;
+  return unread === 1 ? "You have 1 unread book." : `You have ${unread} unread books.`;
+}
+window.spokenUnreadCount = spokenUnreadCount;
+
 
 // Spoken last highlighted text: "what was my last highlight".
 function spokenLastHighlight() {

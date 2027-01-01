@@ -1,6 +1,9 @@
 # Changelog
 
 ## Unreleased
+- Spoken current reading progress percent (Dec 31): voice "how far am I in this book" reports the percent. UNVERIFIED on a real desktop.
+- Spoken current book language (Dec 31): voice "what language is this book" reports the language. UNVERIFIED on a real desktop.
+- Spoken unread book count (Dec 31): voice "how many unread books" reports the count. UNVERIFIED on a real desktop.
 - Spoken estimated reading time remaining (Dec 31): voice reply with approximate minutes or hours left based on remaining pages at 30 pages/hour. UNVERIFIED on a real desktop.
 - Spoken page of a named bookmark (Dec 31): "what page is the bookmark about X on" reports the page or chapter. UNVERIFIED on a real desktop.
 - Jump to last bookmark by voice (Dec 31): "go to my last bookmark" jumps the open reader to the most recent bookmark. UNVERIFIED on a real desktop.
