@@ -2,7 +2,6 @@
 const ResearchCore={
  links(text){return [...new Set([...String(text||'').matchAll(/\[\[([^\]\n]{1,160})\]\]/g)].map(m=>m[1].trim()).filter(Boolean))];},
  cite(book,style,page=null){return window.ThingsCitation.format(book,style,page);},
- // Only a PDF has real page numbers; an EPUB or text chapter has none, so no page is cited for those.
  citePage(session){return session&&session.pdf&&Number.isInteger(session.location)&&session.location>=0?session.location+1:null;},
  hydrate(card){return {...card,due:new Date(card.due),last_review:card.last_review?new Date(card.last_review):undefined};}
 };
@@ -49,8 +48,6 @@ window.ThingsResearch=(()=>{
  pad.addEventListener('input',renderLinks);
  const compare=el('aside','comparison-pane');compare.hidden=true;const compareBook=el('select'),compareChapter=el('select'),compareBody=el('div','comparison-content'),syncLabel=el('label','','Sync scrolling '),sync=el('input');sync.type='checkbox';syncLabel.append(sync);compareBook.setAttribute('aria-label','Comparison book');compareChapter.setAttribute('aria-label','Comparison chapter');compare.append(button('Close comparison',closeCompare),compareBook,compareChapter,syncLabel,compareBody);document.querySelector('.reader-body').append(compare);
  function closeCompare(){comparisonEpoch++;releaseComparisonPdf();compare.hidden=true;compareBody.replaceChildren();compareBook.replaceChildren();compareChapter.replaceChildren();for(const u of comparisonUrls)URL.revokeObjectURL(u);comparisonUrls=[];for(const bytes of Object.values(comparisonFiles||{}))bytes.fill(0);comparisonFiles=null;ThingsReader.relayout();}
- // PDFs compare by page text: the book is read by byte range and each page's text is extracted when
-// chosen; scanned pages without a text layer say so. The document is released when comparison closes.
 function releaseComparisonPdf(){const open=comparisonPdf;comparisonPdf=null;if(!open)return;open.source?.close?.();Promise.resolve(open.doc.destroy()).catch(()=>{});}
 async function loadComparePdf(b,version,session){const source=await bookSource(b.id),bytes=source?null:await (await bookBlob(b.id)).arrayBuffer();const doc=await ThingsReader.inspectPdf(bytes,undefined,source);
 if(version!==comparisonEpoch||session!==current){source?.close?.();Promise.resolve(doc.destroy()).catch(()=>{});return;}

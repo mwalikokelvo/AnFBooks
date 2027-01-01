@@ -1,12 +1,10 @@
 'use strict';
-/* Pre-rendered audiobooks: rendered on the user's own computer, played offline; no engine ships. Truth rule: narrator named only when receipt matches exact imported bytes (size+SHA-256), else "Unknown narrator" — never a pack name on trust; distinct from pack preview/device voices. Sealed with library key; not in encrypted backup yet. docs/prerendered-voices.md */
 const ThingsPrerenderedCore = (() => {
   const SCHEMA = 'anf-prerender-receipt/1';
   const MAX_BYTES = 500 * 1024 * 1024;
   const MAX_CHAPTERS = 2000;
   const text = (value, cap) => typeof value === 'string' ? value.replace(/\s+/g, ' ').trim().slice(0, cap) : '';
 
-  // What the bytes actually are, by magic, not by file name. M4B/M4A are
   function sniff(head) {
     const b = head instanceof Uint8Array ? head : new Uint8Array(head || []);
     const at = (i, s) => [...s].every((c, n) => b[i + n] === c.charCodeAt(0));
@@ -23,7 +21,6 @@ const ThingsPrerenderedCore = (() => {
     return null;
   }
 
-  // MP4 boxes in bytes[start, end): [{type, start, size, body}] where body
   function boxes(bytes, start = 0, end = bytes.length) {
     const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength), found = [];
     let at = start;
@@ -39,7 +36,6 @@ const ThingsPrerenderedCore = (() => {
     return found;
   }
 
-  // Nero chpl chapters, the marks ffmpeg writes into an M4B (moov/udta/chpl):
   function chaptersFromMoov(bytes) {
     const moov = boxes(bytes).find(b => b.type === 'moov') || (String.fromCharCode(...bytes.subarray(4, 8)) === 'moov' ? boxes(bytes)[0] : null);
     if (!moov) return [];
@@ -75,7 +71,6 @@ const ThingsPrerenderedCore = (() => {
     return clean.sort((a, b) => a.start - b.start);
   }
 
-  // A receipt earns the narrator's name only by matching the exact audio:
   function verifyReceipt(receipt, audio) {
     if (!receipt || typeof receipt !== 'object') return {ok: false, reason: 'no-receipt'};
     if (receipt.schema !== SCHEMA) return {ok: false, reason: 'unknown-receipt'};
@@ -88,7 +83,6 @@ const ThingsPrerenderedCore = (() => {
       renderedAt: text(receipt.renderedAt, 40) || null, chapters: cleanChapters(receipt.chapters)};
   }
 
-  // The one place a narrator line is written, so the shelf, the player and
   function truthLabel(meta) {
     if (meta?.receipt?.verified && meta.receipt.narrator) {
       return {verified: true, narrator: `${meta.receipt.narrator} (pre-rendered · ${meta.receipt.engine})`,
@@ -107,7 +101,6 @@ const ThingsPrerenderedCore = (() => {
     (chapters || []).forEach((c, i) => { if (seconds >= c.start) index = i; });
     return index;
   };
-  // Resume; a place at the end starts over.
   function resumeAt(saved, duration) {
     const at = Number(saved) || 0;
     if (at <= 0) return 0;
@@ -119,9 +112,7 @@ const ThingsPrerenderedCore = (() => {
     return (h ? `${h}:${String(m).padStart(2, '0')}` : `${m}`) + `:${String(s).padStart(2, '0')}`;
   };
 
-  /* Narration jobs: queue -> exported package -> rendering/rendered (tool status only) -> ready (verified file here). States never guess. */
-  const JOB_SCHEMA = 'anf-narration-job/1', STATUS_SCHEMA = 'anf-narration-status/1';
-  // Measured Dec 20, 2026, VM VoxCPM2 CPU; laptop pace UNVERIFIED.
+    const JOB_SCHEMA = 'anf-narration-job/1', STATUS_SCHEMA = 'anf-narration-status/1';
   const SECONDS_PER_WORD = 11.15;
   const wordsOf = value => (String(value || '').match(/\S+/g) || []).length;
   const shortName = name => String(name || '').split(' (')[0].trim();
@@ -135,7 +126,6 @@ const ThingsPrerenderedCore = (() => {
   const languageNote = accent => String(accent || '').startsWith('es')
     ? 'Español reference — best for Spanish books; another language may keep Spanish pronunciation'
     : accent === 'en-GB' ? 'British English reference' : accent ? 'English reference' : '';
-  // Plain text: its own # headings when it has them, else parts of roughly
   function textChapters(value) {
     const source = String(value || '').replace(/\r\n?/g, '\n'), headed = [];
     let title = null, lines = [];
@@ -158,7 +148,6 @@ const ThingsPrerenderedCore = (() => {
   const stateLabel = state => ({queued: 'Queued here', exported: 'Package exported — waiting for your computer',
     rendering: 'Rendering on your computer (from its status file)', rendered: 'Rendered on your computer — bring the chapter file here',
     ready: 'Ready to play'})[state] || 'Queued here';
-  // The render tool's status file may move a chapter forward, never back,
   function applyStatus(job, status) {
     if (!job || status?.schema !== STATUS_SCHEMA || status.jobId !== job.id) return 0;
     let changed = 0;
@@ -192,7 +181,6 @@ if (typeof document !== 'undefined') window.ThingsPrerendered = (() => {
     extrasAt.then(attach);
   };
   // A lock invalidates loads still decrypting; `switching` suppresses
-  // position saves while a new source loads at zero.
   let generation = 0, switching = false, closing = false;
   const scope = () => {const mine=generation, vaultKey=key, started=!closing; return ()=>started && !!vaultKey && key===vaultKey && mine===generation && !closing;};
   const check = valid => {if(!valid()) throw new Error('The library closed; nothing was kept.');};
@@ -273,7 +261,6 @@ if (typeof document !== 'undefined') window.ThingsPrerendered = (() => {
   document.querySelector('.narrator-bar')?.append(barButton);
 
   const say = message => { status.textContent = message; };
-  // Signal: what is truly playing, never a hoped-for narrator.
   function signal() {
     if (!current) return null;
     const truth = core.truthLabel(current);
@@ -316,7 +303,6 @@ if (typeof document !== 'undefined') window.ThingsPrerendered = (() => {
     }
   }
 
-  // Chapter marks by box slice; only moov is read (capped).
   async function fileChapters(source) {
     let at = 0;
     while (at + 8 <= source.size) {
@@ -336,9 +322,6 @@ if (typeof document !== 'undefined') window.ThingsPrerendered = (() => {
   }
   const sha256 = async source => [...new Uint8Array(await crypto.subtle.digest('SHA-256', await source.arrayBuffer()))].map(b => b.toString(16).padStart(2, '0')).join('');
 
-  // fingerprint: the import queue's content fingerprint when it has one;
-  // the direct picker route computes it here instead. Either way the
-  // duplicate check below is by content, never by size and title.
   async function importFiles(files, attach = null, fingerprint = null) {
     if (!key) throw new Error('Open your library first.');
     if (busyImport) throw new Error('An audiobook is already being added.');
@@ -348,9 +331,7 @@ if (typeof document !== 'undefined') window.ThingsPrerendered = (() => {
     if (chosen.filter(f => !/\.json$/i.test(f.name)).length > 1) throw new Error('Add one audiobook at a time, so its receipt can only match its own file.');
     if (!audioFile) throw new Error('Choose the audio file itself (.m4b, .m4a or .mp3), with its receipt if you have one.');
     if (audioFile.size > core.MAX_BYTES) throw new Error(`That audiobook is ${size(audioFile.size)}; the limit here is 500 MB. Render it in parts or at a lower bitrate.`);
-    /* Capture owner + busy BEFORE the first await: a lock/reopen during
-       the sniff must not let this file land in the next library. */
-    busyImport = true;
+        busyImport = true;
     const vaultKey = key, id = crypto.randomUUID();
     let kind;
     try {
@@ -372,7 +353,6 @@ if (typeof document !== 'undefined') window.ThingsPrerendered = (() => {
         } else receipt = {verified: false, reason: checked.reason};
       }
       const moov = kind === 'm4b' ? await fileChapters(audioFile) : {chapters: [], slice: null};
-      // Tags/chapters from the file itself (lazy parser; decoration only).
       let tags = {chapters: []};
       try {
         if (!window.ThingsMoreFormats) await new Promise((resolve, reject) => { const sc = el('script'); sc.src = 'vendor/more-formats.js'; sc.onload = resolve; sc.onerror = reject; document.head.append(sc); });
@@ -382,13 +362,6 @@ if (typeof document !== 'undefined') window.ThingsPrerendered = (() => {
       } catch {}
       const chapters = moov.chapters.length ? moov.chapters : tags.chapters?.length ? core.cleanChapters(tags.chapters) : receiptChapters;
       const title = receiptTitle || tags.title || audioFile.name.replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' ').trim().slice(0, 200) || 'Audiobook';
-      // Duplicate means same content (SHA-256 fingerprint, piece-wise)
-      // with the same receipt claim; a different receipt (or none) is a
-      // different copy and imports as before. Size+title alone never
-      // refuses: split parts share a title and can share a size. Items
-      // stored before fingerprints existed have none and never match,
-      // so a legacy copy can be imported once more rather than a new
-      // part being silently refused.
       const print = fingerprint || (typeof ThingsFingerprint !== 'undefined'
         ? await ThingsFingerprint.ofFile(audioFile).catch(() => null) : null);
       const existing = print && (await load()).find(item => item.fingerprint === print &&
@@ -414,7 +387,6 @@ if (typeof document !== 'undefined') window.ThingsPrerendered = (() => {
     } finally { busyImport = false; }
   }
 
-  // Serialized meta writes; no stale overwrite.
   let saveChain = null;
   function savePosition(item = current, vaultKey = key, mine = generation) {
     const owns = () => !!vaultKey && !!item && current === item && key === vaultKey && generation === mine && !switching;
@@ -509,10 +481,6 @@ if (typeof document !== 'undefined') window.ThingsPrerendered = (() => {
       render(); announce();
     } catch (error) {
       if (!owns()) return;
-      // A failed switch must not strand the still-live book: restore
-      // its ready state. Metadata failure has readyState < 1 or a
-      // currentSrc mismatch, so findMediaReady() is false there and a
-      // broken source is never blessed.
       if (current && objectUrl && findMediaReady()) findReady = current;
       switching = false;
       throw error;
@@ -529,7 +497,6 @@ if (typeof document !== 'undefined') window.ThingsPrerendered = (() => {
     if (chapter) { audio.currentTime = chapter.start; audio.play().catch(() => {}); }
   };
   speed.onchange = () => { audio.playbackRate = Number(speed.value) || 1; savePosition().catch(() => {}); };
-  // Position from playback events only, never polling.
   audio.ontimeupdate = () => { syncChapter(); if (current && Math.abs(audio.currentTime - savedAt) >= 5) savePosition().catch(() => {}); };
   audio.onpause = () => { savePosition().catch(() => {}); render(); announce(); };
   audio.onended = () => { savePosition().catch(() => {}); say('Finished. Playing it again starts from the beginning.'); render(); announce(); };
@@ -546,8 +513,7 @@ if (typeof document !== 'undefined') window.ThingsPrerendered = (() => {
     file.value = '';
   };
 
-  /* Narration jobs UI: phone never renders; chapters render on user's computer, play as they arrive. Job records sealed; text leaves only in user-exported package. No cloud. */
-  let jobs = [], extracted = null, sample = null;
+    let jobs = [], extracted = null, sample = null;
   const jobDialog = el('dialog'); jobDialog.id = 'narration-dialog'; jobDialog.setAttribute('aria-labelledby', 'narration-title');
   const jobHeading = el('div', 'dialog-heading'), jobTitles = el('div');
   jobTitles.append(el('p', 'eyebrow', 'YOUR BOOK, A PACK VOICE, CHAPTER BY CHAPTER'));
@@ -584,7 +550,6 @@ if (typeof document !== 'undefined') window.ThingsPrerendered = (() => {
     if(valid())await transaction(['settings'],tx=>tx.objectStore('settings').put(sealed,'narration-jobs'));
   }
 
-  // Chapter text from the stored book itself, with the reader's own parsers:
   async function extractChapters(book, valid=scope()) {
     check(valid);
     if (extracted?.bookId === book.id) return extracted.chapters;
@@ -747,7 +712,6 @@ if (typeof document !== 'undefined') window.ThingsPrerendered = (() => {
     jobSay('Package exported. On your computer, run the command written inside it (work/prerender/prerender.py --job-package …), then bring each finished chapter .m4b and its receipt back here.');
   }
 
-  // Rendered chapters and status files come back through one door and are
   async function importReturned(files) {
     await loadJobs();
     const notes = [], jsons = [], audios = [];
@@ -766,7 +730,6 @@ if (typeof document !== 'undefined') window.ThingsPrerendered = (() => {
       if (!job || !chapter || chapter.index !== receipt.job.chapterIndex) { notes.push('A receipt names a job or chapter that is not here; nothing was attached.'); continue; }
       if (receipt.job.chapterSha256 !== chapter.sha256) { notes.push(`A receipt for “${chapter.title}” was rendered from different text; nothing was attached.`); continue; }
       if (chapter.state === 'ready') { notes.push(`“${chapter.title}” is already ready; it was not overwritten.`); continue; }
-      // The named file first, then any other by its bytes: a renamed
       const candidates = audios.filter(f => !used.has(f))
         .sort((a, b) => (b.name === receipt.audio?.file) - (a.name === receipt.audio?.file));
       if (!candidates.length) { notes.push(`The receipt for “${chapter.title}” arrived without its audio file.`); continue; }
@@ -778,7 +741,6 @@ if (typeof document !== 'undefined') window.ThingsPrerendered = (() => {
       if (!checked.ok) { notes.push(`The receipt did not match the audio for “${chapter.title}”, so no narrator is claimed and nothing was attached.`); continue; }
       if (checked.narratorId !== job.voice.id || checked.narrator !== core.shortName(job.voice.name)) { notes.push(`“${chapter.title}” was rendered by a different voice than this job picked; nothing was attached.`); continue; }
       used.add(audioFile);
-      // One bad chapter never loses the others: earlier chapters in this
       try {
         const meta = await importFiles([audioFile, file], {jobId: job.id, bookId: job.bookId, chapterIndex: chapter.index});
         chapter.state = 'ready'; chapter.audiobookId = meta.id;
