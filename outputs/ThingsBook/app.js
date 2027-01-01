@@ -21,8 +21,7 @@ function el(tag, className, text) { const node = document.createElement(tag); if
 function toast(message) { $('toast').textContent = message; $('toast').classList.add('visible'); clearTimeout(toast.timer); toast.timer = setTimeout(() => $('toast').classList.remove('visible'), 5000); }
 // error-guard:start
 // Last-resort handler: an error nobody caught shows one short, generic toast instead of failing silently.
-// Known harmless cases (a PDF page drawing that was cancelled on purpose, browser layout notices, aborted
-// requests) are ignored. The toast never shows the error text, which could contain book content.
+// Harmless cases are ignored; the toast never shows error text.
 const BENIGN_ERROR_NAMES = new Set(['RenderingCancelledException', 'AbortException', 'AbortError']);
 const BENIGN_ERROR_TEXT = /rendering cancelled|transport destroyed|worker was terminated|ResizeObserver loop|the operation was aborted/i;
 function isBenignError(reason) {
@@ -1173,8 +1172,7 @@ function booksFinishedThisYear(nowMs = Date.now()) {
   return `You finished ${plural(finished.length, 'book')} this year: ${list}${finished.length > 3 ? `; and ${finished.length - 3} more` : ''}.`;
 }
 window.booksFinishedThisYear = booksFinishedThisYear;
-// Year-review aggregator (vendor/competitor-watch.js) over the live library.
-function yearReviewData() { return window.CompetitorWatch?.yearReview(books) || null; }
+function yearReviewData(){return window.CompetitorWatch?.yearReview(books)||null}
 window.yearReviewData = yearReviewData;
 
 // "Which books did I finish last year?" in one sentence: the count and
