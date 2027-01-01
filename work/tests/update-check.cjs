@@ -83,7 +83,18 @@ async function main() {
   const linux = message('1.19.0', '1.20.0', { name: 'AnF-Books-Linux-1.20.0.tar.gz', size: 123 });
   assert.match(linux, /Manual install at the end\./);
   assert.doesNotMatch(linux, /installer screen/);
-  assert.equal(formatSize(41162252), '39 MB');
+  assert.equal(formatSize(41162252), '40 MB');
+  // Footer/popup and download panel use one size rule (ceil, never
+  // understate): both formatters must agree on the same bytes.
+  global.window = {};
+  require('../../outputs/ThingsBook/vendor/update-download-ui.js');
+  const panelFormatSize = global.window.ThingsUpdateDownload.formatSize;
+  for (const bytes of [1, 512, 1023, 1024, 1536, 1024 * 1024 - 1,
+      1024 * 1024, 41162252, 178889728])
+    assert.equal(panelFormatSize(bytes), formatSize(bytes),
+      `size formatters agree for ${bytes} bytes`);
+  assert.equal(panelFormatSize(41162252), '40 MB');
+  delete global.window;
   // The in-app download asset is pinned exactly: name, size, SHA-256 digest
   // and address must all match this app's own release shape.
   const asset = { name: 'AnF-Books-Independent-1.20.1.exe', size: 178889728,

@@ -5,8 +5,9 @@
 // activation. Only the final install confirmation is the system's own
 // screen, labelled as such. Install over the app, never uninstall first.
 window.ThingsUpdateDownload = (() => {
+  // Same size rule as update-check.js: ceil, never understate.
   const formatSize = bytes => !Number.isFinite(bytes) || bytes <= 0 ? ''
-    : bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(0)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`;
+    : bytes >= 1024 * 1024 ? `${Math.ceil(bytes / 1024 / 1024)} MB` : `${Math.max(1, Math.ceil(bytes / 1024))} KB`;
   const LICENCE = 'This update is AnF Books itself, checked before it installs. '
     + 'Third-party licences are listed in the app.';
   function mount({ android, desktop }) {
@@ -81,7 +82,7 @@ window.ThingsUpdateDownload = (() => {
       // Re-offering the same asset (popup reopened, manual recheck) must
       // not reset a download in flight, paused or done back to idle and
       // hide its pause/resume/install controls.
-      if (same && lastState && !['idle', 'cancelled'].includes(lastState.state)) show(lastState);
+      if (same && lastState && !['idle', 'cancelled', 'error'].includes(lastState.state)) show(lastState);
       else show({ state: 'idle', total: latestInfo?.size || 0, received: 0, percent: 0 });
     }
     function start() {
