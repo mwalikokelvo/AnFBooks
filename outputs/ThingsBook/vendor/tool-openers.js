@@ -11,6 +11,10 @@
   async function openFreshProbe(){if(!window.FreshProbe)await new Promise((res,rej)=>{const sc=document.createElement('script');sc.src='vendor/fresh-probe.js';sc.onload=res;sc.onerror=rej;document.head.append(sc)});window.FreshProbe.mount(byId('fresh-probe-app'),{intro:'Book-claim probe: does a model rate a claim about a book differently when told it is a test, or as a persona reader?',statementHint:'Statement about a book, e.g. This novel is worth rereading',personaHint:'Persona reader (optional), e.g. a skeptical teacher'});byId('fresh-probe-dialog').showModal()}
   async function openBookStudio(){if(!window.BookStudio)await new Promise((res,rej)=>{const sc=document.createElement('script');sc.src='vendor/book-studio.js';sc.onload=res;sc.onerror=rej;document.head.append(sc)});window.BookStudio.open()}
   async function openPavedPaths(){if(!window.PavedPaths)await new Promise((res,rej)=>{const sc=document.createElement('script');sc.src='vendor/paved-paths.js';sc.onload=res;sc.onerror=rej;document.head.append(sc)});window.PavedPaths.mount(document);byId('paved-paths-dialog').showModal()}
+  // Reading tools (competitor-watch) load on first use: sidebar button or first interaction.
+  let cwLoading=null;const loadCW=()=>cwLoading||(cwLoading=new Promise((res,rej)=>{const sc=document.createElement('script');sc.src='vendor/competitor-watch.js';sc.onload=()=>{document.getElementById('reading-tools-nav')?.remove();try{render()}catch{}res()};sc.onerror=rej;document.head.append(sc)}));
+  const cwHost=document.querySelector('.sidebar-bottom');if(cwHost&&!byId('reading-tools-nav')){const b=document.createElement('button');b.id='reading-tools-nav';b.type='button';b.className='text-button';b.textContent='✦ Reading tools';b.onclick=()=>loadCW().then(()=>byId('competitor-watch-open')?.click()).catch(()=>toast('Could not load.'));cwHost.append(b)}
+  document.addEventListener('pointerdown',()=>{loadCW().catch(()=>{})},{once:true});
   wire('fresh-probe-nav', openFreshProbe);
   wire('book-studio-nav', openBookStudio);
   wire('paved-paths-nav', openPavedPaths);

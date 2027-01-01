@@ -1,6 +1,6 @@
 'use strict';
 const $ = id => document.getElementById(id);
-// Original inline SVG icons (sprite in index.html, currentColor); decorative, labels carry meaning.
+// Inline SVG icons; labels carry meaning.
 function thingsIcon(name) { const svg = document.createElementNS('http://www.w3.org/2000/svg','svg'); svg.setAttribute('class','ic'); svg.setAttribute('aria-hidden','true'); const use = document.createElementNS('http://www.w3.org/2000/svg','use'); use.setAttribute('href','#i-'+name); svg.append(use); return svg; }
 window.ThingsIcon = thingsIcon;
 const DB_NAME = 'thingsbook-encrypted-v1', DB_VERSION = 5;
@@ -21,8 +21,7 @@ function el(tag, className, text) { const node = document.createElement(tag); if
 function toast(message) { $('toast').textContent = message; $('toast').classList.add('visible'); clearTimeout(toast.timer); toast.timer = setTimeout(() => $('toast').classList.remove('visible'), 5000); }
 // error-guard:start
 // Last-resort handler: an error nobody caught shows one short, generic toast instead of failing silently.
-// Known harmless cases (a PDF page drawing that was cancelled on purpose, browser layout notices, aborted
-// requests) are ignored. The toast never shows the error text, which could contain book content.
+// Harmless cases are ignored; the toast never shows error text.
 const BENIGN_ERROR_NAMES = new Set(['RenderingCancelledException', 'AbortException', 'AbortError']);
 const BENIGN_ERROR_TEXT = /rendering cancelled|transport destroyed|worker was terminated|ResizeObserver loop|the operation was aborted/i;
 function isBenignError(reason) {
@@ -366,7 +365,7 @@ function bookButton(book, index, grid) {
   if (cover) button.append(el('span','book-rating',book.rating ? '★'.repeat(book.rating) : 'ANF BOOKS'));
   if (book.progress?.percent) { const bar = el('span','reading-progress'); const fill = el('i'); fill.style.width = Math.max(0,Math.min(100,book.progress.percent))+'%'; bar.append(fill); button.append(bar); }
   if (!cover) button.style.height = `${170 + (index % 4) * 10}px`;
-  button.addEventListener('click',() => showDetail(book.id));window.ThingsSanctuary?.decorateBook(button,book); return button;
+  button.addEventListener('click',() => showDetail(book.id));window.ThingsSanctuary?.decorateBook(button,book);window.CompetitorWatch?.decorateBook(button,book); return button;
 }
 function refreshLibrary(){if($('reader-dialog').open){libraryNeedsRender=true;return;}render();}
 
@@ -1173,6 +1172,8 @@ function booksFinishedThisYear(nowMs = Date.now()) {
   return `You finished ${plural(finished.length, 'book')} this year: ${list}${finished.length > 3 ? `; and ${finished.length - 3} more` : ''}.`;
 }
 window.booksFinishedThisYear = booksFinishedThisYear;
+function yearReviewData(){return window.CompetitorWatch?.yearReview(books)||null}
+window.yearReviewData = yearReviewData;
 
 // "Which books did I finish last year?" in one sentence: the count and
 // titles of books finished in the previous local calendar year, most
@@ -3551,7 +3552,7 @@ function showDetail(id, fromReader = false) {
   activeBook = id; const book = books.find(b => b.id === id); if (!book) return;
   const content = $('book-detail'); content.replaceChildren();
   const cover = el('div','detail-cover'); cover.style.setProperty('--book-color',/^#[0-9a-f]{6}$/i.test(book.color) ? book.color : '#31534a'); cover.append(el('span','',book.title),(()=>{const o=el('span','book-ornament');o.append(thingsIcon('spark'));return o})(),el('span','book-format',book.format));
-  if (/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(book.cover||'')) {const image=el('img','detail-cover-image');image.src=book.cover;image.alt='';cover.append(image);}
+  if (/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(book.cover||'')) {const image=el('img','detail-cover-image');image.src=book.cover;image.alt='';cover.append(image);}window.CompetitorWatch?.decorateBook(cover,book);
   content.append(cover,el('h2','detail-title',book.title),el('p','detail-meta',`${book.author}\n${book.format}${book.pages?' · '+book.pages+' pages':''} · ${size(book.size)} · ${book.rating ? '★'.repeat(book.rating) : 'Not rated'}${book.progress?.percent ? ` · ${Math.round(book.progress.percent)}% read` : ''}${readingLeft(book)}`));
   dueBadge(book,content,'detail-meta reading-due');
   const actions = el('div','detail-actions'), read = el('button','primary','Open book →'), download = el('button','secondary',book.sourceFormat ? 'Download EPUB ↓' : 'Download original ↓'); if (book.sourceFormat) download.title = `Converted from ${book.sourceFilename || book.sourceFormat} when imported; the original file was not kept.`; read.onclick = () => readBook(id); download.onclick = () => downloadBook(id); actions.append(read,download); const narrate = el('button','secondary'); narrate.append(thingsIcon('phones'),document.createTextNode(' Narrate with…')); narrate.type = 'button'; narrate.id = 'narrate-book'; narrate.title = 'Pick any pack voice for this book. Your computer renders the chapters in order; each plays here as it arrives.'; narrate.onclick = () => window.ThingsPrerendered?.narrate(id); actions.append(narrate); if (!fromReader) content.append(actions);
