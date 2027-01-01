@@ -49,7 +49,7 @@ const sealJSON = value => ThingsVault.sealJSON(value, key);
 const readJSON = (record, vaultKey = key) => ThingsVault.readJSON(record, vaultKey);
 function request(req) { return new Promise((resolve,reject) => { req.onsuccess = () => resolve(req.result); req.onerror = () => reject(req.error); }); }
 async function openDb(){const o=indexedDB.open(DB_NAME,DB_VERSION);o.onupgradeneeded=()=>{for(const[n,k]of[['settings'],['books','id'],['chunks',['book','index']],['staging',['book','index']],['ocr',['book','page']],['audiobooks','id'],['audiochunks',['book','index']]])if(!o.result.objectStoreNames.contains(n))o.result.createObjectStore(n,k?{keyPath:k}:undefined);};db=await request(o);db.onversionchange=()=>{db.close();location.reload();};db.onclose=()=>{db=null;};}
-// A closing connection (backgrounded WebView, another page upgrading) reopens on the next tap instead of trapping the gate (#280).
+// Closing DB reopens on next tap (#280).
 async function liveDb(){if(!db)await openDb();}
 async function transaction(stores, action) { await liveDb(); let tx; try { tx = db.transaction(stores, 'readwrite'); } catch (e) { if (e?.name !== 'InvalidStateError') throw e; await openDb(); tx = db.transaction(stores, 'readwrite'); } return new Promise((resolve,reject) => { tx.oncomplete = resolve; tx.onerror = event => reject(tx.error || event.target?.error || new Error('Storage transaction failed')); tx.onabort = () => reject(tx.error || new Error('Storage transaction cancelled')); try { action(tx); } catch (e) { tx.abort(); reject(e); } }); }
 async function getRecord(id) { return request(db.transaction('books').objectStore('books').get(id)); }
@@ -3592,8 +3592,7 @@ async function nativeTransfer(blob, filename, mode, current=()=>true) {
     if(!current())throw new Error('File save cancelled.');
     if (!bridge.writeChunk(b64(chunk))) throw new Error('Could not stage this file. Check free space.');
   } if(!current())throw new Error('File save cancelled.');
-    // Resolve only when the shell reports the chosen file fully written;
-    // picker cancellation/failure rejects instead of claiming a save.
+    // Resolve only on shell-confirmed write; cancel/failure rejects.
     const saved = new Promise((resolve,reject) => { window.ThingsTransferResult = state => { window.ThingsTransferResult = null; if (state === 'saved') resolve(); else reject(new Error(state === 'cancelled' ? 'Save cancelled. Nothing was saved.' : 'Could not save this file. Check free space and try again.')); }; });
     if (!bridge.finishTransfer()) { window.ThingsTransferResult = null; throw new Error('Could not finish staging this file.'); }
     await saved; }
