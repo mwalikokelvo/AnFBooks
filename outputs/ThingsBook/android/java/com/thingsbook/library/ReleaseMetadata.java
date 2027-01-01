@@ -114,6 +114,68 @@ final class ReleaseMetadata {
       + "|verification|notes?|only|for|changes|fixes|features|improvements"
       + "|highlights?|what'?s|new|updates?|guide|steps?|and)$");
 
+  // Precompiled once: labelOf/cleanOf and the main loop run per line,
+  // and compiling a Pattern per call (String.matches/replaceAll do)
+  // made label-heavy notes near the size cap freeze the worker.
+  private static final Pattern BOLD_LABEL =
+      Pattern.compile("^(?:\\*\\*|__)(.+?)(?:\\*\\*|__):?$");
+  private static final Pattern BOLD_MARKS = Pattern.compile("(\\*\\*|__)");
+  private static final Pattern GENERIC_LABEL =
+      Pattern.compile("^([A-Za-z][A-Za-z' ]{1,38}):$");
+  private static final Pattern LIST_PREFIX =
+      Pattern.compile("(?:>\\s?)*(?:[-*+\u2022]|\\d+[.)])\\s+.*");
+  private static final Pattern LIST_START =
+      Pattern.compile("(?:[-*+\u2022]|\\d+[.)])\\s.*");
+  private static final Pattern ENDS_SENTENCE = Pattern.compile(".*[.!]");
+  private static final Pattern WHITESPACE = Pattern.compile("\\s+");
+  private static final Pattern APP_VERSION_LINE =
+      Pattern.compile("(?i)anf books v?\\d+\\.\\d+\\.\\d+\\.?");
+  private static final Pattern QUOTE_PREFIX = Pattern.compile("^(?:>\\s?)+");
+  private static final Pattern ATX_START = Pattern.compile("#{1,6}(?:\\s|[^#\\s]).*");
+  private static final Pattern ATX_HEADING = Pattern.compile("^(#{1,6})\\s*(.+?)\\s*#*$");
+  private static final Pattern HTML_HEADING =
+      Pattern.compile("(?i)^<h([1-6])\\b[^>]*>(.*?)(?:</h\\1>)?\\s*$");
+  private static final Pattern HTML_HEADING_START = Pattern.compile("(?i)<h[1-6]\\b.*");
+  private static final Pattern DETAILS_ETC =
+      Pattern.compile(".*<(?:details|summary|script|style)\\b.*");
+  private static final Pattern SCRIPT_OR_STYLE = Pattern.compile(".*<(?:script|style)\\b.*");
+  private static final Pattern SCRIPT_OR_STYLE_CLOSE =
+      Pattern.compile(".*</(?:script|style)>.*");
+  private static final Pattern SUMMARY_OPEN = Pattern.compile("(?i).*<summary[^>]*>");
+  private static final Pattern SUMMARY_CLOSE = Pattern.compile("(?i)</summary>.*");
+  private static final Pattern RULE = Pattern.compile("(?:-{3,}|\\*{3,}|_{3,})");
+  private static final Pattern LINK_REF = Pattern.compile("\\[[^\\]]+\\]:\\s*\\S+.*");
+  private static final Pattern TABLE_SEP = Pattern.compile("[\\s|:-]+");
+  private static final Pattern PIPE = Pattern.compile("\\|");
+  private static final Pattern INDENTED = Pattern.compile("^(?:\\t| {4,}).*");
+  private static final Pattern SETEXT = Pattern.compile("(?:=+|-+)");
+  private static final Pattern HAS_LETTER = Pattern.compile(".*[a-zA-Z].*");
+  private static final Pattern SECTION_WORD = Pattern.compile(
+      "(?i)(?:what'?s new|what changed|highlights?|changes|features|fixes|improvements)");
+  private static final Pattern OWN_PREFIX =
+      Pattern.compile("(?i)^(?:android|mac os|win32):\\s+");
+  private static final Pattern[] CLEAN_PATTERNS = {
+      Pattern.compile("<!--.*?-->"),
+      Pattern.compile("!\\[[^\\]]*\\](?:\\([^)]*\\)|\\[[^\\]]*\\])?"),
+      Pattern.compile("\\[([^\\]]+)\\](?:\\([^)]*\\)|\\[[^\\]]*\\])"),
+      Pattern.compile("<https?://[^>\\s]+>"), Pattern.compile("https?://\\S+"),
+      Pattern.compile("\\bwww\\.\\S+"),
+      Pattern.compile("\\b[\\w.+-]+@[\\w-]+\\.[\\w.]+\\b"),
+      Pattern.compile("<[^>]+>"),
+      Pattern.compile("^(?:>\\s?)+"),
+      Pattern.compile("^(?:[-*+\u2022]|\\d+[.)])\\s+"),
+      Pattern.compile("^\\[[ xX]\\]\\s+"),
+      Pattern.compile("(\\*\\*|__|~~|`)"),
+      Pattern.compile("(^|\\s)[*_]([^*_]+)[*_](?=\\s|$|[.,;:])"),
+      Pattern.compile(":[a-z][a-z0-9_+-]*:"),
+      Pattern.compile("(?i)&nbsp;"), Pattern.compile("(?i)&lt;"),
+      Pattern.compile("(?i)&gt;"), Pattern.compile("(?i)&quot;"),
+      Pattern.compile("(?i)&#39;|&apos;"), Pattern.compile("(?i)&amp;"),
+      Pattern.compile("[<>]"), Pattern.compile("\\s+")};
+  private static final String[] CLEAN_REPLACEMENTS = {
+      "", "", "$1", "", "", "", "", "", "", "", "", "", "$1$2", "",
+      " ", "<", ">", "\"", "'", "&", "", " "};
+
   private static java.util.List<String> platformsIn(String text) {
     java.util.List<String> found = new java.util.ArrayList<>();
     for (int i = 0; i < PLATFORM_NAMES.length; i++)
@@ -122,22 +184,10 @@ final class ReleaseMetadata {
   }
 
   private static String cleanOf(String line) {
-    return line
-        .replaceAll("<!--.*?-->", "")
-        .replaceAll("!\\[[^\\]]*\\](?:\\([^)]*\\)|\\[[^\\]]*\\])?", "")
-        .replaceAll("\\[([^\\]]+)\\](?:\\([^)]*\\)|\\[[^\\]]*\\])", "$1")
-        .replaceAll("<https?://[^>\\s]+>", "").replaceAll("https?://\\S+", "")
-        .replaceAll("\\bwww\\.\\S+", "").replaceAll("\\b[\\w.+-]+@[\\w-]+\\.[\\w.]+\\b", "")
-        .replaceAll("<[^>]+>", "")
-        .replaceAll("^(?:>\\s?)+", "").replaceAll("^(?:[-*+•]|\\d+[.)])\\s+", "")
-        .replaceAll("^\\[[ xX]\\]\\s+", "")
-        .replaceAll("(\\*\\*|__|~~|`)", "")
-        .replaceAll("(^|\\s)[*_]([^*_]+)[*_](?=\\s|$|[.,;:])", "$1$2")
-        .replaceAll(":[a-z][a-z0-9_+-]*:", "")
-        .replaceAll("(?i)&nbsp;", " ").replaceAll("(?i)&lt;", "<").replaceAll("(?i)&gt;", ">")
-        .replaceAll("(?i)&quot;", "\"").replaceAll("(?i)&#39;|&apos;", "'")
-        .replaceAll("(?i)&amp;", "&")
-        .replaceAll("[<>]", "").replaceAll("\\s+", " ").trim();
+    String out = line;
+    for (int i = 0; i < CLEAN_PATTERNS.length; i++)
+      out = CLEAN_PATTERNS[i].matcher(out).replaceAll(CLEAN_REPLACEMENTS[i]);
+    return out.trim();
   }
 
 
@@ -155,14 +205,14 @@ final class ReleaseMetadata {
             || NOISE_LABEL_RE.matcher(text).matches())
         && !NOTE_NOISE.matcher(text).find()
         && (plats.isEmpty() || plats.contains(own))
-        && !text.matches("(?i)anf books v?\\d+\\.\\d+\\.\\d+\\.?");
+        && !APP_VERSION_LINE.matcher(text).matches();
   }
 
   // {text, marked, gate} or null when the line is not a label at all.
   private static String[] labelOf(String line) {
-    Matcher bold = Pattern.compile("^(?:\\*\\*|__)(.+?)(?:\\*\\*|__):?$").matcher(line);
+    Matcher bold = BOLD_LABEL.matcher(line);
     if (bold.matches()) return new String[]{cleanOf(bold.group(1)), "1", "1"};
-    String stripped = line.replaceAll("(\\*\\*|__)", "");
+    String stripped = BOLD_MARKS.matcher(line).replaceAll("");
     // Label detection on cleaned text: single-asterisk/code emphasis
     // ("- *Installing*", "- `Installing`") must not defeat the label
     // that cleanOf would otherwise turn into a brief note. List form
@@ -170,7 +220,7 @@ final class ReleaseMetadata {
     // plain core label stays unmarked (possibleBrief decides).
     String cleaned = cleanOf(line);
     if (CORE_LABEL.matcher(cleaned).matches()) {
-      boolean list = line.matches("(?:>\\s?)*(?:[-*+\u2022]|\\d+[.)])\\s+.*");
+      boolean list = LIST_PREFIX.matcher(line).matches();
       if (COMBO_PAIR.matcher(cleaned).matches())
         return list ? null : new String[]{cleaned, "0", "1"};
       return new String[]{cleaned, (list || !cleaned.equals(line)) ? "1" : "0", "1"};
@@ -178,17 +228,18 @@ final class ReleaseMetadata {
     // Generic colon descriptors ("Details:", "- Details:", "- `Details:`")
     // scope like core labels; a bare plain one is still possibleBrief,
     // so a flattened brief line ending in a colon survives reparse.
-    Matcher generic = Pattern.compile("^([A-Za-z][A-Za-z' ]{1,38}):$").matcher(cleaned);
-    if (generic.matches() && generic.group(1).split("\\s+").length <= 4) {
-      boolean list = line.matches("(?:>\\s?)*(?:[-*+\u2022]|\\d+[.)])\\s+.*");
+    Matcher generic = GENERIC_LABEL.matcher(cleaned);
+    if (generic.matches() && WHITESPACE.split(generic.group(1)).length <= 4) {
+      boolean list = LIST_PREFIX.matcher(line).matches();
       return new String[]{cleanOf(generic.group(1)),
           (list || !cleaned.equals(line)) ? "1" : "0", "1"};
     }
-    Matcher colon = Pattern.compile("^([A-Za-z][A-Za-z' ]{1,38}):$").matcher(stripped);
+    Matcher colon = GENERIC_LABEL.matcher(stripped);
     boolean colonLabel = colon.matches();
-    boolean white = !stripped.matches("(?:[-*+\u2022]|\\d+[.)])\\s.*")
-        && stripped.split("\\s+").length <= 5 && !stripped.matches(".*[.!]")
-        && java.util.Arrays.stream(stripped.toLowerCase(Locale.ROOT).split("\\s+"))
+    boolean white = !LIST_START.matcher(stripped).matches()
+        && WHITESPACE.split(stripped).length <= 5
+        && !ENDS_SENTENCE.matcher(stripped).matches()
+        && java.util.Arrays.stream(WHITESPACE.split(stripped.toLowerCase(Locale.ROOT)))
             .allMatch(word -> WHITELIST_WORD.matcher(word).matches());
     if (!colonLabel && !white) return null;
     String text = cleanOf(colonLabel ? colon.group(1) : stripped);
@@ -198,28 +249,41 @@ final class ReleaseMetadata {
     return new String[]{text, "0", gate ? "1" : "0"};
   }
 
-  private static boolean structuredAhead(String[] lines, int start, String own) {
-    for (int j = start + 1; j < lines.length; j++) {
+  // structuredAhead(start): does structured content follow, skipping
+  // blank lines and plain possible-brief labels? The first decisive
+  // line after start decides, so classify each line once and fold the
+  // verdicts into a suffix table (ahead[start]) instead of rescanning
+  // the rest of the notes for every plain label -- that rescan was
+  // quadratic and froze the worker on label-heavy notes near the size
+  // cap. Label verdicts are cached for the main loop below.
+  private static boolean[] structuredAheadTable(String[] lines, String own,
+      String[][] labelCache, boolean[] labelKnown) {
+    boolean[] ahead = new boolean[lines.length];
+    boolean decisive = false;
+    for (int j = lines.length - 1; j >= 0; j--) {
+      ahead[j] = decisive;
       String t = lines[j].trim();
       if (t.isEmpty()) continue;
-      String unq = t.replaceAll("^(?:>\\s?)+", "");
+      String unq = QUOTE_PREFIX.matcher(t).replaceAll("");
       String next = j + 1 < lines.length ? lines[j + 1].trim() : "";
       if (t.startsWith("```") || t.startsWith("~~~")
-          || unq.matches("#{1,6}(?:\\s|[^#\\s]).*")
-          || unq.matches("(?i)<h[1-6]\\b.*")
-          || t.toLowerCase(Locale.ROOT).matches(".*<(?:details|summary|script|style)\\b.*")
-          || t.matches("(?:-{3,}|\\*{3,}|_{3,})")
-          || t.matches("\\[[^\\]]+\\]:\\s*\\S+.*")
+          || ATX_START.matcher(unq).matches()
+          || HTML_HEADING_START.matcher(unq).matches()
+          || DETAILS_ETC.matcher(t.toLowerCase(Locale.ROOT)).matches()
+          || RULE.matcher(t).matches() || LINK_REF.matcher(t).matches()
           || (t.contains("|") && (t.startsWith("|") || t.endsWith("|")
-              || t.split("\\|", -1).length > 2))
-          || lines[j].matches("^(?:\\t| {4,}).*")
-          || next.matches("(?:=+|-+)")) return true;
-      if (t.matches("(?:>\\s?)*(?:[-*+\u2022]|\\d+[.)])\\s+.*")) return true;
+              || PIPE.split(t, -1).length > 2))
+          || INDENTED.matcher(lines[j]).matches()
+          || SETEXT.matcher(next).matches()
+          || LIST_PREFIX.matcher(t).matches()) { decisive = true; continue; }
       String[] info = labelOf(t);
-      if (info != null && (info[1].equals("1") || !possibleBrief(info[0], own))) return true;
-      if (info == null) return false;
+      labelCache[j] = info;
+      labelKnown[j] = true;
+      if (info != null && (info[1].equals("1") || !possibleBrief(info[0], own)))
+        decisive = true;
+      else if (info == null) decisive = false;
     }
-    return false;
+    return ahead;
   }
 
   /** What's new, brief and plain: at most 3 bullets / 240 chars, Android
@@ -236,6 +300,10 @@ final class ReleaseMetadata {
     boolean fenced = false;
     String htmlSkip = "";
     String[] lines = ((String) raw).replace("\r\n", "\n").replace('\r', '\n').split("\n", -1);
+    String[][] labelCache = new String[lines.length][];
+    boolean[] labelKnown = new boolean[lines.length];
+    boolean[] ahead = structuredAheadTable(lines, own, labelCache, labelKnown);
+    java.util.Set<String> seen = new java.util.HashSet<>();
     for (int i = 0; i < lines.length; i++) {
       String rawLine = lines[i], line = rawLine.trim();
       if (!htmlSkip.isEmpty()) {
@@ -245,14 +313,14 @@ final class ReleaseMetadata {
       if (line.startsWith("```") || line.startsWith("~~~")) { fenced = !fenced; continue; }
       if (fenced || line.isEmpty()) continue;
       String lowerLine = line.toLowerCase(Locale.ROOT);
-      if (lowerLine.matches(".*<(?:script|style)\\b.*")) {
-        if (!lowerLine.matches(".*</(?:script|style)>.*"))
+      if (SCRIPT_OR_STYLE.matcher(lowerLine).matches()) {
+        if (!SCRIPT_OR_STYLE_CLOSE.matcher(lowerLine).matches())
           htmlSkip = lowerLine.contains("<script") ? "</script>" : "</style>";
         continue;
       }
       if (lowerLine.contains("<details") || lowerLine.contains("<summary")) {
-        String summary = cleanOf(line.replaceAll("(?i).*<summary[^>]*>", "")
-            .replaceAll("(?i)</summary>.*", ""));
+        String summary = cleanOf(SUMMARY_CLOSE.matcher(
+            SUMMARY_OPEN.matcher(line).replaceAll("")).replaceAll(""));
         if (!summary.isEmpty()) {
           java.util.List<String> plats = platformsIn(summary.toLowerCase(Locale.ROOT));
           if (NOTE_NOISE.matcher(summary).find() || HEADING_NOISE.matcher(summary).find()
@@ -265,22 +333,22 @@ final class ReleaseMetadata {
         }
         continue;
       }
-      String unquoted = line.replaceAll("^(?:>\\s?)+", "");
-      Matcher htmlHeading = Pattern.compile("(?i)^<h([1-6])\\b[^>]*>(.*?)(?:</h\\1>)?\\s*$")
-          .matcher(unquoted);
+      String unquoted = QUOTE_PREFIX.matcher(line).replaceAll("");
+      Matcher htmlHeading = HTML_HEADING.matcher(unquoted);
       if (htmlHeading.matches()) {
         structured = true;
         pushHeading(stack, Integer.parseInt(htmlHeading.group(1)), htmlHeading.group(2), own);
         continue;
       }
-      Matcher atx = Pattern.compile("^(#{1,6})\\s*(.+?)\\s*#*$").matcher(unquoted);
-      if (unquoted.matches("#{1,6}(?:\\s|[^#\\s]).*") && atx.matches()) {
+      Matcher atx = ATX_HEADING.matcher(unquoted);
+      if (ATX_START.matcher(unquoted).matches() && atx.matches()) {
         structured = true;
         pushHeading(stack, atx.group(1).length(), atx.group(2), own);
         continue;
       }
       String next = i + 1 < lines.length ? lines[i + 1].trim() : "";
-      if (next.matches("(?:=+|-+)") && !line.contains("|") && !line.matches("(?:[-*+•]|\\d+[.)])\\s.*")) {
+      if (SETEXT.matcher(next).matches() && !line.contains("|")
+          && !LIST_START.matcher(line).matches()) {
         structured = true;
         pushHeading(stack, next.startsWith("=") ? 1 : 2, line, own);
         i++;
@@ -291,34 +359,32 @@ final class ReleaseMetadata {
       // when structured section content follows it (see possibleBrief).
       // A label is subordinate to the enclosing heading (pushLabel), so
       // it inherits that scope instead of popping it.
-      String[] label = labelOf(line);
+      String[] label = labelKnown[i] ? labelCache[i] : labelOf(line);
       if (label != null && label[2].equals("1")
           && (label[1].equals("1") || !possibleBrief(label[0], own)
-              || structuredAhead(lines, i, own))) {
+              || ahead[i])) {
         structured = true;
         pushLabel(stack, label[0], own, indentOf(rawLine), false);
         continue;
       }
-      if (line.matches("(?:-{3,}|\\*{3,}|_{3,})") || line.matches("\\[[^\\]]+\\]:\\s*\\S+.*")) continue;
+      if (RULE.matcher(line).matches() || LINK_REF.matcher(line).matches()) continue;
       if (line.contains("|") && (line.startsWith("|") || line.endsWith("|")
-          || line.split("\\|", -1).length > 2 || line.matches("[\\s|:-]+"))) continue;
-      if (rawLine.matches("^(?:\\t| {4,}).*") && !line.matches("(?:[-*+•]|\\d+[.)])\\s.*")) continue;
-      boolean bullet = line.matches("(?:>\\s?)*(?:[-*+•]|\\d+[.)])\\s+.*");
+          || PIPE.split(line, -1).length > 2 || TABLE_SEP.matcher(line).matches())) continue;
+      if (INDENTED.matcher(rawLine).matches() && !LIST_START.matcher(line).matches()) continue;
+      boolean bullet = LIST_PREFIX.matcher(line).matches();
       if (bullet) structured = true;
       boolean keep = true, whats = false, ownSection = false;
       for (int[] section : stack) { if (section[1] == 0) keep = false; if (section[2] == 1) whats = true; if (section.length > 3 && section[3] == 1) ownSection = true; }
       if (!keep) continue;
       String clean = cleanOf(line);
-      if (clean.length() < 3 || !clean.matches(".*[a-zA-Z].*")
+      if (clean.length() < 3 || !HAS_LETTER.matcher(clean).matches()
           || NOTE_NOISE.matcher(clean).find()) continue;
-      if (clean.matches("(?i)(?:what'?s new|what changed|highlights?|changes|features|fixes|improvements)")) continue;
-      if (clean.matches("(?i)anf books v?\\d+\\.\\d+\\.\\d+\\.?")) continue;
+      if (SECTION_WORD.matcher(clean).matches()) continue;
+      if (APP_VERSION_LINE.matcher(clean).matches()) continue;
       java.util.List<String> plats = platformsIn(clean.toLowerCase(Locale.ROOT));
       if (!plats.isEmpty() && !plats.contains(own)) continue;
-      String text = clean.replaceAll("(?i)^(?:" + own + "|mac os|win32):\\s+", "");
-      boolean duplicate = false;
-      for (String[] item : found) if (item[0].equals(text)) duplicate = true;
-      if (!duplicate) found.add(new String[]{text, bullet ? "1" : "0", whats ? "1" : "0",
+      String text = OWN_PREFIX.matcher(clean).replaceAll("");
+      if (seen.add(text)) found.add(new String[]{text, bullet ? "1" : "0", whats ? "1" : "0",
           (plats.contains(own) || ownSection) ? "1" : "0"});
     }
     boolean anyWhats = false, anyBullet = false;

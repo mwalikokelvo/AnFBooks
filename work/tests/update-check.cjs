@@ -5,7 +5,8 @@ const fs = require('node:fs'), path = require('node:path');
 const { readRelease, metadataHandler } = require('../thingsbook-desktop/release-metadata.cjs');
 const { message, shouldPop, formatSize } = require('../../outputs/ThingsBook/vendor/update-check.js');
 const { briefLines } = require('../../outputs/ThingsBook/vendor/update-notes.js');
-const { updateAsset, briefNotes, updateInfo } = require('../thingsbook-desktop/release-metadata.cjs');
+const { updateAsset, briefNotes, updateInfo, briefLines: briefLinesDesktop } =
+  require('../thingsbook-desktop/release-metadata.cjs');
 
 const stable = { tag_name: 'v1.20.0', draft: false, prerelease: false, body: 'ignored', assets: [{ name: 'ignored.exe' }] };
 function mocked({ status = 200, body = JSON.stringify(stable), headers, stall, fail } = {}) {
@@ -421,6 +422,30 @@ async function main() {
   assert.equal(capped.length, 3);
   assert.ok(capped.join('\n').length <= 240, capped.join('\n').length);
   assert.equal(capped[2], 'Short fix');
+  // Large notes stay linear: thousands of plain possible-brief labels
+  // (near the 128 KB cap) and 20k plain lines must parse in bounded
+  // time in both JS parsers, with the same verdicts as small notes.
+  // The old per-label rescan took ~11 s for 2000 labels + a bullet.
+  const plain20k = Array.from({ length: 20000 },
+    (_, i) => `Plain note number ${i} here`).join('\n');
+  for (const [body, expected] of [
+    ['Details:\n'.repeat(14000), ['Details:']],
+    ['Details:\n'.repeat(2000) + '- Real fix', ['Real fix']],
+    ['Installing\n'.repeat(2000), ['Installing']],
+    ['Installing\n'.repeat(2000) + '- Real fix', []],
+    [plain20k, ['Plain note number 0 here', 'Plain note number 1 here',
+      'Plain note number 2 here']],
+  ]) {
+    for (const [name, parse] of [
+      ['vendor', () => briefLines(body, 'android')],
+      ['desktop', () => briefLinesDesktop(body, 'win32')],
+    ]) {
+      const started = Date.now();
+      assert.deepEqual(parse(), expected, `${name} large notes verdict`);
+      assert.ok(Date.now() - started < 2000,
+        `${name} large notes (${body.length} chars) parse bounded, took ${Date.now() - started}ms`);
+    }
+  }
   // No asset for this device still answers with version + filtered notes
   // from the same fetch; a pinned asset adds name/size only.
   assert.deepEqual(updateInfo({ ...noted, assets: [] }, 'darwin'),

@@ -415,6 +415,33 @@ public final class ReleaseMetadataTest {
         "Details:\nClearer shelves");
     equal(ReleaseMetadata.briefNotes(null), "");
     equal(ReleaseMetadata.briefNotes(42), "");
+    // Large notes stay linear: thousands of plain possible-brief labels
+    // (near the 128 KB cap) and 20k plain lines parse in bounded time
+    // with the same verdicts as small notes. The old per-label rescan
+    // (plus a Pattern.compile per label) froze the worker here.
+    StringBuilder details = new StringBuilder();
+    for (int i = 0; i < 14000; i++) details.append("Details:\n");
+    StringBuilder detailsBullet = new StringBuilder();
+    for (int i = 0; i < 2000; i++) detailsBullet.append("Details:\n");
+    detailsBullet.append("- Real fix");
+    StringBuilder installing = new StringBuilder();
+    for (int i = 0; i < 2000; i++) installing.append("Installing\n");
+    StringBuilder plain = new StringBuilder();
+    for (int i = 0; i < 20000; i++) plain.append("Plain note number ").append(i).append(" here\n");
+    String[][] largeNotes = {
+        {details.toString(), "Details:"},
+        {detailsBullet.toString(), "Real fix"},
+        {installing.toString(), "Installing"},
+        {installing + "- Real fix", ""},
+        {plain.toString(),
+            "Plain note number 0 here\nPlain note number 1 here\nPlain note number 2 here"}};
+    for (String[] fixture : largeNotes) {
+      long parseStarted = System.nanoTime();
+      equal(ReleaseMetadata.briefNotes(fixture[0]), fixture[1]);
+      if (System.nanoTime() - parseStarted > 5_000_000_000L)
+        throw new AssertionError("large notes (" + fixture[0].length()
+            + " chars) parse bounded");
+    }
     System.out.println("Android/JVM: gesture, origin/method, fixed anonymous GET, bounds, version fields and What's-new parity OK");
   }
 }

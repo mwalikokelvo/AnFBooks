@@ -114,7 +114,7 @@ function briefLines(raw, platform) {
     .replace(/&nbsp;/gi, ' ').replace(/&lt;/gi, '<').replace(/&gt;/gi, '>')
     .replace(/&quot;/gi, '"').replace(/&#39;|&apos;/gi, "'").replace(/&amp;/gi, '&')
     .replace(/[<>]/g, '').replace(/\s+/g, ' ').trim();
-  const found = [], stack = [];
+  const found = [], seen = new Set(), stack = [];
   let structured = false;
   let fenced = false, htmlSkip = '';
   const lines = raw.replace(/\r\n?/g, '\n').split('\n');
@@ -210,24 +210,34 @@ function briefLines(raw, platform) {
     return { text, marked: false, gate: platformsIn(text.toLowerCase()).length > 0
       || NOTE_NOISE.test(text) || HEADING_NOISE.test(text) || WHATS_NEW.test(text) };
   };
-  const structuredAhead = start => {
-    for (let j = start + 1; j < lines.length; j++) {
-      const t = lines[j].trim();
-      if (!t) continue;
-      const unq = t.replace(/^(?:>\s?)+/, '');
-      if (/^(?:```|~~~)/.test(t) || /^#{1,6}(?:\s|[^#\s])/.test(unq)
-          || /^<h[1-6]\b/i.test(unq) || /<(?:details|summary|script|style)\b/i.test(t)
-          || /^(?:-{3,}|\*{3,}|_{3,})$/.test(t) || /^\[[^\]]+\]:\s*\S+/.test(t)
-          || (t.includes('|') && (t.startsWith('|') || t.endsWith('|') || t.split('|').length > 2))
-          || /^(?:\t| {4,})/.test(lines[j])
-          || /^(?:=+|-+)$/.test((lines[j + 1] || '').trim())) return true;
-      if (/^(?:>\s?)*(?:[-*+•]|\d+[.)])\s+/.test(t)) return true;
-      const info = labelOf(t);
-      if (info && (info.marked || !possibleBrief(info.text))) return true;
-      if (!info) return false;
-    }
-    return false;
-  };
+  // structuredAhead(start): does structured content follow, skipping
+  // blank lines and plain possible-brief labels? The first decisive
+  // line after start decides, so classify each line once and fold the
+  // verdicts into a suffix table (ahead[start]) instead of rescanning
+  // the rest of the notes for every plain label — that rescan was
+  // quadratic and froze the popup on label-heavy notes near the size
+  // cap. Label verdicts are cached for the main loop below.
+  const labelCache = new Array(lines.length), labelKnown = new Array(lines.length).fill(false);
+  const ahead = new Array(lines.length).fill(false);
+  let decisive = false;
+  for (let j = lines.length - 1; j >= 0; j--) {
+    ahead[j] = decisive;
+    const t = lines[j].trim();
+    if (!t) continue;
+    const unq = t.replace(/^(?:>\s?)+/, '');
+    if (/^(?:```|~~~)/.test(t) || /^#{1,6}(?:\s|[^#\s])/.test(unq)
+        || /^<h[1-6]\b/i.test(unq) || /<(?:details|summary|script|style)\b/i.test(t)
+        || /^(?:-{3,}|\*{3,}|_{3,})$/.test(t) || /^\[[^\]]+\]:\s*\S+/.test(t)
+        || (t.includes('|') && (t.startsWith('|') || t.endsWith('|') || t.split('|').length > 2))
+        || /^(?:\t| {4,})/.test(lines[j])
+        || /^(?:=+|-+)$/.test((lines[j + 1] || '').trim())
+        || /^(?:>\s?)*(?:[-*+•]|\d+[.)])\s+/.test(t)) { decisive = true; continue; }
+    const info = labelOf(t);
+    labelCache[j] = info; labelKnown[j] = true;
+    if (info && (info.marked || !possibleBrief(info.text))) decisive = true;
+    else if (!info) decisive = false;
+  }
+  const structuredAhead = start => ahead[start];
   for (let i = 0; i < lines.length; i++) {
     const rawLine = lines[i], line = rawLine.trim();
     if (htmlSkip) { if (line.toLowerCase().includes(htmlSkip)) htmlSkip = ''; continue; }
@@ -265,7 +275,7 @@ function briefLines(raw, platform) {
     // Labels scope like headings (colon inside bold, joint and app/only/
     // version forms included); a plain possible-brief note scopes only
     // when structured section content follows it (see possibleBrief).
-    const label = labelOf(line);
+    const label = labelKnown[i] ? labelCache[i] : labelOf(line);
     if (label && label.gate
         && (label.marked || !possibleBrief(label.text) || structuredAhead(i))) {
       labelHeading(label.text, indentOf(rawLine)); continue;
@@ -284,9 +294,11 @@ function briefLines(raw, platform) {
     const plats = platformsIn(low);
     if (plats.length && !plats.includes(own)) continue;
     const text = clean.replace(new RegExp(`^(?:${own}|mac os|win32):\\s+`, 'i'), '');
-    if (!found.some(item => item.text === text))
+    if (!seen.has(text)) {
+      seen.add(text);
       found.push({ text, bullet, whats: stack.some(section => section.whats),
         own: plats.includes(own) || stack.some(section => section.own) });
+    }
   }
   let pool = found.some(item => item.whats) ? found.filter(item => item.whats) : found;
   // Own-platform first whenever the notes are heading/label/list
