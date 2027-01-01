@@ -873,11 +873,14 @@
         })
         .then(function (blob) {
           if (!blob.size) throw new Error('empty');
-          var a = el('a'); a.href = URL.createObjectURL(blob); a.download = e.file.filename;
-          doc.body.append(a); a.click(); a.remove();
-          setTimeout(function () { URL.revokeObjectURL(a.href); }, 4000);
-          status.textContent = 'Download started for ' + e.file.name + ' (' + e.file.licence + '). ' +
-            'Add it to your library with “Add books” if you want it on your shelf.';
+          return root.ThingsDownloadBlob(blob, e.file.filename).then(function () {
+            status.textContent = (root.ThingsBookAndroid
+              ? 'Saved ' + e.file.name + ' (' + e.file.licence + ') to your chosen location. '
+              : 'Download started for ' + e.file.name + ' (' + e.file.licence + '). ') +
+              'Add it to your library with “Add books” if you want it on your shelf.';
+          }, function (err) {
+            status.textContent = 'Not saved: ' + (err.message || err);
+          });
         })
         .catch(function () {
           status.textContent = 'In-app download could not finish here (it needs the installed app). ' +
@@ -1015,13 +1018,15 @@
       bmStatus.textContent = 'Saved on this device only.';
       drawBookmarks();
     };
-    exportBtn.onclick = function () {
-      var blob = new Blob([exportBookmarks(loadBookmarks(storage))], { type: 'application/json' });
-      var a = el('a'); a.href = URL.createObjectURL(blob);
-      a.download = 'free-shelf-bookmarks.json';
-      doc.body.append(a); a.click(); a.remove();
-      setTimeout(function () { URL.revokeObjectURL(a.href); }, 4000);
-      bmStatus.textContent = 'Exported your bookmarks as JSON.';
+    exportBtn.onclick = async function () {
+      try {
+        await root.ThingsDownloadBlob(
+          new Blob([exportBookmarks(loadBookmarks(storage))], { type: 'application/json' }),
+          'free-shelf-bookmarks.json');
+        bmStatus.textContent = root.ThingsBookAndroid
+          ? 'Bookmarks saved as JSON to your chosen location.'
+          : 'Exported your bookmarks as JSON.';
+      } catch (e) { bmStatus.textContent = 'Not saved: ' + (e.message || e); }
     };
     importIn.onchange = function () {
       var file = importIn.files && importIn.files[0];

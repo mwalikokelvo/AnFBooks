@@ -403,11 +403,15 @@
       else status.textContent = parsed.message;
     }).catch(function () { status.textContent = 'That file could not be read.'; });
   };
-  exportButton.onclick = function () {
-    var blob = new Blob([exportOPML(state.feeds)], { type: 'text/x-opml' });
-    var link = el('a'); link.href = URL.createObjectURL(blob);
-    link.download = 'anf-books-reading-sources.opml'; link.click();
-    setTimeout(function () { URL.revokeObjectURL(link.href); }, 1000);
+  // Via the app save path: Android picker awaited to a real save (a blob
+  // anchor saves nothing there); browser keeps its anchor download.
+  exportButton.onclick = async function () {
+    try {
+      await root.ThingsDownloadBlob(new Blob([exportOPML(state.feeds)], { type: 'text/x-opml' }),
+        'anf-books-reading-sources.opml');
+      status.textContent = root.ThingsBookAndroid
+        ? 'Feeds saved as OPML to your chosen location.' : 'OPML download started.';
+    } catch (e) { status.textContent = 'Not saved: ' + (e.message || e); }
   };
   searchInput.oninput = render;
   function clear() {

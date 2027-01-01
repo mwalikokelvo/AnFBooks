@@ -266,8 +266,10 @@
           var file = new File([blob], 'my-' + select.value + '-in-books.png', { type: 'image/png' });
           if (navigator.canShare({ files: [file] })) { navigator.share({ files: [file], title: 'My ' + select.value + ' in books' }).then(finish, finish); return; }
         }
-        var a = el('a'); a.href = URL.createObjectURL(blob); a.download = 'my-' + select.value + '-in-books.png'; a.click();
-        setTimeout(function () { URL.revokeObjectURL(a.href); }, 4000); finish();
+        root.ThingsDownloadBlob(blob, 'my-' + select.value + '-in-books.png').then(
+          function () { status.textContent = root.ThingsBookAndroid
+            ? 'Share card saved to your chosen location.' : 'Share card ready.'; },
+          function (e) { status.textContent = 'Not saved: ' + (e.message || e); });
       }, 'image/png');
     };
     var copyBtn = el('button', 'secondary', 'Copy recap text'); copyBtn.type = 'button';

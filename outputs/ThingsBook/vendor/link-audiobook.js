@@ -321,10 +321,14 @@ if (typeof document !== 'undefined') window.ThingsLinkAudiobook = (() => {
         }
       }
       const pkg = el('button', 'secondary', 'Export job package'); pkg.type = 'button';
-      pkg.onclick = () => {
-        const blob = new Blob([C.jobPackage(job)], { type: 'application/json' });
-        const a = el('a'); a.href = URL.createObjectURL(blob); a.download = 'link-audiobook-job.json'; a.click();
-        setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+      pkg.onclick = async () => {
+        try {
+          await globalThis.ThingsDownloadBlob(
+            new Blob([C.jobPackage(job)], { type: 'application/json' }),
+            'link-audiobook-job.json');
+          say(globalThis.ThingsBookAndroid
+            ? 'Job package saved to your chosen location.' : 'Job package download started.');
+        } catch (e) { say('Not saved: ' + (e.message || e)); }
       };
       actions.append(pkg);
       const del = el('button', 'secondary', 'Remove'); del.type = 'button';

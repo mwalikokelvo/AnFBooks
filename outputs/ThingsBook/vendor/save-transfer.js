@@ -29,7 +29,8 @@
     return {jpg:'image/jpeg',jpeg:'image/jpeg',svg:'image/svg+xml',ico:'image/x-icon',
       tif:'image/tiff',tiff:'image/tiff',mp3:'audio/mpeg',wav:'audio/wav',pdf:'application/pdf',
       epub:'application/epub+zip',txt:'text/plain',md:'text/markdown',csv:'text/csv',
-      json:'application/json',zip:'application/zip'}[ext]
+      json:'application/json',zip:'application/zip',opml:'text/x-opml',
+      html:'text/html',htm:'text/html'}[ext]
       || clean || 'application/octet-stream';
   }
   function b64(buffer) {

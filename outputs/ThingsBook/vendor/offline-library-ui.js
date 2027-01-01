@@ -49,13 +49,14 @@ window.ThingsOfflineLibraryUI = (() => {
         truncate: size => writable.truncate(size), close: () => writable.close(), abort: () => writable.abort() };
     }
     // Generated-file fallback: collect in memory (kit files are small) and
-    // save via a blob anchor. This is an in-app generated file, not a pack
-    // download rerouted to a website.
+    // save via the app save path (Android picker awaited to a real save; a
+    // blob anchor saves nothing there). In-app generated file, not a pack
+    // download rerouted to a website. Cancel/failure reject from close().
     const chunks = [];
     return { write: async chunk => { chunks.push(chunk.slice()); },
-      close: async () => { const url = URL.createObjectURL(new Blob(chunks, { type: 'text/plain' }));
-        const a = el('a'); a.href = url; a.download = fileName; a.click();
-        setTimeout(() => URL.revokeObjectURL(url), 4000); },
+      close: async () => { await window.ThingsDownloadBlob(
+        new Blob(chunks, { type: fileName.endsWith('.json') ? 'application/json' : 'text/plain' }),
+        fileName); },
       abort: async () => {} };
   }
 

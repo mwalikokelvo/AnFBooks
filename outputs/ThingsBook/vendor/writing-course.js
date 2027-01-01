@@ -358,11 +358,17 @@
       controls.appendChild(langBtn);
       const exportBtn = el('button', 'Export journal / critique packet (.md)', 'secondary');
       exportBtn.type = 'button'; exportBtn.id = 'writing-course-export';
-      exportBtn.addEventListener('click', () => {
-        const blob = new Blob([exportMarkdown(state)], { type: 'text/markdown' });
-        const a = doc.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'writing-course-journal.md';
-        doc.body.appendChild(a); a.click(); a.remove();
-        setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+      exportBtn.addEventListener('click', async () => {
+        // Via the app save path: Android picker awaited to a real save (a
+        // blob anchor saves nothing there); browser keeps its anchor.
+        try {
+          await globalThis.ThingsDownloadBlob(
+            new Blob([exportMarkdown(state)], { type: 'text/markdown' }),
+            'writing-course-journal.md');
+          say(globalThis.ThingsBookAndroid
+            ? 'Journal saved to your chosen location.'
+            : 'Journal download started.');
+        } catch (e) { say('Not saved: ' + (e.message || e)); }
       });
       controls.appendChild(exportBtn);
       panel.appendChild(controls);

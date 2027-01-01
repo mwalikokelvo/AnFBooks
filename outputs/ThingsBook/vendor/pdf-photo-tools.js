@@ -168,7 +168,8 @@ const ThingsPdfPhoto = (() => {
       heic:'image/heic',heif:'image/heif',svg:'image/svg+xml',bmp:'image/bmp',avif:'image/avif',
       jxl:'image/jxl',ico:'image/x-icon',tif:'image/tiff',tiff:'image/tiff',mp3:'audio/mpeg',
       wav:'audio/wav',pdf:'application/pdf',epub:'application/epub+zip',txt:'text/plain',
-      md:'text/markdown',csv:'text/csv',json:'application/json',zip:'application/zip'};
+      md:'text/markdown',csv:'text/csv',json:'application/json',zip:'application/zip',
+      opml:'text/x-opml',html:'text/html',htm:'text/html'};
     const ext = String(name || '').split('.').pop().toLowerCase();
     return byExt[ext] || clean || 'application/octet-stream';
   }

@@ -1,0 +1,19 @@
+Bug #290 journey receipt (behaviour test work/tests/export-save-290.cjs, run locally 2027-01-01):
+reading sources -> Export feeds (OPML) on Android -> app save path called with
+anf-books-reading-sources.opml (text/x-opml) -> picker confirms -> status
+"Feeds saved as OPML to your chosen location."; picker cancelled -> status
+"Not saved: Save cancelled. Nothing was saved." with no success wording.
+Writing course -> Export journal (.md) on Android -> app save path called with
+writing-course-journal.md (text/markdown) -> saved wording only after the save
+resolves; cancelled -> honest "Not saved". Browser keeps the anchor download
+inside the same helper (app.js downloadBlob).
+Mime normalisation pinned in both normalisers (save-transfer.js,
+pdf-photo-tools.js): .opml/text/x-opml and .html/text/html; Android shell
+allowlist (MainActivity) accepts text/x-opml, text/html, text/markdown.
+Scan pin: no raw blob-anchor download remains outside the guarded browser
+fallbacks in the save helpers; same-class exports fixed in book-studio,
+paved-paths, fresh-probe, radar-books, offline-library-ui, link-audiobook,
+voice-studio, free-shelf (pinned file + bookmarks), account-sync, reader
+quote card. Eager JS budget holds with the cap untouched
+(work/tests/performance-budget.cjs).
+Packaged-Android save on a real device remains UNVERIFIED; issue stays open.

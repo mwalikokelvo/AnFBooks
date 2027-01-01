@@ -238,11 +238,12 @@
       state.answers = state.answers.filter(function (a) { return ids.indexOf(a.cond) >= 0; });
       try { save(localStorage, state); } catch (e) { status.textContent = 'Could not save on this device — export before closing.'; }
     }
-    function download(name, text, type) {
-      var a = document.createElement('a');
-      a.href = URL.createObjectURL(new Blob([text], { type: type }));
-      a.download = name; document.body.appendChild(a); a.click(); a.remove();
-      setTimeout(function () { URL.revokeObjectURL(a.href); }, 4000);
+    async function download(name, text, type) {
+      try {
+        await globalThis.ThingsDownloadBlob(new Blob([text], { type: type }), name);
+        status.textContent = globalThis.ThingsBookAndroid
+          ? 'Saved ' + name + ' to your chosen location.' : 'Download started: ' + name;
+      } catch (e) { status.textContent = 'Not saved: ' + (e.message || e); }
     }
     function renderResults() {
       var r = report(state);

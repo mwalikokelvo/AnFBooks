@@ -1,26 +1,16 @@
 {
- "journey": "Open my library after the database connection closed, then home to PDF & photos, make a text PDF, import a photo, back to library; Android tools saves report Done only after the shell confirms the write; lock clears Voice Studio generate; merged main d003584 release 1.21.1 version bump carrying upgraded update popup (#283)",
+ "journey": "Reading sources Export feeds (OPML) and writing-course Export journal on Android save through the native picker with saved wording only after the write confirms and honest Not saved on cancel; every same-class export routed the same way; browser anchor unchanged",
  "artifacts": [
   {
-   "path": "proof-pack/tools-journey-receipt.txt",
+   "path": "proof-pack/export-save-290-receipt.txt",
    "kind": "receipt"
-  },
-  {
-   "path": "proof-pack/tools-journey-desktop.png",
-   "kind": "screenshot"
-  },
-  {
-   "path": "proof-pack/tools-journey-mobile.png",
-   "kind": "screenshot"
   }
  ],
  "tests": [
-  "work/tests/tools-page-packaging.cjs",
-  "work/tests/tools-journey-browser.cjs",
-  "work/tests/pdf-photo-tools.cjs",
-  "work/tests/voice-generate.cjs",
-  "work/tests/syllabus-planner.cjs",
-  "work/tests/verify-storage-1125.cjs",
+  "work/tests/export-save-290.cjs",
+  "work/tests/reading-sources.cjs",
+  "work/tests/writing-course.cjs",
+  "work/tests/book-studio.cjs",
   "work/tests/performance-budget.cjs"
  ]
 }
