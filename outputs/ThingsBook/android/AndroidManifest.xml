@@ -1,4 +1,4 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.thingsbook.library" android:versionCode="12100" android:versionName="1.21.0">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.thingsbook.library" android:versionCode="12101" android:versionName="1.21.1">
   <queries><intent><action android:name="android.intent.action.TTS_SERVICE"/></intent></queries>
   <uses-permission android:name="android.permission.INTERNET"/>
   <!-- In-app update: hand the verified APK to Android's own installer screen. -->

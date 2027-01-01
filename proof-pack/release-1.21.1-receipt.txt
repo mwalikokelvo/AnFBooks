@@ -1,0 +1,8 @@
+Release 1.21.1 version bump receipt
+Date: 2027-01-01 (UTC)
+
+Includes merged PR #283 (direct Download now in update popup, brief What's new summary, elevated styling with 48px thumb targets).
+
+Checks actually run:
+- `python work/set-version.py 1.21.1 --release-notes` -> EXIT 0
+- `python work/set-version.py --check` -> EXIT 0

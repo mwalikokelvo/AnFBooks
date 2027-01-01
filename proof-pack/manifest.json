@@ -1,25 +1,9 @@
 {
- "journey": "Scroll fast in the library and reader: chrome auto-hides, returns on scroll up; reader sheet grab handle drags the sheet.",
+ "journey": "Release 1.21.1 version bump carrying upgraded update popup (#283)",
  "artifacts": [
   {
-   "path": "proof-pack/chrome-autohide/chrome-library-hidden-desktop.png",
-   "kind": "screenshot"
-  },
-  {
-   "path": "proof-pack/chrome-autohide/chrome-reader-hidden-desktop.png",
-   "kind": "screenshot"
-  },
-  {
-   "path": "proof-pack/chrome-autohide/chrome-reader-hidden-mobile.png",
-   "kind": "screenshot"
-  },
-  {
-   "path": "proof-pack/chrome-autohide/chrome-reader-visible-mobile.png",
-   "kind": "screenshot"
-  },
-  {
-   "path": "proof-pack/chrome-autohide/chrome-sheet-mobile.png",
-   "kind": "screenshot"
+   "path": "proof-pack/release-1.21.1-receipt.txt",
+   "kind": "receipt"
   }
  ]
 }
