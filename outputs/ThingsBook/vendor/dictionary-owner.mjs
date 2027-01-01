@@ -45,6 +45,14 @@ export async function makeRecallCard(ui,scope,item,valid){
 }
 export function render(ui,scope,modal,rows){
  rows.replaceChildren();
+ const due=dueVocab(scope.owner).length;
+ const tools=ui.el('div','hub-export');
+ tools.append(ui.button('Review due vocab'+(due?' ('+due+')':''),()=>renderReview(ui,scope,modal,rows)));
+ for(const type of ['TSV','JSON'])tools.append(ui.button('Export vocab '+type,()=>{
+  const output=exportVocab(scope.owner,type);
+  if(!output.count){ui.toast('No vocab cards to export yet. Make a recall card first.');return;}
+  ui.download('AnF-Books-vocab.'+output.extension,output.text,output.mime,output.count);
+ }));
  const list=scope.owner.progress.lookups||[];
  for(const item of list){
   const row=ui.el('section','hub-note');
@@ -53,4 +61,60 @@ export function render(ui,scope,modal,rows){
   rows.append(row);
  }
  if(!list.length)rows.append(ui.el('p','','Words you open with Define in this book will be kept here with their sentence.'));
+ rows.append(tools);
+}
+
+// Lookup vocab SRS: cards made above are reviewed here, in the same
+// looked-up-words dialog, so due review and export live where the words
+// were saved. Everything stays on-device; export is a file the reader
+// explicitly saves, never an upload.
+const validCard=card=>card&&typeof card.id==='string'&&typeof card.front==='string'&&card.front.trim()&&typeof card.back==='string'&&card.back.trim()&&card.schedule&&Number.isFinite(new Date(card.schedule.due).getTime());
+export function dueVocab(book,now=new Date()){
+ const at=now.getTime();
+ return (Array.isArray(book?.flashcards)?book.flashcards:[]).filter(validCard)
+  .filter(card=>new Date(card.schedule.due).getTime()<=at)
+  .sort((a,b)=>new Date(a.schedule.due)-new Date(b.schedule.due));
+}
+export async function gradeVocab(ui,scope,cardId,rating,valid,now=new Date()){
+ if(!valid()||![1,2,3,4].includes(rating))return false;
+ try{
+  const next=await ui.updateBook(scope.owner.id,book=>{
+   const cards=Array.isArray(book.flashcards)?book.flashcards:[];
+   const card=cards.find(item=>item?.id===cardId);
+   if(!validCard(card))throw new Error('Card no longer available.');
+   const schedule={...card.schedule,due:new Date(card.schedule.due),last_review:card.schedule.last_review?new Date(card.schedule.last_review):undefined};
+   const result=FSRS.fsrs({enable_fuzz:false}).repeat(schedule,now)[rating];
+   const graded={...card,schedule:result.card,reviews:[...(Array.isArray(card.reviews)?card.reviews:[]),{...result.log,rating}]};
+   return {flashcards:cards.map(item=>item?.id===cardId?graded:item)};
+  },valid);
+  if(next&&Array.isArray(next.flashcards))scope.owner.flashcards=next.flashcards;
+  return valid();
+ }catch(e){if(valid())ui.toast(e.message==='Card no longer available.'?e.message:'Could not save that grade.');return false;}
+}
+export function exportVocab(book,type){
+ if(!['TSV','JSON'].includes(type))throw new Error('Choose TSV or JSON.');
+ const cards=(Array.isArray(book?.flashcards)?book.flashcards:[]).filter(validCard);
+ const rows=cards.map(card=>({front:card.front,back:card.back,bookTitle:String(book?.title||''),bookAuthor:String(book?.author||''),location:Number.isSafeInteger(card.location)&&card.location>=0?card.location:0,due:new Date(card.schedule.due).toISOString(),reviews:Array.isArray(card.reviews)?card.reviews.length:0}));
+ if(type==='JSON')return {text:JSON.stringify(rows,null,2),extension:'json',mime:'application/json',count:rows.length};
+ const cell=value=>String(value).replace(/[\t\r\n]+/g,' ');
+ const text=rows.map(row=>[row.front,row.back,row.bookTitle,'Chapter '+(row.location+1)].map(cell).join('\t')).join('\n');
+ return {text,extension:'tsv',mime:'text/tab-separated-values;charset=utf-8',count:rows.length};
+}
+export function renderReview(ui,scope,modal,rows,skipped=new Set()){
+ rows.replaceChildren();
+ const due=dueVocab(scope.owner).filter(card=>!skipped.has(card.id));
+ const back=ui.button('Back to looked-up words',()=>render(ui,scope,modal,rows));
+ if(!due.length){rows.append(ui.el('p','','No vocab cards are due in this book right now.'),back);return;}
+ const card=due[0];
+ const row=ui.el('section','hub-note');
+ const valid=()=>ui.owns(scope)&&modal.open&&row.isConnected&&rows.contains(row);
+ row.append(ui.el('small','',due.length+' due in this book'),ui.el('blockquote','',card.front));
+ const answer=ui.el('p','',card.back);answer.hidden=true;
+ const grades=ui.el('div','hub-export');grades.hidden=true;
+ for(const [label,rating] of [['Again',1],['Hard',2],['Good',3],['Easy',4]])
+  grades.append(ui.button(label,async()=>{if(await gradeVocab(ui,scope,card.id,rating,valid))renderReview(ui,scope,modal,rows,skipped);}));
+ const reveal=ui.button('Show answer',()=>{if(!valid())return;answer.hidden=false;grades.hidden=false;reveal.hidden=true;});
+ const skip=ui.button('Skip for now',()=>{if(!valid())return;skipped.add(card.id);renderReview(ui,scope,modal,rows,skipped);});
+ row.append(reveal,answer,grades,skip,back);
+ rows.append(row);
 }

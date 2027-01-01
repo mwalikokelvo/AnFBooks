@@ -1,8 +1,8 @@
 {
- "journey": "Open a book: reading surface in Always Forever Serif; switch typeface to Always Forever Sans and back",
+ "journey": "Looked-up words: review due vocab cards, grade them, export the deck",
  "artifacts": [
   {
-   "path": "proof-pack/house-fonts-receipt.txt",
+   "path": "proof-pack/lookup-vocab-srs-receipt.txt",
    "kind": "receipt"
   }
  ]
