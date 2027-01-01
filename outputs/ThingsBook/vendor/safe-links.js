@@ -181,7 +181,19 @@
     }
     return parts.join(' ');
   }
-  var api = { cleanLink: cleanLink, extractArticle: extractArticle, inspectSourceLink: inspectSourceLink, stripInvisible: stripInvisible, readingHandoff: readingHandoff };
+  function failedImports(failed) {
+    return (Array.isArray(failed) ? failed : []).slice(0, 10).map(function (f) {
+      return { name: f.file.name, message: f.message };
+    });
+  }
+  // Handoff globals for the app shell (keeps eager app.js lean):
+  // the button calls readingHandoff(), import records failures here,
+  // lock clears them. Books are read at call time, never captured.
+  root.lastFailedImports = root.lastFailedImports || [];
+  root.readingHandoff = function () {
+    return readingHandoff(typeof books !== 'undefined' ? books : [], root.lastFailedImports);
+  };
+  var api = { cleanLink: cleanLink, extractArticle: extractArticle, inspectSourceLink: inspectSourceLink, stripInvisible: stripInvisible, readingHandoff: readingHandoff, failedImports: failedImports };
   if (typeof module !== 'undefined') module.exports = api;
   root.ThingsSafeLinks = api;
 })(typeof window !== 'undefined' ? window : globalThis);
