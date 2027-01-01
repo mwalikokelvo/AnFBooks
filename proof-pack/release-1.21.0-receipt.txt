@@ -1,4 +1,4 @@
-Release 1.21.0 version bump receipt
+Release 1.21.0 receipt
 All 13 version numbers say 1.21.0.
-app-version" content="1.21.0"
-AnF Books 1.21.0
+Windows/Linux mocked native GET, pinned in-app update asset, caller binding; Android wire and launch notice: OK
+update notice: native dialog + showModal + Esc snooze (source-asserted in update-check.cjs)

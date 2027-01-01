@@ -141,6 +141,11 @@ async function main() {
   assert.ok(renderer.indexOf('ThingsUpdateAndroidAuto = showNotice') < renderer.indexOf("querySelector('#app footer')"),
     'notice handler registered before footer-dependent UI');
   assert.match(renderer, /do not uninstall first, or your on-device library is deleted/);
+  // Notice is a native modal dialog (top layer above an open reader modal,
+  // whose outside controls are inert), Esc snoozes like Remind me later.
+  assert.match(renderer, /createElement\('dialog'\)/);
+  assert.match(renderer, /notice\.showModal\(\)/);
+  assert.match(renderer, /addEventListener\('cancel'/);
   // Linux tarball cannot self-install: download stays in-app, install is
   // labelled manual in the lazy panel; desktop bridge refuses non-newer
   // downloads and Android clears a stale asset pin on every fresh check.
