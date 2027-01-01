@@ -35,3 +35,47 @@ assert.deepStrictEqual(T.albumsOf(r.photos), ['Trip']);
 assert.strictEqual(T.exifTakenAt(new Uint8Array([0, 1, 2])), 0);
 assert.strictEqual(T.exifTakenAt(new Uint8Array([0xff, 0xd8, 0xff, 0xda])), 0);
 console.log('pdf-photo-tools: all assertions passed');
+
+// Download save truth (#279): Android routes through the user-picker export
+// and resolves only on the shell's saved callback; cancel/fail reject.
+// Browser keeps the blob anchor.
+(async () => {
+  const bytes = new Uint8Array([37, 80, 68, 70, 45, 49]); // %PDF-1
+  let anchorClicks = 0;
+  global.document = { createElement: () => ({ click() { anchorClicks++; } }) };
+  for (const [state, pattern] of [['saved', null], ['cancelled', /Save cancelled\. Nothing was saved\./],
+      ['failed', /Could not save this file/]]) {
+    const calls = [];
+    global.ThingsBookAndroid = {
+      beginTransfer(name, mime, mode) { calls.push(['begin', name, mime, mode]); return true; },
+      writeChunk(chunk) { calls.push(['chunk', Buffer.from(chunk, 'base64')]); return true; },
+      finishTransfer() { calls.push(['finish']); global.ThingsTransferResult(state); return true; },
+      cancelTransfer() { calls.push(['cancel']); },
+    };
+    const run = T.download(bytes, 'anfbooks-text.pdf', 'application/pdf');
+    if (pattern) await assert.rejects(run, pattern, state + ' must not claim a save');
+    else await run;
+    assert.deepStrictEqual(calls[0], ['begin', 'anfbooks-text.pdf', 'application/pdf', 'export'],
+      'Android path uses the bridge, not an anchor');
+    assert.deepStrictEqual([...calls[1][1]], [...bytes], 'exact bytes staged');
+    assert.strictEqual(anchorClicks, 0, 'no blob anchor in the Android shell');
+  }
+  // Photo export carries its image type to the picker.
+  let photoMime = '';
+  global.ThingsBookAndroid.beginTransfer = (name, mime) => { photoMime = mime; return true; };
+  global.ThingsBookAndroid.finishTransfer = () => { global.ThingsTransferResult('saved'); return true; };
+  await T.download(new Uint8Array([1, 2, 3]), 'Beach.jpg', 'image/jpeg');
+  assert.strictEqual(photoMime, 'image/jpeg');
+  // Browser: blob anchor, no bridge.
+  delete global.ThingsBookAndroid;
+  let anchor = null;
+  global.document = { createElement: () => (anchor = { click() { anchorClicks++; } }) };
+  const realSetTimeout = global.setTimeout;
+  global.setTimeout = () => 0; // do not hold the test open for the revoke timer
+  try { await T.download(bytes, 'anfbooks-text.pdf', 'application/pdf'); }
+  finally { global.setTimeout = realSetTimeout; }
+  assert.strictEqual(anchorClicks, 1, 'browser blob download preserved');
+  assert.strictEqual(anchor.download, 'anfbooks-text.pdf');
+  delete global.document;
+  console.log('pdf-photo-tools download: Android saved/cancelled/failed + browser anchor passed');
+})().catch(e => { console.error(e); process.exitCode = 1; });

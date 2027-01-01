@@ -124,3 +124,136 @@ console.log('voice-generate: all hostile checks passed');
 const read2 = n => fs.readFileSync(path.join(root,n),'utf8');
 assert.doesNotMatch(read2('outputs/ThingsBook/index.html'), /<script src="vendor\/voice-generate\.js"/, 'voice-generate loads on first use');
 assert.match(read2('outputs/ThingsBook/app.js'), /sc\.src='vendor\/voice-generate\.js'/, 'app.js lazy-loads voice-generate');
+
+// Honest pack label: catalogue + calculator only, never a working studio.
+assert(text['index.html'].includes('cannot generate speech'), 'pack index says no generation');
+assert(text['index.html'].includes('not a working Voice Studio'), 'pack index disclaims studio');
+assert(text['README.md'].includes('catalogue and cost calculator only'), 'pack README honest');
+assert.equal(manifest.name, 'AnF Books Voice Catalogue + Calculator');
+assert(src.includes('Download voice catalogue + cost calculator pack'), 'button honestly labelled');
+assert(!src.includes('Download Cloudflare Pages PWA pack'), 'old pack button label gone');
+assert(src.includes('core.reset'), 'reset exported for lock');
+assert(src.includes('pendingConfirm'), 'confirmation snapshot held');
+assert(src.includes('shellBlocksCloud'), 'installed-shell cloud block present');
+assert(src.includes('ThingsDownloadBlob'), 'saves route through the app download path');
+
+// Behavioural: mount in a fake DOM. Lock/reset clears key, text, voice,
+// audio and status; a late cloud result cannot repopulate after reset;
+// confirm sends the disclosed snapshot even after edits; installed shells
+// block cloud honestly and route saves through ThingsDownloadBlob.
+const vm = require('node:vm');
+function fakeElement(tag) {
+  const node = { tag, children: [], dataset: {}, style: {}, className: '', textContent: '',
+    value: '', hidden: false, disabled: false, handlers: {},
+    append(...kids) { for (const kid of kids) { this.children.push(kid);
+      if (this.tag === 'select' && kid.tag === 'option' && !this.value) this.value = kid.value; } },
+    addEventListener(name, fn) { this.handlers[name] = fn; },
+    setAttribute() {}, remove() {}, click() { if (this.onclick) this.onclick(); },
+    pause() { this.paused = true; }, play() {}, load() {},
+    removeAttribute(name) { delete this[name]; },
+    getContext: () => ({ clearRect() {}, fillRect() {}, fillStyle: '' }),
+    getBoundingClientRect: () => ({ left: 0, width: 720 }) };
+  return node;
+}
+function loadStudio(extra) {
+  const host = fakeElement('section');
+  const downloads = [];
+  const context = { console, TextEncoder, TextDecoder, Blob, URL, setTimeout, clearTimeout,
+    document: { getElementById: () => host, createElement: fakeElement,
+      body: fakeElement('body') },
+    fetchCalls: [], fetchImpl: null,
+    ThingsDownloadBlob: async (blob, name) => { downloads.push([blob, name]); },
+    ...extra };
+  context.window = context;
+  context.fetch = (...args) => { context.fetchCalls.push(args); return context.fetchImpl(...args); };
+  vm.createContext(context);
+  vm.runInContext(src, context);
+  context.ThingsVoiceGenerate.mount();
+  const find = cls => { let hit = null;
+    const walk = n => { if (n.className === cls) hit = n; n.children.forEach(walk); };
+    walk(host); return hit; };
+  const button = label => { let hit = null;
+    const walk = n => { if (n.tag === 'button' && n.textContent === label) hit = n;
+      n.children.forEach(walk); };
+    walk(host); return hit; };
+  return { context, host, downloads, find, button,
+    text: find('vs-text'), picker: find('vs-picker'), voice: find('vs-voice'),
+    key: find('vs-key'), audio: find('vs-audio'), confirm: find('vs-confirm') };
+}
+const tick = () => new Promise(r => setImmediate(r));
+(async () => {
+  const s = loadStudio({});
+  const statusOf = () => { let hit = '';
+    const walk = n => { if (n.tag === 'p' && /Generated with|Demo tone generated|Not saved|Saved |Download started/.test(n.textContent)) hit = n.textContent;
+      n.children.forEach(walk); };
+    walk(s.host); return hit; };
+  // Demo generation, then reset clears everything typed/keyed/generated.
+  s.text.value = 'A synthetic line'; s.text.handlers.input();
+  s.key.value = 'sk-or-synthetic'; s.key.handlers.input();
+  s.voice.value = 'voice-1';
+  s.button('Generate').onclick(); await tick(); await tick();
+  assert.ok(s.audio.src, 'demo audio set');
+  assert.equal(s.button('Download audio in-app').disabled, false);
+  s.context.ThingsVoiceGenerate.reset();
+  assert.equal(s.text.value, '', 'reset clears text');
+  assert.equal(s.key.value, '', 'reset clears key input');
+  assert.equal(s.voice.value, '', 'reset clears voice ID');
+  assert.ok(!s.audio.src, 'reset clears audio source');
+  assert.equal(s.button('Download audio in-app').disabled, true, 'reset disables download');
+  assert.equal(statusOf(), '', 'reset clears status');
+  // Confirm snapshot: edits after the disclosure cannot change the send.
+  s.picker.value = 'fish-audio/s3-pro'; s.picker.handlers.change();
+  s.text.value = 'Original disclosed text'; s.text.handlers.input();
+  s.voice.value = 'voice-original';
+  s.key.value = 'sk-or-original'; s.key.handlers.input();
+  let resolveFetch;
+  s.context.fetchImpl = () => new Promise(r => { resolveFetch = r; });
+  s.button('Generate').onclick();
+  assert.equal(s.confirm.hidden, false, 'confirmation shown');
+  s.text.value = 'Edited after confirm shown'; s.voice.value = 'voice-edited';
+  s.picker.value = 'elevenlabs/eleven-v4';
+  s.key.value = 'sk-or-edited'; s.key.handlers.input();
+  const confirmBtn = s.confirm.children.find(n => n.textContent.startsWith('Yes'));
+  const sent = confirmBtn.onclick();
+  assert.equal(s.context.fetchCalls.length, 1);
+  const body = JSON.parse(s.context.fetchCalls[0][1].body);
+  assert.equal(body.input, 'Original disclosed text', 'confirm sends disclosed text');
+  assert.equal(body.model, 'fish-audio/s3-pro', 'confirm sends disclosed model');
+  assert.equal(body.voice, 'voice-original', 'confirm sends disclosed voice');
+  assert.equal(s.context.fetchCalls[0][1].headers.Authorization, 'Bearer sk-or-original',
+    'confirm sends disclosed key');
+  // Lock while the fetch is in flight: the late result stays cleared.
+  s.context.ThingsVoiceGenerate.reset();
+  resolveFetch({ ok: true, blob: async () => new Blob([vs.demoToneWav(1)], { type: 'audio/wav' }) });
+  await sent; await tick();
+  assert.ok(!s.audio.src, 'late generation cannot repopulate audio after lock');
+  assert.equal(s.button('Download audio in-app').disabled, true, 'late generation keeps download disabled');
+  assert.equal(statusOf(), '', 'late generation cannot repopulate status after lock');
+  assert.equal(s.text.value, '', 'text stays cleared');
+
+  // Installed shell: cloud blocked honestly, saves via ThingsDownloadBlob,
+  // cancellation wording never claims a save.
+  const a = loadStudio({ ThingsBookAndroid: {} });
+  a.picker.value = 'fish-audio/s3-pro';
+  a.text.value = 'Cloud line'; a.text.handlers.input();
+  a.key.value = 'sk-or-shell'; a.key.handlers.input(); a.voice.value = 'v';
+  a.button('Generate').onclick();
+  assert.equal(a.context.fetchCalls.length, 0, 'shell never fetches cloud speech');
+  let shellStatus = '';
+  const walkA = n => { if (/not available in this installed app/.test(n.textContent)) shellStatus = n.textContent;
+    n.children.forEach(walkA); };
+  walkA(a.host);
+  assert.match(shellStatus, /network filter blocks openrouter\.ai/, 'shell block explained, key not blamed');
+  const cloudOption = a.picker.children.find(o => o.value === 'fish-audio/s3-pro');
+  assert.equal(cloudOption.disabled, true, 'cloud options disabled in shell');
+  a.picker.value = 'demo-tone'; a.picker.handlers.change();
+  a.button('Generate').onclick(); await tick(); await tick();
+  a.context.ThingsDownloadBlob = async () => { throw new Error('Save cancelled. Nothing was saved.'); };
+  await a.button('Download audio in-app').onclick(); await tick();
+  let notSaved = '';
+  const walkB = n => { if (/^Not saved:/.test(n.textContent)) notSaved = n.textContent;
+    n.children.forEach(walkB); };
+  walkB(a.host);
+  assert.match(notSaved, /Save cancelled/, 'cancelled Android save is honest');
+  console.log('voice-generate reset/snapshot/shell: passed');
+})().catch(e => { console.error(e); process.exitCode = 1; });

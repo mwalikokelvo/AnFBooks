@@ -63,4 +63,21 @@ assert.match(read('outputs/ThingsBook/vendor/cbz.js'), /value\('Genre'\)/, 'CBZ 
 assert.match(read('outputs/ThingsBook/vendor/cbz.js'), /subjects:meta\.subjects/, 'CBZ subjects reach the writer');
 assert.match(read('outputs/ThingsBook/vendor/kindle.js'), /<dc:subject>/, 'Kindle subject passes through');
 
+// #279 save truth: every tools download is awaited before Done/saved, the
+// Android shell reports saved/cancelled/failed, and its picker allowlist
+// covers PDFs, the backup manifest, photo image types, voice audio and zip.
+assert.equal((tools.match(/await T\.download/g) || []).length, 5,
+  'all five tools downloads (3 PDF, photo, manifest) await actual save');
+assert.doesNotMatch(tools, /(?<!await )T\.download\(/, 'no un-awaited tools download claims Done');
+for (const state of ['"saved"', '"cancelled"', '"failed"'])
+  assert.ok(main.includes('transferResult(' + state + ')'), 'shell reports transfer ' + state);
+assert.match(main, /window\.ThingsTransferResult && window\.ThingsTransferResult\(/,
+  'shell calls the page save-result callback');
+for (const mime of ['application/pdf', 'application/json', 'image/jpeg', 'image/png',
+    'image/webp', 'image/heic', 'audio/wav', 'audio/mpeg', 'application/zip'])
+  assert.ok(main.includes('"' + mime + '"'), 'Android save allowlist carries ' + mime);
+assert.match(app, /window\.ThingsTransferResult = state =>/, 'app download awaits the shell result');
+assert.match(app, /window\.ThingsDownloadBlob = downloadBlob;/, 'voice studio can route saves through the app');
+assert.match(app, /window\.ThingsVoiceGenerate\?\.reset\?\.\(\);/, 'lock resets voice generate (privacy)');
+
 console.log('tools-page-packaging: ok');

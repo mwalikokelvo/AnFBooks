@@ -172,10 +172,17 @@ async function main() {
   // PDFs may be up to 500 MB (they are streamed); larger ones are refused with a PDF-specific message.
   node('book-files').files = [{name:'huge.pdf',size:501*1024*1024,slice:() => new Blob(['%PDF-1.7 synthetic header'])}]; await run('upload({preventDefault(){}})'); assert.equal(memory.books.size,1); assert.match(node('upload-error').textContent,/PDF under 500 MB/);
   const chunks = []; let finished = false, cancelled = false;
-  context.window.ThingsBookAndroid = {beginTransfer(name,mime,mode){assert.equal(mode,'export');return true;},writeChunk(chunk){assert(chunk.length<=140000);chunks.push(Buffer.from(chunk,'base64'));return true;},finishTransfer(){finished=true;return true;},cancelTransfer(){cancelled=true;}};
+  context.window.ThingsBookAndroid = {beginTransfer(name,mime,mode){assert.equal(mode,'export');return true;},writeChunk(chunk){assert(chunk.length<=140000);chunks.push(Buffer.from(chunk,'base64'));return true;},finishTransfer(){finished=true;context.window.ThingsTransferResult('saved');return true;},cancelTransfer(){cancelled=true;}};
   context.androidPayload = new Blob(['sample data '.repeat(30000)],{type:'text/plain'});
   await run("nativeTransfer(androidPayload,'sample.txt','export')");
   assert.equal(Buffer.concat(chunks).toString(),'sample data '.repeat(30000)); assert(finished); assert(!cancelled);
+  // Save truth: picker cancellation/failure reject, never resolve as saved.
+  for (const state of ['cancelled','failed']) {
+    context.window.ThingsBookAndroid.finishTransfer=()=>{context.window.ThingsTransferResult(state);return true;};
+    await assert.rejects(run("nativeTransfer(androidPayload,'sample.txt','export')"),
+      state==='cancelled'?/Save cancelled\. Nothing was saved\./:/Could not save this file/);
+  }
+  context.window.ThingsBookAndroid.finishTransfer=()=>{finished=true;context.window.ThingsTransferResult('saved');return true;};
   // Android cancellation while a chunk is being read must cancel staging, not finish a stale picker.
   let chunkEntered, releaseChunk;const startedChunk=new Promise(resolve=>{chunkEntered=resolve;});
   context.delayedPayload={size:3,type:'application/octet-stream',slice:()=>({arrayBuffer:()=>{chunkEntered();return new Promise(resolve=>{releaseChunk=resolve;});}})};

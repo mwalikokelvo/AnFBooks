@@ -1,5 +1,6 @@
-Owner bugs #279/#280 journey receipt (CI browser test work/tests/tools-journey-browser.cjs, desktop 1280 + mobile 390):
+Owner bugs #279/#280 journey receipt (browser test work/tests/tools-journey-browser.cjs, desktop 1280 + mobile 390, run locally 2027-01-01 with Playwright Chromium; CI proof-shots artifact re-proves on the exact head):
 create library -> close IndexedDB connection -> lock -> Open my library succeeds, no gate error (#280);
-home -> PDF & photos opens the tools page (not Webpage not available) -> text PDF download receipt -> photo import receipt -> Back to your library returns home (#279).
-Static pins: work/tests/tools-page-packaging.cjs (every package/serve allowlist carries tools.html, Android back + load-error return home, genre pass-through for converted books).
-Screenshots are uploaded by CI as the proof-shots artifact and committed here once downloaded. Device/ears UNVERIFIED.
+home -> PDF & photos opens the tools page (not Webpage not available) -> text PDF download -> photo import -> Back to your library returns home (#279).
+Screenshots: proof-pack/tools-journey-desktop.png, proof-pack/tools-journey-mobile.png (synthetic photo only).
+Save truth (#279 follow-up): Android tools downloads (PDF, photo, backup manifest) route through the user-picker export and report Done only after the shell confirms the write; cancellation/failure reject. Pinned by work/tests/pdf-photo-tools.cjs (Android saved/cancelled/failed + browser anchor) and work/tests/tools-page-packaging.cjs (awaited downloads, shell callback, mime allowlist). Packaged-Android save/reopen on a real device remains UNVERIFIED.
+Voice privacy: lock resets Voice Studio generate; confirm sends the disclosed snapshot; cloud disabled honestly in installed shells; pack relabelled catalogue + calculator. Pinned by work/tests/voice-generate.cjs. Ears UNVERIFIED.

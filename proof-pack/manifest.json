@@ -1,17 +1,25 @@
 {
- "journey": "Open my library after the database connection closed, then home to PDF & photos, make a text PDF, import a photo, back to library; update popup brief What's new notes survive native-to-popup reparse",
+ "journey": "Open my library after the database connection closed, then home to PDF & photos, make a text PDF, import a photo, back to library; Android tools saves report Done only after the shell confirms the write; lock clears Voice Studio generate",
  "artifacts": [
   {
    "path": "proof-pack/tools-journey-receipt.txt",
    "kind": "receipt"
+  },
+  {
+   "path": "proof-pack/tools-journey-desktop.png",
+   "kind": "screenshot"
+  },
+  {
+   "path": "proof-pack/tools-journey-mobile.png",
+   "kind": "screenshot"
   }
  ],
  "tests": [
   "work/tests/tools-page-packaging.cjs",
   "work/tests/tools-journey-browser.cjs",
-  "work/tests/update-check.cjs",
-  "work/tests/update-check-browser.cjs",
-  "work/tests/update-check-android.cjs",
-  "work/tests/inapp-download.cjs"
+  "work/tests/pdf-photo-tools.cjs",
+  "work/tests/voice-generate.cjs",
+  "work/tests/syllabus-planner.cjs",
+  "work/tests/verify-storage-1125.cjs"
  ]
 }

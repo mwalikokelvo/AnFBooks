@@ -141,7 +141,45 @@ const ThingsPdfPhoto = (() => {
     const d = await crypto.subtle.digest('SHA-256', buf);
     return [...new Uint8Array(d)].map(b => b.toString(16).padStart(2, '0')).join('');
   }
-  function download(bytes, name, type) {
+  // Save truth: in the Android shell a blob anchor saves nothing, so route
+  // through the user-picker export and resolve only when the shell reports
+  // the file actually saved; cancellation/failure reject, never claim Done.
+  // In a browser the blob anchor download is unchanged.
+  async function download(bytes, name, type) {
+    const bridge = globalThis.ThingsBookAndroid;
+    if (bridge && bridge.beginTransfer) {
+      const data = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+      if (!bridge.beginTransfer(name, type || 'application/octet-stream', 'export'))
+        throw new Error('Finish the current file save first, or this file type cannot be saved in the app.');
+      try {
+        for (let offset = 0; offset < data.length; offset += 96 * 1024) {
+          let binary = '';
+          const chunk = data.subarray(offset, offset + 96 * 1024);
+          for (let i = 0; i < chunk.length; i += 32768)
+            binary += String.fromCharCode(...chunk.subarray(i, i + 32768));
+          if (!bridge.writeChunk(btoa(binary)))
+            throw new Error('Could not stage this file. Check free space.');
+        }
+        const saved = new Promise((resolve, reject) => {
+          globalThis.ThingsTransferResult = state => {
+            globalThis.ThingsTransferResult = null;
+            if (state === 'saved') resolve();
+            else reject(new Error(state === 'cancelled'
+              ? 'Save cancelled. Nothing was saved.'
+              : 'Could not save this file. Check free space and try again.'));
+          };
+        });
+        if (!bridge.finishTransfer()) {
+          globalThis.ThingsTransferResult = null;
+          throw new Error('Could not open the save picker. Nothing was saved.');
+        }
+        await saved;
+      } catch (e) {
+        try { bridge.cancelTransfer(); } catch (_) { /* shell already ended it */ }
+        throw e;
+      }
+      return;
+    }
     const url = URL.createObjectURL(new Blob([bytes], { type }));
     const a = document.createElement('a'); a.href = url; a.download = name; a.click();
     setTimeout(() => URL.revokeObjectURL(url), 4000);

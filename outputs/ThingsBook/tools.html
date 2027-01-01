@@ -180,7 +180,7 @@ $('pdf-run').onclick = async () => {
     const files = [...$('pdf-files').files]; if (!files.length) throw new Error('Choose a PDF first.');
     say('pdf-out', 'Working on this device…');
     const r = await T.pdfPagesToPdf(files, $('pdf-pages').value.trim(), +$('pdf-rotate').value);
-    T.download(r.bytes, 'anfbooks-pages.pdf', 'application/pdf');
+    await T.download(r.bytes, 'anfbooks-pages.pdf', 'application/pdf');
     say('pdf-out', 'Done. ' + r.receipts.join('; ') + ' → anfbooks-pages.pdf (' + r.pages +
       ' pages (plain count; compressed files may hold more), ' + r.bytes.length + ' bytes). Pages are images in the new file.');
   } catch (e) { fail('pdf-out', e); }
@@ -189,15 +189,15 @@ $('img-run').onclick = async () => {
   try {
     const files = [...$('img-files').files]; if (!files.length) throw new Error('Choose images first.');
     const r = await T.imagesToPdf(files);
-    T.download(r.bytes, 'anfbooks-images.pdf', 'application/pdf');
+    await T.download(r.bytes, 'anfbooks-images.pdf', 'application/pdf');
     say('pdf-out', 'Done. ' + r.pages + ' image(s) → anfbooks-images.pdf (' + r.bytes.length + ' bytes).');
   } catch (e) { fail('pdf-out', e); }
 };
-$('txt-run').onclick = () => {
+$('txt-run').onclick = async () => {
   try {
     if (!$('txt').value.trim()) throw new Error('Paste some text first.');
     const r = T.textToPdf($('txt').value);
-    T.download(r.bytes, 'anfbooks-text.pdf', 'application/pdf');
+    await T.download(r.bytes, 'anfbooks-text.pdf', 'application/pdf');
     say('pdf-out', 'Done. Text → anfbooks-text.pdf (' + r.pages + ' pages (plain count; compressed files may hold more), ' + r.bytes.length + ' bytes).');
   } catch (e) { fail('pdf-out', e); }
 };
@@ -222,7 +222,12 @@ async function refresh(message) {
     alb.onclick = async () => { const name = prompt('Album name (blank removes):', p.album || '');
       if (name !== null) { p.album = name.trim().slice(0, 60); await T.savePhoto(p); refresh(); } };
     const dl = document.createElement('button'); dl.textContent = 'Download';
-    dl.onclick = async () => T.download(new Uint8Array(await p.blob.arrayBuffer()), p.name, p.type);
+    dl.onclick = async () => {
+      try {
+        await T.download(new Uint8Array(await p.blob.arrayBuffer()), p.name, p.type || 'application/octet-stream');
+        await refresh((window.ThingsBookAndroid ? 'Saved ' : 'Downloaded ') + p.name + '.');
+      } catch (e) { fail('photo-out', e); }
+    };
     const del = document.createElement('button'); del.textContent = 'Delete';
     del.onclick = async () => { if (confirm('Delete this device copy of ' + p.name + '?')) {
       await T.deletePhoto(p.hash); refresh('Deleted ' + p.name + ' from this device.'); } };
@@ -252,7 +257,7 @@ async function showManifest(entries, note) {
   const manifest = await V.manifestFor(entries);
   lastRoot = manifest.root;
   store.set('thingsbook-backup-root', lastRoot);
-  T.download(new TextEncoder().encode(JSON.stringify(manifest, null, 2)),
+  await T.download(new TextEncoder().encode(JSON.stringify(manifest, null, 2)),
     'anfbooks-backup-manifest.json', 'application/json');
   say('bv-out', note + '\nManifest downloaded: ' + manifest.files.length + ' file(s), ' +
     manifest.totalBytes + ' bytes.\nManifest root: ' + manifest.root + '\n' +

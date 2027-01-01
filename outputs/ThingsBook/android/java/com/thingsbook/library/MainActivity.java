@@ -364,7 +364,7 @@ public class MainActivity extends Activity {
     @JavascriptInterface public synchronized boolean beginTransfer(String name,String mime,String mode){
       if(staged!=null||!"export".equals(mode))return false;
       // application/octet-stream: streaming (version 2) encrypted backups of large libraries.
-      if(!Arrays.asList("application/pdf","application/epub+zip","text/plain","application/json","application/octet-stream").contains(mime))return false;
+      if(!Arrays.asList("application/pdf","application/epub+zip","text/plain","application/json","application/octet-stream","application/zip","audio/wav","audio/x-wav","audio/mpeg","image/jpeg","image/png","image/gif","image/webp","image/bmp","image/avif","image/heic","image/heif","image/tiff","image/svg+xml").contains(mime))return false;
       if("pdf".equals(mode)&&!"application/pdf".equals(mime))return false;
       try{staged=new EncryptedTransfer(getCacheDir());transfer=true;transferSize=0;transferName=name.replaceAll("[^\\p{L}\\p{N}._ -]","_");if(transferName.length()>200)transferName=transferName.substring(0,200);transferMime=mime;transferMode=mode;return true;}
       catch(Exception e){cancelTransfer();return false;}
@@ -380,11 +380,15 @@ public class MainActivity extends Activity {
       runOnUiThread(()->{
         try{
           Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType(transferMime).putExtra(Intent.EXTRA_TITLE,transferName);startActivityForResult(i,2);
-        }catch(Exception e){cancelTransfer();notice("Could not open the reader or save picker.");}
+        }catch(Exception e){cancelTransfer();notice("Could not open the reader or save picker.");transferResult("failed");}
       });return true;
     }
     @JavascriptInterface public synchronized void cancelTransfer(){transfer=false;if(staged!=null)staged.close();staged=null;}
   }
+  // Save truth for the page: "saved" only after the chosen file is fully
+  // written, "cancelled" when the user backs out of the picker, "failed"
+  // otherwise. The page must not claim Done before this arrives.
+  private void transferResult(String state){runOnUiThread(()->{if(!closing&&web!=null)web.evaluateJavascript("window.ThingsTransferResult && window.ThingsTransferResult("+JSONObject.quote(state)+")",null);});}
   @Override protected void onActivityResult(int request,int result,Intent data){
     super.onActivityResult(request,result,data);
     if(request==1&&picker!=null){
@@ -392,8 +396,9 @@ public class MainActivity extends Activity {
       picker.onReceiveValue(uris.isEmpty()?null:uris.toArray(new Uri[0]));picker=null;
     }
     if(request==2){
-      if(result==RESULT_OK&&data!=null&&data.getData()!=null&&staged!=null){final EncryptedTransfer file=staged;final Uri destination=data.getData();new Thread(()->{try(OutputStream out=getContentResolver().openOutputStream(destination)){if(out==null)throw new IOException();file.copyTo(out);notice("File saved to your chosen location.");}catch(Exception e){notice("Could not save this file. Check free space and try again.");}finally{file.close();if(staged==file)staged=null;}}).start();}
-      else{localFiles.cancelTransfer();notice("Save cancelled.");}
+      if(result==RESULT_OK&&data!=null&&data.getData()!=null&&staged!=null){final EncryptedTransfer file=staged;final Uri destination=data.getData();new Thread(()->{try(OutputStream out=getContentResolver().openOutputStream(destination)){if(out==null)throw new IOException();file.copyTo(out);notice("File saved to your chosen location.");transferResult("saved");}catch(Exception e){notice("Could not save this file. Check free space and try again.");transferResult("failed");}finally{file.close();if(staged==file)staged=null;}}).start();}
+      else if(result==RESULT_OK){localFiles.cancelTransfer();notice("Could not save this file. Check free space and try again.");transferResult("failed");}
+      else{localFiles.cancelTransfer();notice("Save cancelled.");transferResult("cancelled");}
     }
     if(request==3)pdfActive=false;
     if(request==4){personalPicker=false;if(result==RESULT_OK&&data!=null&&data.getData()!=null){try{InputStream input=getContentResolver().openInputStream(data.getData());if(input==null)throw new IOException();notice("Installing and protecting your private voices on this device…");personal.install(input,"pack-import");}catch(Exception e){notice("The selected voice pack could not open.");}}}
