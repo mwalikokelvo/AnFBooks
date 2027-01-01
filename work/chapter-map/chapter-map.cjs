@@ -5,14 +5,34 @@
  * from the reader's real position; unknown position stays unknown.
  * Engine only until wired into the reader; device UNVERIFIED. */
 
-function chapterMap(book, position) {
-  const toc = book && Array.isArray(book.toc) ? book.toc : [];
-  if (toc.length === 0) {
-    return { chapters: [], empty: true, label: 'No table of contents in this book.' };
+function safeJumpTarget(entry) {
+  for (const key of ['href', 'id']) {
+    const value = entry[key];
+    if (typeof value !== 'string') continue;
+    const trimmed = value.trim();
+    if (!trimmed) continue;
+    if (/^(javascript|data|vbscript):/i.test(trimmed)) continue;
+    return true;
   }
-  const pos = position && Number.isFinite(position.chapterIndex) ? position.chapterIndex : null;
+  return false;
+}
+
+function chapterMap(book, position) {
+  const rawToc = book && Array.isArray(book.toc) ? book.toc : [];
+  const toc = rawToc.filter(
+    (entry) => entry && typeof entry === 'object' && !Array.isArray(entry)
+  );
+  const invalidCount = rawToc.length - toc.length;
+  if (toc.length === 0) {
+    return { chapters: [], empty: true, invalidCount, label: 'No table of contents in this book.' };
+  }
+  let pos = null;
+  if (position && Number.isInteger(position.chapterIndex)
+      && position.chapterIndex >= 0 && position.chapterIndex < toc.length) {
+    pos = position.chapterIndex;
+  }
   const chapters = toc.map((entry, index) => {
-    const title = entry && typeof entry.title === 'string' && entry.title.trim()
+    const title = typeof entry.title === 'string' && entry.title.trim()
       ? entry.title.trim()
       : null;
     let state = 'unknown';
@@ -23,10 +43,15 @@ function chapterMap(book, position) {
       label: title || `Chapter ${index + 1} (title missing)`,
       missingTitle: title === null,
       state,
-      jumpable: Boolean(entry && (entry.href || entry.id)),
+      jumpable: safeJumpTarget(entry),
     };
   });
-  return { chapters, empty: false, label: `${chapters.length} chapter(s) from the book's contents.` };
+  return {
+    chapters,
+    empty: false,
+    invalidCount,
+    label: `${chapters.length} chapter(s) from the book's contents.`,
+  };
 }
 
 module.exports = { chapterMap };
