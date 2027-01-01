@@ -272,7 +272,7 @@ const ThingsUpdate = (() => {
       notice.dataset.version = version;
       notice._info = info;
       if (closing) notice.dataset.closing = '1'; else delete notice.dataset.closing;
-      const size = typeof info === 'object' && info?.size ? ` (${formatSize(info.size)} download — mind mobile data)` : '';
+      const size = typeof info === 'object' && info?.size ? ` (${formatSize(info.size)} download${/android|iphone|ipad/i.test(navigator.userAgent) ? ' — mind mobile data' : ''})` : '';
       notice.querySelector('.release-notice-title').textContent = `AnF Books ${version}`;
       notice.querySelector('.release-notice-body').textContent = info?.name && info?.size
         ? `Downloads right here in the app${size}. Installs over your current app — do not uninstall first, or your on-device library is deleted.`
@@ -355,7 +355,7 @@ const ThingsUpdate = (() => {
     });
     action.addEventListener('auxclick', event => event.preventDefault());
     area.append(action, status);
-    footer.after(area);
+    if (!area.isConnected) footer.after(area);
   }
   if (typeof document !== 'undefined' && typeof module === 'undefined') mount();
   return Object.freeze({ message, shouldPop, formatSize, briefLines });
