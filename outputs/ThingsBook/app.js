@@ -4,8 +4,6 @@ const $ = id => document.getElementById(id);
 function thingsIcon(name) { const svg = document.createElementNS('http://www.w3.org/2000/svg','svg'); svg.setAttribute('class','ic'); svg.setAttribute('aria-hidden','true'); const use = document.createElementNS('http://www.w3.org/2000/svg','use'); use.setAttribute('href','#i-'+name); svg.append(use); return svg; }
 window.ThingsIcon = thingsIcon;
 const DB_NAME='thingsbook-encrypted-v1',DB_VERSION=5;
-// PDFs are streamed at import and opened by byte range, so they may be larger; other formats are
-// still read whole when imported and opened.
 const MAX_FILE = 100 * 1024 * 1024, MAX_PDF = 500 * 1024 * 1024;
 const isPdfFile = async file => { try { return new TextDecoder().decode(new Uint8Array(await file.slice(0,1024).arrayBuffer())).includes('%PDF-'); } catch { return false; } };
 const encoder=new TextEncoder(),decoder=new TextDecoder();
