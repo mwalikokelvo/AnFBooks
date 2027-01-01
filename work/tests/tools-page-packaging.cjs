@@ -40,13 +40,16 @@ assert.match(main, /onReceivedError\(WebView w,WebResourceRequest r,WebResourceE
 assert.doesNotMatch(main, /FLAG_SECURE/, 'screenshots/recording stay allowed (#108)');
 
 const app = read('outputs/ThingsBook/app.js');
-assert.match(app, /async function openDb\(\)\{/, 'one database opener');
-assert.match(app, /db\.onclose=\(\)=>\{db=null;\}/, 'a closed connection drops the stale handle (#280)');
-assert.match(app, /catch \(e\) \{ if \(e\?\.name !== 'InvalidStateError'\) throw e; await openDb\(\); source = await readSource\(\); \}/,
+assert.match(app, /function openDb\(\)\{/, 'one database opener');
+assert.match(app, /conn\.onclose=\(\)=>\{if\(db===conn\)db=null;\}/,
+  'only the live connection can drop the handle (#280)');
+assert.match(app, /async function dbRead\(read\)/, 'shared reopen-once read helper (#280)');
+assert.doesNotMatch(app, /\bdb\.transaction\(/, 'no bare-db reads left; all route through dbRead/transaction');
+assert.match(app, /config && await dbGet\('settings','vault'\);/,
   'unlock reopens a closing connection and retries once (#280)');
-assert.match(app, /async function transaction\(stores, action\) \{ await liveDb\(\); let tx; try \{ tx = db\.transaction/,
-  'writes reopen a closing connection and retry once (#280)');
-assert.match(app, /await openDb\(\); config = await request/, 'init uses the same opener');
+assert.match(app, /remembered = await dbGet\('settings','device-access'\);/,
+  'device-access read reopens instead of dropping access (#280)');
+assert.match(app, /await openDb\(\); config = await dbGet\('settings','vault'\);/, 'init uses the same opener');
 
 // #107: converted books keep genre/subjects. The EPUB writer emits dc:subject
 // (escaped, capped); FB2/CBZ/Kindle converters pass their genre fields in.
@@ -58,6 +61,17 @@ const opf = new TextDecoder().decode(entries['OEBPS/content.opf']);
 assert.ok(opf.includes('<dc:subject>Science Fiction</dc:subject>'), 'subject written to the package');
 assert.ok(opf.includes('<dc:subject>&lt;b&gt;History&lt;/b&gt;</dc:subject>'), 'subject is escaped, never markup');
 assert.equal((opf.match(/<dc:subject>/g) || []).length, 2, 'empty subjects dropped');
+// XML-invalid control characters in genre/title/author cannot invalidate
+// the package: they are stripped, the readable text survives.
+const dirty = build({title:'Ti\u0001tle', authors:['Au\u000Bthor'],
+  subjects:['Sci\u0000ence\u001FFiction', 'Hist\uFFFEory'],
+  parts:[{path:'p1.xhtml', title:'P', xhtml:'<p>x</p>'}]}, {zipSync: e => e});
+const dirtyOpf = new TextDecoder().decode(dirty['OEBPS/content.opf']);
+assert.ok(!/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/.test(dirtyOpf),
+  'no XML-invalid characters in the package');
+assert.ok(dirtyOpf.includes('<dc:title>Title</dc:title>'), 'title survives stripping');
+assert.ok(dirtyOpf.includes('<dc:subject>ScienceFiction</dc:subject>'), 'subject survives stripping');
+assert.ok(dirtyOpf.includes('<dc:creator>Author</dc:creator>'), 'author survives stripping');
 assert.match(read('outputs/ThingsBook/vendor/fb2.js'), /subjects:meta\.subject/, 'FB2 genre passes through');
 assert.match(read('outputs/ThingsBook/vendor/cbz.js'), /value\('Genre'\)/, 'CBZ ComicInfo Genre passes through');
 assert.match(read('outputs/ThingsBook/vendor/cbz.js'), /subjects:meta\.subjects/, 'CBZ subjects reach the writer');
@@ -69,15 +83,147 @@ assert.match(read('outputs/ThingsBook/vendor/kindle.js'), /<dc:subject>/, 'Kindl
 assert.equal((tools.match(/await T\.download/g) || []).length, 5,
   'all five tools downloads (3 PDF, photo, manifest) await actual save');
 assert.doesNotMatch(tools, /(?<!await )T\.download\(/, 'no un-awaited tools download claims Done');
-for (const state of ['"saved"', '"cancelled"', '"failed"'])
-  assert.ok(main.includes('transferResult(' + state + ')'), 'shell reports transfer ' + state);
+for (const state of ['state="saved"', 'state="failed"', 'transferResult("cancelled",id)'])
+  assert.ok(main.includes(state), 'shell reports transfer ' + state);
 assert.match(main, /window\.ThingsTransferResult && window\.ThingsTransferResult\(/,
   'shell calls the page save-result callback');
 for (const mime of ['application/pdf', 'application/json', 'image/jpeg', 'image/png',
-    'image/webp', 'image/heic', 'audio/wav', 'audio/mpeg', 'application/zip'])
+    'image/webp', 'image/heic', 'image/jxl', 'image/x-icon', 'audio/wav', 'audio/mpeg', 'application/zip'])
   assert.ok(main.includes('"' + mime + '"'), 'Android save allowlist carries ' + mime);
-assert.match(app, /window\.ThingsTransferResult = state =>/, 'app download awaits the shell result');
+assert.match(main, /public synchronized String beginTransfer\(String name,String mime,String mode,String id\)/,
+  'shell takes the page-generated transfer id');
+assert.match(main, /transferResult\(state,id\)/, 'shell echoes the transfer id in its result');
+assert.ok(main.indexOf('staged=null;transferId=null;') < main.indexOf('transferResult(state,id)'),
+  'staged file cleared before the saved result is reported');
+const saveTransfer = read('outputs/ThingsBook/vendor/save-transfer.js');
+assert.match(app, /script\.src='vendor\/save-transfer\.js'/, 'save helper loads on first save');
+assert.match(saveTransfer, /global\.ThingsTransferResult = handler;/, 'save awaits the shell result');
+assert.match(saveTransfer, /if \(resultId !== id\) return;/, 'stale transfer results ignored');
 assert.match(app, /window\.ThingsDownloadBlob = downloadBlob;/, 'voice studio can route saves through the app');
 assert.match(app, /window\.ThingsVoiceGenerate\?\.reset\?\.\(\);/, 'lock resets voice generate (privacy)');
 
-console.log('tools-page-packaging: ok');
+
+// Behaviour, not pins: run the real db-reopen segment from app.js against
+// a fake IndexedDB whose connections close under it.
+const vm = require('node:vm');
+function segment(src, name) {
+  const a = src.indexOf('// ' + name + ':start'), b = src.indexOf('// ' + name + ':end');
+  assert.ok(a >= 0 && b > a, name + ' segment present');
+  return src.slice(a, b);
+}
+async function idbBehaviour() {
+  let opens = 0, reloads = 0;
+  const req = result => { const r = {result};
+    queueMicrotask(() => r.onsuccess && r.onsuccess()); return r; };
+  const makeConn = id => ({ id, closed: false,
+    close() { if (!this.closed) { this.closed = true;
+      queueMicrotask(() => this.onclose && this.onclose()); } },
+    transaction() { if (this.closed) { const e = new Error('closing');
+        e.name = 'InvalidStateError'; throw e; }
+      return { objectStore: () => ({ get: k => req({id: k, conn: id}),
+        getAll: () => req([{id: 'a', conn: id}]), getAllKeys: () => req([]) }) }; } });
+  const context = { console, setTimeout, clearTimeout, queueMicrotask,
+    location: { reload() { reloads++; } },
+    IDBKeyRange: { bound: (a, b) => [a, b] },
+    indexedDB: { open() { const id = ++opens; const r = {};
+      setTimeout(() => { r.result = makeConn(id); r.onsuccess && r.onsuccess(); }, 5);
+      return r; } } };
+  vm.createContext(context);
+  const requestLine = app.match(/^function request\(req\).*$/m)[0];
+  const api = vm.runInContext(
+    "const DB_NAME='t', DB_VERSION=1; let db;\n" + requestLine + "\n" +
+    segment(app, 'db-reopen') +
+    "\n;({openDb, liveDb, dbRead, getRecord, allRecords, getChunk, transaction," +
+    " getDb: () => db, setDb: v => { db = v; }});", context);
+  // Concurrent open/live/read share one in-flight open: no leaked conns.
+  const [c1, c2, rec] = await Promise.all(
+    [api.openDb(), api.openDb(), api.liveDb(), api.getRecord('x')])
+    .then(([a, b, , r]) => [a, b, r]);
+  assert.strictEqual(opens, 1, 'concurrent opens share one connection');
+  assert.strictEqual(c1, c2); assert.strictEqual(rec.conn, 1);
+  // Direct read after close reopens (the pre-review bare-db failure).
+  api.getDb().close();
+  await new Promise(r => setTimeout(r, 10));
+  assert.strictEqual(api.getDb(), null, 'onclose drops the live handle');
+  const rec2 = await api.getRecord('y');
+  assert.strictEqual(opens, 2, 'direct read reopened the database');
+  assert.strictEqual(rec2.conn, 2);
+  // Closing-but-not-yet-closed connection: InvalidStateError retries once.
+  const closing = api.getDb(); closing.closed = true; // no onclose yet
+  const rec3 = await api.getRecord('z');
+  assert.strictEqual(opens, 3, 'closing connection reopened on read');
+  assert.strictEqual(rec3.conn, 3);
+  // Stale handlers cannot drop, close or reload over the live connection.
+  closing.onclose();
+  assert.strictEqual(api.getDb().id, 3, 'stale onclose keeps the live handle');
+  closing.onversionchange();
+  assert.strictEqual(api.getDb().id, 3, 'stale onversionchange keeps the live handle');
+  assert.strictEqual(reloads, 0, 'stale onversionchange does not reload');
+  // Concurrent reads after a close share the reopen.
+  api.getDb().close();
+  await new Promise(r => setTimeout(r, 10));
+  const many = await Promise.all([api.getRecord('a'), api.allRecords(), api.getChunk('a', 0)]);
+  assert.strictEqual(opens, 4, 'concurrent post-close reads share one reopen');
+  assert.ok(many.every(r => (Array.isArray(r) ? r[0].conn : r.conn) === 4));
+  // Null-db read opens; non-InvalidState errors propagate without reopen.
+  api.setDb(null);
+  assert.strictEqual((await api.getRecord('n')).conn, 5, 'null-db read opens');
+  await assert.rejects(api.dbRead(() => { throw new TypeError('bug'); }), /bug/);
+  assert.strictEqual(opens, 5, 'real errors do not reopen');
+  console.log('tools-page-packaging idb-reopen behaviour: ok');
+}
+
+// Behaviour: the real lazy save-transfer module against a fake shell.
+async function transferBehaviour() {
+  const api = require(path.join(root, 'outputs/ThingsBook/vendor/save-transfer.js'));
+  const context = globalThis;
+  const blob = new Blob(['hello'], {type: 'text/plain'});
+  // Async saved callback for the matching id resolves.
+  let seenId = '', cancels = 0;
+  context.ThingsBookAndroid = {
+    beginTransfer(name, mime, mode, id) { seenId = id; return 'ok'; },
+    writeChunk() { return true; },
+    finishTransfer() { setTimeout(() => context.ThingsTransferResult('saved', seenId), 5); return true; },
+    cancelTransfer() { cancels++; } };
+  await api.nativeTransfer(blob, 'a.txt', 'export');
+  assert.match(seenId, /^[A-Za-z0-9-]{1,64}$/);
+  assert.strictEqual(cancels, 0);
+  // Stale id ignored; double callback settles once.
+  context.ThingsBookAndroid.finishTransfer = () => true;
+  let settled = false;
+  const run = api.nativeTransfer(blob, 'a.txt', 'export').then(() => { settled = true; });
+  await new Promise(r => setTimeout(r, 10));
+  const handler = context.ThingsTransferResult;
+  handler('saved', 'stale');
+  await new Promise(r => setTimeout(r, 10));
+  assert.strictEqual(settled, false, 'stale id cannot settle the save');
+  handler('saved', seenId); handler('failed', seenId);
+  await run; assert.strictEqual(settled, true);
+  // Lost callback: honest unknown after the bound, staging cancelled.
+  cancels = 0;
+  await assert.rejects(api.nativeTransfer(blob, 'a.txt', 'export', () => true, 30),
+    /Save result unknown\. Check the location you chose/);
+  assert.strictEqual(cancels, 1, 'cancel after timeout rejection');
+  // Cancelled result rejects and cancels staging.
+  context.ThingsBookAndroid.finishTransfer =
+    () => { context.ThingsTransferResult('cancelled', seenId); return true; };
+  await assert.rejects(api.nativeTransfer(blob, 'a.txt', 'export'), /Save cancelled/);
+  assert.strictEqual(cancels, 2, 'cancel after cancelled rejection');
+  // Busy vs type messages; mime normalisation.
+  context.ThingsBookAndroid.beginTransfer = () => 'busy';
+  await assert.rejects(api.nativeTransfer(blob, 'a.txt', 'export'),
+    /Finish the current file save first/);
+  context.ThingsBookAndroid.beginTransfer = () => 'type';
+  await assert.rejects(api.nativeTransfer(new Blob(['x'], {type: 'application/x-xyz'}),
+    'a.xyz', 'export'), /This file type \(application\/x-xyz\) cannot be saved/);
+  assert.strictEqual(api.saveMime('p.jpg', 'image/jpg'), 'image/jpeg');
+  assert.strictEqual(api.saveMime('p.png', 'image/x-png'), 'image/png');
+  assert.strictEqual(api.saveMime('v.mp3', ''), 'audio/mpeg');
+  assert.strictEqual(api.saveMime('v.wav', 'audio/x-wav'), 'audio/wav');
+  assert.strictEqual(api.saveMime('b.thingsbook', 'application/octet-stream'),
+    'application/octet-stream', 'streaming backup type preserved');
+  console.log('tools-page-packaging native-transfer behaviour: ok');
+}
+(async () => { await idbBehaviour(); await transferBehaviour();
+  console.log('tools-page-packaging: ok');
+})().catch(e => { console.error(e); process.exitCode = 1; });

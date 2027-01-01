@@ -151,7 +151,8 @@ function fakeElement(tag) {
     setAttribute() {}, remove() {}, click() { if (this.onclick) this.onclick(); },
     pause() { this.paused = true; }, play() {}, load() {},
     removeAttribute(name) { delete this[name]; },
-    getContext: () => ({ clearRect() {}, fillRect() {}, fillStyle: '' }),
+    getContext: () => ({ clearRect() { node._clears = (node._clears || 0) + 1; },
+      fillRect(x, y, w, h) { (node._fills = node._fills || []).push(h); }, fillStyle: '' }),
     getBoundingClientRect: () => ({ left: 0, width: 720 }) };
   return node;
 }
@@ -255,5 +256,87 @@ const tick = () => new Promise(r => setImmediate(r));
     n.children.forEach(walkB); };
   walkB(a.host);
   assert.match(notSaved, /Save cancelled/, 'cancelled Android save is honest');
+
+  // Electron/desktop shell: same honest cloud block as Android.
+  const d = loadStudio({ ThingsBookDesktop: {} });
+  d.picker.value = 'fish-audio/s3-pro';
+  d.text.value = 'Cloud line'; d.text.handlers.input();
+  d.key.value = 'sk-or-desktop'; d.key.handlers.input(); d.voice.value = 'v';
+  d.button('Generate').onclick();
+  assert.equal(d.context.fetchCalls.length, 0, 'desktop shell never fetches cloud speech');
+  assert.equal(d.picker.children.find(o => o.value === 'fish-audio/s3-pro').disabled, true,
+    'cloud options disabled in desktop shell');
+  let desktopStatus = '';
+  const walkD = n => { if (/not available in this installed app/.test(n.textContent)) desktopStatus = n.textContent;
+    n.children.forEach(walkD); };
+  walkD(d.host);
+  assert.match(desktopStatus, /network filter blocks openrouter\.ai/, 'desktop block explained');
+
+  // Forget key drops a shown confirmation (it holds the forgotten key):
+  // confirming afterwards must send nothing.
+  const f = loadStudio({});
+  f.picker.value = 'fish-audio/s3-pro'; f.picker.handlers.change();
+  f.text.value = 'Forget me'; f.text.handlers.input();
+  f.key.value = 'sk-or-forget'; f.key.handlers.input(); f.voice.value = 'v';
+  f.button('Generate').onclick();
+  assert.equal(f.confirm.hidden, false, 'confirmation shown before forget');
+  f.button('Forget key now').onclick();
+  assert.equal(f.key.value, '', 'forget clears key input');
+  assert.equal(f.confirm.hidden, true, 'forget hides the confirmation');
+  const yesF = f.confirm.children.find(n => n.textContent.startsWith('Yes'));
+  await yesF.onclick(); await tick();
+  assert.equal(f.context.fetchCalls.length, 0, 'forgotten key is never sent');
+
+  // Peaks are drawn from the demo audio; reset clears peaks, hides any
+  // confirmation, and returns picker + calculator to the demo state.
+  const g = loadStudio({});
+  g.text.value = 'Peaks line'; g.text.handlers.input();
+  g.button('Generate').onclick(); await tick(); await tick();
+  const canvas = g.find('vs-wave');
+  assert.ok((canvas._fills || []).length > 10, 'waveform peaks drawn');
+  assert.ok(new Set(canvas._fills).size > 3, 'peak heights vary with the audio');
+  g.picker.value = 'fish-audio/s3-pro'; g.picker.handlers.change();
+  g.key.value = 'sk-or-g'; g.key.handlers.input(); g.voice.value = 'v';
+  g.button('Generate').onclick();
+  assert.equal(g.confirm.hidden, false, 'confirmation shown before reset');
+  const fillsBeforeReset = canvas._fills.length;
+  g.context.ThingsVoiceGenerate.reset();
+  assert.equal(g.confirm.hidden, true, 'reset hides the confirmation');
+  assert.equal(g.picker.value, 'demo-tone', 'reset returns picker to demo');
+  assert.match(g.find('vs-calc').textContent, /^0 chars/, 'reset clears the calculator');
+  assert.equal(canvas._fills.length, fillsBeforeReset, 'reset draws no peaks');
+  assert.ok(canvas._clears > 0, 'reset clears the waveform canvas');
+
+  // A save still in flight during reset must not write "Saved" into the
+  // cleared status afterwards.
+  const h = loadStudio({ ThingsBookAndroid: {} });
+  h.text.value = 'Save line'; h.text.handlers.input();
+  h.button('Generate').onclick(); await tick(); await tick();
+  let releaseSave;
+  h.context.ThingsDownloadBlob = () => new Promise(r => { releaseSave = r; });
+  const saving = h.button('Download audio in-app').onclick();
+  await tick();
+  h.context.ThingsVoiceGenerate.reset();
+  releaseSave(); await saving; await tick();
+  let hStatus = 'unset';
+  const walkH = n => { if (/Saved |Download started|Not saved/.test(n.textContent)) hStatus = n.textContent;
+    n.children.forEach(walkH); };
+  walkH(h.host);
+  assert.equal(hStatus, 'unset', 'late save cannot write into cleared status');
+
+  // Cloud blob with an empty type saves as audio/mpeg by filename.
+  const m = loadStudio({});
+  m.picker.value = 'fish-audio/s3-pro'; m.picker.handlers.change();
+  m.text.value = 'Mime line'; m.text.handlers.input();
+  m.key.value = 'sk-or-m'; m.key.handlers.input(); m.voice.value = 'v';
+  m.context.fetchImpl = async () => ({ ok: true,
+    blob: async () => new Blob([vs.demoToneWav(1)], { type: '' }) });
+  m.button('Generate').onclick();
+  const yesM = m.confirm.children.find(n => n.textContent.startsWith('Yes'));
+  await yesM.onclick(); await tick(); await tick();
+  await m.button('Download audio in-app').onclick(); await tick();
+  assert.equal(m.downloads.length, 1, 'cloud audio handed to the save path');
+  assert.match(m.downloads[0][1], /\.mp3$/, 'empty-type cloud audio named .mp3');
+  assert.equal(m.downloads[0][0].type, 'audio/mpeg', 'empty-type cloud audio forced to audio/mpeg');
   console.log('voice-generate reset/snapshot/shell: passed');
 })().catch(e => { console.error(e); process.exitCode = 1; });

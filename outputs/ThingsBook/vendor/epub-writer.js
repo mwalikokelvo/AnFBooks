@@ -4,7 +4,11 @@
 const ThingsEpubWriter = (() => {
   const XHTML = 'http://www.w3.org/1999/xhtml';
   const encoder = new TextEncoder();
-  const escape = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'}[c]));
+  // Strip XML-invalid control characters before escaping (tab/newline stay).
+  const escape = value => String(value ?? '')
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u0084\u0086-\u009F\uFFFE\uFFFF]/g, '')
+    .replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, '')
+    .replace(/[&<>"']/g, c => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'}[c]));
 
   // --- Shared zip guard (every archive a converter unpacks) ---
   // The reader and EPUB import already capped entries / one entry / total

@@ -258,7 +258,9 @@
     key.placeholder = 'sk-or-… (this visit only)';
     key.addEventListener('input', () => { apiKey = key.value.trim(); });
     const clearKey = el('button', 'secondary', 'Forget key now'); clearKey.type = 'button';
-    clearKey.onclick = () => { apiKey = ''; key.value = ''; status.textContent = 'Key forgotten. It was never stored.'; };
+    clearKey.onclick = () => { apiKey = ''; key.value = ''; pendingConfirm = null;
+      confirmBox.hidden = true; confirmText.textContent = '';
+      status.textContent = 'Key forgotten. It was never stored.'; };
     keyLabel.append(key); host.append(keyLabel, clearKey);
 
     const calc = el('p', 'vs-calc', ''); calc.setAttribute('role', 'status'); host.append(calc);
@@ -291,9 +293,16 @@
     // is only said after the shell confirms the write. The blob anchor is
     // the browser fallback, worded as a started download, not a proven save.
     async function saveFile(blob, name, doneLabel) {
+      const gen = generation; // a reset during the save owns the status
+      // Force a picker-accepted type by filename: a cloud blob type may be
+      // empty or unexpected, and the user cannot fix that spelling.
+      const forced = /\.wav$/i.test(name) ? 'audio/wav' : /\.mp3$/i.test(name) ? 'audio/mpeg'
+        : /\.zip$/i.test(name) ? 'application/zip' : '';
+      if (forced && blob.type !== forced) blob = new Blob([blob], {type: forced});
       try {
         if (global.ThingsDownloadBlob) {
           await global.ThingsDownloadBlob(blob, name);
+          if (gen !== generation) return;
           status.textContent = global.ThingsBookAndroid
             ? 'Saved ' + name + ' to your chosen location. ' + doneLabel
             : 'Download started in-app. No other site was opened. ' + doneLabel;
@@ -302,9 +311,11 @@
           const a = el('a'); a.href = url; a.download = name;
           document.body.append(a); a.click(); a.remove();
           setTimeout(() => URL.revokeObjectURL(url), 4000);
+          if (gen !== generation) return;
           status.textContent = 'Download started in-app. No other site was opened. ' + doneLabel;
         }
       } catch (err) {
+        if (gen !== generation) return;
         status.textContent = 'Not saved: ' + (err && err.message || err);
       }
     }
@@ -374,6 +385,7 @@
       try { audio.load(); } catch (_) { /* no source to load */ }
       if (audioUrl) URL.revokeObjectURL(audioUrl);
       audioUrl = ''; audioBlob = null; audioName = ''; peaks = [];
+      picker.value = 'demo-tone';
       download.disabled = true;
       drawWave(); refresh();
       status.textContent = '';

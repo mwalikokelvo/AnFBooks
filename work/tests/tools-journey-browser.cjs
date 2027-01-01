@@ -32,6 +32,21 @@ async function check(width) {
     await tap(p.locator('#unlock-button'));
     await p.locator('#app').waitFor({state:'visible'});
     assert.equal(await p.locator('#gate-error').innerText(), '', 'no raw database error on the gate (#280)');
+    // Direct reads after a close reopen too (not only unlock/writes), and
+    // concurrent taps share one reopen; a stale handler cannot drop it.
+    await p.evaluate(async () => {
+      const stale = db; stale.close();
+      const [rec, meta, chunk] = await Promise.all(
+        [getRecord('missing-id'), allMetadata(), getChunk('missing-id', 0), liveDb(), openDb()]);
+      if (rec !== undefined || chunk !== undefined || !Array.isArray(meta))
+        throw new Error('direct reads after close returned wrong shapes');
+      if (!db || db === stale) throw new Error('direct reads did not reopen the database');
+      stale.onclose && stale.onclose();
+      if (!db) throw new Error('stale onclose dropped the live connection');
+      db.close();
+      const sizes = await recordSizes();
+      if (!Array.isArray(sizes) || !db) throw new Error('recordSizes did not reopen');
+    });
     await shot('tools-home');
     // #279: PDF & photos opens the real tools page, buttons work, back home.
     await tap(p.locator('a[href="tools.html"]'));

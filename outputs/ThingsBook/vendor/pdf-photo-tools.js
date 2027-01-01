@@ -144,13 +144,42 @@ const ThingsPdfPhoto = (() => {
   // Save truth: in the Android shell a blob anchor saves nothing, so route
   // through the user-picker export and resolve only when the shell reports
   // the file actually saved; cancellation/failure reject, never claim Done.
+  // Each transfer carries a JS-generated id the shell echoes back, so a
+  // stale/late result can never settle the next save; a lost callback
+  // rejects honestly after a generous bound (the picker is user-paced).
   // In a browser the blob anchor download is unchanged.
-  async function download(bytes, name, type) {
+  const TRANSFER_TIMEOUT_MS = 10 * 60 * 1000;
+  function transferId() {
+    try { return crypto.randomUUID(); } catch (_) { /* older WebView */ }
+    return 't-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 12);
+  }
+  // Types the shell picker accepts, normalised from aliases/extension so a
+  // photo is never refused for a spelling (image/jpg, image/x-png, an
+  // empty type) the user cannot see or fix.
+  function saveType(name, type) {
+    const alias = {'image/jpg':'image/jpeg','image/pjpeg':'image/jpeg','image/x-png':'image/png',
+      'image/x-ms-bmp':'image/bmp','image/svg':'image/svg+xml','audio/mp3':'audio/mpeg',
+      'audio/x-mp3':'audio/mpeg','audio/wave':'audio/wav','audio/x-wav':'audio/wav'};
+    const clean = String(type || '').split(';')[0].trim().toLowerCase();
+    if (alias[clean]) return alias[clean];
+    if (clean && clean !== 'application/octet-stream') return clean;
+    const byExt = {jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',gif:'image/gif',webp:'image/webp',
+      heic:'image/heic',heif:'image/heif',svg:'image/svg+xml',bmp:'image/bmp',avif:'image/avif',
+      jxl:'image/jxl',ico:'image/x-icon',tif:'image/tiff',tiff:'image/tiff',mp3:'audio/mpeg',
+      wav:'audio/wav',pdf:'application/pdf',epub:'application/epub+zip',txt:'text/plain',
+      json:'application/json',zip:'application/zip'};
+    const ext = String(name || '').split('.').pop().toLowerCase();
+    return byExt[ext] || clean || 'application/octet-stream';
+  }
+  async function download(bytes, name, type, options) {
     const bridge = globalThis.ThingsBookAndroid;
     if (bridge && bridge.beginTransfer) {
       const data = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
-      if (!bridge.beginTransfer(name, type || 'application/octet-stream', 'export'))
-        throw new Error('Finish the current file save first, or this file type cannot be saved in the app.');
+      const id = transferId(), mime = saveType(name, type);
+      const begun = bridge.beginTransfer(name, mime, 'export', id);
+      if (begun === 'type')
+        throw new Error('This file type (' + mime + ') cannot be saved in the app. Nothing was saved.');
+      if (begun !== 'ok') throw new Error('Finish the current file save first.');
       try {
         for (let offset = 0; offset < data.length; offset += 96 * 1024) {
           let binary = '';
@@ -160,20 +189,22 @@ const ThingsPdfPhoto = (() => {
           if (!bridge.writeChunk(btoa(binary)))
             throw new Error('Could not stage this file. Check free space.');
         }
-        const saved = new Promise((resolve, reject) => {
-          globalThis.ThingsTransferResult = state => {
-            globalThis.ThingsTransferResult = null;
-            if (state === 'saved') resolve();
-            else reject(new Error(state === 'cancelled'
-              ? 'Save cancelled. Nothing was saved.'
-              : 'Could not save this file. Check free space and try again.'));
-          };
+        await new Promise((resolve, reject) => {
+          let settled = false;
+          const finish = fn => { if (settled) return; settled = true; clearTimeout(timer);
+            if (globalThis.ThingsTransferResult === handler) globalThis.ThingsTransferResult = null; fn(); };
+          const handler = (state, resultId) => { if (resultId !== id) return;
+            finish(() => state === 'saved' ? resolve()
+              : reject(new Error(state === 'cancelled'
+                ? 'Save cancelled. Nothing was saved.'
+                : 'Could not save this file. Check free space and try again.'))); };
+          const timer = setTimeout(() => finish(() => reject(new Error(
+            'Save result unknown. Check the location you chose; the file may or may not be there.'))),
+            (options && options.timeoutMs) || TRANSFER_TIMEOUT_MS);
+          globalThis.ThingsTransferResult = handler;
+          if (!bridge.finishTransfer())
+            finish(() => reject(new Error('Could not open the save picker. Nothing was saved.')));
         });
-        if (!bridge.finishTransfer()) {
-          globalThis.ThingsTransferResult = null;
-          throw new Error('Could not open the save picker. Nothing was saved.');
-        }
-        await saved;
       } catch (e) {
         try { bridge.cancelTransfer(); } catch (_) { /* shell already ended it */ }
         throw e;
@@ -310,6 +341,6 @@ const ThingsPdfPhoto = (() => {
   return Object.freeze({ parsePageRange, inspectPdf, pdfFromJpegs, wrapText, addPhotos, searchPhotos,
     albumsOf, exifTakenAt, pdfPagesToPdf, imagesToPdf, textToPdf, listPhotos, importPhotos,
     savePhoto: p => photoStore('readwrite', s => s.put(p)),
-    deletePhoto: hash => photoStore('readwrite', s => s.delete(hash)), download, photoKey });
+    deletePhoto: hash => photoStore('readwrite', s => s.delete(hash)), download, photoKey, saveType });
 })();
 if (typeof module !== 'undefined') module.exports = ThingsPdfPhoto;
