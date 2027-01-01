@@ -54,7 +54,7 @@ const ThingsBackup = (() => {
   // None of these holds a secret/token (audited Dec 29, 2026): user
   // pronunciation entries, reading goal/session/time, style and theme.
   const PLAIN = ['pronunciationDictionary', 'readingGoal', 'readingSession', 'readingTimeByDay', 'readAloudStyle', 'readingTheme'];
-  const SEALED = ['recovery', 'syllabusPlanSealed', 'shareQueueSealed', 'writingCourseSealed', 'linkAudioSealed', 'linkJobsSealed', 'studyPlanSealed', 'accountSyncStateSealed', 'accountSyncDeletedSealed', 'orbitScopesSealed', 'readingSources', 'plainSettingsSealed'];
+  const SEALED = ['recovery', 'syllabusPlanSealed', 'shareQueueSealed', 'writingCourseSealed', 'linkAudioSealed', 'linkJobsSealed', 'studyPlanSealed', 'accountSyncStateSealed', 'accountSyncDeletedSealed', 'orbitScopesSealed', 'readingSources', 'plainSettingsSealed', 'aiReadingPathSealed'];
   function packConfig(config) {
     const p = {version:1, salt:b64(config.salt), check:pack(config.check), library:pack(config.library)};
     for (const f of SEALED) if (config[f]) p[f] = pack(config[f]);

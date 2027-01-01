@@ -43,6 +43,8 @@ const lazyOnly = ['vendor/reader-libs.js', 'vendor/pdf-main-thread.js', 'pdf.wor
   'vendor/book-studio.js',
   // Paved Paths panel: loaded by vendor/tool-openers.js openPavedPaths() on first use; only the tiny recorder is eager.
   'vendor/paved-paths.js',
+  // AI Reading Path: loaded from the sidebar on first use.
+  'vendor/ai-reading-path.js',
   ];
 for (const name of lazyOnly) {
   assert.ok(!scripts.some(script => script.name === name),
