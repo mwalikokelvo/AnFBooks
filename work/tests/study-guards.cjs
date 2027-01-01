@@ -121,7 +121,7 @@ assert.equal(A.sanitiseProgress({ location: 2, percent: 50, evil: 'x' }).evil, u
   const appSource = fs.readFileSync(path.join(app, 'app.js'), 'utf8');
   assert.ok(appSource.includes('toast(readingHandoff())'),
     'handoff wired to the What was I reading button surface');
-  assert.ok(appSource.includes('lastFailedImports=ThingsSafeLinks?.failedImports(failed)||[]'),
+  assert.ok(appSource.includes('lastFailedImports=window.ThingsSafeLinks?.failedImports(failed)||[]'),
     'failed imports recorded with why');
 }
 // Synced note + place restore together (close mid-book, reopen fresh).
