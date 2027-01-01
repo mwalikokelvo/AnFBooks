@@ -1,8 +1,8 @@
 {
- "journey": "Sidebar Offline Library packs, download a pack in-app with progress, import ZIM, search and read",
+ "journey": "Fresh empty library: five steps, set first goal, taste opening, skip/replay without re-nag",
  "artifacts": [
   {
-   "path": "proof-pack/offline-library-receipt.txt",
+   "path": "proof-pack/onboarding-receipt.txt",
    "kind": "receipt"
   }
  ]
