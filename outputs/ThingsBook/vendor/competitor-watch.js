@@ -513,7 +513,7 @@
   function buildPanel() {
     var dlg = el('dialog'); dlg.id = 'competitor-watch-dialog';
     dlg.setAttribute('aria-label', 'Highlights, author notes, Libby, content controls and year review');
-    dlg.style.cssText = 'width:min(660px,94vw);box-sizing:border-box';
+    dlg.style.cssText = 'width:660px;box-sizing:border-box';
     var box = el('div');
     box.style.cssText = 'max-height:85vh;overflow:auto;display:grid;gap:14px;padding:8px;box-sizing:border-box';
     box.appendChild(el('h2', '', 'Reading tools'));
