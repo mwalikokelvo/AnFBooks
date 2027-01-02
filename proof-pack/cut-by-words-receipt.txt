@@ -1,0 +1,6 @@
+Cut by words — proof receipt (AnF)
+Test: node work/tests/cut-by-words.cjs
+Output: cut-by-words: range parsing, overlap merge, derived re-timing, SRT and receipt counts pass
+Example: 6 timed words, keep 2-3, 5 -> kept 3, dropped 3, 2 cues, derived duration 2s
+SRT cue 1: 00:00:00,000 --> 00:00:01,500 "two three"; cue 2: 00:00:01,500 --> 00:00:02,000 "five"
+Screenshots are a section harness render of the new section (own code); full app on device/ears UNVERIFIED.
