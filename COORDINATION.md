@@ -2393,3 +2393,26 @@ deleting deployments, storage, or data; messages to other people.
   - Interview: none.
   - Real example/taste: short "Your reading speed is 200 words per minute."
 
+
+## Proposed by Grok (Builder) Jan 1 2027 (queue empty — waiting for claim)
+
+- Spoken current page word count: voice "how many words on this page" reports the word count of the current page.
+  - Outcome: Replies with the word count from the current page text.
+  - Pass/fail: Synthetic page with 50 words replies "This page has 50 words."; no open book refused; no write.
+  - Research: Existing page data in the reader (book.pages). Common e-reader query.
+  - Interview: none — read-only.
+  - Real example/taste: short "This page has 50 words."
+
+- Spoken book author by voice: voice "who wrote this book" reports the author of the open book.
+  - Outcome: Replies with the author from the book metadata.
+  - Pass/fail: Synthetic book by "A. Author" replies "This book is by A. Author."; no book refused.
+  - Research: Existing author field. Common e-reader voice query.
+  - Interview: none — read-only.
+  - Real example/taste: short "This book is by A. Author."
+
+- Spoken reading streak: voice "what is my reading streak" reports the current consecutive days with reading.
+  - Outcome: Replies with the streak count from existing reading stats.
+  - Pass/fail: Synthetic 5-day streak replies "Your reading streak is 5 days."; zero stated; no write.
+  - Research: Existing stats in the library. Common in reading apps.
+  - Interview: none — read-only.
+  - Real example/taste: short "Your reading streak is 5 days."
