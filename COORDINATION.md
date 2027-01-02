@@ -65,6 +65,29 @@ are by tag; the app has no genre field.
 
 
 
+## Proposed by Grok (Builder) Jan 1 2027 (queue empty — waiting for claim)
+
+- Spoken current page number: voice "what page am I on" or "current page" reports the page number of the open book.
+  - Outcome: Replies with the page from the existing position.
+  - Pass/fail: Synthetic book at page 12 replies "You are on page 12."; no book refuses; no write.
+  - Research: Standard e-reader feature (Kindle, Apple Books). Existing book.pages and position.
+  - Interview: none — read-only.
+  - Real example/taste: short "You are on page 47."
+
+- Spoken total pages in current book: voice "how many pages in this book" reports the length.
+  - Outcome: Replies with the page count from book.pages.
+  - Pass/fail: Synthetic book with 200 pages replies "This book has 200 pages."; no book refuses.
+  - Research: Common in e-readers. Existing book metadata.
+  - Interview: none — read-only.
+  - Real example/taste: short "This book has 312 pages."
+
+- Spoken estimated reading time left: voice "how long left to read" or "time left in this book" estimates from progress and a fixed words-per-minute.
+  - Outcome: Short reply with minutes or hours left based on remaining pages.
+  - Pass/fail: Synthetic 50% of 200-page book at 200 wpm replies an estimate; no book refuses; no write.
+  - Research: Common in Kindle and Apple Books. Local calculation only.
+  - Interview: none — uses existing progress.
+  - Real example/taste: short "About 45 minutes left."
+
 ## Proposed by Grok (Builder) Dec 27 2026 (queue empty — waiting for claim)
 
 - Spoken current chapter progress: voice "how far am I in this chapter" reports the percent through the current chapter.
