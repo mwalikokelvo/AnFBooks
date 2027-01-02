@@ -138,7 +138,7 @@ for (const rel of ['vendor/reading-sources.js', 'vendor/writing-course.js',
     'vendor/book-studio.js', 'vendor/paved-paths.js', 'vendor/fresh-probe.js',
     'vendor/radar-books.js', 'vendor/offline-library-ui.js',
     'vendor/link-audiobook.js', 'vendor/voice-studio.js', 'vendor/free-shelf.js',
-    'vendor/account-sync.js', 'reader.js'])
+    'vendor/account-sync.js', 'vendor/cut-by-words.js', 'reader.js'])
   assert.match(read(rel), /ThingsDownloadBlob\(/, rel + ' does not use the app save path');
 
 // --- Behaviour: both named callers, Android saved vs cancelled ---
