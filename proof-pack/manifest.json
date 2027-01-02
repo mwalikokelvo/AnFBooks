@@ -1,9 +1,20 @@
 {
- "journey": "Reader narration: open the collapsed Cut by words section, paste timed transcript words, keep ranges 2-3 and 5, captions re-time onto the derived 2s timeline (kept 3 of 6, 2 cues), SRT and JSON receipt download in-app. Section-harness screenshots; full app on device UNVERIFIED.",
+ "journey": "Reader narration: open Pronunciation & offline narration, then the collapsed Cut by words section inside it, paste timed transcript words, keep ranges 2-3 and 5, captions re-time onto the derived 2s timeline (kept 3 of 6, 2 cues), SRT and JSON receipt download through the app save path. Section-harness screenshots; full app on device UNVERIFIED.",
  "artifacts": [
-  {"path": "proof-pack/cut-by-words-desktop.png", "kind": "screenshot"},
-  {"path": "proof-pack/cut-by-words-mobile.png", "kind": "screenshot"},
-  {"path": "proof-pack/cut-by-words-receipt.txt", "kind": "receipt"}
+  {
+   "path": "proof-pack/cut-by-words-desktop.png",
+   "kind": "screenshot"
+  },
+  {
+   "path": "proof-pack/cut-by-words-mobile.png",
+   "kind": "screenshot"
+  },
+  {
+   "path": "proof-pack/cut-by-words-receipt.txt",
+   "kind": "receipt"
+  }
  ],
- "tests": ["work/tests/cut-by-words.cjs"]
+ "tests": [
+  "work/tests/cut-by-words.cjs"
+ ]
 }
