@@ -157,15 +157,14 @@ const CutByWords = (() => {
     return { words, ranges, overlapsMerged, ...built, srt: toSrt(built.cues), receipt };
   }
 
-  function download(filename, text, type) {
-    const url = URL.createObjectURL(new Blob([text], { type }));
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = filename;
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  // Via the app save path: Android picker awaited to a real save (a blob
+  // anchor saves nothing there); browser keeps its anchor download.
+  async function download(filename, text, type, status) {
+    try {
+      await window.ThingsDownloadBlob(new Blob([text], { type }), filename);
+      status.textContent = window.ThingsBookAndroid
+        ? `Saved ${filename} to your chosen location.` : `Download started: ${filename}.`;
+    } catch (error) { status.textContent = 'Not saved: ' + (error.message || error); }
   }
 
   function wire() {
@@ -197,11 +196,11 @@ const CutByWords = (() => {
     document.getElementById('cut-words-build').addEventListener('click', build);
     document.getElementById('cut-words-srt').addEventListener('click', () => {
       const result = build();
-      if (result) download('cut-by-words.srt', result.srt, 'text/plain');
+      if (result) download('cut-by-words.srt', result.srt, 'text/plain', status);
     });
     document.getElementById('cut-words-receipt').addEventListener('click', () => {
       const result = build();
-      if (result) download('cut-by-words-receipt.json', JSON.stringify(result.receipt, null, 2) + '\n', 'application/json');
+      if (result) download('cut-by-words-receipt.json', JSON.stringify(result.receipt, null, 2) + '\n', 'application/json', status);
     });
   }
 
