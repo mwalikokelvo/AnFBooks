@@ -1,6 +1,9 @@
 # Changelog
 
 ## Unreleased
+- Spoken remaining pages in the current book (Jan 1): voice "how many pages are left" reports the remaining pages from the open book. UNVERIFIED on a real desktop.
+- Spoken last book opened (Jan 1): voice "what was the last book I opened" reports the most recently opened title. UNVERIFIED on a real desktop.
+- Spoken current reading progress percent (already present; confirmed wired). UNVERIFIED on a real desktop.
 - Spoken current reading progress percent (Dec 31): voice "how far am I in this book" reports the percent. UNVERIFIED on a real desktop.
 - Spoken current book language (Dec 31): voice "what language is this book" reports the language. UNVERIFIED on a real desktop.
 - Spoken unread book count (Dec 31): voice "how many unread books" reports the count. UNVERIFIED on a real desktop.

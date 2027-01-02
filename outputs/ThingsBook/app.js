@@ -379,6 +379,31 @@ function spokenUnreadCount() {
 }
 window.spokenUnreadCount = spokenUnreadCount;
 
+// Spoken remaining pages in the current book: "how many pages are left".
+function spokenRemainingPages() {
+  const session = (typeof ThingsReader !== "undefined" && typeof ThingsReader.context === "function") ? ThingsReader.context() : null;
+  if (!session || !session.id) return "No book is open.";
+  const book = books.find(b => b.id === session.id);
+  if (!book) return "Open book not found in library.";
+  const left = timeLeft(book);
+  if (!Number.isFinite(left) || left <= 0) return "You have finished this book or the page count is unknown.";
+  const pages = Math.ceil(left);
+  return pages === 1 ? "There is 1 page left." : `There are ${pages} pages left.`;
+}
+window.spokenRemainingPages = spokenRemainingPages;
+
+// Spoken last book opened: "what was the last book I opened".
+function spokenLastBookOpened() {
+  const recent = books.filter(b => b.lastRead).sort((a, b) => (b.lastRead || 0) - (a.lastRead || 0));
+  if (!recent.length) return "No books have been opened yet.";
+  return `The last book you opened was ${recent[0].title}.`;
+}
+window.spokenLastBookOpened = spokenLastBookOpened;
+
+// Spoken current reading progress percent is already present as spokenCurrentProgressPercent.
+
+
+
 
 // Spoken last highlighted text: "what was my last highlight".
 function spokenLastHighlight() {
