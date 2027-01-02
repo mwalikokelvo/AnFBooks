@@ -58,6 +58,8 @@ const lazyOnly = ['vendor/reader-libs.js', 'vendor/pdf-main-thread.js', 'pdf.wor
   'vendor/radar-books.js',
   // Android save transfer: loaded by app.js saveEngine() on first save.
   'vendor/save-transfer.js',
+  // Cut by words: loaded by vendor/tool-openers.js when its section first opens.
+  'vendor/cut-by-words.js',
   ];
 for (const name of lazyOnly) {
   assert.ok(!scripts.some(script => script.name === name),
