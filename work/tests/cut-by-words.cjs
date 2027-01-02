@@ -90,12 +90,15 @@ assert.ok(sentence.cues.every(cue => cue.text.split(' ').length <= 7));
 const index = fs.readFileSync(path.join(root, 'outputs/ThingsBook/index.html'), 'utf8');
 assert.match(index, /<details class="reader-narration" id="cut-by-words"><summary>Cut by words/);
 assert.ok(!/<details class="reader-narration" id="cut-by-words" open/.test(index), 'starts collapsed');
-assert.match(index, /vendor\/cut-by-words\.js/);
+assert.ok(!/<script src="vendor\/cut-by-words\.js"/.test(index), 'module loads on first use, not eagerly');
+const openers = fs.readFileSync(path.join(root, 'outputs/ThingsBook/vendor/tool-openers.js'), 'utf8');
+assert.match(openers, /cut-by-words/, 'first open of the section loads the module');
 assert.match(index, /id="cut-words-transcript"/);
 assert.match(index, /id="cut-words-ranges"/);
 const source = fs.readFileSync(path.join(root, 'outputs/ThingsBook/vendor/cut-by-words.js'), 'utf8');
 assert.match(source, /cut-by-words\.srt/);
 assert.match(source, /cut-by-words-receipt\.json/);
 assert.ok(!/innerHTML/.test(source), 'pasted words are never injected as HTML');
+assert.match(source, /ThingsDownloadBlob\(/, 'exports use the app save path');
 
 console.log('cut-by-words: range parsing, overlap merge, derived re-timing, SRT and receipt counts pass');
