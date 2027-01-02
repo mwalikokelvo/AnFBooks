@@ -1,18 +1,9 @@
 {
- "journey": "Reading sources Export feeds (OPML) and writing-course Export journal on Android save through the native picker with saved wording only after the write confirms and honest Not saved on cancel; book-studio exports contain the just-typed draft; radar share cancel is honest and a free-shelf pinned EPUB is byte-sniffed for zip magic so an HTML error body retyped octet-stream by the Android catalog proxy is refused with the saver never called; every same-class export routed the same way; browser anchor unchanged",
+ "journey": "Reader narration: open the collapsed Cut by words section, paste timed transcript words, keep ranges 2-3 and 5, captions re-time onto the derived 2s timeline (kept 3 of 6, 2 cues), SRT and JSON receipt download in-app. Section-harness screenshots; full app on device UNVERIFIED.",
  "artifacts": [
-  {
-   "path": "proof-pack/export-save-290-receipt.txt",
-   "kind": "receipt"
-  }
+  {"path": "proof-pack/cut-by-words-desktop.png", "kind": "screenshot"},
+  {"path": "proof-pack/cut-by-words-mobile.png", "kind": "screenshot"},
+  {"path": "proof-pack/cut-by-words-receipt.txt", "kind": "receipt"}
  ],
- "tests": [
-  "work/tests/export-save-290.cjs",
-  "work/tests/reading-sources.cjs",
-  "work/tests/writing-course.cjs",
-  "work/tests/book-studio.cjs",
-  "work/tests/performance-budget.cjs",
-  "work/tests/radar-books.cjs",
-  "work/tests/free-shelf.cjs"
- ]
+ "tests": ["work/tests/cut-by-words.cjs"]
 }
